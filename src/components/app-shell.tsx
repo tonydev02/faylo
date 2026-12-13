@@ -144,8 +144,10 @@ function AccountShortcutGroup({ title, accounts }: { title: string; accounts: Tr
               href={`/accounts/${account.id}`}
               title={account.name}
             >
-              <span className="min-w-0 truncate">{account.name}</span>
-              <span className="shrink-0 tabular-nums">{formatEffectiveBalance(account.balance, account.currencyCode)}</span>
+              <span className="account-shortcut-content">
+                <span className="account-shortcut-name">{account.name}</span>
+                <span className="account-shortcut-balance">{formatEffectiveBalance(account.balance, account.currencyCode)}</span>
+              </span>
             </Link>
           </li>
         ))}
@@ -265,7 +267,7 @@ export async function AppShell({
           </div>
         </header>
 
-        <main id="main-content" tabIndex={-1} className="mx-auto min-h-[calc(100vh-64px)] max-w-[1440px] px-4 pb-28 pt-7 sm:px-6 sm:pt-8 md:pb-16 lg:px-8 lg:pt-10">
+        <main id="main-content" tabIndex={-1} className="mx-auto min-h-[calc(100vh-64px)] max-w-[1440px] px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-7 sm:px-6 sm:pt-8 lg:px-8 lg:pb-16 lg:pt-10">
           {children}
         </main>
       </div>

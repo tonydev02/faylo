@@ -153,17 +153,41 @@ button:disabled {
 }
 
 .account-shortcut {
-  display: flex;
-  min-height: 40px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  display: block;
+  min-height: 48px;
   border-radius: 8px;
-  padding: 0 8px;
+  padding: 6px 8px;
   color: #a3aaa6;
   font-size: 13px;
   text-decoration: none;
   transition: background-color 160ms ease, color 160ms ease;
+}
+
+.account-shortcut-content {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.account-shortcut-name {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: inherit;
+  font-size: 13px;
+  line-height: 1rem;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.account-shortcut-balance {
+  display: block;
+  color: #f1f3f2;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  line-height: 1rem;
+  overflow-wrap: anywhere;
 }
 
 .account-shortcut:hover {
