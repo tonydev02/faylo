@@ -17,6 +17,7 @@ type Props = {
   accounts: TrackedAccount[];
   defaultDate: string;
   idempotencyKey: string;
+  cancelHref?: string;
 };
 
 function amountIsValid(value: string, currencyCode: string, signed: boolean): boolean {
@@ -46,7 +47,7 @@ function accountLabel(account: TrackedAccount): string {
   return `${account.name} · ${account.accountKind} · ${account.currencyCode}`;
 }
 
-export function AccountMovementForm({ mode, action, accounts, defaultDate, idempotencyKey }: Props) {
+export function AccountMovementForm({ mode, action, accounts, defaultDate, idempotencyKey, cancelHref = "/transactions" }: Props) {
   const [state, formAction, pending] = useActionState(action, {});
   const [step, setStep] = useState<"details" | "review">("details");
   const [clientErrors, setClientErrors] = useState<Partial<Record<MovementField, string>>>({});
@@ -197,7 +198,7 @@ export function AccountMovementForm({ mode, action, accounts, defaultDate, idemp
             <button className="inline-flex min-h-12 w-full items-center justify-center rounded-2xl bg-mint px-5 text-[14px] font-semibold text-canvas transition-colors hover:bg-[#a0d8b8] disabled:cursor-wait disabled:opacity-60 sm:w-auto" disabled={pending || (isTransfer ? accounts.length < 2 : accounts.length === 0)} type="submit">
               {isTransfer ? "Review transfer" : "Review adjustment"}
             </button>
-            <Link className="inline-flex min-h-12 items-center justify-center px-4 text-[14px] font-medium text-muted underline underline-offset-4 hover:text-ink" href="/transactions">Cancel</Link>
+            <Link className="inline-flex min-h-12 items-center justify-center px-4 text-[14px] font-medium text-muted underline underline-offset-4 hover:text-ink" data-confirm-discard="true" href={cancelHref} scroll={false}>Cancel</Link>
           </div>
         </>
         </form>

@@ -93,7 +93,7 @@ const navigationItems: { label: string; icon: IconName; href: string; section: A
 
 function Brand() {
   return (
-    <Link aria-label="Faylo dashboard" className="inline-flex items-center gap-2.5" href="/">
+    <Link aria-label="Faylo dashboard" className="inline-flex items-center gap-2.5" data-confirm-discard="true" href="/">
       <span className="flex size-9 items-center justify-center rounded-xl bg-forest text-mint">
         <Icon className="size-[21px]" name="mark" />
       </span>
@@ -113,6 +113,7 @@ function Navigation({ mobile = false, activeSection }: { mobile?: boolean; activ
               <Link
                 aria-current={active ? "page" : undefined}
                 className={`${mobile ? "nav-item nav-item-mobile" : "nav-item"}${active ? " nav-item-active" : ""}`}
+                data-confirm-discard="true"
                 href={item.href}
               >
                 <Icon className="size-[18px] shrink-0" name={item.icon} />
@@ -141,6 +142,7 @@ function AccountShortcutGroup({ title, accounts }: { title: string; accounts: Tr
             <Link
               aria-label={`Open ${account.name}, ${formatEffectiveBalance(account.balance, account.currencyCode)}`}
               className="account-shortcut"
+              data-confirm-discard="true"
               href={`/accounts/${account.id}`}
               title={account.name}
             >
@@ -169,7 +171,7 @@ function AccountShortcuts({ accounts }: { accounts: TrackedAccount[] | null }) {
     return (
       <div className="px-3 py-3">
         <p className="text-[13px] text-muted">No active accounts</p>
-        <Link className="mt-1 inline-flex min-h-10 items-center text-[13px] font-medium text-mint underline underline-offset-4" href="/accounts/new">Add an account</Link>
+        <Link className="mt-1 inline-flex min-h-10 items-center text-[13px] font-medium text-mint underline underline-offset-4" data-confirm-discard="true" href="/accounts/new">Add an account</Link>
       </div>
     );
   }
@@ -204,6 +206,7 @@ export async function AppShell({
   accountShortcuts,
   activeSection = "overview",
   showAddTransaction = true,
+  addTransactionHref = "/transactions/new",
 }: {
   children: ReactNode;
   email: string | null;
@@ -211,6 +214,7 @@ export async function AppShell({
   accountShortcuts?: TrackedAccount[] | null;
   activeSection?: AppSection;
   showAddTransaction?: boolean;
+  addTransactionHref?: string;
 }) {
   const accountResult = accountShortcuts === undefined ? await listAccounts(ownerId) : null;
   const accounts = accountShortcuts !== undefined
@@ -250,7 +254,8 @@ export async function AppShell({
                 <Link
                   aria-label="Add transaction"
                   className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-mint px-3.5 text-[14px] font-semibold text-canvas transition-colors hover:bg-[#a0d8b8] sm:px-4"
-                  href="/transactions/new"
+                  data-confirm-discard="true"
+                  href={addTransactionHref}
                 >
                   <Icon className="size-4" name="plus" />
                   <span className="hidden sm:inline">Add transaction</span>
