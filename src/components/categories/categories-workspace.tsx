@@ -73,28 +73,59 @@ function DirectBudgetSummary({ rows }: { rows: CategorySummary[] | null }) {
   if (rows === null) {
     return <div className="category-summary-card"><p className="category-summary-label">Direct-category budgets</p><p className="category-summary-value text-muted">Unavailable</p><p className="category-summary-note">Budget reporting could not be loaded.</p></div>;
   }
+
   const budgetRows = rows.filter((row) => row.budgetLimitJpy !== null);
   const budgetLimit = addWholeYen(budgetRows.map((row) => row.budgetLimitJpy!));
+  const categoryProgress = budgetRows.map(categoryBudgetProgress);
+  const complete = categoryProgress.every((progress) => progress.status === "complete" || progress.status === "zero_limit");
   const resolvedSpend = addWholeYen(budgetRows.flatMap((row) => row.resolvedJpyTotal === null ? [] : [row.resolvedJpyTotal]));
-  const incompleteRows = budgetRows.filter((row) => categoryBudgetProgress(row).status === "incomplete");
   const unresolvedCount = budgetRows.reduce((total, row) => total + row.unresolvedTransactionCount, 0);
+  const progress = budgetRows.length === 0
+    ? null
+    : complete
+      ? calculateBudgetProgress({
+        limitJpy: budgetLimit,
+        resolvedJpyTotal: addWholeYen(categoryProgress.flatMap((item) =>
+          item.status === "complete" || item.status === "zero_limit" ? [item.spentJpy] : [],
+        )),
+        resolvedTransactionCount: budgetRows.reduce((total, row) => total + row.resolvedTransactionCount, 0),
+        unresolvedTransactionCount: unresolvedCount,
+        includedTransactionCount: budgetRows.reduce((total, row) => total + row.includedTransactionCount, 0),
+      })
+      : { status: "incomplete" as const, resolvedJpyTotal: resolvedSpend === "0" ? null : resolvedSpend, unresolvedCount };
 
   return (
-    <div className="category-summary-card">
+    <div className="category-summary-card category-summary-budget">
       <p className="category-summary-label">Direct-category budgets</p>
-      <p className="category-summary-value">{formatMoney(budgetLimit, "JPY")}</p>
-      <p className="category-summary-note">
-        {budgetRows.length === 0 ? "No expense budgets for this month." : incompleteRows.length > 0
-          ? `${resolvedSpend !== "0" ? `At least ${formatMoney(resolvedSpend, "JPY")} resolved` : "Progress incomplete"} · ${unresolvedCount} unresolved conversion${unresolvedCount === 1 ? "" : "s"}`
-          : `${formatMoney(resolvedSpend, "JPY")} directly assigned spend`}
-      </p>
+      <p className="category-summary-value">{budgetRows.length === 0 ? "No budget set" : formatMoney(budgetLimit, "JPY")}</p>
+      {progress === null ? (
+        <p className="category-summary-note">No expense budgets for this month.</p>
+      ) : progress.status === "incomplete" ? (
+        <p className="category-summary-note category-budget-summary-warning">
+          {progress.resolvedJpyTotal !== null ? `At least ${formatMoney(progress.resolvedJpyTotal, "JPY")} resolved · ` : ""}
+          {progress.unresolvedCount > 0 ? `${progress.unresolvedCount} unresolved conversion${progress.unresolvedCount === 1 ? "" : "s"}. ` : "Coverage incomplete. "}
+          Progress is incomplete; remaining amount is not shown.
+        </p>
+      ) : progress.status === "complete" || progress.status === "zero_limit" ? (
+        <>
+          <div className="category-budget-summary-copy">
+            <span>{formatMoney(progress.spentJpy, "JPY")} spent of {formatMoney(progress.limitJpy, "JPY")}{progress.status === "complete" ? ` · ${progress.percentageLabel}` : " · zero limit"}</span>
+            {progress.status === "complete"
+              ? <strong>{BigInt(progress.remainingJpy) < BigInt(0) ? `Over by ${formatMoney((-BigInt(progress.remainingJpy)).toString(), "JPY")}` : `${formatMoney(progress.remainingJpy, "JPY")} remaining`}</strong>
+              : BigInt(progress.remainingJpy) < BigInt(0) ? <strong>Over by {formatMoney((-BigInt(progress.remainingJpy)).toString(), "JPY")}</strong> : null}
+          </div>
+          {progress.status === "complete" && <div aria-label="Direct-category budget progress" aria-valuemax={100} aria-valuemin={0} aria-valuenow={progress.fillPercent} className="category-budget-summary-progress" role="progressbar"><span style={{ width: `${progress.fillPercent}%` }} /></div>}
+        </>
+      ) : (
+        <p className="category-summary-note">No expense budgets for this month.</p>
+      )}
     </div>
   );
 }
 
 function ExpenseSummary({ totals }: { totals: MonthlyDashboardTotal[] | null }) {
   if (totals === null) {
-    return <div className="category-summary-card"><p className="category-summary-label">Expenses · native amounts</p><p className="category-summary-value text-muted">Unavailable</p><p className="category-summary-note">Monthly reporting could not be loaded.</p></div>;
+    return <div className="category-summary-card"><p className="category-summary-label">All expenses · native amounts</p><p className="category-summary-value text-muted">Unavailable</p><p className="category-summary-note">Monthly reporting could not be loaded.</p></div>;
   }
 
   const rows = totals.filter((row) => row.kind === "expense");
@@ -111,7 +142,7 @@ function ExpenseSummary({ totals }: { totals: MonthlyDashboardTotal[] | null }) 
 
   return (
     <div className="category-summary-card">
-      <p className="category-summary-label">Expenses · native amounts</p>
+      <p className="category-summary-label">All expenses · native amounts</p>
       <p className="category-summary-value category-native-summary">{nativeLabel}</p>
       <p className="category-summary-note">{coverageLabel}{first?.unresolvedTransactionCount ? ` · ${first.unresolvedTransactionCount} unresolved JPY conversion${first.unresolvedTransactionCount === 1 ? "" : "s"}` : ""}</p>
     </div>
@@ -120,7 +151,7 @@ function ExpenseSummary({ totals }: { totals: MonthlyDashboardTotal[] | null }) 
 
 function CategoryMonthPicker({ monthStart, currentMonthStart }: { monthStart: string; currentMonthStart: string }) {
   return (
-    <form action="/categories" className="category-month-picker" data-draft-ignore="true" method="get">
+    <form action="/categories" className="category-month-picker" data-draft-guard="true" data-draft-ignore="true" method="get">
       <label htmlFor="category-month">Month</label>
       <input id="category-month" max={currentMonthStart.slice(0, 7)} name="month" type="month" defaultValue={monthStart.slice(0, 7)} />
       <button type="submit">Go</button>
@@ -228,22 +259,34 @@ function BudgetDetail({
   rowsAvailable: boolean;
   monthStart: string;
 }) {
+  const period = <p className="category-budget-period">Reporting month · {monthLabel(monthStart)}</p>;
   if (category.kind === "income") {
-    return <section className="category-inspector-budget"><h3>Monthly budget</h3><p>Income categories do not use expense-budget controls.</p></section>;
+    return (
+      <section className="category-inspector-budget category-inspector-budget-primary">
+        <div className="category-inspector-section-heading"><div>{period}<h3>Monthly budget</h3></div><span className="category-status-chip">Income</span></div>
+        <p>Income categories are not budgeted.</p>
+      </section>
+    );
   }
+
   if (!rowsAvailable) {
-    return <section className="category-inspector-budget"><h3>Monthly budget</h3><p role="alert">Budget details are unavailable. Reload before making a change.</p></section>;
+    return (
+      <section className="category-inspector-budget category-inspector-budget-primary">
+        <div className="category-inspector-section-heading"><div>{period}<h3>Monthly budget</h3></div></div>
+        <p className="category-budget-incomplete" role="alert">Budget details are unavailable. Reload before making a change.</p>
+      </section>
+    );
   }
 
   const active = category.archivedAt === null;
   if (!spending || spending.budgetLimitJpy === null) {
     return (
-      <section className="category-inspector-budget">
-        <div className="category-inspector-section-heading"><div><p>Direct assignment</p><h3>Monthly budget</h3></div><span className="category-status-chip">{active ? "Not set" : "Archived"}</span></div>
+      <section className="category-inspector-budget category-inspector-budget-primary">
+        <div className="category-inspector-section-heading"><div>{period}<h3>Monthly budget</h3></div><span className="category-status-chip">{active ? "Not set" : "Archived"}</span></div>
         {active
-          ? <AddBudgetForm budgetedCategoryIds={[]} categories={[category]} draftIgnore monthStart={monthStart} />
+          ? <AddBudgetForm key={`${category.id}:${monthStart}`} budgetedCategoryIds={[]} categories={[category]} monthStart={monthStart} />
           : <p>Archived categories cannot receive a new budget. Existing budgets remain removable.</p>}
-        <p className="category-inspector-note">Whole JPY limit · this category only. Descendants are not included.</p>
+        <p className="category-inspector-note">Whole JPY · this category only.</p>
       </section>
     );
   }
@@ -251,11 +294,12 @@ function BudgetDetail({
   const progress = categoryBudgetProgress(spending);
   if (progress.status === "unbudgeted") return null;
   const incompleteMessage = progress.status === "incomplete"
-    ? `${progress.resolvedJpyTotal !== null ? `At least ${formatMoney(progress.resolvedJpyTotal, "JPY")} has a resolved JPY snapshot. ` : ""}${progress.unresolvedCount} unresolved conversion${progress.unresolvedCount === 1 ? "" : "s"}. Budget progress is incomplete; remaining balance is not shown.`
+    ? `${progress.resolvedJpyTotal !== null ? `At least ${formatMoney(progress.resolvedJpyTotal, "JPY")} resolved · ` : ""}${progress.unresolvedCount > 0 ? `${progress.unresolvedCount} unresolved conversion${progress.unresolvedCount === 1 ? "" : "s"}. ` : "Coverage incomplete. "}Budget progress is incomplete; remaining amount is not shown.`
     : "";
+
   return (
-    <section className="category-inspector-budget">
-      <div className="category-inspector-section-heading"><div><p>Direct assignment</p><h3>Monthly budget</h3></div><span className="category-status-chip">{category.archivedAt ? "Archived" : "Set"}</span></div>
+    <section className="category-inspector-budget category-inspector-budget-primary">
+      <div className="category-inspector-section-heading"><div>{period}<h3>Monthly budget</h3></div><span className="category-status-chip">{category.archivedAt ? "Archived" : "Set"}</span></div>
       {progress.status === "incomplete" ? (
         <p className="category-budget-incomplete">{incompleteMessage}</p>
       ) : (
@@ -267,9 +311,8 @@ function BudgetDetail({
           {progress.status === "complete" && <div aria-label={`${category.name} budget progress`} aria-valuemax={100} aria-valuemin={0} aria-valuenow={progress.fillPercent} className="category-inspector-progress" role="progressbar"><span style={{ width: `${progress.fillPercent}%` }} /></div>}
         </>
       )}
-      <BudgetEditor categoryId={category.id} categoryName={category.name} draftIgnore editable={active} limitJpy={spending.budgetLimitJpy} monthStart={monthStart} />
-      {!active && <p className="category-inspector-note">This archived category’s budget can be removed but not edited.</p>}
-      <p className="category-inspector-note">Whole JPY limit · exact category only. No rollup, rollover, or inherited budgets.</p>
+      <BudgetEditor key={`${category.id}:${monthStart}`} categoryId={category.id} categoryName={category.name} editable={active} limitJpy={spending.budgetLimitJpy} monthStart={monthStart} />
+      {!active && <p className="category-inspector-note">Archived budgets can be removed but not edited.</p>}
     </section>
   );
 }
@@ -303,7 +346,7 @@ function CategoryInspector({
         {status}
         {categories === null
           ? <p className="category-unavailable-note" role="alert">Categories are unavailable. Reload before creating a category.</p>
-          : <section className="category-inspector-section"><CategoryCreateForm categories={categories} returnTo={closeHref} /></section>}
+          : <section className="category-inspector-section"><CategoryCreateForm categories={categories} key={monthStart} returnTo={closeHref} /></section>}
       </div>
     );
   }
@@ -335,12 +378,11 @@ function CategoryInspector({
     <div className="category-inspector-scroll">
       <header className="category-inspector-header"><div><p>{category.kind === "expense" ? "Expense category" : "Income category"}{category.archivedAt ? " · archived" : ""}</p><h2 data-inspector-heading tabIndex={-1}>{category.name}</h2></div><Link aria-label="Close category inspector" className="category-inspector-close" data-confirm-discard="true" href={closeHref} scroll={false}><span aria-hidden="true">×</span></Link></header>
       {status}
-      <section className="category-inspector-section category-editor-section">
-        <div className="category-inspector-section-heading"><div><p>Category details</p><h3>{parentName ? `${parentName} / ${category.name}` : category.name}</h3></div>{category.archivedAt && <span className="category-status-chip">Archived</span>}</div>
-        <ul><CategoryRow category={category} parentName={parentName} returnTo={returnTo} /></ul>
-      </section>
       <BudgetDetail category={category} monthStart={monthStart} rowsAvailable={categoryRows !== null} spending={spendingById.get(category.id)} />
-      <section className="category-inspector-section category-inspector-note-block"><p>Budgets apply only to posted expenses assigned directly to this exact category. Parent categories do not include child spending.</p></section>
+      <details className="category-inspector-section category-settings" key={`${category.id}:${monthStart}`}>
+        <summary><span>Category settings</span><span className="category-settings-hint">Rename or archive</span></summary>
+        <ul><CategoryRow category={category} key={`${category.id}:${monthStart}`} parentName={parentName} returnTo={returnTo} /></ul>
+      </details>
     </div>
   );
 }
@@ -382,7 +424,7 @@ function CategoriesList({
             {categoryRows === null && <p className="category-reporting-alert" role="alert">Monthly category spending and budgets are unavailable. Category management remains available.</p>}
             <CategorySection categoryById={categoryById} categories={categories} kind="expense" monthStart={monthStart} selectedId={selectedId} spendingAvailable={categoryRows !== null} spendingById={spendingById} />
 <CategorySection categoryById={categoryById} categories={categories} kind="income" monthStart={monthStart} selectedId={selectedId} spendingAvailable={categoryRows !== null} spendingById={spendingById} />
-            <p className="category-list-footnote">Expense budgets use direct category assignment only. Income categories do not have expense-budget controls.</p>
+            <p className="category-list-footnote">Budgets use direct expense assignment. Income categories are not budgeted.</p>
           </>
         )}
       </div>

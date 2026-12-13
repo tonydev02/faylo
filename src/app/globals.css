@@ -468,14 +468,14 @@ button:disabled {
   overflow-wrap: anywhere;
   margin-top: 5px;
   color: #f1f4f1;
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 20px;
+  font-weight: 650;
   line-height: 1.35;
   font-variant-numeric: tabular-nums;
 }
 
 .category-native-summary {
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.45;
 }
 
@@ -484,6 +484,49 @@ button:disabled {
   color: #929b95;
   font-size: 10px;
   line-height: 1.45;
+}
+
+.category-budget-summary-copy {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 10px;
+  margin-top: 8px;
+  color: #c8d2cb;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.category-budget-summary-copy strong {
+  color: #a8d8ba;
+  font-weight: 600;
+}
+
+.category-budget-summary-progress {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #303a33;
+  margin-top: 7px;
+}
+
+.category-budget-summary-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #7ec6a2;
+}
+
+.category-budget-summary-warning {
+  color: #e7b9a7;
+}
+
+.category-budget-period {
+  color: #a3ada6;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .category-list-scroll {
@@ -723,6 +766,63 @@ button:disabled {
   padding: 17px 0;
 }
 
+.category-inspector-budget-primary {
+  border: 1px solid #303a33;
+  border-radius: 14px;
+  background: #171918;
+  margin: 14px 0;
+  padding: 15px;
+}
+
+.category-inspector-budget-primary .category-budget-progress-copy {
+  color: #d5ded8;
+  font-size: 13px;
+}
+
+.category-settings {
+  border-bottom: 0;
+  padding: 0 2px;
+}
+
+.category-settings > summary {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  list-style: none;
+  color: #e8ede9;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.category-settings > summary::-webkit-details-marker {
+  display: none;
+}
+
+.category-settings > summary::after {
+  content: "+";
+  color: #a8d8ba;
+  font-size: 17px;
+  font-weight: 400;
+}
+
+.category-settings[open] > summary::after {
+  content: "−";
+}
+
+.category-settings-hint {
+  margin-left: auto;
+  color: #929b95;
+  font-size: 10px;
+  font-weight: 400;
+}
+
+.category-settings > ul {
+  padding-bottom: 12px;
+}
+
 .category-inspector-section-heading {
   display: flex;
   align-items: flex-start;
@@ -933,15 +1033,15 @@ button:disabled {
   }
 
   .category-summary-value {
-    font-size: 13px;
+    font-size: 16px;
   }
 
   .category-native-summary {
-    font-size: 10px;
+    font-size: 13px;
   }
 
   .category-summary-note {
-    font-size: 9px;
+    font-size: 10px;
   }
 
   .category-list-scroll {
