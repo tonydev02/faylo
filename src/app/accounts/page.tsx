@@ -58,7 +58,7 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
   const [result, query] = await Promise.all([listAccounts(owner.id), searchParams]);
 
   return (
-    <AppShell activeSection="accounts" email={owner.email}>
+    <AppShell activeSection="accounts" accountShortcuts={result.ok ? result.value : null} email={owner.email} ownerId={owner.id}>
       <div className="space-y-8 sm:space-y-10">
         <header className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
           <div>

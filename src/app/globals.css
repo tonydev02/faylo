@@ -62,15 +62,16 @@ button:disabled {
 
 .nav-item {
   display: flex;
-  min-height: 46px;
+  min-height: 44px;
   align-items: center;
-  gap: 12px;
+  gap: 11px;
   border: 1px solid transparent;
-  border-radius: 14px;
-  padding: 0 13px;
+  border-radius: 10px;
+  padding: 0 11px;
   color: #a3aaa6;
-  font-size: 13px;
+  font-size: 14px;
   text-align: left;
+  text-decoration: none;
   transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
 }
 
@@ -84,34 +85,126 @@ button:disabled {
   color: #80c7a2;
 }
 
-.nav-item-disabled {
-  width: 100%;
-  background: transparent;
-  color: #a3aaa6;
-}
-
 .nav-item-mobile {
-  min-height: 55px;
+  min-height: 60px;
   flex-direction: column;
   justify-content: center;
-  gap: 4px;
-  border-radius: 12px;
+  gap: 3px;
+  border-radius: 10px;
   padding: 4px 2px;
-  font-size: 12px;
+  font-size: 13px;
 }
 
-.nav-soon {
-  margin-left: auto;
-  border-radius: 999px;
-  background: #202020;
-  padding: 3px 7px;
+.skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 50;
+  transform: translateY(-150%);
+  border: 1px solid #80c7a2;
+  border-radius: 8px;
+  background: #171717;
+  padding: 10px 14px;
+  color: #f1f3f2;
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.skip-link:focus {
+  transform: translateY(0);
+}
+
+.account-shortcut-group {
   color: #a3aaa6;
-  font-size: 11px;
+}
+
+.account-shortcut-heading {
+  display: flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-radius: 8px;
+  padding: 0 8px;
+  color: #a3aaa6;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  list-style: none;
+}
+
+.account-shortcut-heading::-webkit-details-marker {
+  display: none;
+}
+
+.account-shortcut-heading::after {
+  width: 6px;
+  height: 6px;
+  margin-left: auto;
+  border-right: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  content: "";
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform 160ms ease;
+}
+
+.account-shortcut-group:not([open]) .account-shortcut-heading::after {
+  transform: rotate(-45deg);
+}
+
+.account-shortcut {
+  display: block;
+  min-height: 48px;
+  border-radius: 8px;
+  padding: 6px 8px;
+  color: #a3aaa6;
+  font-size: 13px;
+  text-decoration: none;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.account-shortcut-content {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.account-shortcut-name {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: inherit;
+  font-size: 13px;
+  line-height: 1rem;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.account-shortcut-balance {
+  display: block;
+  color: #f1f3f2;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  line-height: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.account-shortcut:hover {
+  background: #202020;
+  color: #f1f3f2;
+}
+
+.account-shortcut:focus-visible,
+.account-shortcut-heading:focus-visible {
+  outline: 2px solid #80c7a2;
+  outline-offset: 2px;
 }
 
 .mobile-nav-shell {
   padding-bottom: max(8px, env(safe-area-inset-bottom));
 }
+
 
 @media (prefers-reduced-motion: reduce) {
   *,

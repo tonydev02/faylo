@@ -48,7 +48,7 @@ export default async function TransactionDetailPage({
   const today = tokyoDateToday();
 
   return (
-    <AppShell activeSection="transactions" email={owner.email}>
+    <AppShell activeSection="transactions" email={owner.email} ownerId={owner.id}>
       <div className="mx-auto max-w-[900px] space-y-7">
         <Link className="inline-flex min-h-11 items-center text-[13px] font-medium text-muted underline underline-offset-4 transition-colors hover:text-ink" href="/transactions">Back to transactions</Link>
 

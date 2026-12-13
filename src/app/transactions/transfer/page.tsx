@@ -17,7 +17,7 @@ export default async function AccountTransferPage() {
   const accounts = setup?.accounts.filter((account) => account.status === "active") ?? [];
 
   return (
-    <AppShell activeSection="transactions" email={owner.email}>
+    <AppShell activeSection="transactions" accountShortcuts={setup?.accounts ?? null} email={owner.email} ownerId={owner.id} showAddTransaction={false}>
       <div className="mx-auto max-w-[820px] space-y-7">
         <header>
           <Link className="inline-flex min-h-11 items-center text-[13px] font-medium text-muted underline underline-offset-4 transition-colors hover:text-ink" href="/transactions">Back to transactions</Link>

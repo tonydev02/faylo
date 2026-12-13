@@ -1,8 +1,10 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { signOut } from "@/lib/auth/actions";
+import { formatEffectiveBalance } from "@/lib/accounts/presentation";
+import { listAccounts, type TrackedAccount } from "@/lib/accounts/repository";
 
-type IconName = "mark" | "overview" | "activity" | "accounts" | "insights" | "settings" | "arrow" | "shield" | "spark";
+type IconName = "mark" | "overview" | "activity" | "accounts" | "categories" | "insights" | "settings" | "arrow" | "plus" | "shield" | "spark";
 
 const iconPaths: Record<IconName, ReactNode> = {
   mark: (
@@ -27,6 +29,14 @@ const iconPaths: Record<IconName, ReactNode> = {
       <path d="M3.5 9h17M7.5 15h3" />
     </>
   ),
+  categories: (
+    <>
+      <rect x="4" y="4" width="6" height="6" rx="1.5" />
+      <rect x="14" y="4" width="6" height="6" rx="1.5" />
+      <rect x="4" y="14" width="6" height="6" rx="1.5" />
+      <rect x="14" y="14" width="6" height="6" rx="1.5" />
+    </>
+  ),
   insights: (
     <>
       <path d="M4 19.5V12m5 7.5V6m5 13.5v-5m5 5V9" />
@@ -40,6 +50,7 @@ const iconPaths: Record<IconName, ReactNode> = {
     </>
   ),
   arrow: <path d="M5 12h14m-6-6 6 6-6 6" />,
+  plus: <path d="M12 5v14m-7-7h14" />,
   shield: (
     <>
       <path d="M12 3.5 19 6v5.3c0 4.2-2.9 7.4-7 9.2-4.1-1.8-7-5-7-9.2V6l7-2.5Z" />
@@ -71,22 +82,22 @@ export function Icon({ name, className = "" }: { name: IconName; className?: str
   );
 }
 
-type AppSection = "overview" | "accounts" | "transactions";
+type AppSection = "overview" | "accounts" | "transactions" | "categories";
 
-const navigationItems: { label: string; icon: IconName; href?: string; section?: AppSection }[] = [
-  { label: "Overview", icon: "overview", href: "/", section: "overview" },
-  { label: "Activity", icon: "activity", href: "/transactions", section: "transactions" },
+const navigationItems: { label: string; icon: IconName; href: string; section: AppSection }[] = [
+  { label: "Dashboard", icon: "overview", href: "/", section: "overview" },
+  { label: "Transactions", icon: "activity", href: "/transactions", section: "transactions" },
   { label: "Accounts", icon: "accounts", href: "/accounts", section: "accounts" },
-  { label: "Insights", icon: "insights" },
+  { label: "Categories", icon: "categories", href: "/transactions/categories", section: "categories" },
 ];
 
 function Brand() {
   return (
-    <Link aria-label="Faylo overview" className="inline-flex items-center gap-3" href="/">
-      <span className="flex size-10 items-center justify-center rounded-2xl bg-forest text-mint">
-        <Icon className="size-6" name="mark" />
+    <Link aria-label="Faylo dashboard" className="inline-flex items-center gap-2.5" href="/">
+      <span className="flex size-9 items-center justify-center rounded-xl bg-forest text-mint">
+        <Icon className="size-[21px]" name="mark" />
       </span>
-      <span className="text-[21px] font-semibold tracking-[-0.055em] text-ink">faylo</span>
+      <span className="text-[20px] font-semibold tracking-[-0.05em] text-ink">Faylo</span>
     </Link>
   );
 }
@@ -94,31 +105,19 @@ function Brand() {
 function Navigation({ mobile = false, activeSection }: { mobile?: boolean; activeSection: AppSection }) {
   return (
     <nav aria-label={mobile ? "Mobile primary navigation" : "Primary navigation"}>
-      <ul className={mobile ? "grid grid-cols-4 gap-1" : "space-y-1.5"}>
+      <ul className={mobile ? "grid grid-cols-4 gap-1" : "space-y-1"}>
         {navigationItems.map((item) => {
           const active = item.section === activeSection;
-          const className = `${mobile ? "nav-item nav-item-mobile" : "nav-item"}${active ? " nav-item-active" : ""}`;
-
           return (
-            <li key={item.label}>
-              {item.href ? (
-                <Link aria-current={active ? "page" : undefined} className={className} href={item.href}>
-                  <Icon className="size-[19px] shrink-0" name={item.icon} />
-                  <span>{item.label}</span>
-                </Link>
-              ) : (
-                <button
-                  aria-label={`${item.label}, coming soon`}
-                  className={`${mobile ? "nav-item nav-item-mobile" : "nav-item"} nav-item-disabled`}
-                  disabled
-                  title="Coming soon"
-                  type="button"
-                >
-                  <Icon className="size-[19px] shrink-0" name={item.icon} />
-                  <span>{item.label}</span>
-                  {!mobile && <span className="nav-soon">Soon</span>}
-                </button>
-              )}
+            <li key={item.section}>
+              <Link
+                aria-current={active ? "page" : undefined}
+                className={`${mobile ? "nav-item nav-item-mobile" : "nav-item"}${active ? " nav-item-active" : ""}`}
+                href={item.href}
+              >
+                <Icon className="size-[18px] shrink-0" name={item.icon} />
+                <span>{item.label}</span>
+              </Link>
             </li>
           );
         })}
@@ -127,58 +126,140 @@ function Navigation({ mobile = false, activeSection }: { mobile?: boolean; activ
   );
 }
 
-export function AppShell({
+function AccountShortcutGroup({ title, accounts }: { title: string; accounts: TrackedAccount[] }) {
+  if (accounts.length === 0) return null;
+
+  return (
+    <details className="account-shortcut-group" open>
+      <summary className="account-shortcut-heading">
+        <span>{title}</span>
+        <span className="rounded-md bg-raised px-1.5 py-0.5 text-[12px] tabular-nums text-muted">{accounts.length}</span>
+      </summary>
+      <ul className="mt-1 space-y-0.5">
+        {accounts.map((account) => (
+          <li key={account.id}>
+            <Link
+              aria-label={`Open ${account.name}, ${formatEffectiveBalance(account.balance, account.currencyCode)}`}
+              className="account-shortcut"
+              href={`/accounts/${account.id}`}
+              title={account.name}
+            >
+              <span className="account-shortcut-content">
+                <span className="account-shortcut-name">{account.name}</span>
+                <span className="account-shortcut-balance">{formatEffectiveBalance(account.balance, account.currencyCode)}</span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+function AccountShortcuts({ accounts }: { accounts: TrackedAccount[] | null }) {
+  if (accounts === null) {
+    return <p className="px-3 py-3 text-[13px] leading-5 text-muted">Account shortcuts are unavailable.</p>;
+  }
+
+  const active = accounts.filter((account) => account.status === "active");
+  const bankAndCash = active.filter((account) => account.accountKind === "bank" || account.accountKind === "cash");
+  const investments = active.filter((account) => account.accountKind === "investment");
+
+  if (active.length === 0) {
+    return (
+      <div className="px-3 py-3">
+        <p className="text-[13px] text-muted">No active accounts</p>
+        <Link className="mt-1 inline-flex min-h-10 items-center text-[13px] font-medium text-mint underline underline-offset-4" href="/accounts/new">Add an account</Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-2">
+      <AccountShortcutGroup accounts={bankAndCash} title="Bank & cash" />
+      <AccountShortcutGroup accounts={investments} title="Investment ledger" />
+    </div>
+  );
+}
+
+function WorkspaceTitle({ activeSection }: { activeSection: AppSection }) {
+  const labels: Record<AppSection, string> = {
+    overview: "Dashboard",
+    transactions: "Transactions",
+    accounts: "Accounts",
+    categories: "Categories",
+  };
+
+  return (
+    <p className="hidden text-[13px] font-medium text-muted lg:block">
+      Faylo <span className="mx-2 text-border">/</span><span className="text-ink">{labels[activeSection]}</span>
+    </p>
+  );
+}
+
+export async function AppShell({
   children,
   email,
+  ownerId,
+  accountShortcuts,
   activeSection = "overview",
+  showAddTransaction = true,
 }: {
   children: ReactNode;
   email: string | null;
+  ownerId: string;
+  accountShortcuts?: TrackedAccount[] | null;
   activeSection?: AppSection;
+  showAddTransaction?: boolean;
 }) {
+  const accountResult = accountShortcuts === undefined ? await listAccounts(ownerId) : null;
+  const accounts = accountShortcuts !== undefined
+    ? accountShortcuts
+    : accountResult?.ok
+      ? accountResult.value
+      : null;
+
   return (
     <div className="min-h-screen bg-canvas text-ink">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[264px] flex-col border-r border-border bg-chrome px-5 pb-5 pt-7 lg:flex">
-        <Brand />
-        <div className="mt-11 flex items-center justify-between px-3">
-          <span className="text-[12px] font-medium text-muted">Workspace</span>
-          <span className="rounded-full border border-border bg-raised px-2.5 py-1 text-[11px] font-medium text-muted">Private</span>
+      <a className="skip-link" href="#main-content">Skip to main content</a>
+
+      <aside className="app-sidebar fixed inset-y-0 left-0 z-30 hidden w-[240px] flex-col border-r border-border bg-chrome lg:flex">
+        <div className="px-5 pt-6">
+          <Brand />
         </div>
-        <div className="mt-4">
+        <div className="px-3 pt-8">
+          <p className="mb-3 px-3 text-[12px] font-medium text-muted">Workspace</p>
           <Navigation activeSection={activeSection} />
         </div>
-        <div className="mt-auto space-y-5">
-          <button className="nav-item nav-item-disabled w-full" disabled title="Coming soon" type="button">
-            <Icon className="size-[19px] shrink-0" name="settings" />
-            <span>Settings</span>
-            <span className="nav-soon">Soon</span>
-          </button>
-          <div className="rounded-2xl border border-border bg-surface p-4">
-            <div className="flex items-center gap-2 text-[12px] font-medium text-muted">
-              <span className="size-1.5 rounded-full bg-mint" />
-              Verified identity
-            </div>
-            <p className="mt-2 text-[12px] leading-5 text-muted">Server-verified access for the approved Google account.</p>
-          </div>
-          <p className="px-1 text-[12px] text-muted">Faylo · Private workspace</p>
+        <div className="my-5 border-t border-border" />
+        <div className="min-h-0 flex-1 overflow-y-auto px-3">
+          <p className="mb-2 px-3 text-[12px] font-medium text-muted">Accounts</p>
+          <AccountShortcuts accounts={accounts} />
         </div>
       </aside>
 
-      <div className="lg:pl-[264px]">
-        <header className="sticky top-0 z-20 border-b border-border bg-chrome">
-          <div className="mx-auto flex h-[72px] max-w-[1440px] items-center justify-between px-5 sm:px-8 lg:px-10">
+      <div className="lg:pl-[240px]">
+        <header className="app-header sticky top-0 z-20 border-b border-border bg-chrome">
+          <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
             <div className="lg:hidden">
               <Brand />
             </div>
-            <p className="hidden text-[13px] text-muted lg:block">
-              Your space <span className="mx-2 text-muted/70">/</span> <span className="text-ink/85">{activeSection === "accounts" ? "Accounts" : activeSection === "transactions" ? "Activity" : "Overview"}</span>
-            </p>
-            <div className="flex items-center gap-2 sm:gap-3">
-              <span className="hidden max-w-[260px] truncate text-[12px] text-muted sm:inline" title={email ?? undefined}>
-                Signed in · {email ?? "Owner"}
-              </span>
+            <WorkspaceTitle activeSection={activeSection} />
+            <div className="ml-auto flex shrink-0 items-center gap-2">
+              {showAddTransaction && (
+                <Link
+                  aria-label="Add transaction"
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-mint px-3.5 text-[14px] font-semibold text-canvas transition-colors hover:bg-[#a0d8b8] sm:px-4"
+                  href="/transactions/new"
+                >
+                  <Icon className="size-4" name="plus" />
+                  <span className="hidden sm:inline">Add transaction</span>
+                  <span className="sm:hidden">Add</span>
+                </Link>
+              )}
+              <span className="hidden max-w-[220px] truncate text-[12px] text-muted xl:inline" title={email ?? undefined}>{email ?? "Owner"}</span>
               <form action={signOut}>
-                <button className="inline-flex min-h-11 items-center rounded-xl border border-border bg-surface px-3 text-[12px] font-medium text-ink transition-colors hover:bg-raised" type="submit">
+                <button className="inline-flex min-h-11 items-center rounded-lg border border-border px-3 text-[13px] font-medium text-muted transition-colors hover:bg-raised hover:text-ink" type="submit">
                   Sign out
                 </button>
               </form>
@@ -186,14 +267,15 @@ export function AppShell({
           </div>
         </header>
 
-        <main id="overview" className="mx-auto min-h-[calc(100vh-72px)] max-w-[1440px] px-5 pb-28 pt-8 sm:px-8 sm:pt-10 md:pb-16 lg:px-10 lg:pt-12">
+        <main id="main-content" tabIndex={-1} className="mx-auto min-h-[calc(100vh-64px)] max-w-[1440px] px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-7 sm:px-6 sm:pt-8 lg:px-8 lg:pb-16 lg:pt-10">
           {children}
         </main>
       </div>
 
-      <div className="mobile-nav-shell fixed inset-x-0 bottom-0 z-30 border-t border-border bg-chrome px-3 pt-2 lg:hidden">
+      <div className="mobile-nav-shell fixed inset-x-0 bottom-0 z-30 border-t border-border bg-chrome px-2 pt-1.5 lg:hidden">
         <Navigation activeSection={activeSection} mobile />
       </div>
     </div>
   );
 }
+
