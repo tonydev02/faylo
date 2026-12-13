@@ -792,11 +792,24 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
 
   await page.goto("/transactions");
   const listScroll = page.locator("[data-master-list-scroll]");
-  const initialScroll = await listScroll.evaluate((element) => {
+  const scrollDiagnostics = await listScroll.evaluate((element) => {
     element.scrollTop = 160;
-    return element.scrollTop;
+    const rect = element.getBoundingClientRect();
+    return {
+      initialScroll: element.scrollTop,
+      clientHeight: element.clientHeight,
+      scrollHeight: element.scrollHeight,
+      overflowY: getComputedStyle(element).overflowY,
+      rectHeight: rect.height,
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+      rows: element.querySelectorAll("[data-master-item-id]").length,
+      totalCount: document.querySelector(".transaction-list-title-row p")?.textContent ?? null,
+    };
   });
-  assert.ok(initialScroll > 0, "transaction list should have a scrollable history");
+  assert.ok(scrollDiagnostics.rows >= 40, `pagination fixture should render enough rows: ${JSON.stringify(scrollDiagnostics)}`);
+  assert.ok(scrollDiagnostics.scrollHeight > scrollDiagnostics.clientHeight, `transaction list should overflow its viewport: ${JSON.stringify(scrollDiagnostics)}`);
+  const initialScroll = scrollDiagnostics.initialScroll;
+  assert.ok(initialScroll > 0, `transaction list should have a scrollable history: ${JSON.stringify(scrollDiagnostics)}`);
   await page.getByRole("link", { name: "Add transaction" }).click();
   await page.getByLabel("Amount", { exact: true }).fill("25");
   await page.getByLabel("Category").selectOption({ label: "Transit" });
