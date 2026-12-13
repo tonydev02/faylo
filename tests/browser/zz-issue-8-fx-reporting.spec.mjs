@@ -217,7 +217,7 @@ test("Issue 8 historical FX reporting is authenticated, exact, auditable, and re
   await page.getByLabel("Why are you overriding the reporting rate?").fill("Synthetic browser override; not a real transfer or settlement rate.");
   await expect(page.getByText(/Preview · 10\.01 USD × 151\.25 = ¥1,514 JPY/)).toBeVisible();
   await page.getByRole("button", { name: "Save manual reporting rate" }).click();
-  await expect(page).toHaveURL(new RegExp(`/transactions/${resolvedId}\\?fx=updated$`));
+  await expect(page).toHaveURL(new RegExp(`/transactions\\?selected=${resolvedId}&fx=updated$`));
   await expect(page.getByRole("status")).toContainText("Manual reporting rate saved as a new immutable FX revision.");
   await expect(reportingPanel.getByText("¥1,514", { exact: true }).first()).toBeVisible();
 
