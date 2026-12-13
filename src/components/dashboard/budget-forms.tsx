@@ -16,10 +16,12 @@ export function AddBudgetForm({
   monthStart,
   categories,
   budgetedCategoryIds,
+  draftIgnore = false,
 }: {
   monthStart: string;
   categories: TransactionCategory[];
   budgetedCategoryIds: string[];
+  draftIgnore?: boolean;
 }) {
   const [state, formAction, pending] = useActionState(saveCategoryBudgetAction, INITIAL_STATE);
   const budgeted = new Set(budgetedCategoryIds);
@@ -28,7 +30,7 @@ export function AddBudgetForm({
   if (availableCategories.length === 0) return <p className="text-[13px] leading-5 text-muted">Every active expense category already has a budget for this month.</p>;
 
   return (
-    <form action={formAction} className="mt-4 grid gap-3 rounded-2xl border border-border bg-canvas/45 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(130px,0.7fr)_auto] sm:items-end">
+    <form action={formAction} className="mt-4 grid gap-3 rounded-2xl border border-border bg-canvas/45 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(130px,0.7fr)_auto] sm:items-end" data-draft-ignore={draftIgnore ? "true" : undefined}>
       <input name="monthStart" type="hidden" value={monthStart} />
       <div>
         <label className="account-field-label" htmlFor="new-budget-category">Expense category</label>
@@ -55,17 +57,19 @@ export function BudgetEditor({
   monthStart,
   limitJpy,
   editable,
+  draftIgnore = false,
 }: {
   categoryId: string;
   categoryName: string;
   monthStart: string;
   limitJpy: string;
   editable: boolean;
+  draftIgnore?: boolean;
 }) {
   const [state, formAction, pending] = useActionState(saveCategoryBudgetAction, INITIAL_STATE);
   const inputId = `budget-limit-${categoryId}`;
   return (
-    <form action={formAction} className="mt-3 grid gap-2 sm:grid-cols-[minmax(130px,190px)_auto_auto] sm:items-end">
+    <form action={formAction} className="mt-3 grid gap-2 sm:grid-cols-[minmax(130px,190px)_auto_auto] sm:items-end" data-draft-ignore={draftIgnore ? "true" : undefined}>
       <input name="categoryId" type="hidden" value={categoryId} />
       <input name="monthStart" type="hidden" value={monthStart} />
       <div>

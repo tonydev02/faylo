@@ -88,7 +88,7 @@ const navigationItems: { label: string; icon: IconName; href: string; section: A
   { label: "Dashboard", icon: "overview", href: "/", section: "overview" },
   { label: "Transactions", icon: "activity", href: "/transactions", section: "transactions" },
   { label: "Accounts", icon: "accounts", href: "/accounts", section: "accounts" },
-  { label: "Categories", icon: "categories", href: "/transactions/categories", section: "categories" },
+  { label: "Categories", icon: "categories", href: "/categories", section: "categories" },
 ];
 
 function Brand() {

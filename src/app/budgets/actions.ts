@@ -31,6 +31,7 @@ export async function saveCategoryBudgetAction(
     const result = await removeCategoryBudget(owner.id, parsed.categoryId, parsed.monthStart);
     if (!result.ok) return failure("The budget could not be removed. Reload and try again.");
     revalidatePath("/");
+    revalidatePath("/categories");
     return { kind: "success", message: "Budget removed." };
   }
 
@@ -50,5 +51,6 @@ export async function saveCategoryBudgetAction(
       : "The budget could not be saved. Reload and try again.");
   }
   revalidatePath("/");
+  revalidatePath("/categories");
   return { kind: "success", message: "Budget saved." };
 }

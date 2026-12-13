@@ -10,6 +10,11 @@ async function capture(page, filename, fullPage = true) {
   await mkdir(path.dirname(outputPath), { recursive: true });
   await page.screenshot({ fullPage, path: outputPath });
 }
+async function captureIssue36(page, filename, fullPage = true) {
+  const outputPath = path.resolve(process.cwd(), "artifacts/issue-36", filename);
+  await mkdir(path.dirname(outputPath), { recursive: true });
+  await page.screenshot({ fullPage, path: outputPath });
+}
 async function expectWorkspaceAction(page, key, value, expectedQuery = {}) {
   await expect.poll(() => {
     const url = new URL(page.url());
@@ -66,6 +71,28 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(trackedAssets.getByText(/as of/).first()).toBeVisible();
   await expect(page.getByText("Insufficient tracking history.", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Spending report" }).getByText("No recorded spending; tracking history is insufficient to confirm zero activity.", { exact: true })).toBeVisible();
+  await page.goto("/categories");
+  const emptyCategoryList = page.getByRole("region", { name: "Category list" });
+  await expect(emptyCategoryList.getByRole("heading", { name: "No categories yet" })).toBeVisible();
+  await captureIssue36(page, "categories-empty-desktop.png");
+  await page.goto("/categories?month=2000-01");
+  await expect(page.locator(".category-summary-card").filter({ hasText: "Expenses · native amounts" })).toContainText("Insufficient tracking history");
+  await captureIssue36(page, "categories-incomplete-history-desktop.png");
+
+  const emptyCategoryMobileContext = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 1,
+    isMobile: true,
+    hasTouch: true,
+    storageState: path.resolve(process.cwd(), AUTH_STATE_PATH),
+  });
+  const emptyCategoryMobile = await emptyCategoryMobileContext.newPage();
+  await emptyCategoryMobile.goto("/categories?month=2000-01");
+  await expect(emptyCategoryMobile.getByRole("heading", { name: "No categories yet" })).toBeVisible();
+  const emptyCategoryDimensions = await emptyCategoryMobile.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, viewportWidth: window.innerWidth }));
+  assert.ok(emptyCategoryDimensions.scrollWidth <= emptyCategoryDimensions.viewportWidth, `empty category layout overflows by ${emptyCategoryDimensions.scrollWidth - emptyCategoryDimensions.viewportWidth}px`);
+  await captureIssue36(emptyCategoryMobile, "categories-empty-incomplete-mobile.png", false);
+  await emptyCategoryMobileContext.close();
   await page.goto("/");
 
   await page.goto("/transactions/new");
@@ -130,6 +157,77 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(categoryBudgets.getByText("Budget saved.", { exact: true })).toBeVisible();
   await expect(categoryBudgets.getByText(/¥1,200 of ¥2,000 · 60\.00%/)).toBeVisible();
   await expect(categoryBudgets.getByRole("progressbar", { name: "Food budget progress" })).toHaveAttribute("aria-valuenow", "60");
+
+  const categoryMonth = economicDate.slice(0, 7);
+  await page.goto(`/categories?month=${categoryMonth}`);
+  const categoryWorkspaceList = page.getByRole("region", { name: "Category list" });
+  await expect(categoryWorkspaceList.locator(".category-section h2").nth(0)).toContainText("Expenses");
+  await expect(categoryWorkspaceList.locator(".category-section h2").nth(1)).toContainText("Income");
+  await expect(categoryWorkspaceList.locator(".category-summary-card").filter({ hasText: "Direct-category budgets" })).toContainText("¥2,000");
+  await expect(categoryWorkspaceList.locator(".category-list-row").filter({ hasText: "Food" })).toBeVisible();
+  await captureIssue36(page, "categories-populated-desktop.png");
+
+  await categoryWorkspaceList.locator(".category-list-row").filter({ hasText: "Food" }).click();
+  const categoryInspector = page.getByRole("complementary", { name: "Category inspector" });
+  await expect(categoryInspector.getByRole("heading", { name: "Food", exact: true }).first()).toBeVisible();
+  const foodBudgetInput = categoryInspector.getByLabel("Food monthly limit in JPY");
+  await expect(foodBudgetInput).toHaveValue("2000");
+  await captureIssue36(page, "categories-selected-budget-editing-desktop.png");
+
+  await foodBudgetInput.fill("2200");
+  await categoryInspector.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(categoryInspector.getByText("Budget saved.", { exact: true })).toBeVisible();
+  await expect(foodBudgetInput).toHaveValue("2200");
+  await foodBudgetInput.fill("2000");
+  await categoryInspector.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(categoryInspector.getByText("Budget saved.", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/categories\\?month=${categoryMonth}&selected=[0-9a-f-]+`));
+  await categoryInspector.getByRole("link", { name: "Close category inspector" }).click();
+  await expect(page).not.toHaveURL(/selected=/);
+
+  await page.getByRole("link", { name: "Add category", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Add a category", exact: true })).toBeVisible();
+  await captureIssue36(page, "categories-create-desktop.png");
+  await page.getByLabel("Category name").fill("Synthetic Home");
+  await page.getByRole("button", { name: "Add category" }).click();
+  await expect.poll(() => {
+    const url = new URL(page.url());
+    return url.pathname === "/categories" && url.searchParams.get("month") === categoryMonth && url.searchParams.get("categoryCreated") === "1";
+  }).toBe(true);
+  await expect(page.getByRole("link", { name: /Synthetic Home/ })).toBeVisible();
+
+  await page.getByRole("link", { name: "Add category", exact: true }).click();
+  await page.getByLabel("Category name").fill("Synthetic Redirect Guard");
+  await page.locator('input[name="returnTo"]').evaluate((input) => { input.value = "https://external.invalid/"; });
+  await page.getByRole("button", { name: "Add category" }).click();
+  await expect(page).toHaveURL(/\/transactions\/categories\?categoryCreated=1$/);
+  await expect(page.getByRole("heading", { name: "Categories and payment methods" })).toBeVisible();
+
+  const categoryMobileContext = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 1,
+    isMobile: true,
+    hasTouch: true,
+    storageState: path.resolve(process.cwd(), AUTH_STATE_PATH),
+  });
+  const categoryMobile = await categoryMobileContext.newPage();
+  await categoryMobile.goto(`/categories?month=${categoryMonth}`);
+  await expect(categoryMobile.getByRole("region", { name: "Category list" }).getByRole("heading", { name: /Categories/ })).toBeVisible();
+  const categoryMobileDimensions = await categoryMobile.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, viewportWidth: window.innerWidth }));
+  assert.ok(categoryMobileDimensions.scrollWidth <= categoryMobileDimensions.viewportWidth, `categories mobile layout overflows by ${categoryMobileDimensions.scrollWidth - categoryMobileDimensions.viewportWidth}px`);
+  await captureIssue36(categoryMobile, "categories-populated-mobile.png", false);
+  await categoryMobile.locator(".category-list-row").filter({ hasText: "Food" }).click();
+  const categoryMobileInspector = categoryMobile.getByRole("complementary", { name: "Category inspector" });
+  await expect(categoryMobileInspector.getByLabel("Food monthly limit in JPY")).toHaveValue("2000");
+  await captureIssue36(categoryMobile, "categories-selected-mobile.png", false);
+  const selectedCategoryDimensions = await categoryMobile.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, viewportWidth: window.innerWidth }));
+  assert.ok(selectedCategoryDimensions.scrollWidth <= selectedCategoryDimensions.viewportWidth, `selected category mobile layout overflows by ${selectedCategoryDimensions.scrollWidth - selectedCategoryDimensions.viewportWidth}px`);
+  await categoryMobileInspector.locator(".category-inspector-budget").scrollIntoViewIfNeeded();
+  await captureIssue36(categoryMobile, "categories-budget-editing-mobile.png", false);
+  await categoryMobileInspector.getByRole("link", { name: "Close category inspector" }).click();
+  await categoryMobile.getByRole("link", { name: "Add category", exact: true }).click();
+  await captureIssue36(categoryMobile, "categories-create-mobile.png", false);
+  await categoryMobileContext.close();
 
   await page.goto("/transactions/categories");
   const foodCategory = page.locator("li").filter({ hasText: "Food" }).first();
