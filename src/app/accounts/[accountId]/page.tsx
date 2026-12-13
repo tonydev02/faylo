@@ -23,7 +23,7 @@ export default async function AccountDetailPage({
   if (result.ok && !result.value) notFound();
 
   return (
-    <AppShell activeSection="accounts" email={owner.email}>
+    <AppShell activeSection="accounts" email={owner.email} ownerId={owner.id}>
       <div className="mx-auto max-w-[1040px] space-y-7">
         <Link className="inline-flex min-h-11 items-center text-[13px] font-medium text-muted underline underline-offset-4 transition-colors hover:text-ink" href="/accounts">Back to accounts</Link>
 

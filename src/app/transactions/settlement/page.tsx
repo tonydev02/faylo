@@ -18,7 +18,7 @@ export default async function CardSettlementPage() {
   const creditCards = setup?.paymentMethods.filter((method) => method.archivedAt === null && method.methodKind === "credit_card" && method.linkedAccountId === null) ?? [];
 
   return (
-    <AppShell activeSection="transactions" email={owner.email}>
+    <AppShell activeSection="transactions" accountShortcuts={setup?.accounts ?? null} email={owner.email} ownerId={owner.id} showAddTransaction={false}>
       <div className="mx-auto max-w-[820px] space-y-7">
         <header>
           <Link className="inline-flex min-h-11 items-center text-[13px] font-medium text-muted underline underline-offset-4 transition-colors hover:text-ink" href="/transactions">Back to transactions</Link>

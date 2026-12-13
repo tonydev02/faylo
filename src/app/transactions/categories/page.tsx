@@ -17,7 +17,7 @@ export default async function TransactionCategoriesPage({ searchParams }: { sear
   ] as const;
 
   return (
-    <AppShell activeSection="transactions" email={owner.email}>
+    <AppShell activeSection="categories" accountShortcuts={setupResult.ok ? setupResult.value.accounts : null} email={owner.email} ownerId={owner.id}>
       <div className="mx-auto max-w-[1080px] space-y-7">
         <div>
           <Link className="inline-flex min-h-11 items-center text-[13px] font-medium text-muted underline underline-offset-4 transition-colors hover:text-ink" href="/transactions">Back to transactions</Link>

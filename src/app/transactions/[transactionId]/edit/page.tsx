@@ -30,7 +30,7 @@ export default async function EditTransactionPage({ params }: { params: Promise<
     : [];
 
   return (
-    <AppShell activeSection="transactions" email={owner.email}>
+    <AppShell activeSection="transactions" accountShortcuts={setupResult.ok ? setupResult.value.accounts : null} email={owner.email} ownerId={owner.id} showAddTransaction={false}>
       <div className="mx-auto max-w-[860px] space-y-7">
         <Link className="inline-flex min-h-11 items-center text-[13px] font-medium text-muted underline underline-offset-4 transition-colors hover:text-ink" href={`/transactions/${transactionId}`}>Back to transaction</Link>
         <div>

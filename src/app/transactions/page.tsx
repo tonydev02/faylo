@@ -88,7 +88,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
   const history = result?.ok ? result.value : null;
 
   return (
-    <AppShell activeSection="transactions" email={owner.email}>
+    <AppShell activeSection="transactions" email={owner.email} ownerId={owner.id}>
       <div className="mx-auto max-w-[1200px] space-y-7">
         <header className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
           <div>
@@ -101,7 +101,6 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
             <Link className="inline-flex min-h-12 items-center justify-center rounded-2xl border border-border bg-surface px-4 text-[13px] font-medium text-ink transition-colors hover:bg-raised" href="/transactions/settlement">Settle a card</Link>
             <Link className="inline-flex min-h-12 items-center justify-center rounded-2xl border border-border bg-surface px-4 text-[13px] font-medium text-ink transition-colors hover:bg-raised" href="/transactions/transfer">Transfer</Link>
             <Link className="inline-flex min-h-12 items-center justify-center rounded-2xl border border-border bg-surface px-4 text-[13px] font-medium text-ink transition-colors hover:bg-raised" href="/transactions/adjustment">Adjust balance</Link>
-            <Link className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-mint px-4 text-[13px] font-semibold text-canvas transition-colors hover:bg-[#a0d8b8]" href="/transactions/new">Add transaction <Icon className="size-4" name="arrow" /></Link>
           </div>
         </header>
 
@@ -156,7 +155,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
                 <span className="flex size-11 items-center justify-center rounded-full border border-border bg-canvas text-muted"><Icon className="size-[19px]" name="activity" /></span>
                 <h3 className="mt-4 text-[15px] font-medium text-ink">{filters.search || filters.kind !== "all" || filters.status !== "all" || filters.occurredFrom || filters.occurredThrough ? "No matching transactions" : "No transactions yet"}</h3>
                 <p className="mt-2 max-w-md text-[13px] leading-5 text-muted">{filters.search || filters.kind !== "all" || filters.status !== "all" || filters.occurredFrom || filters.occurredThrough ? "Change or clear the filters to see other activity." : "Record an income, expense, transfer, or account adjustment. Opening balances stay separate from transaction history."}</p>
-                {history.totalCount === 0 && <div className="mt-4 flex flex-wrap justify-center gap-2"><Link className="inline-flex min-h-11 items-center text-[13px] font-medium text-mint underline underline-offset-4" href="/transactions/new">Add transaction</Link><Link className="inline-flex min-h-11 items-center text-[13px] font-medium text-mint underline underline-offset-4" href="/transactions/transfer">Transfer</Link><Link className="inline-flex min-h-11 items-center text-[13px] font-medium text-mint underline underline-offset-4" href="/transactions/adjustment">Adjust balance</Link></div>}
+                {history.totalCount === 0 && <div className="mt-4 flex flex-wrap justify-center gap-2"><Link className="inline-flex min-h-11 items-center text-[13px] font-medium text-mint underline underline-offset-4" href="/transactions/transfer">Transfer</Link><Link className="inline-flex min-h-11 items-center text-[13px] font-medium text-mint underline underline-offset-4" href="/transactions/adjustment">Adjust balance</Link></div>}
               </div>
             ) : (
               <ul className="divide-y divide-border">
