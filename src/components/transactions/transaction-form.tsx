@@ -40,6 +40,9 @@ export function TransactionForm({
   initialValues,
   transactionId,
   correcting = false,
+  showKindSelector = true,
+  cancelHref = "/transactions",
+  returnTo = "/transactions",
 }: {
   action: TransactionAction;
   categories: TransactionCategory[];
@@ -50,6 +53,9 @@ export function TransactionForm({
   initialValues?: Partial<InitialValues>;
   transactionId?: string;
   correcting?: boolean;
+  showKindSelector?: boolean;
+  cancelHref?: string;
+  returnTo?: string;
 }) {
   const [state, formAction, pending] = useActionState(action, {});
   const [transactionKind, setTransactionKind] = useState<TransactionKind>(initialValues?.transactionKind ?? "expense");
@@ -80,30 +86,35 @@ export function TransactionForm({
   }
 
   return (
-    <form action={formAction} className="space-y-5">
+    <form action={formAction} className="space-y-5" data-draft-guard="true" data-draft-submit="true">
       {state.message && <p className="account-form-message" role="alert">{state.message}</p>}
+      <input name="returnTo" type="hidden" value={returnTo} />
+      <input name="returnScrollTop" type="hidden" value="0" />
       <input name="idempotencyKey" type="hidden" value={idempotencyKey} />
       {transactionId && <input name="transactionId" type="hidden" value={transactionId} />}
       <input name="transactionKind" type="hidden" value={transactionKind} />
 
-      <fieldset>
-        <legend className="account-field-label">Transaction type</legend>
-        <div className="grid grid-cols-2 rounded-2xl border border-border bg-canvas p-1">
-          {(["expense", "income"] as const).map((kind) => (
-            <button
-              aria-pressed={transactionKind === kind}
-              className={transactionKind === kind
-                ? "min-h-11 rounded-xl bg-forest px-3 text-[14px] font-semibold text-mint"
-                : "min-h-11 rounded-xl px-3 text-[14px] font-medium text-muted transition-colors hover:bg-raised hover:text-ink"}
-              key={kind}
-              onClick={() => chooseKind(kind)}
-              type="button"
-            >
-              {kind === "expense" ? "Expense" : "Income"}
-            </button>
-          ))}
-        </div>
-      </fieldset>
+      {showKindSelector && (
+        <fieldset>
+          <legend className="account-field-label">Transaction type</legend>
+          <div className="grid grid-cols-2 rounded-2xl border border-border bg-canvas p-1">
+            {(["expense", "income"] as const).map((kind) => (
+              <button
+                aria-pressed={transactionKind === kind}
+                className={transactionKind === kind
+                  ? "min-h-11 rounded-xl bg-forest px-3 text-[14px] font-semibold text-mint"
+                  : "min-h-11 rounded-xl px-3 text-[14px] font-medium text-muted transition-colors hover:bg-raised hover:text-ink"}
+                key={kind}
+                data-confirm-discard={transactionKind === kind ? undefined : "true"}
+                onClick={() => chooseKind(kind)}
+                type="button"
+              >
+                {kind === "expense" ? "Expense" : "Income"}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      )}
 
       <div className="grid gap-5 sm:grid-cols-2">
         <div>
@@ -226,7 +237,7 @@ export function TransactionForm({
         <button className="inline-flex min-h-12 w-full items-center justify-center rounded-2xl bg-mint px-5 text-[14px] font-semibold text-canvas transition-colors hover:bg-[#a0d8b8] disabled:cursor-wait disabled:opacity-60 sm:w-auto" disabled={pending || availableCategories.length === 0} type="submit">
           {pending ? "Saving transaction…" : correcting ? "Save correction" : "Save transaction"}
         </button>
-        <Link className="inline-flex min-h-12 items-center justify-center px-4 text-[14px] font-medium text-muted underline underline-offset-4 hover:text-ink" href="/transactions">Cancel</Link>
+        <Link className="inline-flex min-h-12 items-center justify-center px-4 text-[14px] font-medium text-muted underline underline-offset-4 hover:text-ink" data-confirm-discard="true" href={cancelHref} scroll={false}>Cancel</Link>
       </div>
     </form>
   );

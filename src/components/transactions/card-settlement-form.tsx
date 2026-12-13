@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import Link from "next/link";
 import type { TrackedAccount } from "@/lib/accounts/repository";
 import type { TransactionPaymentMethod } from "@/lib/transactions/repository";
 import type { CardSettlementFormState } from "@/lib/transactions/validation";
@@ -18,12 +19,16 @@ export function CardSettlementForm({
   creditCards,
   defaultDate,
   idempotencyKey,
+  cancelHref = "/transactions",
+  returnTo = "/transactions",
 }: {
   action: CardSettlementAction;
   accounts: TrackedAccount[];
   creditCards: TransactionPaymentMethod[];
   defaultDate: string;
   idempotencyKey: string;
+  cancelHref?: string;
+  returnTo?: string;
 }) {
   const [state, formAction, pending] = useActionState(action, {});
   const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
@@ -32,8 +37,10 @@ export function CardSettlementForm({
   const errors = state.errors;
 
   return (
-    <form action={formAction} className="space-y-5">
+    <form action={formAction} className="space-y-5" data-draft-guard="true" data-draft-submit="true">
       {state.message && <p className="account-form-message" role="alert">{state.message}</p>}
+      <input name="returnTo" type="hidden" value={returnTo} />
+      <input name="returnScrollTop" type="hidden" value="0" />
       <input name="idempotencyKey" type="hidden" value={idempotencyKey} />
       <input name="currencyCode" type="hidden" value={selectedAccount?.currencyCode ?? ""} />
 
@@ -114,9 +121,12 @@ export function CardSettlementForm({
         <FieldError id="settlement-note-error" message={errors?.note} />
       </div>
 
-      <button className="inline-flex min-h-12 w-full items-center justify-center rounded-2xl bg-mint px-5 text-[14px] font-semibold text-canvas transition-colors hover:bg-[#a0d8b8] disabled:cursor-wait disabled:opacity-60 sm:w-auto" disabled={pending} type="submit">
-        {pending ? "Recording settlement…" : "Record card settlement"}
-      </button>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <button className="inline-flex min-h-12 w-full items-center justify-center rounded-2xl bg-mint px-5 text-[14px] font-semibold text-canvas transition-colors hover:bg-[#a0d8b8] disabled:cursor-wait disabled:opacity-60 sm:w-auto" disabled={pending} type="submit">
+          {pending ? "Recording settlement…" : "Record card settlement"}
+        </button>
+        <Link className="inline-flex min-h-12 items-center justify-center px-4 text-[14px] font-medium text-muted underline underline-offset-4 hover:text-ink" data-confirm-discard="true" href={cancelHref} scroll={false}>Cancel</Link>
+      </div>
     </form>
   );
 }
