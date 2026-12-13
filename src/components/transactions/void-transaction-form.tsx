@@ -4,11 +4,13 @@ import { useActionState } from "react";
 import { voidTransactionAction } from "@/app/transactions/actions";
 import type { TransactionFormState } from "@/lib/transactions/validation";
 
-export function VoidTransactionForm({ transactionId }: { transactionId: string }) {
+export function VoidTransactionForm({ transactionId, returnTo = "/transactions" }: { transactionId: string; returnTo?: string }) {
   const [state, formAction, pending] = useActionState(voidTransactionAction, {} satisfies TransactionFormState);
   return (
-    <form action={formAction} className="space-y-4">
+    <form action={formAction} className="space-y-4" data-draft-guard="true" data-draft-submit="true">
       {state.message && <p className="account-form-message" role="alert">{state.message}</p>}
+      <input name="returnTo" type="hidden" value={returnTo} />
+      <input name="returnScrollTop" type="hidden" value="0" />
       <input name="transactionId" type="hidden" value={transactionId} />
       <div>
         <label className="account-field-label" htmlFor="void-reason">Reason for voiding</label>

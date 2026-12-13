@@ -20,6 +20,7 @@ export function CardSettlementForm({
   defaultDate,
   idempotencyKey,
   cancelHref = "/transactions",
+  returnTo = "/transactions",
 }: {
   action: CardSettlementAction;
   accounts: TrackedAccount[];
@@ -27,6 +28,7 @@ export function CardSettlementForm({
   defaultDate: string;
   idempotencyKey: string;
   cancelHref?: string;
+  returnTo?: string;
 }) {
   const [state, formAction, pending] = useActionState(action, {});
   const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
@@ -35,8 +37,10 @@ export function CardSettlementForm({
   const errors = state.errors;
 
   return (
-    <form action={formAction} className="space-y-5">
+    <form action={formAction} className="space-y-5" data-draft-guard="true" data-draft-submit="true">
       {state.message && <p className="account-form-message" role="alert">{state.message}</p>}
+      <input name="returnTo" type="hidden" value={returnTo} />
+      <input name="returnScrollTop" type="hidden" value="0" />
       <input name="idempotencyKey" type="hidden" value={idempotencyKey} />
       <input name="currencyCode" type="hidden" value={selectedAccount?.currencyCode ?? ""} />
 

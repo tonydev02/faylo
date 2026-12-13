@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireOwner } from "@/lib/auth/server";
+import { transactionActionHref } from "@/lib/transactions/workspace-url";
 import {
   archiveCategory,
   archivePaymentMethod,
@@ -71,7 +72,7 @@ export async function createTransactionAction(_previous: TransactionFormState, f
   revalidatePath("/");
   revalidatePath("/transactions");
   revalidatePath(`/transactions/${result.value}`);
-  redirect(`/transactions/${result.value}?created=1`);
+  redirect(transactionActionHref(stringField(formData, "returnTo"), result.value, { notice: "created" }, stringField(formData, "returnScrollTop")));
 }
 
 export async function recordCardSettlementAction(_previous: CardSettlementFormState, formData: FormData): Promise<CardSettlementFormState> {
@@ -99,7 +100,7 @@ export async function recordCardSettlementAction(_previous: CardSettlementFormSt
   revalidatePath("/transactions");
   revalidatePath("/transactions/settlement");
   revalidatePath(`/transactions/${result.value}`);
-  redirect(`/transactions/${result.value}?settled=1`);
+  redirect(transactionActionHref(stringField(formData, "returnTo"), result.value, { notice: "settled" }, stringField(formData, "returnScrollTop")));
 }
 
 export async function postAccountTransferAction(_previous: AccountMovementFormState, formData: FormData): Promise<AccountMovementFormState> {
@@ -130,7 +131,7 @@ export async function postAccountTransferAction(_previous: AccountMovementFormSt
   revalidatePath("/transactions");
   revalidatePath("/transactions/transfer");
   revalidatePath(`/transactions/${result.value}`);
-  redirect(`/transactions/${result.value}?transferred=1`);
+  redirect(transactionActionHref(stringField(formData, "returnTo"), result.value, { notice: "transferred" }, stringField(formData, "returnScrollTop")));
 }
 
 export async function postBalanceAdjustmentAction(_previous: AccountMovementFormState, formData: FormData): Promise<AccountMovementFormState> {
@@ -158,7 +159,7 @@ export async function postBalanceAdjustmentAction(_previous: AccountMovementForm
   revalidatePath("/transactions");
   revalidatePath("/transactions/adjustment");
   revalidatePath(`/transactions/${result.value}`);
-  redirect(`/transactions/${result.value}?adjusted=1`);
+  redirect(transactionActionHref(stringField(formData, "returnTo"), result.value, { notice: "adjusted" }, stringField(formData, "returnScrollTop")));
 }
 
 export async function correctTransactionAction(_previous: TransactionFormState, formData: FormData): Promise<TransactionFormState> {
@@ -181,7 +182,7 @@ export async function correctTransactionAction(_previous: TransactionFormState, 
   revalidatePath("/transactions");
   revalidatePath(`/transactions/${transactionId}`);
   revalidatePath(`/transactions/${result.value}`);
-  redirect(`/transactions/${result.value}?corrected=1`);
+  redirect(transactionActionHref(stringField(formData, "returnTo"), result.value, { notice: "corrected" }, stringField(formData, "returnScrollTop")));
 }
 
 export async function voidTransactionAction(_previous: TransactionFormState, formData: FormData): Promise<TransactionFormState> {
@@ -196,7 +197,7 @@ export async function voidTransactionAction(_previous: TransactionFormState, for
   revalidatePath("/");
   revalidatePath("/transactions");
   revalidatePath(`/transactions/${transactionId}`);
-  redirect(`/transactions/${transactionId}?voided=1`);
+  redirect(transactionActionHref(stringField(formData, "returnTo"), transactionId, { notice: "voided" }, stringField(formData, "returnScrollTop")));
 }
 
 export async function saveReportingFxOverrideAction(
@@ -221,7 +222,7 @@ export async function saveReportingFxOverrideAction(
   revalidatePath("/");
   revalidatePath("/transactions");
   revalidatePath(`/transactions/${validation.value.transactionId}`);
-  redirect(`/transactions/${validation.value.transactionId}?fx=updated`);
+  redirect(transactionActionHref(stringField(formData, "returnTo"), validation.value.transactionId, { fx: "updated" }, stringField(formData, "returnScrollTop")));
 }
 
 export async function retryReportingFxAction(formData: FormData): Promise<never> {
@@ -232,7 +233,7 @@ export async function retryReportingFxAction(formData: FormData): Promise<never>
   revalidatePath("/");
   revalidatePath("/transactions");
   revalidatePath(`/transactions/${transactionId}`);
-  redirect(`/transactions/${transactionId}?fx=retry`);
+  redirect(transactionActionHref(stringField(formData, "returnTo"), transactionId, { fx: "retry" }, stringField(formData, "returnScrollTop")));
 }
 
 export async function createCategoryAction(_previous: CategoryFormState, formData: FormData): Promise<CategoryFormState> {

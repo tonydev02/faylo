@@ -189,7 +189,7 @@ function TransactionList({
         </div>
       ) : history && (
         <>
-          <div className="transaction-list-scroll" aria-label="Transactions by date">
+          <div aria-label="Transactions by date" className="transaction-list-scroll" data-master-list-scroll>
             {dateGroups(history.rows).map((group) => (
               <section aria-labelledby={`transaction-date-${group.date}`} className="transaction-date-group" key={group.date}>
                 <h2 id={`transaction-date-${group.date}`}>{formatTransactionDate(group.date)}<span>{group.records.length}</span></h2>
@@ -233,8 +233,8 @@ function TransactionList({
           </div>
           {(history.hasPrevious || history.hasMore) && (
             <nav aria-label="Transaction history pages" className="transaction-list-pagination">
-              {history.hasPrevious ? <Link href={transactionHref(filters, page - 1)} scroll={false}>Previous</Link> : <span />}
-              {history.hasMore ? <Link href={transactionHref(filters, page + 1)} scroll={false}>Next</Link> : <span />}
+              {history.hasPrevious ? <Link data-confirm-discard="true" href={transactionHref(filters, page - 1)} scroll={false}>Previous</Link> : <span />}
+              {history.hasMore ? <Link data-confirm-discard="true" href={transactionHref(filters, page + 1)} scroll={false}>Next</Link> : <span />}
             </nav>
           )}
         </>
@@ -314,7 +314,7 @@ function TransactionInspector({
       {record.fundingStatus === "credit_card" && <p className="transaction-semantic-note transaction-settlement-note">Credit-card expense · no account movement</p>}
       {record.fundingStatus === "unassigned" && <p className="transaction-semantic-note transaction-settlement-note">Unassigned · no account movement until reconciled.</p>}
 
-      {canShowFx && record.amount !== null && record.currencyCode !== null && <div className="transaction-inspector-section transaction-inspector-fx"><ReportingFxPanel amount={record.amount} currencyCode={record.currencyCode} history={record.reportingFxHistory} idempotencyKey={randomUUID()} occurredOn={record.occurredOn} snapshot={record.reportingFx} today={today} transactionId={record.id} transactionStatus={record.status} /></div>}
+      {canShowFx && record.amount !== null && record.currencyCode !== null && <div className="transaction-inspector-section transaction-inspector-fx"><ReportingFxPanel amount={record.amount} currencyCode={record.currencyCode} history={record.reportingFxHistory} idempotencyKey={randomUUID()} occurredOn={record.occurredOn} returnTo={transactionHref(filters, page)} snapshot={record.reportingFx} today={today} transactionId={record.id} transactionStatus={record.status} /></div>}
 
       {(record.correctionReason || record.correctedFromTransactionId || record.correctedByTransactionId) && (
         <section className="transaction-inspector-section transaction-audit-section">
@@ -329,7 +329,7 @@ function TransactionInspector({
 
       <footer className="transaction-inspector-actions">
         {hasCorrection && <Link className="transaction-action-secondary" data-confirm-discard="true" href={editHref} scroll={false}>Correct transaction</Link>}
-        {record.status === "posted" && <details className="transaction-void-details"><summary>Void transaction</summary><p>Voiding removes the event from derived balances and reports while preserving its audit history. This cannot be undone.</p><VoidTransactionForm transactionId={record.id} /></details>}
+        {record.status === "posted" && <details className="transaction-void-details"><summary>Void transaction</summary><p>Voiding removes the event from derived balances and reports while preserving its audit history. This cannot be undone.</p><VoidTransactionForm returnTo={transactionHref(filters, page)} transactionId={record.id} /></details>}
       </footer>
     </div>
   );
@@ -434,20 +434,21 @@ function TransactionCreateInspector({
                 paymentMethods={paymentMethods}
                 showKindSelector={false}
                 cancelHref={cancelHref}
+                returnTo={transactionHref(filters, page)}
                 transactionId={editing ? selectedRecord!.id : undefined}
               />
             );
           })()}
         </>
       ) : kind === "transfer" ? (
-        <AccountMovementForm action={postAccountTransferAction} accounts={activeAccounts} cancelHref={cancelHref} defaultDate={dateInTimezone(new Date(), timezone)} idempotencyKey={randomUUID()} mode="transfer" />
+        <AccountMovementForm action={postAccountTransferAction} accounts={activeAccounts} cancelHref={cancelHref} defaultDate={dateInTimezone(new Date(), timezone)} idempotencyKey={randomUUID()} mode="transfer" returnTo={transactionHref(filters, page)} />
       ) : kind === "settlement" ? (
         <>
           <p className="transaction-semantic-note">Faylo does not track outstanding card balances.</p>
-          <CardSettlementForm action={recordCardSettlementAction} accounts={activeAccounts.filter((account) => account.accountKind !== "investment")} cancelHref={cancelHref} creditCards={activeMethods.filter((method) => method.methodKind === "credit_card")} defaultDate={dateInTimezone(new Date(), timezone)} idempotencyKey={randomUUID()} />
+          <CardSettlementForm action={recordCardSettlementAction} accounts={activeAccounts.filter((account) => account.accountKind !== "investment")} cancelHref={cancelHref} creditCards={activeMethods.filter((method) => method.methodKind === "credit_card")} defaultDate={dateInTimezone(new Date(), timezone)} idempotencyKey={randomUUID()} returnTo={transactionHref(filters, page)} />
         </>
       ) : (
-        <AccountMovementForm action={postBalanceAdjustmentAction} accounts={activeAccounts} cancelHref={cancelHref} defaultDate={dateInTimezone(new Date(), timezone)} idempotencyKey={randomUUID()} mode="adjustment" />
+        <AccountMovementForm action={postBalanceAdjustmentAction} accounts={activeAccounts} cancelHref={cancelHref} defaultDate={dateInTimezone(new Date(), timezone)} idempotencyKey={randomUUID()} mode="adjustment" returnTo={transactionHref(filters, page)} />
       )}
       {kind === "expense" || kind === "income" ? <Link className="transaction-setup-link" data-confirm-discard="true" href="/transactions/categories">Manage categories and payment methods</Link> : null}
     </div>
@@ -491,14 +492,14 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
   const inspector = isCreating || editing
     ? <TransactionCreateInspector mode={isCreating ? createMode : null} selectedRecord={selectedRecord} setup={setup} filters={filters} page={page} timezone={timezone ?? "Asia/Tokyo"} />
       : selectedId && selectedResult && !selectedResult.ok
-      ? <div className="transaction-inspector-unavailable"><p>Transaction details</p><h2 tabIndex={-1} data-inspector-heading>Transaction unavailable</h2><span>Faylo could not load this transaction.</span></div>
+      ? <div className="transaction-inspector-unavailable"><p>Transaction details</p><h2 tabIndex={-1} data-inspector-heading>Transaction unavailable</h2><span>Faylo could not load this transaction.</span><Link aria-label="Back to transactions" className="transaction-inspector-unavailable-link" href={transactionHref(filters, page)} scroll={false}>Back to transactions</Link></div>
       : selectedId
         ? <TransactionInspector record={selectedRecord} filters={filters} page={page} timezone={timezone} today={today} success={success} />
         : <div className="transaction-inspector-empty"><div className="transaction-inspector-empty-mark"><Icon className="size-5" name="activity" /></div><p>Transaction details</p><h2 tabIndex={-1} data-inspector-heading>Select a transaction</h2><span>Choose a row to review its account impact and history.</span></div>;
 
   return (
     <AppShell activeSection="transactions" accountShortcuts={setupResult ? setupResult.ok ? setupResult.value.accounts : null : undefined} addTransactionHref={addHref} email={owner.email} ownerId={owner.id} showAddTransaction={!isCreating && !editing}>
-      <MasterDetailFrame inspector={inspector} inspectorOpen={inspectorOpen} list={list} />
+      <MasterDetailFrame inspector={inspector} inspectorLabel="Transaction inspector" inspectorOpen={inspectorOpen} list={list} listLabel="Transaction list" />
     </AppShell>
   );
 }

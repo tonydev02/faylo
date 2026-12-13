@@ -256,6 +256,7 @@ export async function AppShell({
                   className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-mint px-3.5 text-[14px] font-semibold text-canvas transition-colors hover:bg-[#a0d8b8] sm:px-4"
                   data-confirm-discard="true"
                   href={addTransactionHref}
+                  scroll={false}
                 >
                   <Icon className="size-4" name="plus" />
                   <span className="hidden sm:inline">Add transaction</span>
@@ -263,7 +264,7 @@ export async function AppShell({
                 </Link>
               )}
               <span className="hidden max-w-[220px] truncate text-[12px] text-muted xl:inline" title={email ?? undefined}>{email ?? "Owner"}</span>
-              <form action={signOut}>
+              <form action={signOut} data-draft-guard="true">
                 <button className="inline-flex min-h-11 items-center rounded-lg border border-border px-3 text-[13px] font-medium text-muted transition-colors hover:bg-raised hover:text-ink" type="submit">
                   Sign out
                 </button>

@@ -42,6 +42,7 @@ export function TransactionForm({
   correcting = false,
   showKindSelector = true,
   cancelHref = "/transactions",
+  returnTo = "/transactions",
 }: {
   action: TransactionAction;
   categories: TransactionCategory[];
@@ -54,6 +55,7 @@ export function TransactionForm({
   correcting?: boolean;
   showKindSelector?: boolean;
   cancelHref?: string;
+  returnTo?: string;
 }) {
   const [state, formAction, pending] = useActionState(action, {});
   const [transactionKind, setTransactionKind] = useState<TransactionKind>(initialValues?.transactionKind ?? "expense");
@@ -84,8 +86,10 @@ export function TransactionForm({
   }
 
   return (
-    <form action={formAction} className="space-y-5">
+    <form action={formAction} className="space-y-5" data-draft-guard="true" data-draft-submit="true">
       {state.message && <p className="account-form-message" role="alert">{state.message}</p>}
+      <input name="returnTo" type="hidden" value={returnTo} />
+      <input name="returnScrollTop" type="hidden" value="0" />
       <input name="idempotencyKey" type="hidden" value={idempotencyKey} />
       {transactionId && <input name="transactionId" type="hidden" value={transactionId} />}
       <input name="transactionKind" type="hidden" value={transactionKind} />
@@ -101,6 +105,7 @@ export function TransactionForm({
                   ? "min-h-11 rounded-xl bg-forest px-3 text-[14px] font-semibold text-mint"
                   : "min-h-11 rounded-xl px-3 text-[14px] font-medium text-muted transition-colors hover:bg-raised hover:text-ink"}
                 key={kind}
+                data-confirm-discard={transactionKind === kind ? undefined : "true"}
                 onClick={() => chooseKind(kind)}
                 type="button"
               >

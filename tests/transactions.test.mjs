@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { formatSignedAmount, formatTransactionAmount, formatTransactionDate, dateInTimezone } from "../src/lib/transactions/presentation.ts";
+import { safeTransactionReturnTo, transactionActionHref } from "../src/lib/transactions/workspace-url.ts";
 import {
   validateAccountTransferInput,
   validateBalanceAdjustmentInput,
@@ -196,4 +197,36 @@ test("signed adjustment and transfer legs present without numeric conversion", (
   assert.equal(formatTransactionAmount("-500", "JPY", "balance_adjustment"), "−¥500");
   assert.equal(formatSignedAmount("9007199254740993.45", "USD"), "+$9,007,199,254,740,993.45");
   assert.equal(formatSignedAmount("-30000", "JPY"), "−¥30,000");
+});
+
+test("transaction action returns preserve only safe workspace filters and pagination", () => {
+  const source = "/transactions?q=Lunch&kind=expense&status=posted&from=2026-12-01&to=2026-12-31&page=2";
+  assert.equal(safeTransactionReturnTo(source), source);
+  assert.equal(
+    transactionActionHref(source, id, { notice: "corrected" }, "248"),
+    `${source}&selected=${id}&notice=corrected&listScroll=248`,
+  );
+  assert.equal(
+    transactionActionHref("/transactions?kind=expense", id, { notice: "created" }, "0"),
+    `/transactions?kind=expense&selected=${id}&notice=created`,
+  );
+});
+
+test("transaction action return validation rejects external, non-workspace, duplicated, and unsafe query values", () => {
+  for (const unsafe of [
+    "https://evil.example/transactions",
+    "//evil.example/transactions",
+    "/transactions/../settings",
+    "/transactions" + String.fromCharCode(92) + "evil.example",
+    "/transactions?next=https%3A%2F%2Fevil.example",
+    "/transactions?page=20001",
+    "/transactions?q=too-long".padEnd(143, "x"),
+    "/transactions?kind=expense&kind=income",
+  ]) {
+    assert.equal(safeTransactionReturnTo(unsafe), "/transactions", unsafe);
+  }
+  assert.equal(
+    transactionActionHref("https://evil.example/transactions", id, { notice: "created" }),
+    `/transactions?selected=${id}&notice=created`,
+  );
 });

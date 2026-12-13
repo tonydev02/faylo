@@ -801,6 +801,25 @@ button:disabled {
   font-size: 11px;
   line-height: 1.5;
 }
+.transaction-inspector-unavailable-link {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  margin-top: 18px;
+  border: 1px solid #315442;
+  border-radius: 12px;
+  background: #19281f;
+  padding: 0 14px;
+  color: #8ed3ae;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.transaction-inspector-unavailable-link:focus-visible {
+  outline: 2px solid #8ed3ae;
+  outline-offset: 2px;
+}
 
 .transaction-inspector-empty > p {
   margin: 18px 0 0;

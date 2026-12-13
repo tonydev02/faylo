@@ -18,6 +18,7 @@ type Props = {
   history: ReportingFxSnapshot[];
   today: string;
   idempotencyKey: string;
+  returnTo?: string;
 };
 
 function currentStatus(snapshot: ReportingFxSnapshot | null, currencyCode: string, occurredOn: string, today: string): ReportingFxStatus {
@@ -60,6 +61,7 @@ export function ReportingFxPanel({
   history,
   today,
   idempotencyKey,
+  returnTo = "/transactions",
 }: Props) {
   const [state, formAction, pending] = useActionState(
     saveReportingFxOverrideAction,
@@ -122,7 +124,9 @@ export function ReportingFxPanel({
       )}
 
       {canRetry && (
-        <form action={retryReportingFxAction} className="mt-4">
+        <form action={retryReportingFxAction} className="mt-4" data-draft-guard="true" data-draft-submit="true">
+          <input name="returnTo" type="hidden" value={returnTo} />
+          <input name="returnScrollTop" type="hidden" value="0" />
           <input name="transactionId" type="hidden" value={transactionId} />
           <button className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border bg-raised px-4 text-[13px] font-medium text-ink transition-colors hover:bg-[#282828]" type="submit">
             Retry historical lookup
@@ -134,7 +138,9 @@ export function ReportingFxPanel({
         <details className="mt-5 border-t border-border pt-4">
           <summary className="min-h-11 cursor-pointer py-2 text-[13px] font-medium text-mint underline decoration-forest underline-offset-4">Edit reporting rate</summary>
           <p className="mt-2 text-[12px] leading-5 text-muted">This changes only the reference conversion. It is not an executed transfer or settlement rate. Choose the rate&apos;s actual effective date and explain the override.</p>
-          <form action={formAction} className="mt-4 grid gap-4 sm:grid-cols-2">
+          <form action={formAction} className="mt-4 grid gap-4 sm:grid-cols-2" data-draft-guard="true" data-draft-submit="true">
+            <input name="returnTo" type="hidden" value={returnTo} />
+            <input name="returnScrollTop" type="hidden" value="0" />
             <input name="transactionId" type="hidden" value={transactionId} />
             <input name="idempotencyKey" type="hidden" value={formKey} />
             <div>

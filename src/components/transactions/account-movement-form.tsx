@@ -18,6 +18,7 @@ type Props = {
   defaultDate: string;
   idempotencyKey: string;
   cancelHref?: string;
+  returnTo?: string;
 };
 
 function amountIsValid(value: string, currencyCode: string, signed: boolean): boolean {
@@ -47,7 +48,7 @@ function accountLabel(account: TrackedAccount): string {
   return `${account.name} · ${account.accountKind} · ${account.currencyCode}`;
 }
 
-export function AccountMovementForm({ mode, action, accounts, defaultDate, idempotencyKey, cancelHref = "/transactions" }: Props) {
+export function AccountMovementForm({ mode, action, accounts, defaultDate, idempotencyKey, cancelHref = "/transactions", returnTo = "/transactions" }: Props) {
   const [state, formAction, pending] = useActionState(action, {});
   const [step, setStep] = useState<"details" | "review">("details");
   const [clientErrors, setClientErrors] = useState<Partial<Record<MovementField, string>>>({});
@@ -117,7 +118,7 @@ export function AccountMovementForm({ mode, action, accounts, defaultDate, idemp
   return (
     <div className="space-y-5">
       {step === "details" ? (
-        <form className="space-y-5" onSubmit={(event) => { event.preventDefault(); reviewDetails(); }} ref={formRef}>
+        <form className="space-y-5" data-draft-guard="true" data-draft-review="true" onSubmit={(event) => { event.preventDefault(); reviewDetails(); }} ref={formRef}>
           {state.message && <p className="account-form-message" role="alert">{state.message}</p>}
           <input name="idempotencyKey" type="hidden" value={idempotencyKey} />
         <>
@@ -203,8 +204,10 @@ export function AccountMovementForm({ mode, action, accounts, defaultDate, idemp
         </>
         </form>
       ) : (
-        <form action={formAction} className="space-y-5">
+        <form action={formAction} className="space-y-5" data-draft-guard="true" data-draft-submit="true">
           {state.message && <p className="account-form-message" role="alert">{state.message}</p>}
+          <input name="returnTo" type="hidden" value={returnTo} />
+          <input name="returnScrollTop" type="hidden" value="0" />
           <input name="idempotencyKey" type="hidden" value={idempotencyKey} />
         <>
           {isTransfer && sourceAccount && destinationAccount ? (
