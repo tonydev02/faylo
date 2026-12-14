@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { APP_ORIGIN } from "./constants.mjs";
 
@@ -28,19 +29,29 @@ if (!['127.0.0.1', 'localhost', '[::1]'].includes(parsedUrl.hostname)) {
   throw new Error("Browser smoke tests accept loopback Supabase URLs only; hosted projects are not supported.");
 }
 
-const testOwnerId = process.env.FAYLO_BROWSER_TEST_OWNER_ID ?? randomUUID();
-const testEmail = process.env.FAYLO_BROWSER_TEST_EMAIL ?? `issue6-browser-${testOwnerId}@local.test`;
-const env = {
-  ...process.env,
-  LOCAL_SUPABASE_URL: parsedUrl.origin,
-  LOCAL_SUPABASE_PUBLISHABLE_KEY: publishableKey,
-  LOCAL_SUPABASE_SERVICE_ROLE_KEY: serviceRoleKey,
-  NEXT_PUBLIC_SUPABASE_URL: parsedUrl.origin,
-  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: publishableKey,
-  FAYLO_BROWSER_TEST_OWNER_ID: testOwnerId,
-  FAYLO_BROWSER_TEST_EMAIL: testEmail,
-  SUPABASE_OWNER_USER_ID: testOwnerId,
-  APP_URL: APP_ORIGIN,
-};
-const result = run("npx", ["playwright", "test", ...process.argv.slice(2)], { env, stdio: "inherit" });
-if (result.status !== 0) process.exitCode = result.status ?? 1;
+const suppliedArguments = process.argv.slice(2);
+const testRuns = suppliedArguments.length > 0
+  ? [suppliedArguments]
+  : readdirSync(new URL(".", import.meta.url))
+      .filter((name) => name.endsWith(".spec.mjs"))
+      .sort()
+      .map((name) => [`tests/browser/${name}`]);
+
+for (const testArguments of testRuns) {
+  const testOwnerId = process.env.FAYLO_BROWSER_TEST_OWNER_ID ?? randomUUID();
+  const testEmail = process.env.FAYLO_BROWSER_TEST_EMAIL ?? `issue6-browser-${testOwnerId}@local.test`;
+  const env = {
+    ...process.env,
+    LOCAL_SUPABASE_URL: parsedUrl.origin,
+    LOCAL_SUPABASE_PUBLISHABLE_KEY: publishableKey,
+    LOCAL_SUPABASE_SERVICE_ROLE_KEY: serviceRoleKey,
+    NEXT_PUBLIC_SUPABASE_URL: parsedUrl.origin,
+    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: publishableKey,
+    FAYLO_BROWSER_TEST_OWNER_ID: testOwnerId,
+    FAYLO_BROWSER_TEST_EMAIL: testEmail,
+    SUPABASE_OWNER_USER_ID: testOwnerId,
+    APP_URL: APP_ORIGIN,
+  };
+  const result = run("npx", ["playwright", "test", ...testArguments], { env, stdio: "inherit" });
+  if (result.status !== 0) process.exitCode = result.status ?? 1;
+}

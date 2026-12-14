@@ -86,18 +86,25 @@ function ChartBar({
 }
 
 function TrendChart({ points }: { points: MonthlyTrendPoint[] }) {
-  const width = 46 + points.length * 62;
-  const left = 38;
-  const right = 8;
-  const slotWidth = (width - left - right) / points.length;
-  const barWidth = Math.min(18, slotWidth / 3);
-  const barGap = 4;
   const values = points.flatMap((point) => [point.income.valueJpy, point.spending.valueJpy])
     .filter((amount): amount is string => amount !== null);
-  const maximum = values.reduce((largest, amount) => {
+  const dataMaximum = values.reduce((largest, amount) => {
     const value = BigInt(amount);
     return value > largest ? value : largest;
-  }, BigInt(0)) || BigInt(1);
+  }, BigInt(0));
+  const maximum = dataMaximum > BigInt(0) ? dataMaximum : BigInt(1);
+  const left = Math.max(82, formatMoney(dataMaximum.toString(), "JPY").length * 8 + 10);
+  const right = 8;
+  const slotWidth = 56;
+  const width = left + points.length * slotWidth + right;
+  const barWidth = Math.min(18, slotWidth / 3);
+  const barGap = 4;
+  const yForValue = (amount: bigint) => PLOT_BOTTOM - Number((amount * BigInt(PLOT_HEIGHT)) / maximum);
+  const axisTicks = [
+    ...(dataMaximum > BigInt(0) ? [{ amount: dataMaximum, y: yForValue(dataMaximum) }] : []),
+    ...(dataMaximum > BigInt(1) ? [{ amount: dataMaximum / BigInt(2), y: yForValue(dataMaximum / BigInt(2)) }] : []),
+    { amount: BigInt(0), y: PLOT_BOTTOM },
+  ];
 
   return (
     <svg
@@ -107,10 +114,11 @@ function TrendChart({ points }: { points: MonthlyTrendPoint[] }) {
       viewBox={`0 0 ${width} ${VIEW_HEIGHT}`}
     >
       <title id="monthly-trend-chart-title">Monthly income and spending in Japanese yen</title>
-      <desc id="monthly-trend-chart-description">Completed months have separate income and spending bars using stored JPY reporting snapshots. Missing conversions are not charted as zero. Dashed dividers mark months that cannot be directly compared with the prior month. The current month is shown as month to date in the text alternative, not as a completed-month bar.</desc>
+      <desc id="monthly-trend-chart-description">Completed months have separate income and spending bars using stored JPY reporting snapshots, with numerical JPY scale labels. Missing conversions are not charted as zero. Dashed dividers mark months that cannot be directly compared with the prior month. The current month is shown as month to date in the exact-value text alternative, not as a completed-month bar.</desc>
       <text className="fill-muted text-[10px]" x="2" y="11">JPY</text>
+      {axisTicks.filter((tick) => tick.amount > BigInt(0)).map((tick) => <line className="stroke-border opacity-60" key={tick.amount.toString()} stroke="currentColor" strokeWidth="1" x1={left} x2={width - right} y1={tick.y} y2={tick.y} />)}
       <line className="stroke-border" stroke="currentColor" strokeWidth="1" x1={left} x2={width - right} y1={PLOT_BOTTOM} y2={PLOT_BOTTOM} />
-      <line className="stroke-border opacity-60" stroke="currentColor" strokeDasharray="2 5" strokeWidth="1" x1={left} x2={width - right} y1={PLOT_TOP + PLOT_HEIGHT / 2} y2={PLOT_TOP + PLOT_HEIGHT / 2} />
+      {axisTicks.map((tick) => <text className="fill-muted text-[12px] tabular-nums" key={`label-${tick.amount.toString()}`} textAnchor="end" x={left - 8} y={tick.y + 4}>{formatMoney(tick.amount.toString(), "JPY")}</text>)}
       {points.map((point, index) => {
         const center = left + (index + 0.5) * slotWidth;
         const incomeX = center - barWidth - barGap / 2;
@@ -142,7 +150,7 @@ export function MonthlyTrendChart({
   const hasTrend = valueCount(completedPoints, "income") >= 2 || valueCount(completedPoints, "spending") >= 2;
 
   return (
-    <section aria-labelledby="monthly-trends-title" className="rounded-3xl border border-border bg-surface p-5 sm:p-7">
+    <section aria-labelledby="monthly-trends-title" className="rounded-3xl border border-border bg-surface p-4 sm:p-7">
       <div className="max-w-3xl">
         <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">Stored monthly reporting data · JPY reference</p>
         <h2 className="mt-2 text-[18px] font-medium tracking-[-0.035em] text-ink" id="monthly-trends-title">Income and spending trends</h2>
