@@ -2,6 +2,7 @@ import Link from "next/link";
 import { signOut } from "@/lib/auth/actions";
 import { PaymentMethodManager } from "@/components/transactions/setup-manager";
 import { AppShell } from "@/components/app-shell";
+import { SettingsDraftGuard } from "@/components/settings/settings-draft-guard";
 import type { TrackedAccount } from "@/lib/accounts/repository";
 import type { TransactionPaymentMethod } from "@/lib/transactions/repository";
 
@@ -10,9 +11,10 @@ type SettingsContentProps = {
   email: string | null;
   paymentMethods: TransactionPaymentMethod[] | null;
   notice: "methodCreated" | "methodSaved" | "methodArchived" | null;
+  timezone: string;
 };
 
-export function SettingsContent({ accounts, email, paymentMethods, notice }: SettingsContentProps) {
+export function SettingsContent({ accounts, email, paymentMethods, notice, timezone }: SettingsContentProps) {
   return (
     <div className="settings-page">
       <header className="settings-page-header">
@@ -34,7 +36,7 @@ export function SettingsContent({ accounts, email, paymentMethods, notice }: Set
         </div>
         <dl className="settings-readonly-list">
           <div><dt>Reporting currency</dt><dd>JPY</dd></div>
-          <div><dt>Time zone</dt><dd>Asia/Tokyo</dd></div>
+          <div><dt>Time zone</dt><dd>{timezone}</dd></div>
         </dl>
       </section>
 
@@ -60,7 +62,7 @@ export function SettingsContent({ accounts, email, paymentMethods, notice }: Set
         </div>
         <div className="settings-account-row">
           <div><p className="settings-value-label">Signed in as</p><p className="settings-owner-email">{email ?? "Owner account"}</p></div>
-          <form action={signOut} data-draft-guard="true">
+          <form action={signOut} data-discard-guard>
             <button className="settings-signout" type="submit">Sign out</button>
           </form>
         </div>
@@ -69,10 +71,12 @@ export function SettingsContent({ accounts, email, paymentMethods, notice }: Set
   );
 }
 
-export function SettingsWorkspace({ accounts, email, ownerId, paymentMethods, notice }: SettingsContentProps & { ownerId: string }) {
+export function SettingsWorkspace({ accounts, email, ownerId, paymentMethods, notice, timezone, resetDraftKey }: SettingsContentProps & { ownerId: string; resetDraftKey: string | null }) {
   return (
     <AppShell activeSection="settings" accountShortcuts={accounts} ownerId={ownerId}>
-      <SettingsContent accounts={accounts} email={email} notice={notice} paymentMethods={paymentMethods} />
+      <SettingsDraftGuard resetDraftKey={resetDraftKey}>
+        <SettingsContent accounts={accounts} email={email} notice={notice} paymentMethods={paymentMethods} timezone={timezone} />
+      </SettingsDraftGuard>
     </AppShell>
   );
 }

@@ -3100,28 +3100,7 @@ button:disabled {
   padding-top: 22px;
 }
 
-@media (max-width: 767px) {
-  .settings-page {
-    padding-bottom: calc(24px + env(safe-area-inset-bottom));
-  }
-
-  .settings-page-header h1 {
-    font-size: 30px;
-  }
-
-  .settings-section {
-    gap: 16px;
-    padding: 23px 0;
-  }
-
-  .settings-section-heading {
-    flex-direction: column;
-  }
-
-  .settings-readonly-list {
-    grid-template-columns: 1fr;
-  }
-
+@media (max-width: 1023px) {
   .settings-dialog {
     width: 100vw;
     height: 100dvh;
@@ -3162,6 +3141,29 @@ button:disabled {
 
   .settings-dialog-content .settings-section:first-of-type {
     padding-top: 18px;
+  }
+}
+
+@media (max-width: 767px) {
+  .settings-page {
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
+  }
+
+  .settings-page-header h1 {
+    font-size: 30px;
+  }
+
+  .settings-section {
+    gap: 16px;
+    padding: 23px 0;
+  }
+
+  .settings-section-heading {
+    flex-direction: column;
+  }
+
+  .settings-readonly-list {
+    grid-template-columns: 1fr;
   }
 
   .settings-section-heading > .settings-shortcut {

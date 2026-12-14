@@ -1,5 +1,5 @@
 import { requireOwner } from "@/lib/auth/server";
-import { listTransactionSetup } from "@/lib/transactions/repository";
+import { getUserTimezone, listTransactionSetup } from "@/lib/transactions/repository";
 import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { SettingsContent, SettingsWorkspace } from "@/components/settings/settings-workspace";
 
@@ -17,10 +17,22 @@ function methodNotice(query: SearchParams): "methodCreated" | "methodSaved" | "m
   return null;
 }
 
+function resetDraftKey(query: SearchParams): string | null {
+  const token = scalar(query, "draftReset");
+  if (!/^[0-9a-f-]{36}$/i.test(token)) return null;
+  if (scalar(query, "methodCreated") === "1") return `create|${token}`;
+  const methodId = scalar(query, "methodId");
+  if (!/^[0-9a-f-]{36}$/i.test(methodId)) return null;
+  if (scalar(query, "methodSaved") === "1") return `rename:${methodId}|${token}`;
+  if (scalar(query, "methodArchived") === "1") return `archive:${methodId}|${token}`;
+  return null;
+}
+
 export async function SettingsPage({ presentation, searchParams }: { presentation: Presentation; searchParams?: Promise<SearchParams> }) {
   const owner = await requireOwner();
-  const [setup, query] = await Promise.all([
+  const [setup, timezone, query] = await Promise.all([
     listTransactionSetup(owner.id),
+    getUserTimezone(owner.id),
     searchParams ?? Promise.resolve({}),
   ]);
   const accounts = setup.ok ? setup.value.accounts : null;
@@ -30,11 +42,13 @@ export async function SettingsPage({ presentation, searchParams }: { presentatio
     email: owner.email,
     notice: methodNotice(query),
     paymentMethods,
+    timezone,
   } as const;
+  const draftResetKey = resetDraftKey(query);
 
   if (presentation === "dialog") {
-    return <SettingsDialog><SettingsContent {...content} /></SettingsDialog>;
+    return <SettingsDialog resetDraftKey={draftResetKey}><SettingsContent {...content} /></SettingsDialog>;
   }
 
-  return <SettingsWorkspace {...content} ownerId={owner.id} />;
+  return <SettingsWorkspace {...content} ownerId={owner.id} resetDraftKey={draftResetKey} />;
 }

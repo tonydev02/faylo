@@ -1,5 +1,6 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireOwner } from "@/lib/auth/server";
@@ -325,7 +326,7 @@ export async function createPaymentMethodAction(_previous: PaymentMethodFormStat
   revalidatePath("/transactions/new");
   revalidatePath("/transactions/settlement");
   revalidatePath("/settings");
-  redirect("/settings?methodCreated=1");
+  redirect(`/settings?methodCreated=1&draftReset=${randomUUID()}`, "replace");
 }
 
 export async function renamePaymentMethodAction(_previous: PaymentMethodFormState, formData: FormData): Promise<PaymentMethodFormState> {
@@ -340,7 +341,7 @@ export async function renamePaymentMethodAction(_previous: PaymentMethodFormStat
   revalidatePath("/transactions/new");
   revalidatePath("/transactions/settlement");
   revalidatePath("/settings");
-  redirect("/settings?methodSaved=1");
+  redirect(`/settings?methodSaved=1&methodId=${encodeURIComponent(methodId)}&draftReset=${randomUUID()}`, "replace");
 }
 
 export async function archivePaymentMethodAction(_previous: PaymentMethodFormState, formData: FormData): Promise<PaymentMethodFormState> {
@@ -354,5 +355,5 @@ export async function archivePaymentMethodAction(_previous: PaymentMethodFormSta
   revalidatePath("/transactions/new");
   revalidatePath("/transactions/settlement");
   revalidatePath("/settings");
-  redirect("/settings?methodArchived=1");
+  redirect(`/settings?methodArchived=1&methodId=${encodeURIComponent(methodId)}&draftReset=${randomUUID()}`, "replace");
 }

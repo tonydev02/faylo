@@ -22,7 +22,7 @@ function PaymentMethodCreateForm({ accounts }: { accounts: TrackedAccount[] }) {
   const activeAccounts = accounts.filter((account) => account.status === "active" && (account.accountKind === "bank" || account.accountKind === "cash"));
   const creditCard = methodKind === "credit_card";
   return (
-    <form action={formAction} className="space-y-4" data-draft-guard="true">
+    <form action={formAction} className="space-y-4" data-draft-guard="true" data-draft-key="create">
       {state.message && <p className="account-form-message" role="alert">{state.message}</p>}
       <div className="grid gap-4 sm:grid-cols-3">
         <div>
@@ -67,14 +67,14 @@ function PaymentMethodRow({ method, accountName }: { method: TransactionPaymentM
       </div>
       {!method.archivedAt && (
         <div className="mt-4 grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
-          <form action={renameAction} className="flex flex-col gap-2 sm:flex-row" data-draft-guard="true">
+          <form action={renameAction} className="flex flex-col gap-2 sm:flex-row" data-draft-guard="true" data-draft-key={`rename:${method.id}`}>
             {renameState.message && <p className="account-form-message sm:basis-full" role="alert">{renameState.message}</p>}
             <input name="methodId" type="hidden" value={method.id} />
             <label className="sr-only" htmlFor={`rename-method-${method.id}`}>Rename {method.name}</label>
             <input className="account-field-control min-h-11" defaultValue={method.name} id={`rename-method-${method.id}`} maxLength={120} name="name" required />
             <button className="min-h-11 shrink-0 rounded-xl border border-border bg-raised px-4 text-[12px] font-medium text-ink hover:bg-[#282828] disabled:opacity-60" disabled={renamePending} type="submit">{renamePending ? "Saving…" : "Rename"}</button>
           </form>
-          <form action={archiveAction} className="flex flex-col gap-2 sm:flex-row sm:items-center lg:justify-end" data-draft-guard="true">
+          <form action={archiveAction} className="flex flex-col gap-2 sm:flex-row sm:items-center lg:justify-end" data-draft-guard="true" data-draft-key={`archive:${method.id}`}>
             {archiveState.message && <p className="account-form-message sm:basis-full" role="alert">{archiveState.message}</p>}
             <input name="methodId" type="hidden" value={method.id} />
             <label className="flex min-h-11 items-center gap-2 text-[12px] leading-5 text-muted">

@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { formatEffectiveBalance } from "@/lib/accounts/presentation";
 import { listAccounts, type TrackedAccount } from "@/lib/accounts/repository";
+import { SettingsOpenerTracker } from "@/components/settings/settings-opener-tracker";
 
 type IconName = "mark" | "overview" | "activity" | "accounts" | "categories" | "insights" | "settings" | "arrow" | "plus" | "shield" | "spark";
 
@@ -224,6 +225,7 @@ export async function AppShell({
 
   return (
     <div className="min-h-screen bg-canvas text-ink">
+      <SettingsOpenerTracker />
       <a className="skip-link" href="#main-content">Skip to main content</a>
 
       <aside className="app-sidebar fixed inset-y-0 left-0 z-30 hidden w-[240px] flex-col border-r border-border bg-chrome lg:flex">

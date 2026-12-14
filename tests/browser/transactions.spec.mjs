@@ -141,7 +141,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await page.getByLabel("Method name").fill("Pocket cash");
   await page.getByLabel("Linked bank or cash account").selectOption({ label: "Browser cash account · JPY" });
   await page.getByRole("button", { name: "Add payment method" }).click();
-  await expect(page).toHaveURL(/\/settings\?methodCreated=1$/);
+  await expect(page).toHaveURL(/\/settings\?methodCreated=1(?:&|$)/);
   await expect(page.getByText("Pocket cash", { exact: true })).toBeVisible();
 
   await page.goto("/transactions?create=expense&q=Lunch&kind=expense&status=posted&page=2");
@@ -588,7 +588,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await page.getByLabel("Method name").fill("Travel card");
   await expect(page.getByLabel("Linked bank or cash account")).toBeDisabled();
   await page.getByRole("button", { name: "Add payment method" }).click();
-  await expect(page).toHaveURL(/\/settings\?methodCreated=1$/);
+  await expect(page).toHaveURL(/\/settings\?methodCreated=1(?:&|$)/);
   await expect(page.getByText("Travel card", { exact: true })).toBeVisible();
 
   await page.goto("/transactions?create=expense&q=Card&kind=expense&status=posted&page=2");
