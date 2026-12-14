@@ -19,7 +19,8 @@ export function AccountForm({ currencies, defaultDate }: { currencies: readonly 
   const fieldError = (field: AccountField) => state.errors?.[field];
 
   return (
-    <form action={formAction} className="space-y-6">
+    <form action={formAction} className="space-y-6" data-draft-guard="true" data-draft-submit="true">
+      <input name="returnScrollTop" type="hidden" value="0" />
       {state.message && <p className="account-form-message" role="alert">{state.message}</p>}
 
       <div className="grid gap-5 sm:grid-cols-2">

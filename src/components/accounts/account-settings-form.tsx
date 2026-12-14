@@ -19,7 +19,8 @@ export function AccountSettingsForm({
   const errors = state.errors;
 
   return (
-    <form action={formAction} className="space-y-5">
+    <form action={formAction} className="space-y-5" data-draft-guard="true" data-draft-submit="true">
+      <input name="returnScrollTop" type="hidden" value="0" />
       {state.message && <p className="account-form-message" role="alert">{state.message}</p>}
       <input name="accountId" type="hidden" value={accountId} />
 
@@ -62,7 +63,8 @@ export function ArchiveAccountForm({ accountId, accountName }: { accountId: stri
   const [state, formAction, pending] = useActionState(archiveAccountAction, INITIAL_STATE);
 
   return (
-    <form action={formAction} className="space-y-4">
+    <form action={formAction} className="space-y-4" data-draft-guard="true" data-draft-submit="true">
+      <input name="returnScrollTop" type="hidden" value="0" />
       {state.message && <p className="account-form-message" role="alert">{state.message}</p>}
       <input name="accountId" type="hidden" value={accountId} />
       <label className="flex min-h-11 cursor-pointer items-start gap-3 text-[13px] leading-6 text-muted">
@@ -80,7 +82,8 @@ export function DeleteAccountForm({ accountId, accountName }: { accountId: strin
   const [state, formAction, pending] = useActionState(deleteAccountAction, INITIAL_STATE);
 
   return (
-    <form action={formAction} className="space-y-4">
+    <form action={formAction} className="space-y-4" data-draft-guard="true" data-draft-submit="true">
+      <input name="returnScrollTop" type="hidden" value="0" />
       {state.message && <p className="account-form-message" role="alert">{state.message}</p>}
       <input name="accountId" type="hidden" value={accountId} />
       <div>
