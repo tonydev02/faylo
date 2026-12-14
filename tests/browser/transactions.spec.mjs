@@ -15,6 +15,15 @@ async function captureIssue36(page, filename, fullPage = true) {
   await mkdir(path.dirname(outputPath), { recursive: true });
   await page.screenshot({ fullPage, path: outputPath });
 }
+async function expectAccountCreated(page) {
+  await expect.poll(() => {
+    const url = new URL(page.url());
+    return url.pathname === "/accounts"
+      && /^[0-9a-f-]{36}$/i.test(url.searchParams.get("selected") ?? "")
+      && url.searchParams.get("notice") === "created";
+  }).toBe(true);
+}
+
 async function expectWorkspaceAction(page, key, value, expectedQuery = {}) {
   await expect.poll(() => {
     const url = new URL(page.url());
@@ -38,7 +47,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await page.getByLabel("Account type").selectOption("cash");
   await page.getByLabel("Opening balance").fill("100000");
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page).toHaveURL(/\/accounts\/[0-9a-f-]+\?created=1$/);
+  await expectAccountCreated(page);
 
   await page.goto("/accounts/new");
   await page.getByLabel("Account name").fill("Browser investment account");
@@ -46,7 +55,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await page.getByLabel("Currency code").selectOption("JPY");
   await page.getByLabel("Opening balance").fill("50000");
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page).toHaveURL(/\/accounts\/[0-9a-f-]+\?created=1$/);
+  await expectAccountCreated(page);
 
   await page.goto("/accounts/new");
   await page.getByLabel("Account name").fill("Browser VND account");
@@ -54,7 +63,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await page.getByLabel("Currency code").selectOption("VND");
   await page.getByLabel("Opening balance").fill("0");
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page).toHaveURL(/\/accounts\/[0-9a-f-]+\?created=1$/);
+  await expectAccountCreated(page);
 
   await page.goto("/");
   const trackedAssets = page.getByRole("region", { name: "Current Tracked Assets" });
