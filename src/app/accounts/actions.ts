@@ -24,6 +24,11 @@ function checkboxField(formData: FormData, field: string): unknown {
   return value === "on" ? true : value;
 }
 
+function listScrollQuery(formData: FormData): string {
+  const value = stringField(formData, "returnScrollTop");
+  return value && /^\d{1,7}$/.test(value) ? `&listScroll=${value}` : "";
+}
+
 export async function createAccountAction(_previousState: AccountFormState, formData: FormData): Promise<AccountFormState> {
   const owner = await requireOwner();
   const validation = validateAccountInput({
@@ -43,7 +48,7 @@ export async function createAccountAction(_previousState: AccountFormState, form
   revalidatePath("/");
   revalidatePath("/accounts");
   revalidatePath("/transactions/settlement");
-  redirect(`/accounts/${result.value}?created=1`);
+  redirect(`/accounts?selected=${result.value}&notice=created${listScrollQuery(formData)}`);
 }
 
 export async function updateAccountAction(_previousState: AccountFormState, formData: FormData): Promise<AccountFormState> {
@@ -70,7 +75,7 @@ export async function updateAccountAction(_previousState: AccountFormState, form
   revalidatePath("/accounts");
   revalidatePath("/transactions/settlement");
   revalidatePath(`/accounts/${accountId}`);
-  redirect(`/accounts/${accountId}?saved=1`);
+  redirect(`/accounts?selected=${accountId}&notice=saved${listScrollQuery(formData)}`);
 }
 
 export async function archiveAccountAction(_previousState: AccountFormState, formData: FormData): Promise<AccountFormState> {
@@ -94,7 +99,7 @@ export async function archiveAccountAction(_previousState: AccountFormState, for
   revalidatePath("/accounts");
   revalidatePath("/transactions/settlement");
   revalidatePath(`/accounts/${accountId}`);
-  redirect("/accounts?archived=1");
+  redirect(`/accounts?selected=${accountId}&notice=archived${listScrollQuery(formData)}`);
 }
 
 export async function deleteAccountAction(_previousState: AccountFormState, formData: FormData): Promise<AccountFormState> {
@@ -131,5 +136,5 @@ export async function deleteAccountAction(_previousState: AccountFormState, form
   revalidatePath("/accounts");
   revalidatePath("/transactions/settlement");
   revalidatePath(`/accounts/${validation.value.accountId}`);
-  redirect("/accounts?deleted=1");
+  redirect(`/accounts?notice=deleted${listScrollQuery(formData)}`);
 }

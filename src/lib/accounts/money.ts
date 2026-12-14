@@ -48,6 +48,11 @@ export function supportedCurrencies(): readonly CurrencyOption[] {
 
 const AMOUNT_PATTERN = /^(-?)(0|[1-9][0-9]*)(?:\.([0-9]+))?$/;
 const CURRENCY_PATTERNS = new Map<string, { prefix: string; suffix: string; decimalSeparator: string }>();
+
+export function isDecimalAmount(value: unknown): value is string {
+  return typeof value === "string" && AMOUNT_PATTERN.test(value);
+}
+
 const INTEGER_FORMATTER = new Intl.NumberFormat("en-US", {
   useGrouping: true,
   maximumFractionDigits: 0,

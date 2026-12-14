@@ -143,7 +143,7 @@ function AccountShortcutGroup({ title, accounts }: { title: string; accounts: Tr
               aria-label={`Open ${account.name}, ${formatEffectiveBalance(account.balance, account.currencyCode)}`}
               className="account-shortcut"
               data-confirm-discard="true"
-              href={`/accounts/${account.id}`}
+              href={`/accounts?selected=${account.id}`}
               title={account.name}
             >
               <span className="account-shortcut-content">
@@ -171,7 +171,7 @@ function AccountShortcuts({ accounts }: { accounts: TrackedAccount[] | null }) {
     return (
       <div className="px-3 py-3">
         <p className="text-[13px] text-muted">No active accounts</p>
-        <Link className="mt-1 inline-flex min-h-10 items-center text-[13px] font-medium text-mint underline underline-offset-4" data-confirm-discard="true" href="/accounts/new">Add an account</Link>
+        <Link className="mt-1 inline-flex min-h-10 items-center text-[13px] font-medium text-mint underline underline-offset-4" data-confirm-discard="true" href="/accounts?create=account">Add an account</Link>
       </div>
     );
   }
