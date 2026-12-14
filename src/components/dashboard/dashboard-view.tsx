@@ -6,7 +6,6 @@ import type { TrackedAccount } from "@/lib/accounts/repository";
 import {
   calculateBudgetProgress,
   compareNativeTotals,
-  monthLabel,
   previousMonthStart,
   sumByCurrency,
   type CurrencyAmount,
@@ -157,15 +156,15 @@ function MonthlySummaryCard({
   const isIncome = kind === "income";
   const showJpyReference = nativeTotals.some((row) => row.currencyCode !== "JPY") || (summary?.unresolvedTransactionCount ?? 0) > 0;
   return (
-    <section aria-label={`${title} report`} className="rounded-3xl border border-border bg-surface p-5 sm:p-6">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-[13px] font-medium text-muted">{title}</h2>
-        <span className={isIncome ? "size-1.5 rounded-full bg-mint" : "size-1.5 rounded-full bg-muted/70"} />
+    <section aria-label={`${title} report`} className="min-w-0 rounded-3xl border border-border bg-surface p-3.5 sm:p-5">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-[12px] font-medium text-muted sm:text-[13px]">{title}</h2>
+        <span aria-hidden="true" className={isIncome ? "size-1.5 shrink-0 rounded-full bg-mint" : "size-1.5 shrink-0 rounded-full bg-muted/70"} />
       </div>
-      <p className="text-[13px] text-muted">Posted {kind} · original currency</p>
+      <p className="text-[11px] leading-4 text-muted sm:text-[13px]">Posted {kind} · original currency</p>
       <section aria-label={`${title} in original currencies`}>
       {nativeTotals.length === 0 ? (
-        <p className="mt-5 text-[14px] text-muted">
+        <p className="mt-3 text-[12px] leading-4 text-muted sm:mt-5 sm:text-[14px]">
           {summary?.includedTransactionCount === 0
             ? kind === "expense" && summary.coverageStatus === "fully_tracked"
               ? "No spending recorded in this completely tracked month."
@@ -177,10 +176,13 @@ function MonthlySummaryCard({
             : `No ${kind} recorded this month.`}
         </p>
       ) : (
-        <ul className="mt-4 space-y-3">
+        <ul className="mt-2 space-y-2 sm:mt-4 sm:space-y-3">
           {nativeTotals.map((row) => {
             const count = rows.find((entry) => entry.currencyCode === row.currencyCode)?.transactionCount ?? 0;
-            return <li className="flex items-baseline justify-between gap-3" key={row.currencyCode}><span className="text-[13px] text-muted">{row.currencyCode} · {count} {count === 1 ? "event" : "events"}</span><span className={isIncome ? "text-[26px] font-semibold tabular-nums text-mint sm:text-[30px]" : "text-[26px] font-semibold tabular-nums text-ink sm:text-[30px]"}>{formatMoney(row.amount, row.currencyCode)}</span></li>;
+            return <li className="min-w-0" key={row.currencyCode}>
+              <span className="block text-[10px] leading-4 text-muted sm:text-[13px]">{row.currencyCode} · {count} {count === 1 ? "event" : "events"}</span>
+              <span className={isIncome ? "block text-[clamp(1.125rem,6vw,1.5rem)] font-semibold leading-tight tabular-nums text-mint sm:text-[30px]" : "block text-[clamp(1.125rem,6vw,1.5rem)] font-semibold leading-tight tabular-nums text-ink sm:text-[30px]"}>{formatMoney(row.amount, row.currencyCode)}</span>
+            </li>;
           })}
         </ul>
       )}
@@ -241,11 +243,10 @@ function CategorySpending({
 
   return (
     <>
-      <p className="mt-3 text-[13px] leading-5 text-muted">Progress is shown only when the category’s stored JPY reporting is complete.</p>
       {grouped.length === 0 ? (
         <div className="mt-4 rounded-2xl border border-dashed border-border px-4 py-5 text-[13px] leading-5 text-muted">No category spending or budgets for this month.</div>
       ) : (
-        <ul className="mt-4 space-y-2">
+        <ul className="mt-2 divide-y divide-border">
           {grouped.slice(0, 5).map((category) => {
             const title = categoryPath(category.categoryName, category.parentCategoryName);
             const progress = calculateBudgetProgress({
@@ -256,54 +257,55 @@ function CategorySpending({
               includedTransactionCount: category.includedTransactionCount,
             });
             const sourceCategory = categories.find((item) => item.id === category.categoryId);
+            const remainingText = progress.status === "complete" || progress.status === "zero_limit"
+              ? BigInt(progress.remainingJpy) < BigInt(0)
+                ? `Over by ${formatMoney((BigInt(progress.remainingJpy) * BigInt(-1)).toString(), "JPY")}`
+                : `${formatMoney(progress.remainingJpy, "JPY")} remaining`
+              : "";
+            const progressText = progress.status === "complete"
+              ? `${formatMoney(progress.spentJpy, "JPY")} of ${formatMoney(progress.limitJpy, "JPY")} · ${progress.percentageLabel} · ${remainingText}`
+              : progress.status === "zero_limit"
+                ? `${formatMoney(progress.spentJpy, "JPY")} of ${formatMoney(progress.limitJpy, "JPY")} · zero limit · ${remainingText}`
+                : progress.status === "incomplete"
+                  ? `${progress.resolvedJpyTotal !== null ? `At least ${formatMoney(progress.resolvedJpyTotal, "JPY")} · ` : ""}Budget progress incomplete · remaining balance unavailable · ${progress.unresolvedCount} unresolved`
+                  : category.unresolvedTransactionCount > 0
+                    ? `No budget · ${category.unresolvedTransactionCount} unresolved conversion${category.unresolvedTransactionCount === 1 ? "" : "s"}`
+                    : category.includedTransactionCount === 0
+                      ? "No spending recorded · no budget"
+                      : category.resolvedJpyTotal !== null
+                        ? `No budget · ${formatMoney(category.resolvedJpyTotal, "JPY")} resolved`
+                        : "No budget";
             return (
               <li key={category.categoryId}>
-                <Link className="block rounded-2xl border border-border bg-canvas/45 p-4 transition-colors hover:bg-raised/60 sm:p-5" href={`/categories?month=${monthStart.slice(0, 7)}&selected=${category.categoryId}`}>
-                  <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
-                    <div className="min-w-0">
-                      <h3 className="truncate text-[14px] font-medium text-ink">{title}</h3>
-                      <p className="mt-1 text-[12px] text-muted">{category.includedTransactionCount} directly assigned {category.includedTransactionCount === 1 ? "expense" : "expenses"}{sourceCategory?.archivedAt ? " · archived" : ""}</p>
-                    </div>
-                    <div className="flex flex-wrap gap-x-4 gap-y-1 sm:justify-end">
-                      {category.nativeTotals.length ? category.nativeTotals.map((total) => <span className="text-[13px] font-medium tabular-nums text-ink" key={total.currencyCode}>{total.currencyCode} {formatMoney(total.amount, total.currencyCode)}</span>) : <span className="text-[12px] text-muted">No spending recorded</span>}
-                    </div>
-                  </div>
-                {progress.status === "unbudgeted" ? (
-                  category.unresolvedTransactionCount > 0 ? (
-                    <p className="mt-3 text-[12px] leading-5 text-[#e6b6a1]">No budget set · JPY reference is incomplete with {category.unresolvedTransactionCount} unresolved conversion{category.unresolvedTransactionCount === 1 ? "" : "s"}.</p>
-                  ) : category.resolvedJpyTotal !== null ? (
-                    <p className="mt-3 text-[12px] leading-5 text-muted">No budget set · JPY reference {formatMoney(category.resolvedJpyTotal, "JPY")}.</p>
-                  ) : null
-                ) : progress.status === "incomplete" ? (
-                  <p className="mt-4 rounded-xl border border-[#5a3b34] bg-[#241a16] px-3 py-2 text-[12px] leading-5 text-[#e6b6a1]">
-                    {progress.resolvedJpyTotal !== null ? `At least ${formatMoney(progress.resolvedJpyTotal, "JPY")} has a resolved JPY snapshot. ` : ""}
-                    {progress.unresolvedCount} unresolved conversion{progress.unresolvedCount === 1 ? "" : "s"} · budget progress is incomplete and remaining balance is not shown.
-                  </p>
-                ) : (
-                  <div className="mt-4">
-                    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-[12px]">
-                      <span className="text-muted">{formatMoney(progress.spentJpy, "JPY")} of {formatMoney(progress.limitJpy, "JPY")} {progress.status === "zero_limit" ? "· zero limit" : `· ${progress.percentageLabel}`}</span>
-                      <span className={BigInt(progress.remainingJpy) < BigInt(0) ? "font-medium text-[#f0a4a4]" : "text-muted"}>{BigInt(progress.remainingJpy) < BigInt(0) ? `Over by ${formatMoney((BigInt(progress.remainingJpy) * BigInt(-1)).toString(), "JPY")}` : `${formatMoney(progress.remainingJpy, "JPY")} remaining`}</span>
-                    </div>
-                    {progress.status === "complete" && <div aria-label={`${title} budget progress`} aria-valuemax={100} aria-valuemin={0} aria-valuenow={progress.fillPercent} className="mt-2 h-2 overflow-hidden rounded-full bg-raised" role="progressbar"><div className="h-full rounded-full bg-mint" style={{ width: `${progress.fillPercent}%` }} /></div>}
-                  </div>
-                )}
+                <Link className="category-list-row" href={`/categories?month=${monthStart.slice(0, 7)}&selected=${category.categoryId}`}>
+                  <span aria-hidden="true" className="category-row-mark" />
+                  <span className="min-w-0">
+                    <span className="block break-words text-[13px] font-medium leading-4 text-ink">{title}{sourceCategory?.archivedAt ? " · archived" : ""}</span>
+                    <span className="mt-1 block text-[10px] leading-4 text-muted">{category.includedTransactionCount} directly assigned {category.includedTransactionCount === 1 ? "expense" : "expenses"}</span>
+                    <span className={progress.status === "incomplete" ? "mt-1 block break-words text-[10px] leading-4 text-[#e6b6a1]" : "mt-1 block break-words text-[10px] leading-4 text-muted"}>{progressText}</span>
+                    {progress.status === "complete" && <span aria-label={`${title} budget progress`} aria-valuemax={100} aria-valuemin={0} aria-valuenow={progress.fillPercent} className="category-row-progress" role="progressbar"><span style={{ width: `${progress.fillPercent}%` }} /></span>}
+                  </span>
+                  <span className="max-w-[145px] self-start break-words pt-1 text-right text-[10px] leading-4 tabular-nums text-ink sm:text-[11px]">
+                    {category.nativeTotals.length
+                      ? category.nativeTotals.map((total) => <span className="block" key={total.currencyCode}>{total.currencyCode} {formatMoney(total.amount, total.currencyCode)}</span>)
+                      : <span className="text-muted">—</span>}
+                  </span>
                 </Link>
               </li>
             );
           })}
         </ul>
       )}
-      {grouped.length > 5 && <p className="mt-3 text-[12px] text-muted">Showing up to 5 categories.</p>}
+      {grouped.length > 5 && <p className="mt-2 text-[11px] text-muted">Showing up to 5 categories.</p>}
     </>
   );
 }
 
 function NativeAccountRows({ accounts, timezone }: { accounts: TrackedAccount[]; timezone: string }) {
   return (
-    <ul className="mt-3 divide-y divide-border">
+      <ul className="mt-3 divide-y divide-border">
       {accounts.map((account) => <li className="flex min-h-[64px] items-center justify-between gap-4 py-3" key={account.id}>
-        <div className="min-w-0"><Link className="truncate text-[13px] font-medium text-ink underline decoration-border underline-offset-4 hover:text-mint" href={`/accounts/${account.id}`}>{account.name}</Link><p className="mt-1 text-[11px] capitalize text-muted">{account.accountKind} · {account.currencyCode} · as of {formatRecordingTime(account.asOf, timezone)}</p></div>
+        <div className="min-w-0"><Link className="break-words text-[13px] font-medium leading-4 text-ink underline decoration-border underline-offset-4 hover:text-mint" href={`/accounts/${account.id}`}>{account.name}</Link><p className="mt-1 text-[11px] capitalize leading-4 text-muted">{account.accountKind} · {account.currencyCode} · as of {formatRecordingTime(account.asOf, timezone)}</p></div>
         <p className="shrink-0 text-right text-[15px] font-medium tabular-nums text-ink">{formatEffectiveBalance(account.balance, account.currencyCode)}</p>
       </li>)}
     </ul>
@@ -321,28 +323,27 @@ function TrackedAssets({ accounts, timezone }: { accounts: TrackedAccount[] | nu
   const excludedNonInvestments = active.filter((account) => account.accountKind !== "investment" && !account.includeInAssets);
   return (
     <>
-      <p className="mt-3 text-[12px] leading-5 text-muted">These balances reflect the latest available account state, independent of the selected reporting month. Tracked assets include only active bank and cash accounts marked for inclusion. Amounts stay grouped by native currency; no cross-currency total or net worth is calculated.</p>
       {totals.length === 0 ? (
-        <p className="mt-4 text-[13px] leading-5 text-muted">No included bank or cash balances are available.</p>
+        <p className="mt-3 text-[13px] leading-5 text-muted">No included bank or cash balances are available.</p>
       ) : (
-        <ul className="mt-4 space-y-3">
-          {totals.map((total) => <li className="flex items-baseline justify-between gap-3 border-b border-border pb-3" key={total.currencyCode}><span className="text-[12px] font-medium text-muted">{total.currencyCode}</span><span className="text-[19px] font-semibold tabular-nums text-ink">{formatMoney(total.amount, total.currencyCode)}</span></li>)}
+        <ul className="mt-2 space-y-2">
+          {totals.map((total) => <li className="flex min-h-12 items-baseline justify-between gap-3 border-b border-border pb-2" key={total.currencyCode}><span className="text-[12px] font-medium text-muted">{total.currencyCode}</span><span className="text-[22px] font-semibold tabular-nums text-ink sm:text-[26px]">{formatMoney(total.amount, total.currencyCode)}</span></li>)}
         </ul>
       )}
       {missingBalances > 0 && <p className="mt-3 text-[12px] text-[#e2d2a3]">{missingBalances} included account {missingBalances === 1 ? "balance is" : "balances are"} unavailable; totals omit them.</p>}
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-        <div><p className="text-[12px] font-medium text-ink">Investment account ledgers</p><p className="mt-1 text-[11px] leading-5 text-muted">Investment ledger balances are shown separately; they are not investment market valuations.</p></div>
+      <p className="mt-3 text-[11px] leading-4 text-muted">These balances reflect the latest available account state, independent of the selected reporting month. Tracked assets include only active bank and cash accounts marked for inclusion. Amounts stay grouped by native currency; no cross-currency total or net worth is calculated.</p>
+      <div className="mt-5 border-t border-border pt-4">
+        <p className="text-[12px] font-medium text-ink">Investment account ledgers</p>
+        {investments.length ? <NativeAccountRows accounts={investments} timezone={timezone} /> : <p className="mt-3 text-[12px] text-muted">No investment account ledgers.</p>}
+        <p className="mt-2 text-[11px] leading-4 text-muted">Ledger balances remain separate and are not investment market valuations.</p>
       </div>
-      {investments.length ? <NativeAccountRows accounts={investments} timezone={timezone} /> : <p className="mt-3 text-[12px] text-muted">No investment account ledgers.</p>}
       {excludedNonInvestments.length > 0 && (
         <div className="mt-5 border-t border-border pt-4">
           <p className="text-[12px] font-medium text-ink">Other bank and cash accounts · excluded from tracked assets</p>
           <NativeAccountRows accounts={excludedNonInvestments} timezone={timezone} />
         </div>
       )}
-      <div className="mt-5 flex flex-wrap gap-3 border-t border-border pt-4">
-        {active.length === 0 && <Link className="inline-flex min-h-10 items-center text-[12px] font-medium text-mint underline underline-offset-4" href="/accounts/new">Add an account</Link>}
-      </div>
+      {active.length === 0 && <div className="mt-5 border-t border-border pt-4"><Link className="inline-flex min-h-10 items-center text-[12px] font-medium text-mint underline underline-offset-4" href="/accounts/new">Add an account</Link></div>}
     </>
   );
 }
@@ -387,17 +388,14 @@ function MonthControls({ monthStart, currentMonthStart }: { monthStart: string; 
   next.setUTCMonth(next.getUTCMonth() + 1);
   const nextStart = next.toISOString().slice(0, 10);
   return (
-    <div className="grid gap-3 rounded-2xl border border-border bg-surface p-3 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center">
-      <div className="flex gap-2">
-        <Link aria-label="Previous month" className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-border text-muted transition-colors hover:bg-raised hover:text-ink" href={`/?month=${previous.slice(0, 7)}`}>←</Link>
-        {monthStart < currentMonthStart ? <Link aria-label="Next month" className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-border text-muted transition-colors hover:bg-raised hover:text-ink" href={`/?month=${nextStart.slice(0, 7)}`}>→</Link> : <button aria-label="Next month" className="inline-flex min-h-11 min-w-11 cursor-not-allowed items-center justify-center rounded-xl border border-border text-muted opacity-40" disabled type="button">→</button>}
-      </div>
-      <div className="text-right sm:pb-1"><p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">Reporting month</p><p className="mt-1 text-[16px] font-medium text-ink">{monthLabel(monthStart)}</p></div>
-      <form action="/" className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:col-span-2" method="get">
+    <div className="flex min-w-0 items-center gap-1 rounded-2xl border border-border bg-surface p-1">
+      <Link aria-label="Previous month" className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl border border-border text-muted transition-colors hover:bg-raised hover:text-ink" href={`/?month=${previous.slice(0, 7)}`}>←</Link>
+      <form action="/" className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] gap-1" method="get">
         <label className="sr-only" htmlFor="dashboard-month">Choose month</label>
-        <input className="account-field-control min-w-0 w-full" id="dashboard-month" max={currentMonthStart.slice(0, 7)} name="month" type="month" defaultValue={monthStart.slice(0, 7)} />
-        <button className="inline-flex min-h-12 shrink-0 items-center justify-center rounded-xl border border-border bg-raised px-3 text-[12px] font-medium text-ink transition-colors hover:bg-[#292929]" type="submit">View</button>
+        <input className="account-field-control min-h-11 min-w-0 w-full px-2 text-[12px] sm:text-[13px]" id="dashboard-month" max={currentMonthStart.slice(0, 7)} name="month" type="month" defaultValue={monthStart.slice(0, 7)} />
+        <button className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl border border-border bg-raised px-2 text-[12px] font-medium text-ink transition-colors hover:bg-[#292929]" type="submit">View</button>
       </form>
+      {monthStart < currentMonthStart ? <Link aria-label="Next month" className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl border border-border text-muted transition-colors hover:bg-raised hover:text-ink" href={`/?month=${nextStart.slice(0, 7)}`}>→</Link> : <button aria-label="Next month" className="inline-flex min-h-11 min-w-11 shrink-0 cursor-not-allowed items-center justify-center rounded-xl border border-border text-muted opacity-40" disabled type="button">→</button>}
     </div>
   );
 }
@@ -423,83 +421,79 @@ export function DashboardView(props: DashboardViewProps) {
 
   return (
     <AppShell accountShortcuts={accounts} ownerId={ownerId}>
-      <div className="mx-auto max-w-[1240px] space-y-5 sm:space-y-6">
-        <header className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(330px,0.72fr)] xl:items-end">
-          <div className="max-w-2xl">
-            <p className="text-[13px] font-medium text-muted">Monthly overview</p>
-            <h1 className="mt-2 text-[32px] font-medium leading-tight tracking-[-0.045em] text-ink sm:text-[38px]">Dashboard</h1>
-            <p className="mt-2 max-w-xl text-[14px] leading-6 text-muted">Monthly income and spending, current balances, and recent posted activity.</p>
-          </div>
+      <div className="mx-auto max-w-[1240px] space-y-4 sm:space-y-6">
+        <header className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+          <h1 className="text-[28px] font-medium leading-tight tracking-[-0.045em] text-ink sm:text-[38px]">Dashboard</h1>
           <MonthControls currentMonthStart={currentMonthStart} monthStart={monthStart} />
         </header>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
-          <span>Month boundaries · {timezone}</span>
-          {asOf && <span>Report snapshot · {formatRecordingTime(asOf, timezone)}</span>}
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[10px] text-muted">
+          <span>Reporting timezone · {timezone}</span>
+          {asOf && <span>Snapshot · {formatRecordingTime(asOf, timezone)}</span>}
         </div>
         {monthlyTotals === null ? (
           <p className="account-form-message" role="alert">Monthly income and spending are unavailable. Check the dashboard reporting migration.</p>
         ) : <CoverageBanner monthStart={monthStart} totals={totals} />}
 
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(320px,0.9fr)]">
-          <section aria-label="Monthly income and spending" className="grid gap-3 sm:grid-cols-2 sm:gap-4">
+        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(320px,0.9fr)]">
+          <section aria-label="Monthly income and spending" className="grid min-w-0 gap-4">
             {monthlyTotals === null ? (
-              <div className="rounded-3xl border border-border bg-surface p-5 text-[13px] text-muted sm:col-span-2" role="alert">Monthly totals could not be loaded.</div>
+              <div className="rounded-3xl border border-border bg-surface p-5 text-[13px] text-muted" role="alert">Monthly totals could not be loaded.</div>
             ) : (
-              <>
-                <div className="order-1 sm:order-2"><MonthlySummaryCard currentMonthStart={currentMonthStart} kind="income" title="Income" monthStart={monthStart} totals={totals} /></div>
-                <div className="order-0 sm:order-1"><MonthlySummaryCard currentMonthStart={currentMonthStart} kind="expense" title="Spending" monthStart={monthStart} totals={totals} /></div>
-              </>
+              <div className="grid min-w-0 grid-cols-2 items-start gap-2 sm:gap-4">
+                <MonthlySummaryCard currentMonthStart={currentMonthStart} kind="expense" title="Spending" monthStart={monthStart} totals={totals} />
+                <MonthlySummaryCard currentMonthStart={currentMonthStart} kind="income" title="Income" monthStart={monthStart} totals={totals} />
+              </div>
             )}
+            <MonthlyTrendChart currentMonthStart={currentMonthStart} monthlyTotals={monthlyTotals} />
           </section>
 
-          <section aria-labelledby="tracked-assets-title" className="rounded-3xl border border-border bg-surface p-5 sm:p-6">
+          <section aria-labelledby="tracked-assets-title" className="min-w-0 self-start rounded-3xl border border-border bg-surface p-4 sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div><p className="text-[12px] text-muted">Native-currency balances</p><h2 className="mt-1 text-[18px] font-medium tracking-[-0.03em] text-ink" id="tracked-assets-title">Current Tracked Assets</h2></div>
-              <Link className="inline-flex min-h-11 items-center text-[13px] font-medium text-mint underline underline-offset-4" href="/accounts">Manage accounts</Link>
+              <div><p className="text-[11px] text-muted">Native-currency balances</p><h2 className="mt-1 text-[17px] font-medium tracking-[-0.03em] text-ink sm:text-[18px]" id="tracked-assets-title">Current Tracked Assets</h2></div>
+              <Link className="inline-flex min-h-11 items-center text-[12px] font-medium text-mint underline underline-offset-4 sm:text-[13px]" href="/accounts">Manage accounts</Link>
             </div>
             <TrackedAssets accounts={accounts} timezone={timezone} />
           </section>
         </div>
 
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.9fr)]">
-          <section aria-labelledby="category-spending-title" className="order-2 rounded-3xl border border-border bg-surface p-5 sm:p-6 xl:order-2">
+        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.9fr)]">
+          <section aria-labelledby="recent-activity-title" className="min-w-0 rounded-3xl border border-border bg-surface p-5 sm:p-6">
+            <div className="flex items-start justify-between gap-4">
+              <div><p className="text-[12px] text-muted">Latest posted activity · all months</p><h2 className="mt-1 text-[18px] font-medium tracking-[-0.03em] text-ink" id="recent-activity-title">Recent activity</h2></div>
+              <Link className="inline-flex min-h-11 items-center text-[12px] font-medium text-mint underline underline-offset-4" href="/transactions">See history</Link>
+            </div>
+            {recentTransactions === null ? (
+              <p className="account-form-message mt-5" role="alert">Recent activity is unavailable. Try reloading the transaction history.</p>
+            ) : recent.length === 0 ? (
+              <div className="mt-5 rounded-2xl border border-dashed border-border px-5 py-8 text-center"><span className="mx-auto flex size-10 items-center justify-center rounded-full border border-border bg-canvas text-muted"><Icon className="size-[18px]" name="activity" /></span><h3 className="mt-3 text-[13px] font-medium text-ink">No transactions yet</h3><p className="mt-1.5 text-[12px] leading-5 text-muted">Opening balances stay separate. Add income or spending to begin transaction history.</p></div>
+            ) : (
+              <ul className="mt-3 divide-y divide-border">
+                {recent.map((record) => {
+                  const amounts = recentAmounts(record);
+                  const reportingFx = recentReportingFx(record, recentFxToday);
+                  return <li key={record.id}>
+                    <Link className="transaction-row-link flex min-h-[66px] items-center justify-between gap-3 rounded-xl px-2 py-3 transition-colors hover:bg-canvas/70" href={`/transactions/${record.id}`}>
+                      <span className="min-w-0"><span className="block break-words text-[13px] leading-4 font-medium text-ink">{recentTitle(record)}</span><span className="mt-1 block break-words text-[11px] leading-4 text-muted">{recentSubtitle(record)}</span></span>
+                      <span aria-label="Native amount, account movements, and JPY reference" className={record.kind === "income" ? "shrink-0 text-right text-[14px] font-semibold tabular-nums text-mint" : "shrink-0 text-right text-[12px] font-medium tabular-nums text-ink"}>
+                        {amounts.map((amount, index) => <span className="block whitespace-nowrap" key={`${record.id}-${index}`}>{amount}</span>)}
+                        {reportingFx && <span className="mt-1 block max-w-[190px] text-[10px] font-normal leading-4 text-muted">{reportingFx}</span>}
+                      </span>
+                    </Link>
+                  </li>;
+                })}
+              </ul>
+            )}
+          </section>
+
+          <section aria-labelledby="category-spending-title" className="min-w-0 rounded-3xl border border-border bg-surface p-4 sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div><p className="text-[12px] text-muted">Direct category reporting · JPY budget limits</p><h2 className="mt-1 text-[18px] font-medium tracking-[-0.03em] text-ink" id="category-spending-title">Category budgets</h2></div>
               <Link className="inline-flex min-h-11 items-center text-[13px] font-medium text-mint underline underline-offset-4" href={`/categories?month=${monthStart.slice(0, 7)}`}>Manage categories</Link>
             </div>
             <CategorySpending available={categoryRows !== null} categories={categories} monthStart={monthStart} rows={categoryRows} />
           </section>
-
-        <section aria-labelledby="recent-activity-title" className="order-1 rounded-3xl border border-border bg-surface p-5 sm:p-6">
-          <div className="flex items-start justify-between gap-4">
-            <div><p className="text-[12px] text-muted">Latest posted activity · all months</p><h2 className="mt-1 text-[18px] font-medium tracking-[-0.03em] text-ink" id="recent-activity-title">Recent activity</h2></div>
-            <Link className="inline-flex min-h-11 items-center text-[12px] font-medium text-mint underline underline-offset-4" href="/transactions">See history</Link>
-          </div>
-          {recentTransactions === null ? (
-            <p className="account-form-message mt-5" role="alert">Recent activity is unavailable. Try reloading the transaction history.</p>
-          ) : recent.length === 0 ? (
-            <div className="mt-5 rounded-2xl border border-dashed border-border px-5 py-8 text-center"><span className="mx-auto flex size-10 items-center justify-center rounded-full border border-border bg-canvas text-muted"><Icon className="size-[18px]" name="activity" /></span><h3 className="mt-3 text-[13px] font-medium text-ink">No transactions yet</h3><p className="mt-1.5 text-[12px] leading-5 text-muted">Opening balances stay separate. Add income or spending to begin transaction history.</p></div>
-          ) : (
-            <ul className="mt-4 divide-y divide-border">
-              {recent.map((record) => {
-                const amounts = recentAmounts(record);
-                const reportingFx = recentReportingFx(record, recentFxToday);
-                return <li key={record.id}>
-                  <Link className="transaction-row-link flex min-h-[66px] items-center justify-between gap-3 rounded-xl px-2 py-3 transition-colors hover:bg-canvas/70" href={`/transactions/${record.id}`}>
-                    <span className="min-w-0"><span className="block truncate text-[13px] font-medium text-ink">{recentTitle(record)}</span><span className="mt-1 block truncate text-[11px] text-muted">{recentSubtitle(record)}</span></span>
-                    <span aria-label="Native amount, account movements, and JPY reference" className={record.kind === "income" ? "shrink-0 text-right text-[14px] font-semibold tabular-nums text-mint" : "shrink-0 text-right text-[12px] font-medium tabular-nums text-ink"}>
-                      {amounts.map((amount, index) => <span className="block" key={`${record.id}-${index}`}>{amount}</span>)}
-                      {reportingFx && <span className="mt-1 block max-w-[190px] text-[10px] font-normal leading-4 text-muted">{reportingFx}</span>}
-                    </span>
-                  </Link>
-                </li>;
-              })}
-            </ul>
-          )}
-        </section>
         </div>
-        <MonthlyTrendChart currentMonthStart={currentMonthStart} monthlyTotals={monthlyTotals} />
 
         <footer className="flex flex-col gap-2 border-t border-border pt-5 text-[11px] leading-5 text-muted sm:flex-row sm:items-center sm:justify-between">
           <span>Faylo private workspace</span>

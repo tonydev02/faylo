@@ -55,6 +55,8 @@ async function apiJson(request, pathName, token, body) {
 
 async function capture(page, filename) {
   await mkdir(ARTIFACTS, { recursive: true });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: path.join(ARTIFACTS, filename.replace(/\.png$/, "-viewport.png")) });
   await page.screenshot({ fullPage: true, path: path.join(ARTIFACTS, filename) });
 }
 
@@ -95,7 +97,7 @@ async function createTransaction(page, { kind, amount, category, method, merchan
     "Everyday debit": "Everyday debit · debit card · Everyday account",
     "Travel debit": "Travel debit · debit card · Travel wallet",
   };
-  await page.getByLabel("Payment method and account").selectOption({ label: methodLabels[method] });
+  await page.getByLabel("Payment method and account").selectOption({ label: methodLabels[method] ?? method });
   await page.getByLabel(/Merchant or source/).fill(merchant);
   await page.getByRole("button", { name: "Save transaction" }).click();
   await expect.poll(() => new URL(page.url()).searchParams.get("notice")).toBe("created");
@@ -171,12 +173,14 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   await expect(mobile.getByRole("heading", { name: "No transactions yet" })).toBeVisible();
   await capture(mobile, "dashboard-empty-mobile.png");
 
-  await createAccount(page, { name: "Everyday account", kind: "bank", balance: "3000000", openingDate });
+  await createAccount(page, { name: "Everyday account", kind: "bank", balance: "12345678", openingDate });
   await createAccount(page, { name: "Travel wallet", kind: "cash", currency: "USD", balance: "2500.00", openingDate });
   await createAccount(page, { name: "VND wallet", kind: "cash", currency: "VND", balance: "30000000", openingDate });
-  await createAccount(page, { name: "Brokerage ledger", kind: "investment", balance: "800000", openingDate });
+  const longInvestmentAccountName = "Brokerage ledger for long-term retirement investments";
+  await createAccount(page, { name: longInvestmentAccountName, kind: "investment", balance: "800000", openingDate });
 
-  for (const name of ["Food", "Housing", "Transport", "Health", "Travel"]) await createCategory(page, { name });
+  const longCategoryName = "Household essentials and seasonal home maintenance";
+  for (const name of ["Food", "Housing", "Transport", "Health", "Travel", longCategoryName]) await createCategory(page, { name });
   await createCategory(page, { name: "Salary", kind: "income" });
   await createPaymentMethod(page, { name: "Everyday debit", accountName: "Everyday account", currency: "JPY" });
   await createPaymentMethod(page, { name: "Travel debit", accountName: "Travel wallet", currency: "USD" });
@@ -193,11 +197,12 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
     { kind: "expense", amount: "22460", category: "Food", method: "Everyday debit", merchant: "Market and groceries", date: dayInMonth(currentMonth, 5) },
     { kind: "expense", amount: "9800", category: "Transport", method: "Everyday debit", merchant: "Rail pass", date: dayInMonth(currentMonth, 7) },
     { kind: "expense", amount: "14200", category: "Health", method: "Everyday debit", merchant: "Clinic visit", date: dayInMonth(currentMonth, 9) },
+    { kind: "expense", amount: "385000", category: longCategoryName, method: "Everyday debit", merchant: "Large appliance and apartment maintenance payment", date: dayInMonth(currentMonth, 10) },
   ];
   for (const transaction of transactions) await createTransaction(page, transaction);
 
   const categoryRows = await apiJson(request, "/rest/v1/categories?select=id,name,kind", token);
-  for (const [name, limit] of [["Food", "60000"], ["Housing", "140000"], ["Transport", "20000"], ["Health", "15000"], ["Travel", "30000"]]) {
+  for (const [name, limit] of [["Food", "60000"], ["Housing", "140000"], ["Transport", "20000"], ["Health", "15000"], ["Travel", "30000"], [longCategoryName, "450000"]]) {
     const category = categoryRows.find((row) => row.name === name && row.kind === "expense");
     assert.ok(category, `synthetic category ${name} must exist`);
     await createBudget(page, { categoryId: category.id, month: currentMonth, name, limit });
@@ -208,12 +213,65 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   await expect(dashboardCategoryPreview.getByRole("link", { name: "Manage categories" })).toHaveAttribute("href", `/categories?month=${currentMonth.slice(0, 7)}`);
   await expect(dashboardCategoryPreview.locator("input, select, button")).toHaveCount(0);
   await expect(page.getByText("Latest posted activity · all months", { exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Current Tracked Assets" })).toContainText("USD");
-  await expect(page.getByRole("region", { name: "Current Tracked Assets" })).toContainText("VND");
+  const trackedAssets = page.getByRole("region", { name: "Current Tracked Assets" });
+  await expect(trackedAssets).toContainText("USD");
+  await expect(trackedAssets).toContainText("VND");
+  await expect(trackedAssets).toContainText("Ledger balances remain separate and are not investment market valuations.");
+  const categoryPreview = page.getByRole("region", { name: "Category budgets" });
+  await expect(categoryPreview.locator("ul > li")).toHaveCount(5);
+  await expect(categoryPreview.getByRole("link", { name: new RegExp(longCategoryName) })).toBeVisible();
+  const chart = page.getByRole("region", { name: "Income and spending trends" });
+  await expect(chart.locator("svg")).toContainText("¥420,000");
+  await expect(chart.locator("svg")).toContainText("¥210,000");
+  await expect(chart.locator("svg")).toContainText("¥0");
+  assert.ok(await chart.locator("svg circle").count() > 0, "fully covered zero values remain zero markers");
+  const spendingBox = await page.getByRole("region", { name: "Spending report" }).boundingBox();
+  const incomeBox = await page.getByRole("region", { name: "Income report" }).boundingBox();
+  const chartBox = await chart.boundingBox();
+  const assetsBox = await trackedAssets.boundingBox();
+  assert.ok(spendingBox && incomeBox && chartBox && assetsBox);
+  assert.ok(chartBox.y >= Math.max(spendingBox.y + spendingBox.height, incomeBox.y + incomeBox.height), "the trend follows the monthly figures");
+  assert.ok(chartBox.y - Math.max(spendingBox.y + spendingBox.height, incomeBox.y + incomeBox.height) <= 20, "the trend sits directly below the figures");
+  assert.ok(assetsBox.x > chartBox.x, "tracked balances remain in the right desktop column");
+  const readingOrder = await page.evaluate(() => [
+    '[aria-label="Spending report"]',
+    '[aria-label="Income report"]',
+    '[aria-labelledby="monthly-trends-title"]',
+    '[aria-labelledby="tracked-assets-title"]',
+    '[aria-labelledby="recent-activity-title"]',
+    '[aria-labelledby="category-spending-title"]',
+  ].map((selector) => [...document.querySelectorAll("body *")].indexOf(document.querySelector(selector))));
+  assert.deepEqual(readingOrder, [...readingOrder].sort((a, b) => a - b), "DOM order follows the visual reading order");
+  await expect(page.getByText("Large appliance and apartment maintenance payment", { exact: true })).toBeVisible();
   await capture(page, "dashboard-populated-desktop.png");
   await mobile.goto("/");
   await expect(mobile.getByRole("heading", { name: "Spending", exact: true })).toBeVisible();
   await expect(mobile.getByRole("heading", { name: "Current Tracked Assets" })).toBeVisible();
+  const mobileSpending = mobile.getByRole("region", { name: "Spending report" }).getByText("¥563,460", { exact: true });
+  const mobileIncome = mobile.getByRole("region", { name: "Income report" }).getByText("¥425,000", { exact: true });
+  await expect(mobileSpending).toBeVisible();
+  await expect(mobileIncome).toBeVisible();
+  const [mobileSpendingBox, mobileIncomeBox, mobileNavBox] = await Promise.all([
+    mobileSpending.boundingBox(),
+    mobileIncome.boundingBox(),
+    mobile.locator(".mobile-nav-shell").boundingBox(),
+  ]);
+  assert.ok(mobileSpendingBox && mobileIncomeBox && mobileNavBox);
+  assert.ok(mobileSpendingBox.y + mobileSpendingBox.height < mobileNavBox.y, "spending is above the fixed navigation in the initial viewport");
+  assert.ok(mobileIncomeBox.y + mobileIncomeBox.height < mobileNavBox.y, "income is above the fixed navigation in the initial viewport");
+  await expect(mobile.getByText(longCategoryName, { exact: true })).toBeVisible();
+  await expect(mobile.getByText("Large appliance and apartment maintenance payment", { exact: true })).toBeVisible();
+  const mobileAssets = mobile.getByRole("region", { name: "Current Tracked Assets" });
+  const largeBalance = mobileAssets.getByText("¥12,896,818", { exact: true });
+  const longInvestmentLink = mobile.getByRole("link", { name: longInvestmentAccountName, exact: true });
+  await expect(largeBalance).toBeVisible();
+  await expect(longInvestmentLink).toBeVisible();
+  const [balanceBox, investmentBox] = await Promise.all([largeBalance.boundingBox(), longInvestmentLink.boundingBox()]);
+  assert.ok(balanceBox && investmentBox);
+  assert.ok(balanceBox.x >= 0 && balanceBox.x + balanceBox.width <= 390, "large native-currency balance fits mobile width");
+  assert.ok(investmentBox.x >= 0 && investmentBox.x + investmentBox.width <= 390, "long investment ledger name fits mobile width");
+  const populatedDimensions = await mobile.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, viewportWidth: window.innerWidth }));
+  assert.ok(populatedDimensions.scrollWidth <= populatedDimensions.viewportWidth, `populated mobile Dashboard overflows by ${populatedDimensions.scrollWidth - populatedDimensions.viewportWidth}px`);
   await capture(mobile, "dashboard-populated-mobile.png");
 
   const travel = categoryRows.find((row) => row.name === "Travel" && row.kind === "expense");
@@ -232,7 +290,7 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   await capture(page, "dashboard-insufficient-history-desktop.png");
   await mobile.goto("/?month=2010-01");
   await expect(mobile.getByText("Insufficient tracking history.", { exact: true })).toBeVisible();
-  await expect(mobile.getByRole("region", { name: "Current Tracked Assets" })).toContainText("¥3,936,140");
+  await expect(mobile.getByRole("region", { name: "Current Tracked Assets" })).toContainText("¥12,896,818");
   await capture(mobile, "dashboard-insufficient-history-mobile.png");
 
   const dimensions = await mobile.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, viewportWidth: window.innerWidth }));
