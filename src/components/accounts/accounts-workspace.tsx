@@ -38,6 +38,15 @@ function accountsHref(selectedId?: string | null, state?: "create" | "edit"): st
   return `/accounts${query.size ? `?${query.toString()}` : ""}`;
 }
 
+function formatBalanceAsOfDate(value: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Tokyo",
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  }).format(new Date(value));
+}
+
 function AccountRow({ account, selected }: { account: TrackedAccount; selected: boolean }) {
   return (
     <li>
@@ -55,7 +64,9 @@ function AccountRow({ account, selected }: { account: TrackedAccount; selected: 
         </span>
         <span className="account-workspace-row-balance">
           {formatEffectiveBalance(account.balance, account.currencyCode)}
-          <span>{account.balance === null ? `From ${formatOpeningDate(account.openingAsOf)}` : `As of ${formatBalanceAsOf(account.asOf)}`}</span>
+          <span title={account.balance === null ? undefined : `As of ${formatBalanceAsOf(account.asOf)}`}>
+            {account.balance === null ? `From ${formatOpeningDate(account.openingAsOf)}` : `As of ${formatBalanceAsOfDate(account.asOf)}`}
+          </span>
         </span>
       </Link>
     </li>

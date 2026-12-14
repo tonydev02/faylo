@@ -152,21 +152,31 @@ export function MasterDetailFrame({
   }, [restoreScroll, router]);
 
   useEffect(() => {
+    const frame = frameRef.current;
+    if (!frame) return;
+    const list = frame.querySelector<HTMLElement>(".master-detail-list");
+    if (!list) return;
     const selectedId = searchParams.get("selected");
     if (inspectorOpen) {
       if (!wasInspectorOpenRef.current || previousSelectionRef.current !== selectedId) {
-        document.querySelector<HTMLElement>("[data-inspector-heading]")?.focus({ preventScroll: true });
+        frame.querySelector<HTMLElement>("[data-inspector-heading]")?.focus({ preventScroll: true });
       }
       wasInspectorOpenRef.current = true;
       previousSelectionRef.current = selectedId;
       return;
     }
     if (!wasInspectorOpenRef.current) return;
+    let selectedTarget: HTMLElement | null = null;
     if (previousSelectionRef.current) {
-      document.querySelector<HTMLElement>(`[data-master-item-id="${previousSelectionRef.current}"]`)?.focus({ preventScroll: true });
-    } else {
-      document.querySelector<HTMLElement>("[data-master-list-focus]")?.focus({ preventScroll: true });
+      for (const candidate of list.querySelectorAll<HTMLElement>("[data-master-item-id]")) {
+        if (candidate.dataset.masterItemId === previousSelectionRef.current) {
+          selectedTarget = candidate;
+          break;
+        }
+      }
     }
+    const fallback = list.querySelector<HTMLElement>("[data-master-list-focus]") ?? list;
+    (selectedTarget ?? fallback).focus({ preventScroll: true });
     wasInspectorOpenRef.current = false;
     previousSelectionRef.current = null;
   }, [inspectorOpen, queryKey, searchParams]);
@@ -218,7 +228,7 @@ export function MasterDetailFrame({
       onInputCapture={handleChangeCapture}
       onSubmitCapture={handleSubmitCapture}
     >
-      <section aria-label={listLabel} className="master-detail-list">
+      <section aria-label={listLabel} className="master-detail-list" tabIndex={-1}>
         {list}
       </section>
       <aside aria-label={inspectorLabel} className="master-detail-inspector">

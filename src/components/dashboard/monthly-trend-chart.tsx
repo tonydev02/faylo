@@ -154,11 +154,8 @@ export function MonthlyTrendChart({
       <div className="max-w-3xl">
         <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">Stored monthly reporting data · JPY reference</p>
         <h2 className="mt-2 text-[18px] font-medium tracking-[-0.035em] text-ink" id="monthly-trends-title">Income and spending trends</h2>
-        <p className="mt-2 text-[12px] leading-5 text-muted">Bars use stored per-transaction JPY snapshots; original-currency summaries above remain authoritative. Incomplete FX totals are not charted. Dashed breaks mark periods that are not directly comparable because coverage differs, history is incomplete, or JPY data is unresolved. The current month is shown only in the text alternative as month-to-date, never as a completed-month bar.</p>
+        <p className="mt-2 text-[12px] leading-5 text-muted">Completed-month bars use stored JPY snapshots; original-currency totals remain authoritative. Incomplete FX appears as a gap. Dashed breaks mark changes in tracking coverage, insufficient history, or unresolved JPY data. Current month-to-date values are in the exact-value alternative, not the chart.</p>
       </div>
-      {monthlyTotals !== null && points.some((point) => point.monthToDate) && (
-        <p className="mt-4 rounded-xl border border-border bg-canvas/45 px-3 py-2 text-[12px] leading-5 text-muted">The current month is month-to-date and is not plotted alongside completed months; its exact values appear in the text alternative.</p>
-      )}
       {monthlyTotals === null ? (
         <p className="mt-5 rounded-2xl border border-dashed border-border px-4 py-5 text-[13px] leading-5 text-muted">Trend data is unavailable. No chart is shown.</p>
       ) : hasTrend ? (

@@ -59,6 +59,13 @@ async function capture(page, filename) {
   await page.screenshot({ path: path.join(ARTIFACTS, filename.replace(/\.png$/, "-viewport.png")) });
   await page.screenshot({ fullPage: true, path: path.join(ARTIFACTS, filename) });
 }
+async function captureReview(page, filename) {
+  const outputDirectory = path.resolve(process.cwd(), "artifacts/issue-40");
+  await mkdir(outputDirectory, { recursive: true });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: path.join(outputDirectory, `${filename}-viewport.png`) });
+  await page.screenshot({ fullPage: true, path: path.join(outputDirectory, `${filename}-full.png`) });
+}
 
 async function createAccount(page, { name, kind, currency = "JPY", balance, openingDate }) {
   await page.goto("/accounts/new");
@@ -160,6 +167,7 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   await expect(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "No transactions yet" })).toBeVisible();
   await capture(page, "dashboard-empty-desktop.png");
+  await captureReview(page, "dashboard-empty-desktop");
 
   const mobileContext = await browser.newContext({
     viewport: { width: 390, height: 844 },
@@ -172,6 +180,7 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   await mobile.goto("/");
   await expect(mobile.getByRole("heading", { name: "No transactions yet" })).toBeVisible();
   await capture(mobile, "dashboard-empty-mobile.png");
+  await captureReview(mobile, "dashboard-empty-mobile");
 
   await createAccount(page, { name: "Everyday account", kind: "bank", balance: "12345678", openingDate });
   await createAccount(page, { name: "Travel wallet", kind: "cash", currency: "USD", balance: "2500.00", openingDate });
@@ -244,6 +253,7 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   assert.deepEqual(readingOrder, [...readingOrder].sort((a, b) => a - b), "DOM order follows the visual reading order");
   await expect(page.getByText("Large appliance and apartment maintenance payment", { exact: true })).toBeVisible();
   await capture(page, "dashboard-populated-desktop.png");
+  await captureReview(page, "dashboard-populated-desktop");
   await mobile.goto("/");
   await expect(mobile.getByRole("heading", { name: "Spending", exact: true })).toBeVisible();
   await expect(mobile.getByRole("heading", { name: "Current Tracked Assets" })).toBeVisible();
@@ -273,6 +283,50 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   const populatedDimensions = await mobile.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, viewportWidth: window.innerWidth }));
   assert.ok(populatedDimensions.scrollWidth <= populatedDimensions.viewportWidth, `populated mobile Dashboard overflows by ${populatedDimensions.scrollWidth - populatedDimensions.viewportWidth}px`);
   await capture(mobile, "dashboard-populated-mobile.png");
+  await captureReview(mobile, "dashboard-populated-mobile");
+
+  const reviewSurfaces = [
+    { name: "transactions", path: "/transactions", heading: "Transactions" },
+    { name: "accounts", path: "/accounts", heading: "Accounts" },
+    { name: "categories", path: `/categories?month=${currentMonth.slice(0, 7)}`, heading: "Categories" },
+    { name: "settings", path: "/settings", heading: "Settings" },
+  ];
+  for (const surface of reviewSurfaces) {
+    await page.goto(surface.path);
+    await expect(page.locator("h1")).toHaveText(surface.heading);
+    if (surface.name === "transactions") await expect(page.locator(".transaction-list-row").first()).toBeVisible();
+    if (surface.name === "accounts") await expect(page.locator(".account-workspace-row").first()).toBeVisible();
+    if (surface.name === "categories") await expect(page.locator(".category-list-row").first()).toBeVisible();
+    await captureReview(page, `${surface.name}-populated-desktop`);
+    await mobile.goto(surface.path);
+    await expect(mobile.locator("h1")).toHaveText(surface.heading);
+    if (surface.name === "transactions") {
+      await expect(mobile.locator(".transaction-list-row").first()).toBeVisible();
+      const longTransaction = mobile.locator(".transaction-list-row").filter({ hasText: "Large appliance and apartment maintenance payment" });
+      await expect(longTransaction).toHaveAccessibleName(/Large appliance and apartment maintenance payment/);
+    }
+    if (surface.name === "categories") {
+      const longCategory = mobile.locator(".category-list-row").filter({ hasText: longCategoryName });
+      await expect(longCategory).toBeVisible();
+      await expect(longCategory).toHaveAccessibleName(new RegExp(longCategoryName));
+    }
+    if (surface.name === "accounts") {
+      const investmentRow = mobile.locator(".account-workspace-row").filter({ hasText: longInvestmentAccountName });
+      const everydayRow = mobile.locator(".account-workspace-row").filter({ hasText: "Everyday account" });
+      await expect(investmentRow).toBeVisible();
+      await expect(everydayRow.locator(".account-workspace-row-balance")).toContainText("¥");
+      const [investmentNameBox, nativeBalanceBox] = await Promise.all([
+        investmentRow.locator(".account-workspace-row-name").boundingBox(),
+        everydayRow.locator(".account-workspace-row-balance").boundingBox(),
+      ]);
+      assert.ok(investmentNameBox && investmentNameBox.x >= 0 && investmentNameBox.x + investmentNameBox.width <= 390, "long account names fit the mobile list");
+      assert.ok(nativeBalanceBox && nativeBalanceBox.x >= 0 && nativeBalanceBox.x + nativeBalanceBox.width <= 390, "large native-currency amounts fit the mobile list");
+    }
+    await captureReview(mobile, `${surface.name}-populated-mobile`);
+  }
+  await page.goto("/");
+  await mobile.goto("/");
+
 
   const travel = categoryRows.find((row) => row.name === "Travel" && row.kind === "expense");
   assert.ok(travel);
@@ -281,19 +335,53 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   await expect(page.getByRole("region", { name: "Spending report" }).getByText(/Incomplete reference · 1 included transaction has no resolved JPY conversion/)).toBeVisible();
   await expect(page.getByText("JPY conversion unavailable · no eligible historical rate", { exact: true })).toBeVisible();
   await capture(page, "dashboard-incomplete-fx-desktop.png");
+  await captureReview(page, "dashboard-incomplete-fx-desktop");
   await mobile.goto("/");
   await expect(mobile.getByRole("region", { name: "Spending report" }).getByText(/Incomplete reference · 1 included transaction has no resolved JPY conversion/)).toBeVisible();
   await capture(mobile, "dashboard-incomplete-fx-mobile.png");
+  await captureReview(mobile, "dashboard-incomplete-fx-mobile");
 
   await page.goto("/?month=2010-01");
   await expect(page.getByText("Insufficient tracking history.", { exact: true })).toBeVisible();
   await capture(page, "dashboard-insufficient-history-desktop.png");
+  await captureReview(page, "dashboard-insufficient-history-desktop");
   await mobile.goto("/?month=2010-01");
   await expect(mobile.getByText("Insufficient tracking history.", { exact: true })).toBeVisible();
   await expect(mobile.getByRole("region", { name: "Current Tracked Assets" })).toContainText("¥12,896,818");
   await capture(mobile, "dashboard-insufficient-history-mobile.png");
+  await captureReview(mobile, "dashboard-insufficient-history-mobile");
 
   const dimensions = await mobile.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, viewportWidth: window.innerWidth }));
   assert.ok(dimensions.scrollWidth <= dimensions.viewportWidth, `mobile Dashboard overflows by ${dimensions.scrollWidth - dimensions.viewportWidth}px`);
+
+  const responsiveSurfaces = [
+    { path: "/", heading: "Dashboard" },
+    { path: "/transactions", heading: "Transactions" },
+    { path: "/accounts", heading: "Accounts" },
+    { path: `/categories?month=${currentMonth.slice(0, 7)}`, heading: "Categories" },
+    { path: "/settings", heading: "Settings" },
+  ];
+  for (const width of [1440, 1024, 1023, 768, 390]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    for (const surface of responsiveSurfaces) {
+      await page.goto(surface.path);
+      await expect(page.locator("h1")).toHaveText(surface.heading);
+      if (surface.path === "/transactions") await expect(page.locator(".transaction-list-row").first()).toBeVisible();
+      const dimensionsAtWidth = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, viewportWidth: window.innerWidth }));
+      assert.ok(dimensionsAtWidth.scrollWidth <= dimensionsAtWidth.viewportWidth, `${surface.path} overflows at ${width}px by ${dimensionsAtWidth.scrollWidth - dimensionsAtWidth.viewportWidth}px`);
+      if (width === 390) {
+        const frame = page.locator(".master-detail-frame");
+        const mobileNav = page.locator(".mobile-nav-shell");
+        if (await frame.isVisible() && await mobileNav.isVisible()) {
+          const [frameBox, navBox] = await Promise.all([frame.boundingBox(), mobileNav.boundingBox()]);
+          assert.ok(frameBox && navBox, `${surface.path} visible frame and navigation must have measurable bounds`);
+          assert.ok(
+            frameBox.y + frameBox.height <= navBox.y + 1,
+            `${surface.path} master-detail frame bottom ${frameBox.y + frameBox.height} overlaps mobile navigation starting at ${navBox.y}`,
+          );
+        }
+      }
+    }
+  }
   await mobileContext.close();
 });
