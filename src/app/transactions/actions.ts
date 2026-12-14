@@ -236,6 +236,36 @@ export async function retryReportingFxAction(formData: FormData): Promise<never>
   redirect(transactionActionHref(stringField(formData, "returnTo"), transactionId, { fx: "retry" }, stringField(formData, "returnScrollTop")));
 }
 
+const CATEGORY_RETURN_MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
+const CATEGORY_RETURN_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function categoryActionReturnTo(formData: FormData, notice: "categoryCreated" | "categorySaved" | "categoryArchived"): string {
+  const fallback = `/transactions/categories?${notice}=1`;
+  const candidate = formData.get("returnTo");
+  if (typeof candidate !== "string" || candidate.length > 500 || !candidate.startsWith("/")
+    || candidate.startsWith("//") || candidate.includes("\\") || /[\u0000-\u001f\u007f]/.test(candidate)) return fallback;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(candidate, "https://faylo.invalid");
+  } catch {
+    return fallback;
+  }
+  if (parsed.origin !== "https://faylo.invalid") return fallback;
+  if (parsed.pathname === "/transactions/categories") return fallback;
+  if (parsed.pathname !== "/categories") return fallback;
+
+  const query = new URLSearchParams();
+  const month = parsed.searchParams.get("month");
+  if (month && CATEGORY_RETURN_MONTH_PATTERN.test(month)) query.set("month", month);
+  const selected = parsed.searchParams.get("selected");
+  if (selected && CATEGORY_RETURN_ID_PATTERN.test(selected)) query.set("selected", selected);
+  const listScroll = formData.get("returnScrollTop");
+  if (typeof listScroll === "string" && /^\d{1,7}$/.test(listScroll) && Number(listScroll) <= 1_000_000) query.set("listScroll", listScroll);
+  query.set(notice, "1");
+  return `/categories?${query.toString()}`;
+}
+
 export async function createCategoryAction(_previous: CategoryFormState, formData: FormData): Promise<CategoryFormState> {
   const owner = await requireOwner();
   const validation = validateCategoryInput({
@@ -246,10 +276,12 @@ export async function createCategoryAction(_previous: CategoryFormState, formDat
   if (!validation.ok) return { message: "Review the category details.", errors: validation.errors };
   const result = await createCategory(owner.id, validation.value);
   if (!result.ok) return { message: result.kind === "rejected" ? result.message ?? "Choose an active parent category of the same kind." : "The category could not be saved. Try again." };
+  revalidatePath("/");
   revalidatePath("/transactions");
   revalidatePath("/transactions/new");
   revalidatePath("/transactions/categories");
-  redirect("/transactions/categories?categoryCreated=1");
+  revalidatePath("/categories");
+  redirect(categoryActionReturnTo(formData, "categoryCreated"));
 }
 
 export async function renameCategoryAction(_previous: CategoryFormState, formData: FormData): Promise<CategoryFormState> {
@@ -260,10 +292,12 @@ export async function renameCategoryAction(_previous: CategoryFormState, formDat
   if (!name) return { message: "Enter a category name." };
   const result = await renameCategory(owner.id, categoryId, name);
   if (!result.ok) return { message: result.kind === "not-found" ? "This category is archived or unavailable." : "The category name could not be saved." };
+  revalidatePath("/");
   revalidatePath("/transactions");
   revalidatePath("/transactions/new");
   revalidatePath("/transactions/categories");
-  redirect("/transactions/categories?categorySaved=1");
+  revalidatePath("/categories");
+  redirect(categoryActionReturnTo(formData, "categorySaved"));
 }
 
 export async function archiveCategoryAction(_previous: CategoryFormState, formData: FormData): Promise<CategoryFormState> {
@@ -273,10 +307,12 @@ export async function archiveCategoryAction(_previous: CategoryFormState, formDa
   if (formData.get("confirmArchive") !== "on") return { message: "Confirm that this category will no longer be available for new transactions." };
   const result = await archiveCategory(owner.id, categoryId);
   if (!result.ok) return { message: result.kind === "not-found" ? "This category is archived or unavailable." : "The category could not be archived." };
+  revalidatePath("/");
   revalidatePath("/transactions");
   revalidatePath("/transactions/new");
   revalidatePath("/transactions/categories");
-  redirect("/transactions/categories?categoryArchived=1");
+  revalidatePath("/categories");
+  redirect(categoryActionReturnTo(formData, "categoryArchived"));
 }
 
 export async function createPaymentMethodAction(_previous: PaymentMethodFormState, formData: FormData): Promise<PaymentMethodFormState> {

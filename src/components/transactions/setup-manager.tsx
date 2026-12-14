@@ -2,19 +2,12 @@
 
 import Link from "next/link";
 import { useActionState, useState } from "react";
-import {
-  archiveCategoryAction,
-  archivePaymentMethodAction,
-  createCategoryAction,
-  createPaymentMethodAction,
-  renameCategoryAction,
-  renamePaymentMethodAction,
-} from "@/app/transactions/actions";
+import { archivePaymentMethodAction, createPaymentMethodAction, renamePaymentMethodAction } from "@/app/transactions/actions";
+import { CategoryCreateForm, CategoryRow } from "./category-management-forms";
 import type { TrackedAccount } from "@/lib/accounts/repository";
 import type { TransactionCategory, TransactionPaymentMethod } from "@/lib/transactions/repository";
-import type { CategoryFormState, PaymentMethodFormState, TransactionKind } from "@/lib/transactions/validation";
+import type { PaymentMethodFormState, TransactionKind } from "@/lib/transactions/validation";
 
-const INITIAL_CATEGORY_STATE: CategoryFormState = {};
 const INITIAL_METHOD_STATE: PaymentMethodFormState = {};
 const METHOD_KINDS = [
   ["cash", "Cash"],
@@ -23,76 +16,6 @@ const METHOD_KINDS = [
   ["bank_transfer", "Bank transfer"],
   ["other", "Other funded method"],
 ] as const;
-
-function CategoryCreateForm({ categories }: { categories: TransactionCategory[] }) {
-  const [state, formAction, pending] = useActionState(createCategoryAction, INITIAL_CATEGORY_STATE);
-  const [kind, setKind] = useState<TransactionKind>("expense");
-  const [parentId, setParentId] = useState("");
-  const activeParents = categories.filter((category) => category.kind === kind && category.archivedAt === null);
-  return (
-    <form action={formAction} className="space-y-4">
-      {state.message && <p className="account-form-message" role="alert">{state.message}</p>}
-      <div className="grid gap-4 sm:grid-cols-3">
-        <div>
-          <label className="account-field-label" htmlFor="new-category-kind">Kind</label>
-          <select className="account-field-control" id="new-category-kind" name="kind" onChange={(event) => { setKind(event.currentTarget.value as TransactionKind); setParentId(""); }} value={kind}>
-            <option value="expense">Expense</option>
-            <option value="income">Income</option>
-          </select>
-        </div>
-        <div>
-          <label className="account-field-label" htmlFor="new-category-name">Category name</label>
-          <input autoComplete="off" className="account-field-control" id="new-category-name" maxLength={120} name="name" placeholder="For example, Food" required />
-        </div>
-        <div>
-          <label className="account-field-label" htmlFor="new-category-parent">Parent category <span className="font-normal text-muted">· optional</span></label>
-          <select className="account-field-control" id="new-category-parent" name="parentId" onChange={(event) => setParentId(event.currentTarget.value)} value={parentId}>
-            <option value="">No parent</option>
-            {activeParents.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
-          </select>
-        </div>
-      </div>
-      <p className="text-[12px] leading-5 text-muted">Categories are separated by income and expense. Existing transactions keep their category if it is later archived.</p>
-      <button className="inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-border bg-raised px-4 text-[13px] font-semibold text-ink transition-colors hover:bg-[#282828] disabled:opacity-60 sm:w-auto" disabled={pending} type="submit">{pending ? "Saving category…" : "Add category"}</button>
-    </form>
-  );
-}
-
-function CategoryRow({ category, parentName }: { category: TransactionCategory; parentName: string | null }) {
-  const [renameState, renameAction, renamePending] = useActionState(renameCategoryAction, INITIAL_CATEGORY_STATE);
-  const [archiveState, archiveAction, archivePending] = useActionState(archiveCategoryAction, INITIAL_CATEGORY_STATE);
-  return (
-    <li className="rounded-2xl border border-border bg-canvas/40 p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-[14px] font-medium text-ink">{parentName ? `${parentName} / ` : ""}{category.name}</p>
-          <p className="mt-1 text-[12px] text-muted">{category.kind === "expense" ? "Expense" : "Income"} category{category.archivedAt ? " · archived" : ""}</p>
-        </div>
-        {category.archivedAt && <span className="rounded-full border border-border px-2.5 py-1 text-[11px] font-medium text-muted">Archived</span>}
-      </div>
-      {!category.archivedAt && (
-        <div className="mt-4 grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
-          <form action={renameAction} className="flex flex-col gap-2 sm:flex-row">
-            {renameState.message && <p className="account-form-message sm:basis-full" role="alert">{renameState.message}</p>}
-            <input name="categoryId" type="hidden" value={category.id} />
-            <label className="sr-only" htmlFor={`rename-category-${category.id}`}>Rename {category.name}</label>
-            <input className="account-field-control min-h-11" defaultValue={category.name} id={`rename-category-${category.id}`} maxLength={120} name="name" required />
-            <button className="min-h-11 shrink-0 rounded-xl border border-border bg-raised px-4 text-[12px] font-medium text-ink hover:bg-[#282828] disabled:opacity-60" disabled={renamePending} type="submit">{renamePending ? "Saving…" : "Rename"}</button>
-          </form>
-          <form action={archiveAction} className="flex flex-col gap-2 sm:flex-row sm:items-center lg:justify-end">
-            {archiveState.message && <p className="account-form-message sm:basis-full" role="alert">{archiveState.message}</p>}
-            <input name="categoryId" type="hidden" value={category.id} />
-            <label className="flex min-h-11 items-center gap-2 text-[12px] leading-5 text-muted">
-              <input className="account-checkbox" name="confirmArchive" required type="checkbox" value="on" />
-              Archive
-            </label>
-            <button className="min-h-11 shrink-0 rounded-xl border border-[#633f3f] bg-[#251919] px-4 text-[12px] font-medium text-[#f2c5c5] hover:bg-[#382222] disabled:opacity-60" disabled={archivePending} type="submit">{archivePending ? "Archiving…" : "Archive"}</button>
-          </form>
-        </div>
-      )}
-    </li>
-  );
-}
 
 function PaymentMethodCreateForm({ accounts }: { accounts: TrackedAccount[] }) {
   const [state, formAction, pending] = useActionState(createPaymentMethodAction, INITIAL_METHOD_STATE);

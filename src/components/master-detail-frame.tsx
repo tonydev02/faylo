@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 
 export function MasterDetailFrame({
   list,
@@ -22,10 +22,18 @@ export function MasterDetailFrame({
   const restoreScroll = searchParams.get("listScroll");
   const [draftDirty, setDraftDirty] = useState(false);
   const draftDirtyRef = useRef(false);
+  const dirtyFormsRef = useRef(new Set<HTMLFormElement>());
+  const frameRef = useRef<HTMLDivElement>(null);
   const preserveDraftRef = useRef(false);
   const wasInspectorOpenRef = useRef(false);
   const previousSelectionRef = useRef<string | null>(null);
   const restorePopStateRef = useRef(false);
+  const clearDraftForms = useCallback(() => {
+    for (const form of dirtyFormsRef.current) delete form.dataset.draftDirty;
+    dirtyFormsRef.current.clear();
+    draftDirtyRef.current = false;
+    setDraftDirty(false);
+  }, []);
 
   useEffect(() => {
     draftDirtyRef.current = draftDirty;
@@ -44,8 +52,7 @@ export function MasterDetailFrame({
         event.stopImmediatePropagation();
         return;
       }
-      draftDirtyRef.current = false;
-      setDraftDirty(false);
+      clearDraftForms();
       if (link) {
         const url = new URL(link.href);
         router.push(`${url.pathname}${url.search}${url.hash}`, { scroll: false });
@@ -60,8 +67,7 @@ export function MasterDetailFrame({
         event.stopImmediatePropagation();
         return;
       }
-      draftDirtyRef.current = false;
-      setDraftDirty(false);
+      clearDraftForms();
     }
 
     function guardBackNavigation(event: globalThis.PopStateEvent) {
@@ -71,8 +77,7 @@ export function MasterDetailFrame({
       }
       if (!draftDirtyRef.current) return;
       if (window.confirm("Discard your unsaved changes and continue?")) {
-        draftDirtyRef.current = false;
-        setDraftDirty(false);
+        clearDraftForms();
         return;
       }
       event.stopImmediatePropagation();
@@ -96,16 +101,42 @@ export function MasterDetailFrame({
       window.removeEventListener("popstate", guardBackNavigation, true);
       window.removeEventListener("beforeunload", guardUnload);
     };
-  }, [router]);
+  }, [clearDraftForms, router]);
+
+  useEffect(() => {
+    const frame = frameRef.current;
+    if (!frame) return;
+    const syncDraftState = () => {
+      for (const form of dirtyFormsRef.current) {
+        if (!form.isConnected || !frame.contains(form)) dirtyFormsRef.current.delete(form);
+      }
+      const dirty = dirtyFormsRef.current.size > 0;
+      draftDirtyRef.current = dirty;
+      setDraftDirty(dirty);
+    };
+    const handleDraftSaved = (event: Event) => {
+      if (event.target instanceof HTMLFormElement) {
+        dirtyFormsRef.current.delete(event.target);
+        delete event.target.dataset.draftDirty;
+      }
+      syncDraftState();
+    };
+    const observer = new MutationObserver(syncDraftState);
+    observer.observe(frame, { childList: true, subtree: true });
+    frame.addEventListener("masterdetaildraftsaved", handleDraftSaved);
+    return () => {
+      observer.disconnect();
+      frame.removeEventListener("masterdetaildraftsaved", handleDraftSaved);
+    };
+  }, []);
 
   useEffect(() => {
     if (preserveDraftRef.current) {
       preserveDraftRef.current = false;
       if (new URLSearchParams(queryKey).has("create")) return;
     }
-    draftDirtyRef.current = false;
-    setDraftDirty(false);
-  }, [queryKey]);
+    clearDraftForms();
+  }, [clearDraftForms, queryKey]);
   useEffect(() => {
     if (!restoreScroll || !/^\d{1,7}$/.test(restoreScroll)) return;
     const scrollTop = Number(restoreScroll);
@@ -143,7 +174,10 @@ export function MasterDetailFrame({
   function handleChangeCapture(event: SyntheticEvent<HTMLDivElement>) {
     const target = event.target;
     if (!(target instanceof HTMLElement) || target.closest("[data-draft-ignore=\"true\"]")) return;
-    if (target.closest("form")) {
+    const form = target.closest("form");
+    if (form) {
+      dirtyFormsRef.current.add(form);
+      form.dataset.draftDirty = "true";
       draftDirtyRef.current = true;
       setDraftDirty(true);
     }
@@ -170,14 +204,14 @@ export function MasterDetailFrame({
       event.stopPropagation();
       return;
     }
-    draftDirtyRef.current = false;
-    setDraftDirty(false);
+    clearDraftForms();
   }
 
 
 
   return (
     <div
+      ref={frameRef}
       className={`master-detail-frame${inspectorOpen ? " is-inspector-open" : ""}`}
       data-inspector-open={inspectorOpen ? "true" : "false"}
       onChangeCapture={handleChangeCapture}
