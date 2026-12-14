@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { deleteUnusedAccountWithClient } from "../src/lib/accounts/delete-unused-account.ts";
 import { formatEffectiveBalance } from "../src/lib/accounts/presentation.ts";
-import { formatMoney, supportedCurrencies } from "../src/lib/accounts/money.ts";
+import { formatMoney, isDecimalAmount, supportedCurrencies } from "../src/lib/accounts/money.ts";
 import {
   accountNameMatchesConfirmation,
   validateAccountDeletionRequest,
@@ -47,6 +47,15 @@ test("currency precision rejects fractional JPY/VND and more than two USD decima
   assert.match(validateOpeningBalance("1.5", "VND") ?? "", /whole numbers/);
   assert.match(validateOpeningBalance("1.001", "USD") ?? "", /at most 2 decimal places/);
   assert.equal(validateOpeningBalance("1.00", "USD"), null);
+});
+
+test("movement decimal validation accepts exact fractional strings without numeric conversion", () => {
+  for (const amount of ["250.00", "-12.34", "0.01", "-0.50", "9007199254740993.45"]) {
+    assert.equal(isDecimalAmount(amount), true, amount);
+  }
+  for (const amount of [250.00, "-.50", "1.", "1e3", "12.3.4", " 1.00"]) {
+    assert.equal(isDecimalAmount(amount), false, String(amount));
+  }
 });
 
 test("blank, malformed, exponent, and invalid-currency amounts are rejected", () => {

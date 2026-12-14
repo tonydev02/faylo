@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createSupabaseServerClient } from "@/lib/auth/server";
+import { isDecimalAmount } from "@/lib/accounts/money";
 import type { TransactionEventKind, TransactionStatus } from "@/lib/transactions/validation";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -41,10 +42,6 @@ export type AccountMovement = {
 };
 
 export type AccountMovementResult = { ok: true; value: AccountMovement[] } | { ok: false };
-
-function isDecimalAmount(value: unknown): value is string {
-  return typeof value === "string" && /^-?(0|[1-9][0-9]*)(?:\\.[0-9]+)?$/.test(value);
-}
 
 function isRawMovement(value: unknown): value is RawMovement {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;

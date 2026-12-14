@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { archiveAccountAction, deleteAccountAction, updateAccountAction } from "@/app/accounts/actions";
 import type { AccountFormState } from "@/lib/accounts/validation";
 
@@ -16,6 +16,8 @@ export function AccountSettingsForm({
   includeInAssets: boolean;
 }) {
   const [state, formAction, pending] = useActionState(updateAccountAction, INITIAL_STATE);
+  const [nameDraft, setNameDraft] = useState(name);
+  const [includeInAssetsDraft, setIncludeInAssetsDraft] = useState(includeInAssets);
   const errors = state.errors;
 
   return (
@@ -30,10 +32,11 @@ export function AccountSettingsForm({
           aria-describedby={errors?.name ? "rename-account-error" : undefined}
           aria-invalid={Boolean(errors?.name)}
           className="account-field-control"
-          defaultValue={name}
           id="rename-account"
           name="name"
+          onChange={(event) => setNameDraft(event.currentTarget.value)}
           required
+          value={nameDraft}
         />
         {errors?.name && <p className="account-field-error" id="rename-account-error">{errors.name}</p>}
       </div>
@@ -43,10 +46,11 @@ export function AccountSettingsForm({
           aria-describedby={errors?.includeInAssets ? "include-assets-error" : undefined}
           aria-invalid={Boolean(errors?.includeInAssets)}
           className="account-checkbox mt-1"
-          defaultChecked={includeInAssets}
           name="includeInAssets"
+          onChange={(event) => setIncludeInAssetsDraft(event.currentTarget.checked)}
           type="checkbox"
           value="on"
+          checked={includeInAssetsDraft}
         />
         <span>Include in tracked assets</span>
       </label>

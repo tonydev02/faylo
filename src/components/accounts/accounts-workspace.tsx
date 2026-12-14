@@ -146,11 +146,16 @@ function AccountMovementRow({ movement, accounts, asOf }: { movement: AccountMov
       : movement.kind === "card_settlement" ? "Card settlement · excluded from spending"
         : movement.kind === "transfer" ? "Own-account transfer"
           : movement.kind === "expense" ? "Expense" : "Income";
+  const movementStatus = [
+    movement.status === "voided" ? "Voided" : null,
+    isFuture ? "Future-dated" : null,
+    movement.status === "voided" || isFuture ? "Excluded from current balance" : null,
+  ].filter(Boolean).join(" · ");
   return (
     <li className={movement.status === "voided" ? "is-voided" : ""}>
       <div className="account-movement-main">
         <strong>{movement.description}</strong>
-        <span>{transferDetail}{isFuture ? " · Future-dated · not in current balance" : movement.status === "voided" ? " · Voided" : ""}</span>
+        <span>{[transferDetail, movementStatus].filter(Boolean).join(" · ")}</span>
       </div>
       <div className="account-movement-value">
         <strong>{formatSignedAmount(movement.amount, movement.currencyCode)}</strong>
@@ -188,7 +193,7 @@ function AccountInspector({ props, account }: { props: Props; account: TrackedAc
     <div className="account-inspector-scroll">
       <header className="account-inspector-header"><div><p>{KIND_LABELS[account.accountKind]} · settings</p><h2 data-inspector-heading tabIndex={-1}>Edit account</h2></div><Link aria-label="Close account editor" className="account-inspector-close" data-confirm-discard="true" href={selectedHref} scroll={false}><span aria-hidden="true">×</span></Link></header>
       {notice}
-      {account.status === "active" ? <AccountSettingsForm accountId={account.id} includeInAssets={account.includeInAssets} name={account.name} /> : <p className="account-movements-alert" role="note">Archived accounts are read-only. Their name and tracked-assets preference cannot be changed here.</p>}
+      {account.status === "active" ? <AccountSettingsForm accountId={account.id} includeInAssets={account.includeInAssets} key={account.id} name={account.name} /> : <p className="account-movements-alert" role="note">Archived accounts are read-only. Their name and tracked-assets preference cannot be changed here.</p>}
       {account.status === "active" && <section className="account-inspector-danger"><h3>Archive account</h3><p>Keep the account and its history, but make it read-only and unavailable for new activity.</p><ArchiveAccountForm accountId={account.id} accountName={account.name} /></section>}
       <section className="account-inspector-danger"><h3>Delete unused account</h3><p>Deletion is available only when no transactions, payment methods, or other records depend on this account.</p><DeleteAccountForm accountId={account.id} accountName={account.name} /></section>
     </div>
@@ -207,6 +212,7 @@ function AccountInspector({ props, account }: { props: Props; account: TrackedAc
       </section>
       <section aria-labelledby="account-movements-title" className="account-inspector-movements">
         <div className="account-inspector-section-heading"><div><p>Latest recorded activity · up to 50 rows</p><h3 id="account-movements-title">Actual movements</h3></div><Link href="/transactions" scroll={false}>All transactions</Link></div>
+        <p className="account-movements-history-note">Recorded history may include voided or future-dated entries excluded from the current balance. A later investment valuation can supersede earlier ledger entries.</p>
         <MovementList accounts={props.accounts ?? []} asOf={account.asOf} movementResult={props.movements} />
       </section>
       <section aria-label="Account actions" className="account-inspector-actions">

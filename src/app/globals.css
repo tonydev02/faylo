@@ -2619,10 +2619,15 @@ button:disabled {
 }
 
 .account-movements-empty p,
-.account-movements-alert {
+.account-movements-alert,
+.account-movements-history-note {
   color: #a3aaa6;
   font-size: 11px;
   line-height: 1.6;
+}
+
+.account-movements-history-note {
+  margin-top: 8px;
 }
 
 .account-movements-empty p {
