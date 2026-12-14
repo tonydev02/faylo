@@ -13,8 +13,39 @@ export function SettingsDialog({ children, resetDraftKey }: { children: ReactNod
   useEffect(() => {
     openerRef.current = getSettingsOpener() ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     const dialog = dialogRef.current;
-    if (dialog && !dialog.open) dialog.showModal();
+    if (!dialog) return;
+    const activeDialog = dialog;
+    if (!activeDialog.open) activeDialog.showModal();
+
+    function keepTabInside(event: KeyboardEvent) {
+      if (event.key !== "Tab" || !activeDialog.open) return;
+      const focusable = [...activeDialog.querySelectorAll<HTMLElement>(
+        "a[href], button, input:not([type='hidden']), select, textarea, summary, [contenteditable='true'], [tabindex]",
+      )].filter((element) => (
+        element.tabIndex >= 0
+        && !element.matches(":disabled")
+        && getComputedStyle(element).visibility !== "hidden"
+        && element.getClientRects().length > 0
+      ));
+      const first = focusable[0];
+      const last = focusable.at(-1);
+      if (!first || !last) return;
+      const active = document.activeElement;
+      if (!activeDialog.contains(active)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      } else if (event.shiftKey && active === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+
+    document.addEventListener("keydown", keepTabInside, true);
     return () => {
+      document.removeEventListener("keydown", keepTabInside, true);
       openerRef.current?.focus({ preventScroll: true });
     };
   }, []);

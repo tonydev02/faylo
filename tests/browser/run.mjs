@@ -52,6 +52,9 @@ for (const testArguments of testRuns) {
     SUPABASE_OWNER_USER_ID: testOwnerId,
     APP_URL: APP_ORIGIN,
   };
+  const needsTransactionFailureProxy = testArguments.some((argument) => argument.endsWith("issue-40-transaction-error.spec.mjs"));
+  if (needsTransactionFailureProxy) env.FAYLO_BROWSER_PROXY_URL = "http://127.0.0.1:55321";
+  else delete env.FAYLO_BROWSER_PROXY_URL;
   const result = run("npx", ["playwright", "test", ...testArguments], { env, stdio: "inherit" });
   if (result.status !== 0) process.exitCode = result.status ?? 1;
 }

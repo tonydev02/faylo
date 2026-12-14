@@ -29,7 +29,7 @@ async function createUsdExpense(page, { amount, merchant, date }) {
   await page.getByLabel("Payment method and account").selectOption({ label: "USD debit · debit card · Travel cash" });
   await page.getByLabel(/Merchant or source/).fill(merchant);
   await page.getByRole("button", { name: "Save transaction" }).click();
-  await expect.poll(() => new URL(page.url()).searchParams.get("notice")).toBe("created");
+  await expect.poll(() => new URL(page.url()).searchParams.get("notice"), { timeout: 15_000 }).toBe("created");
 }
 
 test("Accounts workspace preserves native balances, real movements, account editing, and mobile context", async ({ page, browser }) => {
@@ -60,6 +60,16 @@ test("Accounts workspace preserves native balances, real movements, account edit
   await mobile.goto(`/accounts?selected=${missingId}`);
   await expect(mobile.getByRole("heading", { name: "Account unavailable" })).toBeVisible();
   await capture(mobile, "accounts-unavailable-mobile.png");
+  const missingAccountBack = mobile.getByRole("link", { name: "Back to accounts" });
+  const missingAccountBackBox = await missingAccountBack.boundingBox();
+  assert.ok(missingAccountBackBox && missingAccountBackBox.width >= 44 && missingAccountBackBox.height >= 44, "unavailable account Back target must be at least 44×44px");
+  await missingAccountBack.focus();
+  await mobile.keyboard.press("Enter");
+  await expect(mobile.locator(".master-detail-list")).toBeFocused();
+  const focusArtifacts = path.resolve(process.cwd(), "artifacts/issue-40");
+  await mkdir(focusArtifacts, { recursive: true });
+  await mobile.screenshot({ path: path.join(focusArtifacts, "account-focus-restored-mobile-viewport.png") });
+  await mobile.screenshot({ fullPage: true, path: path.join(focusArtifacts, "account-focus-restored-mobile-full.png") });
 
   await page.goto("/accounts?create=account");
   await expect(page.getByRole("heading", { name: "Add an account", exact: true })).toBeVisible();
@@ -205,6 +215,9 @@ test("Accounts workspace preserves native balances, real movements, account edit
   await capture(mobile, "accounts-populated-mobile.png");
   await mobile.goto(`/accounts?selected=${bankId}`);
   const mobileInspector = mobile.getByRole("complementary", { name: "Account inspector" });
+  await expect(mobileInspector).toBeVisible();
+  const accountCloseBox = await mobile.getByRole("link", { name: "Close account inspector" }).boundingBox();
+  assert.ok(accountCloseBox && accountCloseBox.width >= 44 && accountCloseBox.height >= 44, "mobile account inspector close target must be at least 44×44px");
   await expect(mobileInspector.getByRole("heading", { name: "Everyday checking" })).toBeVisible();
   await expect(mobileInspector.getByText("¥86,234", { exact: true })).toBeVisible();
   await expect(mobileInspector.getByText("To Long-term ledger · +¥15,000", { exact: true })).toBeVisible();

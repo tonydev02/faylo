@@ -427,6 +427,8 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   const categoryMobileInspector = categoryMobile.getByRole("complementary", { name: "Category inspector" });
   await expect(categoryMobileInspector.getByLabel("Food monthly limit in JPY")).toHaveValue("2000");
   await expect(categoryMobileInspector.getByText(`Reporting month · ${reportingMonthLabel(categoryMonth)}`)).toBeVisible();
+  const categoryCloseBox = await categoryMobileInspector.getByRole("link", { name: "Close category inspector" }).boundingBox();
+  assert.ok(categoryCloseBox && categoryCloseBox.width >= 44 && categoryCloseBox.height >= 44, "mobile category inspector close target must be at least 44×44px");
   await captureIssue36(categoryMobile, "categories-selected-mobile.png", false);
   const selectedCategoryDimensions = await categoryMobile.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, viewportWidth: window.innerWidth }));
   assert.ok(selectedCategoryDimensions.scrollWidth <= selectedCategoryDimensions.viewportWidth, `selected category mobile layout overflows by ${selectedCategoryDimensions.scrollWidth - selectedCategoryDimensions.viewportWidth}px`);
@@ -806,6 +808,8 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await mobile.getByRole("button", { name: "Confirm and post adjustment" }).click();
   await expect(mobile).toHaveURL(/\/transactions\?selected=[0-9a-f-]+&notice=adjusted$/);
   await expect(mobile.getByRole("complementary", { name: "Transaction inspector" }).getByText("−¥250", { exact: true })).toBeVisible();
+  const transactionCloseBox = await mobile.getByRole("link", { name: "Close transaction inspector" }).boundingBox();
+  assert.ok(transactionCloseBox && transactionCloseBox.width >= 44 && transactionCloseBox.height >= 44, "mobile transaction inspector close target must be at least 44×44px");
   await mobileContext.close();
 
   for (let index = 0; index < 40; index += 1) {

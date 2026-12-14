@@ -79,7 +79,18 @@ test("Settings supports direct access, context dialog, protected drafts, and pay
   await page.goto("/categories?month=2026-10");
   await page.getByRole("link", { name: "Payment methods", exact: true }).click();
   await expect(page).toHaveURL(/\/settings$/);
-  await expect(page.locator("dialog")).toBeVisible();
+  const settingsDialog = page.getByRole("dialog", { name: "Settings" });
+  await expect(settingsDialog).toBeVisible();
+  const closeSettingsButton = page.getByRole("button", { name: "Close Settings" });
+  const closeSettingsBox = await closeSettingsButton.boundingBox();
+  assert.ok(closeSettingsBox && closeSettingsBox.width >= 44 && closeSettingsBox.height >= 44, "Settings close target must be at least 44×44px");
+  const lastFocusable = settingsDialog.locator("a[href]:visible, button:visible:not(:disabled), input:visible:not(:disabled), select:visible:not(:disabled), textarea:visible:not(:disabled)").last();
+  await lastFocusable.focus();
+  await page.keyboard.press("Tab");
+  await expect(closeSettingsButton).toBeFocused();
+  await closeSettingsButton.focus();
+  await page.keyboard.press("Shift+Tab");
+  await expect(lastFocusable).toBeFocused();
   await capture(page, "settings-dialog-desktop.png");
   await page.getByRole("button", { name: "Close Settings" }).click();
   await expect(page).toHaveURL(/\/categories\?month=2026-10$/);
@@ -167,6 +178,8 @@ test("Settings supports direct access, context dialog, protected drafts, and pay
   await expect(mobile).toHaveURL(/settings$/);
   const mobileDialog = mobile.getByRole("dialog");
   await expect(mobileDialog).toBeVisible();
+  const mobileCloseBox = await mobile.getByRole("button", { name: "Close Settings" }).boundingBox();
+  assert.ok(mobileCloseBox && mobileCloseBox.width >= 44 && mobileCloseBox.height >= 44, "mobile Settings close target must be at least 44×44px");
   const dialogBox = await mobileDialog.boundingBox();
   assert.ok(dialogBox && dialogBox.x === 0 && dialogBox.y === 0 && dialogBox.width >= 390 && dialogBox.height >= 844, "mobile Settings should occupy the full viewport");
   await expect(mobile.locator("#settings-transactions-title")).toBeVisible();
