@@ -423,7 +423,9 @@ test("Issue 8 historical FX reporting is authenticated, exact, auditable, and re
   await expect(mobile.getByRole("region", { name: "Spending report" }).getByText("Month to date · full-month comparison is not available.", { exact: true })).toBeVisible();
   const mobileTrend = mobile.getByRole("region", { name: "Income and spending trends" });
   await expect(mobileTrend.getByRole("img", { name: /Monthly income and spending in Japanese yen/ })).toBeVisible();
-  await mobileTrend.getByText("Read exact monthly values and coverage", { exact: true }).click();
+  const exactValuesSummary = mobileTrend.getByText("Read exact monthly values and coverage", { exact: true });
+  await exactValuesSummary.focus();
+  await exactValuesSummary.press("Enter");
   const chartBounds = await mobileTrend.locator("svg[role='img']").boundingBox();
   assert.ok(chartBounds && chartBounds.width <= 390, "the trend chart must fit the 390px viewport");
   await expect(mobileTrend).toContainText("¥1,500 · all included JPY snapshots resolved");
