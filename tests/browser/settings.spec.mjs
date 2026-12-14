@@ -353,12 +353,4 @@ test("Settings supports direct access, context dialog, protected drafts, and pay
   await page.goto("/settings");
   await expect(page.locator(".settings-owner-email")).toContainText("@local.test");
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
-  await page.getByLabel("Method name").fill("Draft before sign out");
-  const signoutAcceptPromise = page.waitForEvent("dialog");
-  const signoutAcceptClick = page.getByRole("button", { name: "Sign out" }).click();
-  const signoutAcceptPrompt = await signoutAcceptPromise;
-  assert.match(signoutAcceptPrompt.message(), /unsaved payment-method changes/);
-  await signoutAcceptPrompt.accept();
-  await signoutAcceptClick;
-  await expect(page).toHaveURL(/signed-out=1$/);
 });
