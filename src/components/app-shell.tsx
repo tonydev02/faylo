@@ -1,8 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { signOut } from "@/lib/auth/actions";
 import { formatEffectiveBalance } from "@/lib/accounts/presentation";
 import { listAccounts, type TrackedAccount } from "@/lib/accounts/repository";
+import { SettingsOpenerTracker } from "@/components/settings/settings-opener-tracker";
 
 type IconName = "mark" | "overview" | "activity" | "accounts" | "categories" | "insights" | "settings" | "arrow" | "plus" | "shield" | "spark";
 
@@ -82,13 +82,14 @@ export function Icon({ name, className = "" }: { name: IconName; className?: str
   );
 }
 
-type AppSection = "overview" | "accounts" | "transactions" | "categories";
+type AppSection = "overview" | "accounts" | "transactions" | "categories" | "settings";
 
 const navigationItems: { label: string; icon: IconName; href: string; section: AppSection }[] = [
   { label: "Dashboard", icon: "overview", href: "/", section: "overview" },
   { label: "Transactions", icon: "activity", href: "/transactions", section: "transactions" },
   { label: "Accounts", icon: "accounts", href: "/accounts", section: "accounts" },
   { label: "Categories", icon: "categories", href: "/categories", section: "categories" },
+  { label: "Settings", icon: "settings", href: "/settings", section: "settings" },
 ];
 
 function Brand() {
@@ -106,7 +107,7 @@ function Navigation({ mobile = false, activeSection }: { mobile?: boolean; activ
   return (
     <nav aria-label={mobile ? "Mobile primary navigation" : "Primary navigation"}>
       <ul className={mobile ? "grid grid-cols-4 gap-1" : "space-y-1"}>
-        {navigationItems.map((item) => {
+        {navigationItems.filter((item) => !mobile || item.section !== "settings").map((item) => {
           const active = item.section === activeSection;
           return (
             <li key={item.section}>
@@ -190,6 +191,7 @@ function WorkspaceTitle({ activeSection }: { activeSection: AppSection }) {
     transactions: "Transactions",
     accounts: "Accounts",
     categories: "Categories",
+    settings: "Settings",
   };
 
   return (
@@ -201,7 +203,6 @@ function WorkspaceTitle({ activeSection }: { activeSection: AppSection }) {
 
 export async function AppShell({
   children,
-  email,
   ownerId,
   accountShortcuts,
   activeSection = "overview",
@@ -209,7 +210,6 @@ export async function AppShell({
   addTransactionHref = "/transactions/new",
 }: {
   children: ReactNode;
-  email: string | null;
   ownerId: string;
   accountShortcuts?: TrackedAccount[] | null;
   activeSection?: AppSection;
@@ -225,6 +225,7 @@ export async function AppShell({
 
   return (
     <div className="min-h-screen bg-canvas text-ink">
+      <SettingsOpenerTracker />
       <a className="skip-link" href="#main-content">Skip to main content</a>
 
       <aside className="app-sidebar fixed inset-y-0 left-0 z-30 hidden w-[240px] flex-col border-r border-border bg-chrome lg:flex">
@@ -263,12 +264,9 @@ export async function AppShell({
                   <span className="sm:hidden">Add</span>
                 </Link>
               )}
-              <span className="hidden max-w-[220px] truncate text-[12px] text-muted xl:inline" title={email ?? undefined}>{email ?? "Owner"}</span>
-              <form action={signOut} data-draft-guard="true">
-                <button className="inline-flex min-h-11 items-center rounded-lg border border-border px-3 text-[13px] font-medium text-muted transition-colors hover:bg-raised hover:text-ink" type="submit">
-                  Sign out
-                </button>
-              </form>
+              <Link aria-label="Open Settings" className="inline-flex size-11 items-center justify-center rounded-xl border border-border text-muted transition-colors hover:bg-raised hover:text-ink lg:hidden" data-confirm-discard="true" href="/settings">
+                <Icon className="size-[18px]" name="settings" />
+              </Link>
             </div>
           </div>
         </header>

@@ -113,28 +113,35 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   const foodRow = page.locator("li").filter({ hasText: "Food" }).first();
   await expect(foodRow.getByText("Food", { exact: true })).toBeVisible();
 
+  await page.goto("/categories?create=category");
   await page.getByLabel("Category name").fill("Transport");
   await page.getByRole("button", { name: "Add category" }).click();
   const transportRow = page.locator("li").filter({ hasText: "Transport" }).first();
   await expect(transportRow.getByText("Transport", { exact: true })).toBeVisible();
 
+  await page.goto("/categories?create=category");
   await page.getByLabel("Kind").selectOption("income");
   await page.getByLabel("Category name").fill("Salary");
   await page.getByRole("button", { name: "Add category" }).click();
   const salaryRow = page.locator("li").filter({ hasText: "Salary" }).first();
   await expect(salaryRow.getByText("Salary", { exact: true })).toBeVisible();
 
-  await page.getByLabel("Rename Transport").fill("Transit");
-  await transportRow.getByRole("button", { name: "Rename" }).click();
+  await page.locator(".category-list-row").filter({ hasText: "Transport" }).click();
+  const transportInspector = page.getByRole("complementary", { name: "Category inspector" });
+  await transportInspector.getByText("Category settings", { exact: true }).click();
+  const transportSettings = transportInspector.locator("details.category-settings");
+  await transportSettings.getByLabel("Rename Transport").fill("Transit");
+  await transportSettings.getByRole("button", { name: "Rename" }).click();
   await expect(page).toHaveURL(/categorySaved=1$/);
   const transitRow = page.locator("li").filter({ hasText: "Transit" }).first();
   await expect(transitRow.getByText("Transit", { exact: true })).toBeVisible();
 
+  await page.goto("/settings");
   await page.getByLabel("Method type").selectOption("cash");
   await page.getByLabel("Method name").fill("Pocket cash");
   await page.getByLabel("Linked bank or cash account").selectOption({ label: "Browser cash account · JPY" });
   await page.getByRole("button", { name: "Add payment method" }).click();
-  await expect(page).toHaveURL(/methodCreated=1$/);
+  await expect(page).toHaveURL(/\/settings\?methodCreated=1(?:&|$)/);
   await expect(page.getByText("Pocket cash", { exact: true })).toBeVisible();
 
   await page.goto("/transactions?create=expense&q=Lunch&kind=expense&status=posted&page=2");
@@ -392,8 +399,8 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await page.getByLabel("Category name").fill("Synthetic Redirect Guard");
   await page.locator('input[name="returnTo"]').evaluate((input) => { input.value = "https://external.invalid/"; });
   await page.getByRole("button", { name: "Add category" }).click();
-  await expect(page).toHaveURL(/\/transactions\/categories\?categoryCreated=1$/);
-  await expect(page.getByRole("heading", { name: "Categories and payment methods" })).toBeVisible();
+  await expect(page).toHaveURL(/\/categories\?categoryCreated=1$/);
+  await expect(page.getByRole("heading", { name: "Categories", exact: true })).toBeVisible();
 
   const categoryMobileContext = await browser.newContext({
     viewport: { width: 390, height: 844 },
@@ -427,12 +434,16 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await captureIssue36(categoryMobile, "categories-create-mobile.png", false);
   await categoryMobileContext.close();
 
-  await page.goto("/transactions/categories");
-  const foodCategory = page.locator("li").filter({ hasText: "Food" }).first();
-  await foodCategory.getByRole("checkbox").check();
-  await foodCategory.getByRole("button", { name: "Archive" }).click();
+  await page.goto(`/categories?month=${categoryMonth}`);
+  const foodCategory = page.locator(".category-list-row").filter({ hasText: "Food" });
+  await foodCategory.click();
+  const foodInspector = page.getByRole("complementary", { name: "Category inspector" });
+  await foodInspector.getByText("Category settings", { exact: true }).click();
+  const foodSettings = foodInspector.locator("details.category-settings");
+  await foodSettings.getByRole("checkbox").check();
+  await foodSettings.getByRole("button", { name: "Archive" }).click();
   await expect(page).toHaveURL(/categoryArchived=1$/);
-  await expect(foodCategory.getByText("Archived", { exact: true })).toBeVisible();
+  await expect(foodInspector.locator(".category-status-chip").getByText("Archived", { exact: true })).toBeVisible();
 
   const correctionSource = new URL(originalUrl);
   correctionSource.searchParams.set("from", economicDate);
@@ -510,11 +521,11 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await reloadWarning.dismiss();
   await expect(page.getByLabel("Amount", { exact: true })).toHaveValue("999");
 
-  const signOutWarningPromise = page.waitForEvent("dialog");
-  const signOut = page.getByRole("button", { name: "Sign out" }).click();
-  const signOutWarning = await signOutWarningPromise;
-  await signOutWarning.dismiss();
-  await signOut;
+  const settingsWarningPromise = page.waitForEvent("dialog");
+  const settingsNavigation = page.getByRole("link", { name: "Settings", exact: true }).click();
+  const settingsWarning = await settingsWarningPromise;
+  await settingsWarning.dismiss();
+  await settingsNavigation;
   await expect(page).toHaveURL(/create=expense/);
   await expect(page.getByLabel("Amount", { exact: true })).toHaveValue("999");
 
@@ -572,12 +583,12 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   assert.equal(selectedQuery.status, "voided");
   await page.getByRole("link", { name: "Close transaction inspector" }).click();
   await expect(page).toHaveURL(filteredListUrl);
-  await page.goto("/transactions/categories");
+  await page.goto("/settings");
   await page.getByLabel("Method type").selectOption("credit_card");
   await page.getByLabel("Method name").fill("Travel card");
   await expect(page.getByLabel("Linked bank or cash account")).toBeDisabled();
   await page.getByRole("button", { name: "Add payment method" }).click();
-  await expect(page).toHaveURL(/methodCreated=1$/);
+  await expect(page).toHaveURL(/\/settings\?methodCreated=1(?:&|$)/);
   await expect(page.getByText("Travel card", { exact: true })).toBeVisible();
 
   await page.goto("/transactions?create=expense&q=Card&kind=expense&status=posted&page=2");

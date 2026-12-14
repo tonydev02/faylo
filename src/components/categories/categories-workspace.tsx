@@ -406,7 +406,7 @@ function CategoriesList({
     <div className="category-list-pane">
       <header className="category-list-header">
         <div className="category-list-heading-row"><div><p>Monthly workspace</p><h1>Categories</h1></div><Link aria-label="Add category" className="category-add-link" data-confirm-discard="true" href={categoriesHref(monthStart, null, true)} scroll={false}><Icon className="size-4" name="plus" /><span>Add category</span></Link></div>
-        <div className="category-list-controls"><CategoryMonthPicker currentMonthStart={currentMonthStart} monthStart={monthStart} /><Link className="category-payment-method-link" data-confirm-discard="true" href="/transactions/categories">Payment methods <Icon className="size-3.5" name="arrow" /></Link></div>
+        <div className="category-list-controls"><CategoryMonthPicker currentMonthStart={currentMonthStart} monthStart={monthStart} /><Link className="category-payment-method-link" data-confirm-discard="true" href="/settings">Payment methods <Icon className="size-3.5" name="arrow" /></Link></div>
       </header>
       <section aria-label="Monthly expense and budget summary" className="category-summary-grid">
         <div className="category-summary-month"><span>Reporting month</span><strong>{monthLabel(monthStart)}</strong></div>
@@ -438,7 +438,7 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
   const inspector = <CategoryInspector category={category} categories={props.categories} categoryRows={props.categoryRows} creating={props.creating} monthStart={props.monthStart} notice={props.notice} selectionRequested={Boolean(props.selectedId)} spendingById={spendingById} />;
   const list = <CategoriesList {...props} spendingById={spendingById} />;
   return (
-    <AppShell activeSection="categories" accountShortcuts={props.accounts} email={props.email} ownerId={props.ownerId}>
+    <AppShell activeSection="categories" accountShortcuts={props.accounts} ownerId={props.ownerId}>
       <MasterDetailFrame inspector={inspector} inspectorLabel="Category inspector" inspectorOpen={Boolean(props.selectedId || props.creating)} list={list} listLabel="Category list" />
     </AppShell>
   );
