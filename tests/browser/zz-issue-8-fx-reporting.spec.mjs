@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
@@ -9,6 +10,7 @@ import { formatMoney } from "../../src/lib/accounts/money.ts";
 const SUPABASE_URL = process.env.LOCAL_SUPABASE_URL ?? "";
 const PUBLISHABLE_KEY = process.env.LOCAL_SUPABASE_PUBLISHABLE_KEY ?? "";
 const OWNER_ID = process.env.FAYLO_BROWSER_TEST_OWNER_ID ?? TEST_OWNER_ID;
+const DB_CONTAINER = process.env.FAYLO_DB_CONTAINER ?? "supabase_db_faylo";
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
 function tokyoToday() {
@@ -102,6 +104,80 @@ async function postSyntheticTransaction(request, token, { categoryId, kind, amou
     p_adjustment_reason: null,
     p_occurred_at: null,
   });
+}
+
+function timestampEpochMicros(value) {
+  const match = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d{1,6}))?(Z|[+-]\d\d:\d\d)$/.exec(value);
+  assert.ok(match, `expected a PostgreSQL ISO timestamp, got ${value}`);
+  const wholeSecondMillis = Date.parse(`${match[1]}${match[3]}`);
+  assert.ok(Number.isSafeInteger(wholeSecondMillis), `invalid timestamp ${value}`);
+  return BigInt(wholeSecondMillis) * 1000n + BigInt((match[2] ?? "").padEnd(6, "0"));
+}
+
+function psqlQuery(sql) {
+  const result = spawnSync("docker", [
+    "exec", DB_CONTAINER, "psql", "-X", "-A", "-t", "-U", "postgres", "-d", "postgres", "-c", sql,
+  ], { encoding: "utf8" });
+  if (result.error) throw result.error;
+  assert.equal(result.status, 0, `PostgreSQL query failed: ${result.stderr || result.stdout}`);
+  return result.stdout.trim();
+}
+
+function startPsqlSession(applicationName, ownerId) {
+  const child = spawn("docker", [
+    "exec", "-i", "-e", `PGAPPNAME=${applicationName}`, DB_CONTAINER,
+    "psql", "-X", "-q", "-A", "-t", "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=verbose", "-U", "postgres", "-d", "postgres",
+  ], { stdio: ["pipe", "pipe", "pipe"] });
+  let stdout = "";
+  let stderr = "";
+  child.stdout.on("data", (chunk) => { stdout += chunk.toString(); });
+  child.stderr.on("data", (chunk) => { stderr += chunk.toString(); });
+  const waitForText = (text, timeoutMs = 10000) => new Promise((resolve, reject) => {
+    if (stdout.includes(text)) return resolve();
+    const timeout = setTimeout(() => {
+      child.stdout.off("data", onData);
+      reject(new Error(`Timed out waiting for ${text}; stdout=${stdout}; stderr=${stderr}`));
+    }, timeoutMs);
+    const onData = () => {
+      if (!stdout.includes(text)) return;
+      clearTimeout(timeout);
+      child.stdout.off("data", onData);
+      resolve();
+    };
+    child.stdout.on("data", onData);
+    child.once("close", (code) => {
+      if (stdout.includes(text)) return;
+      clearTimeout(timeout);
+      child.stdout.off("data", onData);
+      reject(new Error(`psql exited ${code} before ${text}; stdout=${stdout}; stderr=${stderr}`));
+    });
+  });
+  child.on("error", (error) => { stderr += error.message; });
+  const authenticate = `SET request.jwt.claim.sub = '${ownerId}';\nSET request.jwt.claims = '{"sub":"${ownerId}","role":"authenticated"}';\n`;
+  return {
+    child,
+    get stdout() { return stdout; },
+    get stderr() { return stderr; },
+    authenticate,
+    waitForText,
+    send: (sql) => child.stdin.write(sql),
+    end: (sql = "") => child.stdin.end(sql),
+    exit: () => new Promise((resolve) => child.once("close", (code, signal) => resolve({ code, signal, stdout, stderr }))),
+  };
+}
+
+async function waitForPostgresLock(applicationName) {
+  const sql = `SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_stat_activity WHERE application_name = '${applicationName}' AND wait_event_type = 'Lock');`;
+  const deadline = Date.now() + 10000;
+  while (Date.now() < deadline) {
+    if (psqlQuery(sql) === "t") return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  throw new Error(`PostgreSQL session ${applicationName} never blocked on a row lock`);
+}
+
+function pgTimestampLe(left, right) {
+  return psqlQuery(`SELECT '${left.replaceAll("'", "''")}'::timestamptz <= '${right.replaceAll("'", "''")}'::timestamptz;`) === "t";
 }
 
 async function listFxRevisions(request, token, transactionId) {
@@ -396,6 +472,15 @@ test("automatic snapshot resolution racing with voiding cannot append after void
   assert.equal(session.user.id, OWNER_ID);
   const token = session.access_token;
   const today = tokyoToday();
+  await apiJson(request, "/rest/v1/accounts", token, [{
+    user_id: OWNER_ID,
+    name: `Synthetic FX race account ${randomUUID()}`,
+    account_kind: "cash",
+    currency_code: "JPY",
+    opening_balance: "0",
+    opening_as_of: today,
+    include_in_assets: true,
+  }]);
   const [category] = await apiJson(request, "/rest/v1/categories", token, [{
     user_id: OWNER_ID,
     kind: "income",
@@ -453,18 +538,37 @@ test("automatic snapshot resolution racing with voiding cannot append after void
   ]);
   const resolutionBody = await resolutionResponse.json().catch(() => null);
   const voidBody = await voidResponse.json().catch(() => null);
-  assert.ok(voidResponse.ok(), `void RPC failed: ${JSON.stringify(voidBody)}`);
-  assert.equal(voidBody, transactionId);
-  if (!resolutionResponse.ok()) assert.equal(resolutionBody?.code, "23514");
 
   const [transactionRows, revisions] = await Promise.all([
     apiJson(request, `/rest/v1/transactions?select=status,voided_at&id=eq.${transactionId}`, token),
     listFxRevisions(request, token, transactionId),
   ]);
+  console.log("FX void race reproduction:", JSON.stringify({
+    transactionId,
+    resolution: { status: resolutionResponse.status(), ok: resolutionResponse.ok(), body: resolutionBody },
+    void: { status: voidResponse.status(), ok: voidResponse.ok(), body: voidBody },
+    transaction: transactionRows[0],
+    revisions: revisions.map(({ revision, created_at }) => ({ revision, created_at })),
+    stringComparisons: revisions.map((revision) => ({
+      createdAt: revision.created_at,
+      voidedAt: transactionRows[0]?.voided_at,
+      lexicalLe: revision.created_at <= transactionRows[0]?.voided_at,
+    })),
+  }));
+  assert.ok(voidResponse.ok(), `void RPC failed: ${JSON.stringify(voidBody)}`);
+  assert.equal(voidBody, transactionId);
+  if (!resolutionResponse.ok()) assert.equal(resolutionBody?.code, "23514");
   assert.equal(transactionRows[0]?.status, "voided");
   assert.equal(revisions.length, resolutionResponse.ok() ? 2 : 1);
+  const firstMicrosecond = "2026-12-13T23:05:12.123456+00:00";
+  const nextMicrosecond = "2026-12-13T23:05:12.123457+00:00";
+  assert.equal(Date.parse(firstMicrosecond), Date.parse(nextMicrosecond), "Date.parse discards PostgreSQL microsecond precision");
+  assert.ok(timestampEpochMicros(firstMicrosecond) < timestampEpochMicros(nextMicrosecond));
+  assert.ok(pgTimestampLe(firstMicrosecond, nextMicrosecond), "PostgreSQL compares the same values at microsecond precision");
   assert.ok(
-    revisions.every((revision) => revision.created_at <= transactionRows[0].voided_at),
+    revisions.every((revision) =>
+      timestampEpochMicros(revision.created_at) <= timestampEpochMicros(transactionRows[0].voided_at)
+      && pgTimestampLe(revision.created_at, transactionRows[0].voided_at)),
     "no FX revision may be created after the void has completed",
   );
   assert.equal(
@@ -473,4 +577,135 @@ test("automatic snapshot resolution racing with voiding cannot append after void
     "an identical pre-void idempotent replay still returns its original snapshot",
   );
   assert.equal((await listFxRevisions(request, token, transactionId)).length, revisions.length);
+
+  async function createFixture(label) {
+    const id = await postSyntheticTransaction(request, token, {
+      categoryId: category.id,
+      kind: "income",
+      amount: "1.00",
+      currency: "USD",
+      occurredOn: today,
+      merchant: `Synthetic ${label} ${randomUUID()}`,
+    });
+    const initialRequest = automaticSnapshot(id, today, "150.25");
+    const initialId = await apiJson(
+      request,
+      "/rest/v1/rpc/record_transaction_reporting_fx_snapshot",
+      token,
+      initialRequest,
+    );
+    return { id, initialRequest, initialId };
+  }
+
+  const unresolvedSql = (id) => `SELECT public.record_transaction_reporting_fx_snapshot(
+    '${id}'::uuid, '${randomUUID()}'::uuid, 'unresolved', NULL, 'unresolved',
+    'frankfurter', NULL, NULL, '{"failure":"deterministic_lock_order"}'::jsonb,
+    'Synthetic deterministic concurrent resolver attempt.', '[]'::jsonb, NULL, NULL
+  );`;
+  const voidSql = (id) => `SELECT public.void_transaction('${id}'::uuid, 'Synthetic deterministic concurrent void.');`;
+  const waitForRowLock = (id, appName) => {
+    const holder = startPsqlSession(`${appName}_holder`, OWNER_ID);
+    holder.send(`${holder.authenticate}BEGIN;\nSELECT id FROM public.transactions WHERE id = '${id}' FOR UPDATE;\nSET ROLE authenticated;\n\\echo FX44_ROW_LOCKED\n`);
+    return holder.waitForText("FX44_ROW_LOCKED").then(() => holder);
+  };
+  const runBlockedPsql = async (appName, sql) => {
+    const session = startPsqlSession(appName, OWNER_ID);
+    session.send(`${session.authenticate}SET ROLE authenticated;\n${sql}\n`);
+    session.end();
+    await waitForPostgresLock(appName);
+    return session;
+  };
+
+  const resolutionFirst = await createFixture("resolution first");
+  const resolutionFirstApp = `fx44_${randomUUID().replaceAll("-", "").slice(0, 20)}_void`;
+  const resolutionFirstHolder = await waitForRowLock(resolutionFirst.id, `${resolutionFirstApp}_lock`);
+  let resolutionFirstVoidResult;
+  try {
+    const voidSession = await runBlockedPsql(resolutionFirstApp, voidSql(resolutionFirst.id));
+    resolutionFirstHolder.send(`${unresolvedSql(resolutionFirst.id)}\n\\echo FX44_RESOLUTION_DONE\n`);
+    await resolutionFirstHolder.waitForText("FX44_RESOLUTION_DONE");
+    resolutionFirstHolder.end("COMMIT;\n");
+    const [holderResult, voidResult] = await Promise.all([resolutionFirstHolder.exit(), voidSession.exit()]);
+    resolutionFirstVoidResult = voidResult;
+    assert.equal(holderResult.code, 0, holderResult.stderr);
+    assert.equal(voidResult.code, 0, voidResult.stderr);
+    assert.match(voidResult.stdout, new RegExp(resolutionFirst.id, "i"));
+  } finally {
+    if (resolutionFirstHolder.child.exitCode === null) {
+      resolutionFirstHolder.end("ROLLBACK;\n");
+      await resolutionFirstHolder.exit();
+    }
+  }
+  const [resolutionFirstRows, resolutionFirstRevisions] = await Promise.all([
+    apiJson(request, `/rest/v1/transactions?select=status,voided_at&id=eq.${resolutionFirst.id}`, token),
+    listFxRevisions(request, token, resolutionFirst.id),
+  ]);
+  console.log("FX deterministic resolution-first:", JSON.stringify({
+    resolver: { status: 0, output: resolutionFirstHolder.stdout },
+    void: { status: resolutionFirstVoidResult.code, output: resolutionFirstVoidResult.stdout, error: resolutionFirstVoidResult.stderr },
+    transaction: resolutionFirstRows[0],
+    revisions: resolutionFirstRevisions.map(({ revision, created_at }) => ({ revision, created_at })),
+  }));
+  assert.equal(resolutionFirstRows[0]?.status, "voided");
+  assert.equal(resolutionFirstRevisions.length, 2, "resolution-first appends revision 2 before voiding");
+  assert.ok(resolutionFirstRevisions.every((revision) =>
+    timestampEpochMicros(revision.created_at) <= timestampEpochMicros(resolutionFirstRows[0].voided_at)
+    && pgTimestampLe(revision.created_at, resolutionFirstRows[0].voided_at)));
+  assert.equal(
+    await apiJson(request, "/rest/v1/rpc/record_transaction_reporting_fx_snapshot", token, resolutionFirst.initialRequest),
+    resolutionFirst.initialId,
+    "resolution-first idempotent replay returns the original snapshot",
+  );
+  const resolutionFirstPostVoidResponse = await request.fetch(`${SUPABASE_URL}/rest/v1/rpc/record_transaction_reporting_fx_snapshot`, {
+    method: "POST",
+    headers: rpcHeaders,
+    data: { ...concurrentResolution, p_transaction_id: resolutionFirst.id, p_idempotency_key: randomUUID() },
+  });
+  const resolutionFirstPostVoidBody = await resolutionFirstPostVoidResponse.json().catch(() => null);
+  assert.equal(resolutionFirstPostVoidResponse.status(), 400);
+  assert.equal(resolutionFirstPostVoidBody?.code, "23514");
+  assert.equal((await listFxRevisions(request, token, resolutionFirst.id)).length, 2);
+
+  const voidFirst = await createFixture("void first");
+  const voidFirstApp = `fx44_${randomUUID().replaceAll("-", "").slice(0, 20)}_resolver`;
+  const voidFirstHolder = await waitForRowLock(voidFirst.id, `${voidFirstApp}_lock`);
+  let voidFirstResolverResult;
+  try {
+    voidFirstHolder.send(`${voidSql(voidFirst.id)}\n\\echo FX44_VOID_DONE\n`);
+    await voidFirstHolder.waitForText("FX44_VOID_DONE");
+    const resolverSession = await runBlockedPsql(voidFirstApp, unresolvedSql(voidFirst.id));
+    voidFirstHolder.end("COMMIT;\n");
+    const [holderResult, resolverResult] = await Promise.all([voidFirstHolder.exit(), resolverSession.exit()]);
+    voidFirstResolverResult = resolverResult;
+    assert.equal(holderResult.code, 0, holderResult.stderr);
+    assert.notEqual(resolverResult.code, 0, resolverResult.stdout);
+    assert.match(resolverResult.stderr, /23514/);
+  } finally {
+    if (voidFirstHolder.child.exitCode === null) {
+      voidFirstHolder.end("ROLLBACK;\n");
+      await voidFirstHolder.exit();
+    }
+  }
+  const [voidFirstRows, voidFirstRevisions] = await Promise.all([
+    apiJson(request, `/rest/v1/transactions?select=status,voided_at&id=eq.${voidFirst.id}`, token),
+    listFxRevisions(request, token, voidFirst.id),
+  ]);
+  console.log("FX deterministic void-first:", JSON.stringify({
+    void: { status: 0, output: voidFirstHolder.stdout },
+    resolver: { status: voidFirstResolverResult.code, output: voidFirstResolverResult.stdout, error: voidFirstResolverResult.stderr },
+    transaction: voidFirstRows[0],
+    revisions: voidFirstRevisions.map(({ revision, created_at }) => ({ revision, created_at })),
+  }));
+  assert.equal(voidFirstRows[0]?.status, "voided");
+  assert.equal(voidFirstRevisions.length, 1, "void-first rejects the blocked resolver without appending");
+  assert.ok(pgTimestampLe(voidFirstRevisions[0].created_at, voidFirstRows[0].voided_at));
+  const voidFirstPostVoidResponse = await request.fetch(`${SUPABASE_URL}/rest/v1/rpc/record_transaction_reporting_fx_snapshot`, {
+    method: "POST",
+    headers: rpcHeaders,
+    data: { ...concurrentResolution, p_transaction_id: voidFirst.id, p_idempotency_key: randomUUID() },
+  });
+  const voidFirstPostVoidBody = await voidFirstPostVoidResponse.json().catch(() => null);
+  assert.equal(voidFirstPostVoidResponse.status(), 400);
+  assert.equal(voidFirstPostVoidBody?.code, "23514");
+  assert.equal((await listFxRevisions(request, token, voidFirst.id)).length, 1);
 });
