@@ -78,16 +78,18 @@ test("Accounts workspace preserves native balances, real movements, account edit
   const investmentId = new URL(page.url()).searchParams.get("selected");
   assert.ok(investmentId);
 
-  await page.goto("/transactions/categories");
+  await page.goto("/categories");
+  await page.getByRole("link", { name: "Add category", exact: true }).click();
   await page.getByLabel("Kind").selectOption("expense");
   await page.getByLabel("Category name").fill("Accounts movement");
   await page.getByRole("button", { name: "Add category" }).click();
   await expect(page).toHaveURL(/categoryCreated=1/);
+  await page.goto("/settings");
   await page.getByLabel("Method type").selectOption("debit_card");
   await page.getByLabel("Method name").fill("USD debit");
   await page.getByLabel("Linked bank or cash account").selectOption({ label: "Travel cash · USD" });
   await page.getByRole("button", { name: "Add payment method" }).click();
-  await expect(page).toHaveURL(/methodCreated=1/);
+  await expect(page).toHaveURL(/\/settings\?methodCreated=1$/);
 
   await createUsdExpense(page, { amount: "12.34", merchant: "Fractional USD movement" });
   await expect(page.getByRole("complementary", { name: "Transaction inspector" }).getByText("−$12.34", { exact: true })).toBeVisible();

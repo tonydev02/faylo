@@ -10,11 +10,11 @@ import type { TransactionCategory } from "@/lib/transactions/repository";
 import type { CategoryFormState, TransactionKind } from "@/lib/transactions/validation";
 
 const INITIAL_CATEGORY_STATE: CategoryFormState = {};
-const LEGACY_RETURN_TO = "/transactions/categories";
+const DEFAULT_RETURN_TO = "/categories";
 
 export function CategoryCreateForm({
   categories,
-  returnTo = LEGACY_RETURN_TO,
+  returnTo = DEFAULT_RETURN_TO,
 }: {
   categories: TransactionCategory[];
   returnTo?: string;
@@ -58,7 +58,7 @@ export function CategoryCreateForm({
 export function CategoryRow({
   category,
   parentName,
-  returnTo = LEGACY_RETURN_TO,
+  returnTo = DEFAULT_RETURN_TO,
 }: {
   category: TransactionCategory;
   parentName: string | null;

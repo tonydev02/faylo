@@ -242,7 +242,7 @@ export function AccountsWorkspace(props: Props) {
   const list = <AccountsList accounts={props.accounts} creating={props.creating} notice={props.notice} selectedId={props.selectedId} />;
   const inspector = <AccountInspector account={account} props={props} />;
   return (
-    <AppShell activeSection="accounts" accountShortcuts={props.accounts} email={props.email} ownerId={props.ownerId} showAddTransaction>
+    <AppShell activeSection="accounts" accountShortcuts={props.accounts} ownerId={props.ownerId} showAddTransaction>
       <MasterDetailFrame inspector={inspector} inspectorLabel="Account inspector" inspectorOpen={inspectorOpen} list={list} listLabel="Accounts" />
     </AppShell>
   );

@@ -410,7 +410,6 @@ function MonthControls({ monthStart, currentMonthStart }: { monthStart: string; 
 
 export function DashboardView(props: DashboardViewProps) {
   const {
-    email,
     ownerId,
     monthStart,
     currentMonthStart,
@@ -429,7 +428,7 @@ export function DashboardView(props: DashboardViewProps) {
   const asOf = expenseSummary?.asOf ?? incomeSummary?.asOf;
 
   return (
-    <AppShell accountShortcuts={accounts} email={email} ownerId={ownerId}>
+    <AppShell accountShortcuts={accounts} ownerId={ownerId}>
       <div className="mx-auto max-w-[1240px] space-y-6 sm:space-y-8">
         <header className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(330px,0.72fr)] xl:items-end">
           <div className="max-w-2xl">

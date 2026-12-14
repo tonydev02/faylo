@@ -3,10 +3,9 @@
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import { archivePaymentMethodAction, createPaymentMethodAction, renamePaymentMethodAction } from "@/app/transactions/actions";
-import { CategoryCreateForm, CategoryRow } from "./category-management-forms";
 import type { TrackedAccount } from "@/lib/accounts/repository";
-import type { TransactionCategory, TransactionPaymentMethod } from "@/lib/transactions/repository";
-import type { PaymentMethodFormState, TransactionKind } from "@/lib/transactions/validation";
+import type { TransactionPaymentMethod } from "@/lib/transactions/repository";
+import type { PaymentMethodFormState } from "@/lib/transactions/validation";
 
 const INITIAL_METHOD_STATE: PaymentMethodFormState = {};
 const METHOD_KINDS = [
@@ -23,7 +22,7 @@ function PaymentMethodCreateForm({ accounts }: { accounts: TrackedAccount[] }) {
   const activeAccounts = accounts.filter((account) => account.status === "active" && (account.accountKind === "bank" || account.accountKind === "cash"));
   const creditCard = methodKind === "credit_card";
   return (
-    <form action={formAction} className="space-y-4">
+    <form action={formAction} className="space-y-4" data-draft-guard="true">
       {state.message && <p className="account-form-message" role="alert">{state.message}</p>}
       <div className="grid gap-4 sm:grid-cols-3">
         <div>
@@ -68,14 +67,14 @@ function PaymentMethodRow({ method, accountName }: { method: TransactionPaymentM
       </div>
       {!method.archivedAt && (
         <div className="mt-4 grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
-          <form action={renameAction} className="flex flex-col gap-2 sm:flex-row">
+          <form action={renameAction} className="flex flex-col gap-2 sm:flex-row" data-draft-guard="true">
             {renameState.message && <p className="account-form-message sm:basis-full" role="alert">{renameState.message}</p>}
             <input name="methodId" type="hidden" value={method.id} />
             <label className="sr-only" htmlFor={`rename-method-${method.id}`}>Rename {method.name}</label>
             <input className="account-field-control min-h-11" defaultValue={method.name} id={`rename-method-${method.id}`} maxLength={120} name="name" required />
             <button className="min-h-11 shrink-0 rounded-xl border border-border bg-raised px-4 text-[12px] font-medium text-ink hover:bg-[#282828] disabled:opacity-60" disabled={renamePending} type="submit">{renamePending ? "Saving…" : "Rename"}</button>
           </form>
-          <form action={archiveAction} className="flex flex-col gap-2 sm:flex-row sm:items-center lg:justify-end">
+          <form action={archiveAction} className="flex flex-col gap-2 sm:flex-row sm:items-center lg:justify-end" data-draft-guard="true">
             {archiveState.message && <p className="account-form-message sm:basis-full" role="alert">{archiveState.message}</p>}
             <input name="methodId" type="hidden" value={method.id} />
             <label className="flex min-h-11 items-center gap-2 text-[12px] leading-5 text-muted">
@@ -90,54 +89,22 @@ function PaymentMethodRow({ method, accountName }: { method: TransactionPaymentM
   );
 }
 
-export function TransactionSetupManager({
+export function PaymentMethodManager({
   accounts,
-  categories,
   paymentMethods,
 }: {
   accounts: TrackedAccount[];
-  categories: TransactionCategory[];
   paymentMethods: TransactionPaymentMethod[];
 }) {
-  const [categoryKind, setCategoryKind] = useState<TransactionKind | "all">("all");
-  const filteredCategories = categories.filter((category) => categoryKind === "all" || category.kind === categoryKind);
   const accountById = new Map(accounts.map((account) => [account.id, account]));
 
   return (
     <div className="space-y-5">
-      <section aria-labelledby="category-create-title" className="rounded-3xl border border-border bg-surface p-5 sm:p-7">
-        <div className="mb-5">
-          <p className="text-[12px] font-medium text-muted">Categories</p>
-          <h2 className="mt-1 text-[19px] font-medium tracking-[-0.03em] text-ink" id="category-create-title">Add a category</h2>
-        </div>
-        <CategoryCreateForm categories={categories} />
-      </section>
-
-      <section aria-labelledby="category-list-title" className="rounded-3xl border border-border bg-surface p-5 sm:p-7">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <p className="text-[12px] font-medium text-muted">Category library</p>
-            <h2 className="mt-1 text-[19px] font-medium tracking-[-0.03em] text-ink" id="category-list-title">Income and expense categories</h2>
-          </div>
-          <label className="flex items-center gap-3 text-[12px] text-muted">
-            <span>Show</span>
-            <select className="account-field-control min-h-10 w-auto py-1 text-[13px]" onChange={(event) => setCategoryKind(event.currentTarget.value as TransactionKind | "all")} value={categoryKind}>
-              <option value="all">All categories</option>
-              <option value="expense">Expenses</option>
-              <option value="income">Income</option>
-            </select>
-          </label>
-        </div>
-        {filteredCategories.length === 0
-          ? <div className="mt-5 rounded-2xl border border-dashed border-border px-5 py-8 text-center"><h3 className="text-[14px] font-medium text-ink">No categories yet</h3><p className="mt-2 text-[13px] text-muted">Add an income or expense category above to begin classifying transactions.</p></div>
-          : <ul className="mt-5 space-y-3">{filteredCategories.map((category) => <CategoryRow category={category} key={category.id} parentName={categories.find((parent) => parent.id === category.parentId)?.name ?? null} />)}</ul>}
-      </section>
-
       <section aria-labelledby="method-create-title" className="rounded-3xl border border-border bg-surface p-5 sm:p-7">
         <div className="mb-5">
-          <p className="text-[12px] font-medium text-muted">Payment methods</p>
-          <h2 className="mt-1 text-[19px] font-medium tracking-[-0.03em] text-ink" id="method-create-title">Add a payment method</h2>
-          {accounts.length === 0 && <p className="mt-2 text-[13px] leading-5 text-muted">A bank or cash account is needed for funded methods. <Link className="text-mint underline underline-offset-4" href="/accounts/new">Add an account</Link></p>}
+          <p className="text-[12px] font-medium text-muted">Transaction setup</p>
+          <h3 className="mt-1 text-[19px] font-medium tracking-[-0.03em] text-ink" id="method-create-title">Add a payment method</h3>
+          {accounts.length === 0 && <p className="mt-2 text-[13px] leading-5 text-muted">A bank or cash account is needed for funded methods. <Link className="text-mint underline underline-offset-4" data-confirm-discard="true" href="/accounts/new">Add an account</Link></p>}
         </div>
         <PaymentMethodCreateForm accounts={accounts} />
       </section>
@@ -145,10 +112,10 @@ export function TransactionSetupManager({
       <section aria-labelledby="method-list-title" className="rounded-3xl border border-border bg-surface p-5 sm:p-7">
         <div>
           <p className="text-[12px] font-medium text-muted">Method library</p>
-          <h2 className="mt-1 text-[19px] font-medium tracking-[-0.03em] text-ink" id="method-list-title">Payment methods</h2>
+          <h3 className="mt-1 text-[19px] font-medium tracking-[-0.03em] text-ink" id="method-list-title">Payment methods</h3>
         </div>
         {paymentMethods.length === 0
-          ? <div className="mt-5 rounded-2xl border border-dashed border-border px-5 py-8 text-center"><h3 className="text-[14px] font-medium text-ink">No payment methods yet</h3><p className="mt-2 text-[13px] text-muted">Create a cash or debit method for tracked balance movements, or a credit card for expense-only purchases.</p></div>
+          ? <div className="mt-5 rounded-2xl border border-dashed border-border px-5 py-8 text-center"><h4 className="mt-5 text-[14px] font-medium text-ink">No payment methods yet</h4><p className="mt-2 text-[13px] text-muted">Create a cash or debit method for tracked balance movements, or a credit card for expense-only purchases.</p></div>
           : <ul className="mt-5 space-y-3">{paymentMethods.map((method) => <PaymentMethodRow accountName={method.linkedAccountId ? accountById.get(method.linkedAccountId)?.name ?? null : null} key={method.id} method={method} />)}</ul>}
       </section>
     </div>

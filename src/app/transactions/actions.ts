@@ -240,7 +240,7 @@ const CATEGORY_RETURN_MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 const CATEGORY_RETURN_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function categoryActionReturnTo(formData: FormData, notice: "categoryCreated" | "categorySaved" | "categoryArchived"): string {
-  const fallback = `/transactions/categories?${notice}=1`;
+  const fallback = `/categories?${notice}=1`;
   const candidate = formData.get("returnTo");
   if (typeof candidate !== "string" || candidate.length > 500 || !candidate.startsWith("/")
     || candidate.startsWith("//") || candidate.includes("\\") || /[\u0000-\u001f\u007f]/.test(candidate)) return fallback;
@@ -252,7 +252,6 @@ function categoryActionReturnTo(formData: FormData, notice: "categoryCreated" | 
     return fallback;
   }
   if (parsed.origin !== "https://faylo.invalid") return fallback;
-  if (parsed.pathname === "/transactions/categories") return fallback;
   if (parsed.pathname !== "/categories") return fallback;
 
   const query = new URLSearchParams();
@@ -279,7 +278,6 @@ export async function createCategoryAction(_previous: CategoryFormState, formDat
   revalidatePath("/");
   revalidatePath("/transactions");
   revalidatePath("/transactions/new");
-  revalidatePath("/transactions/categories");
   revalidatePath("/categories");
   redirect(categoryActionReturnTo(formData, "categoryCreated"));
 }
@@ -295,7 +293,6 @@ export async function renameCategoryAction(_previous: CategoryFormState, formDat
   revalidatePath("/");
   revalidatePath("/transactions");
   revalidatePath("/transactions/new");
-  revalidatePath("/transactions/categories");
   revalidatePath("/categories");
   redirect(categoryActionReturnTo(formData, "categorySaved"));
 }
@@ -310,7 +307,6 @@ export async function archiveCategoryAction(_previous: CategoryFormState, formDa
   revalidatePath("/");
   revalidatePath("/transactions");
   revalidatePath("/transactions/new");
-  revalidatePath("/transactions/categories");
   revalidatePath("/categories");
   redirect(categoryActionReturnTo(formData, "categoryArchived"));
 }
@@ -328,8 +324,8 @@ export async function createPaymentMethodAction(_previous: PaymentMethodFormStat
   revalidatePath("/transactions");
   revalidatePath("/transactions/new");
   revalidatePath("/transactions/settlement");
-  revalidatePath("/transactions/categories");
-  redirect("/transactions/categories?methodCreated=1");
+  revalidatePath("/settings");
+  redirect("/settings?methodCreated=1");
 }
 
 export async function renamePaymentMethodAction(_previous: PaymentMethodFormState, formData: FormData): Promise<PaymentMethodFormState> {
@@ -343,8 +339,8 @@ export async function renamePaymentMethodAction(_previous: PaymentMethodFormStat
   revalidatePath("/transactions");
   revalidatePath("/transactions/new");
   revalidatePath("/transactions/settlement");
-  revalidatePath("/transactions/categories");
-  redirect("/transactions/categories?methodSaved=1");
+  revalidatePath("/settings");
+  redirect("/settings?methodSaved=1");
 }
 
 export async function archivePaymentMethodAction(_previous: PaymentMethodFormState, formData: FormData): Promise<PaymentMethodFormState> {
@@ -357,6 +353,6 @@ export async function archivePaymentMethodAction(_previous: PaymentMethodFormSta
   revalidatePath("/transactions");
   revalidatePath("/transactions/new");
   revalidatePath("/transactions/settlement");
-  revalidatePath("/transactions/categories");
-  redirect("/transactions/categories?methodArchived=1");
+  revalidatePath("/settings");
+  redirect("/settings?methodArchived=1");
 }

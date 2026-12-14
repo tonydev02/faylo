@@ -420,7 +420,7 @@ function TransactionCreateInspector({
               return { ...method, accountName: account?.name ?? null, accountCurrency: account?.currencyCode ?? null, accountKind: account?.accountKind ?? null };
             });
             return matchingCategories.length === 0 ? (
-              <div className="transaction-inline-notice"><h3>Add an {transactionKind} category first</h3><Link data-confirm-discard="true" href="/transactions/categories">Create a category</Link></div>
+              <div className="transaction-inline-notice"><h3>Add an {transactionKind} category first</h3><Link data-confirm-discard="true" href="/categories?create=category">Create a category</Link></div>
             ) : (
               <TransactionForm
                 action={editing ? correctTransactionAction : createTransactionAction}
@@ -450,7 +450,7 @@ function TransactionCreateInspector({
       ) : (
         <AccountMovementForm action={postBalanceAdjustmentAction} accounts={activeAccounts} cancelHref={cancelHref} defaultDate={dateInTimezone(new Date(), timezone)} idempotencyKey={randomUUID()} mode="adjustment" returnTo={transactionHref(filters, page)} />
       )}
-      {kind === "expense" || kind === "income" ? <Link className="transaction-setup-link" data-confirm-discard="true" href="/transactions/categories">Manage categories and payment methods</Link> : null}
+      {kind === "expense" || kind === "income" ? <div className="flex flex-wrap gap-x-4"><Link className="transaction-setup-link" data-confirm-discard="true" href="/categories">Manage categories</Link><Link className="transaction-setup-link" data-confirm-discard="true" href="/settings">Manage payment methods</Link></div> : null}
     </div>
   );
 }
@@ -498,7 +498,7 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
         : <div className="transaction-inspector-empty"><div className="transaction-inspector-empty-mark"><Icon className="size-5" name="activity" /></div><p>Transaction details</p><h2 tabIndex={-1} data-inspector-heading>Select a transaction</h2><span>Choose a row to review its account impact and history.</span></div>;
 
   return (
-    <AppShell activeSection="transactions" accountShortcuts={setupResult ? setupResult.ok ? setupResult.value.accounts : null : undefined} addTransactionHref={addHref} email={owner.email} ownerId={owner.id} showAddTransaction={!isCreating && !editing}>
+    <AppShell activeSection="transactions" accountShortcuts={setupResult ? setupResult.ok ? setupResult.value.accounts : null : undefined} addTransactionHref={addHref} ownerId={owner.id} showAddTransaction={!isCreating && !editing}>
       <MasterDetailFrame inspector={inspector} inspectorLabel="Transaction inspector" inspectorOpen={inspectorOpen} list={list} listLabel="Transaction list" />
     </AppShell>
   );
