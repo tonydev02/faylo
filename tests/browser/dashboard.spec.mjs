@@ -419,7 +419,7 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   await postUnavailableFxExpense(request, token, { categoryId: travel.id, occurredOn: today });
   await page.goto("/");
   const spendingReport = page.getByRole("region", { name: "Spending report" });
-  await expect(spendingReport.getByText("JPY estimate incomplete · 1 missing rate", { exact: true })).toBeVisible();
+  await expect(spendingReport.getByText(/^JPY estimate incomplete · 1 missing rate · Details$/)).toBeVisible();
   await expect(spendingReport.getByText("JPY estimate details", { exact: true })).toHaveCount(0);
   await expect(page.getByText("JPY estimate details", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Budget attention" }).getByRole("heading", { name: "Indeterminate · incomplete FX" })).toBeVisible();
@@ -430,7 +430,7 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   await captureReview(page, "dashboard-incomplete-fx-desktop");
   await mobile.goto("/");
   const mobileFxReport = mobile.getByRole("region", { name: "Spending report" });
-  const mobileWarning = mobileFxReport.getByText("JPY estimate incomplete · 1 missing rate", { exact: true });
+  const mobileWarning = mobileFxReport.getByText(/^JPY estimate incomplete · 1 missing rate · Details$/);
   await expect(mobileWarning).toBeVisible();
   const [mobileWarningBox, mobileFxNavBox] = await Promise.all([mobileWarning.boundingBox(), mobile.locator(".mobile-nav-shell").boundingBox()]);
   assert.ok(mobileWarningBox && mobileFxNavBox && mobileWarningBox.x >= 0 && mobileWarningBox.x + mobileWarningBox.width <= 390, "FX warning fits mobile card width");
