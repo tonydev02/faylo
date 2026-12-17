@@ -150,9 +150,9 @@ export function MonthlyTrendChart({
   const hasTrend = valueCount(completedPoints, "income") >= 2 || valueCount(completedPoints, "spending") >= 2;
 
   return (
-    <section aria-labelledby="monthly-trends-title" className="rounded-3xl border border-border bg-surface p-4 sm:p-7">
+    <section aria-labelledby="monthly-trends-title" className="min-w-0 rounded-3xl border border-border bg-surface p-4 lg:col-span-7 sm:p-7">
       <div className="max-w-3xl">
-        <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">Stored monthly reporting data · JPY reference</p>
+        <p className="text-[11px] font-medium text-muted">All-month activity · JPY reference</p>
         <h2 className="mt-2 text-[18px] font-medium tracking-[-0.035em] text-ink" id="monthly-trends-title">Income and spending trends</h2>
         <p className="mt-2 text-[12px] leading-5 text-muted">Completed-month bars use stored JPY snapshots; original-currency totals remain authoritative. Incomplete FX appears as a gap. Dashed breaks mark changes in tracking coverage, insufficient history, or unresolved JPY data. Current month-to-date values are in the exact-value alternative, not the chart.</p>
       </div>
