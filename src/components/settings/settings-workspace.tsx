@@ -16,7 +16,7 @@ type SettingsContentProps = {
 
 export function SettingsContent({ accounts, email, paymentMethods, notice, timezone }: SettingsContentProps) {
   return (
-    <div className="settings-page">
+    <div className="settings-page" style={{ maxWidth: "1040px", width: "100%" }}>
       <header className="settings-page-header">
         <p className="settings-kicker">Workspace</p>
         <h1>Settings</h1>
@@ -30,9 +30,11 @@ export function SettingsContent({ accounts, email, paymentMethods, notice, timez
       </nav>
 
       <section aria-labelledby="settings-general-title" className="settings-section" id="general">
-        <div>
-          <p className="settings-kicker">Workspace</p>
-          <h2 id="settings-general-title">General</h2>
+        <div className="settings-section-heading">
+          <div>
+            <p className="settings-kicker">Workspace</p>
+            <h2 id="settings-general-title">General</h2>
+          </div>
         </div>
         <dl className="settings-readonly-list">
           <div><dt>Reporting currency</dt><dd>JPY</dd></div>
@@ -56,14 +58,17 @@ export function SettingsContent({ accounts, email, paymentMethods, notice, timez
       </section>
 
       <section aria-labelledby="settings-account-title" className="settings-section" id="account">
-        <div>
-          <p className="settings-kicker">Account</p>
-          <h2 id="settings-account-title">Owner account</h2>
+        <div className="settings-section-heading">
+          <div>
+            <p className="settings-kicker">Account</p>
+            <h2 id="settings-account-title">Owner account</h2>
+          </div>
         </div>
         <div className="settings-account-row">
           <div><p className="settings-value-label">Signed in as</p><p className="settings-owner-email">{email ?? "Owner account"}</p></div>
           <form action={signOut} data-discard-guard>
-            <button className="settings-signout" type="submit">Sign out</button>
+            <button className="settings-signout w-full sm:w-auto" type="submit">Sign out</button>
+@@:end_patch
           </form>
         </div>
       </section>
