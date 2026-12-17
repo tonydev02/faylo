@@ -279,6 +279,7 @@ function TransactionInspector({
         </div>
         <Link aria-label="Close transaction inspector" className="transaction-inspector-close" data-confirm-discard="true" href={closeHref} scroll={false}>
           <svg aria-hidden="true" fill="none" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" /></svg>
+          <span>Back to list</span>
         </Link>
       </header>
 
@@ -305,6 +306,7 @@ function TransactionInspector({
         <div><dt>Category</dt><dd>{record.kind === "transfer" || record.kind === "balance_adjustment" || record.kind === "card_settlement" ? "Not applicable" : record.categoryName}</dd></div>
           <div><dt>Account / method</dt><dd>{record.kind === "card_settlement" ? `Paid from ${record.fundingAccountName ?? "tracked account"} · one debit in ${record.currencyCode ?? "the account currency"}` : fundingLabel(record)}</dd></div>
           <div><dt>Economic date</dt><dd>{formatTransactionDate(record.occurredOn)}</dd></div>
+          <div><dt>Source</dt><dd>{record.source === "telegram" ? "Telegram" : record.source === "import" ? "Import" : "Manual"}</dd></div>
           <div><dt>{timezone ? `Recorded at · ${timezone}` : "Recorded at"}</dt><dd>{timezone ? formatRecordingTime(record.recordedAt, timezone) : "Unavailable"}</dd></div>
       </dl>
 
@@ -499,7 +501,253 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
 
   return (
     <AppShell activeSection="transactions" accountShortcuts={setupResult ? setupResult.ok ? setupResult.value.accounts : null : undefined} addTransactionHref={addHref} ownerId={owner.id} showAddTransaction={!isCreating && !editing}>
-      <MasterDetailFrame inspector={inspector} inspectorLabel="Transaction inspector" inspectorOpen={inspectorOpen} list={list} listLabel="Transaction list" />
+      <style>{`
+        .transaction-workspace .transaction-list-header {
+          border-color: #343a36;
+          padding: 22px 24px 18px;
+        }
+        .transaction-workspace .transaction-list-title-row {
+          gap: 16px;
+          margin-bottom: 18px;
+        }
+        .transaction-workspace .transaction-list-title-row h1 {
+          color: #f1f3f2;
+          font-size: 23px;
+          letter-spacing: -0.04em;
+        }
+        .transaction-workspace .transaction-list-title-row p,
+        .transaction-workspace .transaction-page-indicator {
+          color: #aab3ad;
+          font-size: 12px;
+        }
+        .transaction-workspace .transaction-date-group h2 {
+          min-height: 38px;
+          border-color: #303632;
+          background: #191c1a;
+          color: #c1c9c3;
+          font-size: 12px;
+        }
+        .transaction-workspace .transaction-list-row {
+          min-height: 78px;
+          grid-template-columns: 36px minmax(0, 1fr) minmax(0, 34%);
+          align-items: start;
+          gap: 12px;
+          padding-top: 12px;
+          padding-bottom: 12px;
+        }
+        .transaction-workspace .transaction-row-main {
+          align-self: center;
+          gap: 4px;
+        }
+        .transaction-workspace .transaction-row-title,
+        .transaction-workspace .transaction-row-subtitle {
+          overflow: visible;
+          text-overflow: clip;
+          white-space: normal;
+          overflow-wrap: anywhere;
+        }
+        .transaction-workspace .transaction-row-title {
+          font-size: 14px;
+          line-height: 1.35;
+        }
+        .transaction-workspace .transaction-row-subtitle {
+          color: #aab3ad;
+          font-size: 12px;
+          line-height: 1.4;
+        }
+        .transaction-workspace .transaction-row-meta {
+          color: #a3ada6;
+          font-size: 11px;
+          gap: 4px 8px;
+        }
+        .transaction-workspace .transaction-row-amount {
+          width: 100%;
+          max-width: none;
+          align-self: center;
+          justify-items: end;
+          color: #f0f3f1;
+          font-size: 13px;
+          line-height: 1.4;
+          overflow-wrap: anywhere;
+        }
+        .transaction-workspace .transaction-row-amount > span {
+          max-width: 100%;
+          overflow-wrap: anywhere;
+        }
+        .transaction-workspace .transaction-inspector-header,
+        .transaction-workspace .transaction-create-header {
+          gap: 18px;
+          padding-bottom: 20px;
+          border-color: #3a403c;
+        }
+        .transaction-workspace .transaction-inspector-heading > p,
+        .transaction-workspace .transaction-create-header > div > p {
+          color: #b1bbb4;
+          font-size: 12px;
+        }
+        .transaction-workspace .transaction-inspector-heading h2,
+        .transaction-workspace .transaction-create-header h2 {
+          font-size: clamp(23px, 2vw, 30px);
+          line-height: 1.2;
+          overflow-wrap: anywhere;
+        }
+        .transaction-workspace .transaction-inspector-primary {
+          margin-top: 22px;
+          border-color: #3a423c;
+          background: #171a18;
+          padding: 20px;
+        }
+        .transaction-workspace .transaction-inspector-amount-row > p,
+        .transaction-workspace .transaction-inspector-fx-summary {
+          color: #b0bab3;
+          font-size: 13px;
+          line-height: 1.5;
+        }
+        .transaction-workspace .transaction-status {
+          min-height: 28px;
+          padding: 0 10px;
+          font-size: 12px;
+        }
+        .transaction-workspace .transaction-inspector-amount {
+          max-width: 100%;
+          font-size: clamp(27px, 3.4vw, 38px);
+          line-height: 1.2;
+          overflow-wrap: anywhere;
+        }
+        .transaction-workspace .transaction-transfer-amounts h3,
+        .transaction-workspace .transaction-inspector-section h3 {
+          color: #b5beb8;
+          font-size: 12px;
+          letter-spacing: 0;
+          text-transform: none;
+        }
+        .transaction-workspace .transaction-transfer-amounts p,
+        .transaction-workspace .transaction-transfer-amounts strong,
+        .transaction-workspace .transaction-inspector-facts > div,
+        .transaction-workspace .transaction-inspector-section p {
+          font-size: 14px;
+          line-height: 1.5;
+        }
+        .transaction-workspace .transaction-transfer-amounts strong,
+        .transaction-workspace .transaction-inspector-facts dd {
+          overflow-wrap: anywhere;
+        }
+        .transaction-workspace .transaction-inspector-facts {
+          margin-top: 20px;
+        }
+        .transaction-workspace .transaction-inspector-facts > div {
+          grid-template-columns: minmax(100px, 0.7fr) minmax(0, 1.3fr);
+          gap: 14px;
+          padding: 12px 0;
+        }
+        .transaction-workspace .transaction-inspector-facts dt,
+        .transaction-workspace .transaction-semantic-note,
+        .transaction-workspace .transaction-audit-meta {
+          color: #aab3ad;
+        }
+        .transaction-workspace .transaction-inspector-section {
+          padding: 18px 0;
+        }
+        .transaction-workspace .transaction-audit-section a,
+        .transaction-workspace .transaction-action-secondary {
+          min-height: 44px;
+          font-size: 14px;
+        }
+        .transaction-workspace .transaction-void-details summary {
+          min-height: 44px;
+        }
+        .transaction-workspace .transaction-inspector-close span {
+          display: none;
+        }
+        .transaction-workspace :is(a, button, summary, input, select):focus-visible {
+          outline: 2px solid #9fdbb5;
+          outline-offset: 3px;
+        }
+        @media (max-width: 1023px) {
+          .transaction-workspace .transaction-list-header {
+            padding: 18px 20px 16px;
+          }
+          .transaction-workspace .transaction-list-row {
+            grid-template-columns: 34px minmax(0, 1fr) minmax(0, 32%);
+            padding-right: 18px;
+            padding-left: 18px;
+          }
+          .transaction-workspace .transaction-list-row.is-selected {
+            padding-left: 16px;
+          }
+          .transaction-workspace .transaction-inspector-scroll {
+            padding: 20px 20px calc(24px + env(safe-area-inset-bottom));
+          }
+          .transaction-workspace .transaction-inspector-empty {
+            display: flex;
+          }
+        }
+        @media (max-width: 639px) {
+          .transaction-workspace .transaction-list-title-row h1 {
+            font-size: 21px;
+          }
+          .transaction-workspace .transaction-list-header {
+            padding-right: 16px;
+            padding-left: 16px;
+          }
+          .transaction-workspace .transaction-list-row {
+            grid-template-columns: 30px minmax(0, 1fr) minmax(0, 36%);
+            gap: 9px;
+            padding-right: 13px;
+            padding-left: 13px;
+          }
+          .transaction-workspace .transaction-list-row.is-selected {
+            padding-left: 11px;
+          }
+          .transaction-workspace .transaction-row-title {
+            font-size: 13px;
+          }
+          .transaction-workspace .transaction-row-subtitle {
+            font-size: 11px;
+          }
+          .transaction-workspace .transaction-row-meta {
+            font-size: 10px;
+          }
+          .transaction-workspace .transaction-row-amount {
+            font-size: 11px;
+          }
+          .transaction-workspace .transaction-inspector-scroll {
+            padding-right: 16px;
+            padding-left: 16px;
+          }
+          .transaction-workspace .transaction-inspector-close {
+            width: auto;
+            min-width: 44px;
+            padding: 0 10px;
+            grid-auto-flow: column;
+            gap: 8px;
+            font-size: 12px;
+            text-decoration: none;
+          }
+          .transaction-workspace .transaction-inspector-close span {
+            display: inline;
+            white-space: nowrap;
+          }
+          .transaction-workspace .transaction-inspector-primary {
+            padding: 16px;
+          }
+          .transaction-workspace .transaction-inspector-amount-row {
+            align-items: flex-start;
+            flex-wrap: wrap;
+          }
+          .transaction-workspace .transaction-inspector-facts > div {
+            grid-template-columns: minmax(80px, 0.7fr) minmax(0, 1.3fr);
+            gap: 10px;
+            font-size: 13px;
+          }
+          .transaction-workspace .transaction-inspector-amount {
+            font-size: clamp(25px, 7vw, 32px);
+          }
+        }
+      `}</style>
+      <div className="transaction-workspace">
+        <MasterDetailFrame inspector={inspector} inspectorLabel="Transaction inspector" inspectorOpen={inspectorOpen} list={list} listLabel="Transaction list" />
+      </div>
     </AppShell>
   );
 }
