@@ -65,7 +65,7 @@ async function captureScreenshot(page, filename, regionName = null) {
   await target.screenshot({ path: outputPath });
 }
 async function captureIssue36(page, filename, fullPage = true) {
-  const outputPath = path.resolve(process.cwd(), "artifacts/issue-36", filename);
+  const outputPath = path.resolve(process.cwd(), process.env.FAYLO_BROWSER_ARTIFACTS_DIR ?? "artifacts/issue-36", filename);
   await mkdir(path.dirname(outputPath), { recursive: true });
   await page.screenshot({ fullPage, path: outputPath });
 }

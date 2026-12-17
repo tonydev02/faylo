@@ -4,7 +4,7 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE_PATH } from "./constants.mjs";
 
-const artifacts = path.resolve(process.cwd(), "artifacts/issue-38");
+const artifacts = path.resolve(process.cwd(), process.env.FAYLO_BROWSER_ARTIFACTS_DIR ?? "artifacts/issue-38");
 
 async function capture(page, filename) {
   await mkdir(artifacts, { recursive: true });
@@ -66,7 +66,7 @@ test("Accounts workspace preserves native balances, real movements, account edit
   await missingAccountBack.focus();
   await mobile.keyboard.press("Enter");
   await expect(mobile.locator(".master-detail-list")).toBeFocused();
-  const focusArtifacts = path.resolve(process.cwd(), "artifacts/issue-40");
+  const focusArtifacts = path.resolve(process.cwd(), process.env.FAYLO_BROWSER_REVIEW_ARTIFACTS_DIR ?? "artifacts/issue-40");
   await mkdir(focusArtifacts, { recursive: true });
   await mobile.screenshot({ path: path.join(focusArtifacts, "account-focus-restored-mobile-viewport.png") });
   await mobile.screenshot({ fullPage: true, path: path.join(focusArtifacts, "account-focus-restored-mobile-full.png") });

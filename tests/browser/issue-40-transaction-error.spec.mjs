@@ -4,7 +4,7 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE_PATH } from "./constants.mjs";
 
-const ARTIFACTS = path.resolve(process.cwd(), "artifacts/issue-40");
+const ARTIFACTS = path.resolve(process.cwd(), process.env.FAYLO_BROWSER_ARTIFACTS_DIR ?? "artifacts/issue-40");
 const selectedId = "48c7e401-23c6-4c67-b70a-570af0a00040";
 
 async function capture(page, filename) {

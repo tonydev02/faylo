@@ -4,7 +4,7 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE_PATH } from "./constants.mjs";
 
-const screenshots = path.resolve(process.cwd(), "artifacts/issue-39");
+const screenshots = path.resolve(process.cwd(), process.env.FAYLO_BROWSER_ARTIFACTS_DIR ?? "artifacts/issue-39");
 
 async function capture(page, filename) {
   await mkdir(screenshots, { recursive: true });
