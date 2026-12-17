@@ -4,7 +4,9 @@ import { requireDisposableTarget, resolveWorkdir } from "../target-guard.mjs";
 import { APP_ORIGIN, AUTH_STATE_PATH, TEST_EMAIL, TEST_OWNER_ID, TEST_PASSWORD } from "./constants.mjs";
 import {
   readOwnerAllowlist,
-  restoreOwnerAllowlist,
+  readSnapshot,
+  restoreSavedAllowlist,
+  runWithAllowlistRestore,
   saveSnapshot,
   writeOwnerAllowlist,
 } from "./owner-allowlist.mjs";
@@ -26,8 +28,9 @@ async function readResponse(response, description) {
   return body;
 }
 
+// Playwright runs the returned function as the teardown, and only when setup completed. A refused target
+// throws here first, so no teardown (and no allowlist write) is ever registered for it.
 export default async function globalSetup() {
-  // Guard first: nothing below writes unless the target is a disposable project.
   const workdir = resolveWorkdir();
   const target = await requireDisposableTarget({ workdir });
   process.env.FAYLO_DB_CONTAINER = target.dbContainer;
@@ -35,15 +38,25 @@ export default async function globalSetup() {
   if (new URL(url).origin !== new URL(target.apiUrl).origin) {
     throw new Error("Supabase target changed between the guard check and browser setup; refusing to write.");
   }
-  // A snapshot left behind by a killed run holds the pre-run allowlist; restore it before taking a new one.
-  await restoreOwnerAllowlist(workdir);
-  await saveSnapshot(readOwnerAllowlist(workdir));
-  try {
-    await provisionBrowserFixtures(url, workdir);
-  } catch (error) {
-    await restoreOwnerAllowlist(workdir);
-    throw error;
+  if (await readSnapshot(target.projectId)) {
+    console.warn(`Recovering the owner allowlist left by an interrupted run on ${target.projectId}.`);
+    await restoreSavedAllowlist(workdir, target);
   }
+  const before = readOwnerAllowlist(workdir);
+  await saveSnapshot({
+    version: 1,
+    projectId: target.projectId,
+    apiUrl: target.apiUrl,
+    ownerUserId: before.ownerUserId,
+    savedAt: new Date().toISOString(),
+  });
+  await runWithAllowlistRestore(
+    () => provisionBrowserFixtures(url, workdir),
+    () => restoreSavedAllowlist(workdir, target),
+  );
+  return async () => {
+    await restoreSavedAllowlist(workdir);
+  };
 }
 
 async function provisionBrowserFixtures(url, workdir) {
