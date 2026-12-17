@@ -26,6 +26,8 @@ npm run test:browser
 
 GitHub Actions runs the application, database, and browser smoke checks for pull requests and pushes to `main`.
 
+`npm run test:db`, `npm run test:db:upgrade`, and `npm run test:browser` refuse any Supabase project that holds non-synthetic Auth users, so they never touch the default local `faylo` project. To run them against an isolated, disposable stack, see [database documentation](docs/database.md#test-target-guard-and-isolated-test-stack).
+
 ## Configuration
 
 Copy `.env.example` to `.env.local`, then follow the [Google OAuth and Supabase setup guide](docs/authentication.md). The template contains placeholders only; never commit `.env.local`, credentials, service-role keys, or real financial data.

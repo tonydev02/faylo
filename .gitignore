@@ -9,6 +9,8 @@ next-env.d.ts
 /test-results/
 /playwright-report/
 /coverage
+/.supabase-isolated/
+/.faylo-test-state/
 
 # Environment files (keep the documented placeholder template)
 .env*

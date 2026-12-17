@@ -130,6 +130,22 @@ npx --yes supabase@2.122.1 stop --no-backup
 
 The browser setup accepts loopback Supabase URLs only. Each invocation creates a unique synthetic Auth user, updates the local owner allowlist, and writes its session to ignored test artifacts; it does not reset or delete local database state. The service-role key is confined to that local test fixture, while app routes and financial changes use the user's authenticated session. Existing transaction browser flows exercise the UI; the Issue 8 FX regression seeds synthetic rows through authenticated local RPCs, applies manual revisions in the UI, and captures desktop/mobile reporting states. Do not run it against hosted Faylo.
 
+### Test target guard and isolated test stack
+
+Before any write, `npm run test:db`, `npm run test:db:upgrade`, and `npm run test:browser` ask the Supabase target whether it is disposable: the API must be loopback and every Auth user must have an `@local.test` email. The default local project `faylo` holds the owner's real account, so these commands refuse it and print the detected project and the expected target. Nothing is written when the guard refuses. `npm run test:target` runs the same check read-only and exits non-zero when the target is refused. Fresh CI stacks pass, so the CI commands are unchanged. The browser setup also saves `private.owner_allowlist` before the run and restores it afterwards, including when the run fails. The snapshot lives in the ignored `.faylo-test-state/` folder keyed by project id; if a run is killed, the next run on the same project restores it first. A refused target writes nothing.
+
+To run the destructive tests safely, use the isolated stack. It is a separate project (`faylo-test`) with its own containers and ports 56320–56329, so the default local stack and its data are untouched:
+
+```bash
+npm run test:stack:start                      # copies supabase/ to .supabase-isolated/ (ignored) and starts faylo-test
+npm run test:stack:reset                      # rebuilds the isolated database from migrations
+FAYLO_SUPABASE_WORKDIR=.supabase-isolated npm run test:db
+FAYLO_SUPABASE_WORKDIR=.supabase-isolated npm run test:browser
+npm run test:stack:stop                       # stops faylo-test only and removes its volumes
+```
+
+The isolated commands refuse any workdir whose `supabase/config.toml` is not `faylo-test`. Do not add `FAYLO_SUPABASE_WORKDIR` to CI, and do not use `--linked` with any of these commands.
+
 Issue #9 browser regressions cover authenticated budgets, month coverage, transaction-summary invariants, current tracked assets remaining current during historical navigation, the separate investment ledger label, and 390px mobile layout. Trend browser regressions add synthetic stored-snapshot fixtures, exact accessible chart values, incomplete-FX omission, month-to-date labeling, matching-coverage breaks, and desktop/mobile chart screenshots. No live financial data is used.
 
 The test suite verifies provider-response parsing, transaction posting, and FX snapshot storage separately; it does not exercise the complete `post_transaction` → automatic resolver → Frankfurter HTTP lookup → snapshot persistence path. Deterministic end-to-end coverage would require provider transport injection or external HTTP interception in the Next.js server test process, so this issue records the gap rather than adding test-only networking infrastructure.

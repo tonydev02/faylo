@@ -10,7 +10,12 @@ import { formatMoney } from "../../src/lib/accounts/money.ts";
 const SUPABASE_URL = process.env.LOCAL_SUPABASE_URL ?? "";
 const PUBLISHABLE_KEY = process.env.LOCAL_SUPABASE_PUBLISHABLE_KEY ?? "";
 const OWNER_ID = process.env.FAYLO_BROWSER_TEST_OWNER_ID ?? TEST_OWNER_ID;
-const DB_CONTAINER = process.env.FAYLO_DB_CONTAINER ?? "supabase_db_faylo";
+// Set by the browser runner from the guarded project; there is deliberately no default container name.
+function dbContainer() {
+  const container = process.env.FAYLO_DB_CONTAINER;
+  if (!container) throw new Error("FAYLO_DB_CONTAINER is unset; run browser tests with `npm run test:browser`.");
+  return container;
+}
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
 function tokyoToday() {
@@ -116,7 +121,7 @@ function timestampEpochMicros(value) {
 
 function psqlQuery(sql) {
   const result = spawnSync("docker", [
-    "exec", DB_CONTAINER, "psql", "-X", "-A", "-t", "-U", "postgres", "-d", "postgres", "-c", sql,
+    "exec", dbContainer(), "psql", "-X", "-A", "-t", "-U", "postgres", "-d", "postgres", "-c", sql,
   ], { encoding: "utf8" });
   if (result.error) throw result.error;
   assert.equal(result.status, 0, `PostgreSQL query failed: ${result.stderr || result.stdout}`);
@@ -125,7 +130,7 @@ function psqlQuery(sql) {
 
 function startPsqlSession(applicationName, ownerId) {
   const child = spawn("docker", [
-    "exec", "-i", "-e", `PGAPPNAME=${applicationName}`, DB_CONTAINER,
+    "exec", "-i", "-e", `PGAPPNAME=${applicationName}`, dbContainer(),
     "psql", "-X", "-q", "-A", "-t", "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=verbose", "-U", "postgres", "-d", "postgres",
   ], { stdio: ["pipe", "pipe", "pipe"] });
   let stdout = "";
