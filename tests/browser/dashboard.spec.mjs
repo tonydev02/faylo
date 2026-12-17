@@ -350,7 +350,7 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   assert.ok(mobileSpendingBox && mobileIncomeBox && mobileNavBox);
   assert.ok(mobileSpendingBox.y + mobileSpendingBox.height < mobileNavBox.y, "spending is above the fixed navigation in the initial viewport");
   assert.ok(mobileIncomeBox.y + mobileIncomeBox.height < mobileNavBox.y, "income is above the fixed navigation in the initial viewport");
-  await expect(mobile.getByText(longCategoryName, { exact: true })).toBeVisible();
+  await expect(mobile.getByRole("link", { name: longCategoryName, exact: true })).toBeVisible();
   await expect(mobile.getByText("Large appliance and apartment maintenance payment", { exact: true })).toBeVisible();
   const mobileAssets = mobile.getByRole("region", { name: "Cash balances now" });
   const largeBalance = mobileAssets.getByText("¥12,896,818", { exact: true });

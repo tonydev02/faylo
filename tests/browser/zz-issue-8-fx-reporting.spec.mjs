@@ -386,8 +386,16 @@ test("Issue 8 historical FX reporting is authenticated, exact, auditable, and re
   assert.ok(monthlyIncome, "synthetic resolved income must contribute a monthly JPY subtotal");
   const expectedJpyTotal = formatMoney(String(monthlyIncome.resolved_total_jpy), "JPY");
   const spending = page.getByRole("region", { name: "Spending report" });
-  const incompleteLabel = /^Incomplete reference · \d+ included transactions? (?:has|have) no resolved JPY conversion\. Unknown conversions are not treated as zero\.$/;
+  const incompleteLabel = /^JPY estimate incomplete · \d+ missing rates? · Details$/;
   await expect(spending.getByText(incompleteLabel)).toBeVisible();
+  const detailsLink = spending.getByRole("link", { name: "Details", exact: true });
+  await detailsLink.click();
+  const jpyDetails = page.locator("#jpy-estimate-details");
+  const detailsSummary = jpyDetails.locator("summary");
+  await expect(detailsSummary).toBeVisible();
+  await detailsSummary.press("Enter");
+  await expect(jpyDetails).toContainText("JPY estimates use stored per-transaction snapshots");
+  await expect(jpyDetails).toContainText("Missing conversions are not treated as zero.");
   await expect(page.getByRole("region", { name: "Income report" }).getByText(expectedJpyTotal, { exact: true })).toBeVisible();
   await expect(spending.getByText("Month to date · full-month comparison is not available.", { exact: true })).toBeVisible();
   await expect(page.getByText("JPY conversion unavailable · no eligible historical rate", { exact: true })).toBeVisible();

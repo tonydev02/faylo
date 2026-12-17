@@ -79,7 +79,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(page.getByRole("region", { name: "Spending report" })).toContainText(/No .*spending|No recorded spending/);
   await page.goto("/?month=2000-01");
   await expect(trackedAssets.getByText("¥100,000", { exact: true })).toBeVisible();
-  await expect(trackedAssets).toContainText("independent of month selection");
+  await expect(trackedAssets).toContainText("Native currency · current, not month-filtered");
   await expect(page.getByText(/^Snapshot ·/)).toBeVisible();
   await expect(page.getByText("Insufficient tracking history.", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Spending report" }).getByText("No recorded spending; tracking history is insufficient to confirm zero activity.", { exact: true })).toBeVisible();
