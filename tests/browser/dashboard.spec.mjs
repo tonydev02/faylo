@@ -8,7 +8,7 @@ import { AUTH_STATE_PATH } from "./constants.mjs";
 const SUPABASE_URL = process.env.LOCAL_SUPABASE_URL ?? "";
 const PUBLISHABLE_KEY = process.env.LOCAL_SUPABASE_PUBLISHABLE_KEY ?? "";
 const OWNER_ID = process.env.FAYLO_BROWSER_TEST_OWNER_ID ?? "";
-const ARTIFACTS = path.resolve(process.cwd(), "artifacts/issue-35");
+const ARTIFACTS = path.resolve(process.cwd(), process.env.FAYLO_BROWSER_ARTIFACTS_DIR ?? "artifacts/issue-35");
 
 function tokyoToday() {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -60,7 +60,7 @@ async function capture(page, filename) {
   await page.screenshot({ fullPage: true, path: path.join(ARTIFACTS, filename) });
 }
 async function captureReview(page, filename) {
-  const outputDirectory = path.resolve(process.cwd(), "artifacts/issue-40");
+  const outputDirectory = path.resolve(process.cwd(), process.env.FAYLO_BROWSER_REVIEW_ARTIFACTS_DIR ?? "artifacts/issue-40");
   await mkdir(outputDirectory, { recursive: true });
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: path.join(outputDirectory, `${filename}-viewport.png`) });
