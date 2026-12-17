@@ -442,7 +442,7 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
 
   await page.goto("/?month=2010-01");
   await expect(page.getByText("Insufficient tracking history.", { exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Spending" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Spending", exact: true })).toBeVisible();
   await expect(page.getByText("Selected full month · original currency", { exact: true })).toBeVisible();
   await capture(page, "dashboard-insufficient-history-desktop.png");
   await captureReview(page, "dashboard-insufficient-history-desktop");
