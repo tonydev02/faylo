@@ -146,6 +146,22 @@ npm run test:stack:stop                       # stops faylo-test only and remove
 
 The isolated commands refuse any workdir whose `supabase/config.toml` is not `faylo-test`. Do not add `FAYLO_SUPABASE_WORKDIR` to CI, and do not use `--linked` with any of these commands.
 
+### Review captures (`npm run review:capture`)
+
+This command builds a synthetic review scenario that mirrors the Dashboard mockup, then captures the Dashboard next to the mockup at 1440×900 and 390×844 for side-by-side review. It is for review only and is not part of CI.
+
+```bash
+npm run test:stack:start                       # once: start the isolated faylo-test stack
+FAYLO_MOCKUP_PATH=/path/to/Faylo-Polished.html npm run review:capture
+```
+
+- It runs the target guard against the isolated workdir first and refuses unless the project is `faylo-test` with only `@local.test` Auth users. It then resets only that database from migrations (`test:stack:reset`), re-runs the guard, and seeds through the app's own tables and RPCs as a synthetic owner (`review-scenario@local.test`).
+- The scenario covers two completed months plus month-to-date activity, relative to today in Asia/Tokyo: JPY, VND and USD bank and cash accounts, an investment ledger with a contribution transfer, an excluded "Other" account, five expense categories with three budgets near or below their limits, one card settlement, and one USD transaction with no eligible rate. Foreign-currency rates are synthetic fixtures, labelled as such. No live provider is called.
+- It starts `next dev` on port 3115 against the isolated stack and stops that process group afterwards. It refuses to start if 3115 already answers.
+- `FAYLO_MOCKUP_PATH` points at the local-only mockup, which is read in place and never copied into the repository. If the variable is unset or the file is missing, the command warns and captures the app only.
+- Output goes to the gitignored `artifacts/review-captures/`: `app-dashboard-<size>-viewport.png`, `app-dashboard-<size>-full.png`, `app-dashboard-<size>-figures.txt`, and the matching `mockup-<size>-*.png`, plus `next-dev.log`.
+- The isolated stack is left running between runs so the next run is quick. Stop it with `npm run test:stack:stop`.
+
 Issue #9 browser regressions cover authenticated budgets, month coverage, transaction-summary invariants, current tracked assets remaining current during historical navigation, the separate investment ledger label, and 390px mobile layout. Trend browser regressions add synthetic stored-snapshot fixtures, exact accessible chart values, incomplete-FX omission, month-to-date labeling, matching-coverage breaks, and desktop/mobile chart screenshots. No live financial data is used.
 
 The test suite verifies provider-response parsing, transaction posting, and FX snapshot storage separately; it does not exercise the complete `post_transaction` → automatic resolver → Frankfurter HTTP lookup → snapshot persistence path. Deterministic end-to-end coverage would require provider transport injection or external HTTP interception in the Next.js server test process, so this issue records the gap rather than adding test-only networking infrastructure.

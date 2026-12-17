@@ -59,7 +59,8 @@ export default async function globalSetup() {
   };
 }
 
-async function provisionBrowserFixtures(url, workdir) {
+// Creates the synthetic Auth user, allowlists it, signs in, and writes the browser session state. Returns the session.
+export async function provisionBrowserFixtures(url, workdir, { ownerId = TEST_OWNER_ID, email = TEST_EMAIL } = {}) {
   const publishableKey = process.env.LOCAL_SUPABASE_PUBLISHABLE_KEY ?? "";
   const serviceRoleKey = process.env.LOCAL_SUPABASE_SERVICE_ROLE_KEY ?? "";
   if (!publishableKey || !serviceRoleKey) throw new Error("Run `npm run test:browser` to provide local Supabase test keys.");
@@ -69,28 +70,28 @@ async function provisionBrowserFixtures(url, workdir) {
     Authorization: `Bearer ${serviceRoleKey}`,
     "Content-Type": "application/json",
   };
-  const existingResponse = await fetch(`${url}/auth/v1/admin/users/${TEST_OWNER_ID}`, { headers: adminHeaders });
+  const existingResponse = await fetch(`${url}/auth/v1/admin/users/${ownerId}`, { headers: adminHeaders });
   if (existingResponse.status === 404) {
     await readResponse(await fetch(`${url}/auth/v1/admin/users`, {
       method: "POST",
       headers: adminHeaders,
-      body: JSON.stringify({ id: TEST_OWNER_ID, email: TEST_EMAIL, password: TEST_PASSWORD, email_confirm: true }),
+      body: JSON.stringify({ id: ownerId, email: email, password: TEST_PASSWORD, email_confirm: true }),
     }), "Could not create synthetic local Auth user");
   } else {
     await readResponse(existingResponse, "Could not inspect synthetic local Auth user");
-    await readResponse(await fetch(`${url}/auth/v1/admin/users/${TEST_OWNER_ID}`, {
+    await readResponse(await fetch(`${url}/auth/v1/admin/users/${ownerId}`, {
       method: "PUT",
       headers: adminHeaders,
-      body: JSON.stringify({ email: TEST_EMAIL, password: TEST_PASSWORD, email_confirm: true }),
+      body: JSON.stringify({ email: email, password: TEST_PASSWORD, email_confirm: true }),
     }), "Could not refresh synthetic local Auth user");
   }
 
-  writeOwnerAllowlist(workdir, TEST_OWNER_ID);
+  writeOwnerAllowlist(workdir, ownerId);
 
   const signIn = await readResponse(await fetch(`${url}/auth/v1/token?grant_type=password`, {
     method: "POST",
     headers: { apikey: publishableKey, "Content-Type": "application/json" },
-    body: JSON.stringify({ email: TEST_EMAIL, password: TEST_PASSWORD }),
+    body: JSON.stringify({ email: email, password: TEST_PASSWORD }),
   }), "Could not sign in synthetic local browser user");
   if (typeof signIn.access_token !== "string" || typeof signIn.refresh_token !== "string") {
     throw new Error("Local Supabase Auth returned an incomplete browser session.");
@@ -114,4 +115,5 @@ async function provisionBrowserFixtures(url, workdir) {
   const statePath = path.resolve(process.cwd(), AUTH_STATE_PATH);
   await mkdir(path.dirname(statePath), { recursive: true });
   await writeFile(statePath, JSON.stringify(storageState));
+  return signIn;
 }
