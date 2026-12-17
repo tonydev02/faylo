@@ -19,6 +19,7 @@ export default defineConfig({
   timeout: 180_000,
   reporter: "list",
   globalSetup: "./tests/browser/global-setup.mjs",
+  globalTeardown: "./tests/browser/global-teardown.mjs",
   use: {
     baseURL: APP_ORIGIN,
     storageState: path.resolve(process.cwd(), AUTH_STATE_PATH),

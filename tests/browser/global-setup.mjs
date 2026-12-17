@@ -1,7 +1,13 @@
-import { spawnSync } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { requireDisposableTarget, resolveWorkdir } from "../target-guard.mjs";
 import { APP_ORIGIN, AUTH_STATE_PATH, TEST_EMAIL, TEST_OWNER_ID, TEST_PASSWORD } from "./constants.mjs";
+import {
+  readOwnerAllowlist,
+  restoreOwnerAllowlist,
+  saveSnapshot,
+  writeOwnerAllowlist,
+} from "./owner-allowlist.mjs";
 
 function requireLoopbackUrl(value) {
   const url = new URL(value);
@@ -21,7 +27,26 @@ async function readResponse(response, description) {
 }
 
 export default async function globalSetup() {
+  // Guard first: nothing below writes unless the target is a disposable project.
+  const workdir = resolveWorkdir();
+  const target = await requireDisposableTarget({ workdir });
+  process.env.FAYLO_DB_CONTAINER = target.dbContainer;
   const url = requireLoopbackUrl(process.env.LOCAL_SUPABASE_URL ?? "");
+  if (new URL(url).origin !== new URL(target.apiUrl).origin) {
+    throw new Error("Supabase target changed between the guard check and browser setup; refusing to write.");
+  }
+  // A snapshot left behind by a killed run holds the pre-run allowlist; restore it before taking a new one.
+  await restoreOwnerAllowlist(workdir);
+  await saveSnapshot(readOwnerAllowlist(workdir));
+  try {
+    await provisionBrowserFixtures(url, workdir);
+  } catch (error) {
+    await restoreOwnerAllowlist(workdir);
+    throw error;
+  }
+}
+
+async function provisionBrowserFixtures(url, workdir) {
   const publishableKey = process.env.LOCAL_SUPABASE_PUBLISHABLE_KEY ?? "";
   const serviceRoleKey = process.env.LOCAL_SUPABASE_SERVICE_ROLE_KEY ?? "";
   if (!publishableKey || !serviceRoleKey) throw new Error("Run `npm run test:browser` to provide local Supabase test keys.");
@@ -47,13 +72,7 @@ export default async function globalSetup() {
     }), "Could not refresh synthetic local Auth user");
   }
 
-  const sql = `INSERT INTO private.owner_allowlist (singleton, owner_user_id) VALUES (true, '${TEST_OWNER_ID}') ON CONFLICT (singleton) DO UPDATE SET owner_user_id = EXCLUDED.owner_user_id;`;
-  const allowlist = spawnSync("npx", ["--yes", "supabase@2.122.1", "db", "query", "--local", sql], {
-    cwd: process.cwd(),
-    encoding: "utf8",
-  });
-  if (allowlist.error) throw allowlist.error;
-  if (allowlist.status !== 0) throw new Error(`Could not provision the local-only owner allowlist: ${allowlist.stderr || allowlist.stdout}`);
+  writeOwnerAllowlist(workdir, TEST_OWNER_ID);
 
   const signIn = await readResponse(await fetch(`${url}/auth/v1/token?grant_type=password`, {
     method: "POST",
