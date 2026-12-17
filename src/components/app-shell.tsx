@@ -124,7 +124,7 @@ function Navigation({ mobile = false, activeSection }: { mobile?: boolean; activ
               >
                 <Icon className="size-[18px] shrink-0" name={item.icon} />
                 <span className="app-sidebar-label">{item.label}</span>
-                <span aria-hidden="true" className="app-sidebar-tooltip">{item.label}</span>
+                {!mobile && <span aria-hidden="true" className="app-sidebar-tooltip">{item.label}</span>}
               </Link>
             </li>
           );

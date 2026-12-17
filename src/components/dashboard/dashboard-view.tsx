@@ -188,18 +188,15 @@ function MonthlySummaryCard({
       )}
       </section>
       {showJpyReference && <div className="mt-5 border-t border-border pt-3">
-        <h3 className="text-[12px] font-medium text-ink">JPY estimate · stored transaction snapshots</h3>
-        {summary?.resolvedJpyTotal !== null && summary?.resolvedJpyTotal !== undefined ? (
-          <p className="mt-2 text-[18px] font-semibold tabular-nums text-ink">{formatMoney(summary.resolvedJpyTotal, "JPY")}</p>
-        ) : summary?.includedTransactionCount === 0 ? (
-          <p className="mt-2 text-[13px] text-muted">No included transactions · no subtotal.</p>
-        ) : (
-          <p className="mt-2 text-[13px] text-muted">No resolved JPY subtotal is available.</p>
-        )}
+        <p className="text-[12px] font-medium leading-5 text-ink">
+          JPY estimate · {summary?.resolvedJpyTotal !== null && summary?.resolvedJpyTotal !== undefined
+            ? <span className="text-[16px] font-semibold tabular-nums">{formatMoney(summary.resolvedJpyTotal, "JPY")}</span>
+            : summary?.includedTransactionCount === 0 ? "no included transactions" : "not available"}
+        </p>
         {summary?.unresolvedTransactionCount ? (
-          <p className="mt-2 text-[12px] leading-5 text-[#e6b6a1]">JPY estimate incomplete · {summary.unresolvedTransactionCount} missing {summary.unresolvedTransactionCount === 1 ? "rate" : "rates"}</p>
+          <p className="mt-1 text-[12px] leading-5 text-[#e6b6a1]">JPY estimate incomplete · {summary.unresolvedTransactionCount} missing {summary.unresolvedTransactionCount === 1 ? "rate" : "rates"} · <Link className="font-medium text-mint underline underline-offset-4" href="#jpy-estimate-details">Details</Link></p>
         ) : summary?.includedTransactionCount ? (
-          <p className="mt-2 text-[12px] leading-5 text-muted">Complete · all {summary.includedTransactionCount} included transactions have a resolved per-transaction JPY snapshot.</p>
+          <p className="mt-1 text-[12px] leading-5 text-muted">Complete · all {summary.includedTransactionCount} included transactions have resolved JPY snapshots.</p>
         ) : null}
       </div>}
       <ComparisonNote totals={totals} kind={kind} monthStart={monthStart} currentMonthStart={currentMonthStart} />
@@ -212,10 +209,10 @@ function JpyDetails({ totals, monthStart }: { totals: MonthlyDashboardTotal[]; m
     .reduce((count, row) => Math.max(count, row.unresolvedTransactionCount), 0);
   if (unresolved === 0) return null;
   return (
-    <details className="rounded-2xl border border-border bg-surface px-4">
+    <details className="rounded-2xl border border-border bg-surface px-4" id="jpy-estimate-details">
       <summary className="flex min-h-11 cursor-pointer items-center text-[12px] font-medium text-ink underline decoration-border underline-offset-4">JPY estimate details</summary>
       <div className="pb-4 text-[13px] leading-5 text-muted">
-        <p>Unavailable or not-yet-eligible exchange rates are excluded from the resolved JPY subtotal. Missing conversions are not treated as zero. Future-effective transactions become eligible on their economic date; open transaction history and retry eligible lookups from each transaction detail.</p>
+        <p>JPY estimates use stored per-transaction snapshots; original-currency income and spending remain authoritative. Unavailable or not-yet-eligible exchange rates are excluded from the resolved JPY subtotal. Missing conversions are not treated as zero. Future-effective transactions become eligible on their economic date; open transaction history and retry eligible lookups from each transaction detail.</p>
         <Link className="mt-2 inline-flex min-h-11 items-center font-medium text-mint underline underline-offset-4" href="/transactions">Open transaction history</Link>
       </div>
     </details>
@@ -369,15 +366,13 @@ function NativeAccountRows({ accounts, timezone }: { accounts: TrackedAccount[];
   );
 }
 
-function TrackedAssets({ accounts, timezone }: { accounts: TrackedAccount[] | null; timezone: string }) {
+function TrackedAssets({ accounts }: { accounts: TrackedAccount[] | null }) {
   if (accounts === null) return <p className="account-form-message mt-5" role="alert">Account balances are unavailable. Check the account balance projection migration.</p>;
   const active = accounts.filter((account) => account.status === "active");
   const includedCashAndBank = active.filter((account) => account.accountKind !== "investment" && account.includeInAssets);
   const availableBalances = includedCashAndBank.flatMap((account) => account.balance === null ? [] : [{ currencyCode: account.currencyCode, amount: account.balance }]);
   const missingBalances = includedCashAndBank.filter((account) => account.balance === null).length;
   const totals = sumByCurrency(availableBalances);
-  const investments = active.filter((account) => account.accountKind === "investment");
-  const excludedNonInvestments = active.filter((account) => account.accountKind !== "investment" && !account.includeInAssets);
   return (
     <>
       {totals.length === 0 ? (
@@ -388,20 +383,33 @@ function TrackedAssets({ accounts, timezone }: { accounts: TrackedAccount[] | nu
         </ul>
       )}
       {missingBalances > 0 && <p className="mt-3 text-[12px] text-[#e2d2a3]">{missingBalances} included account {missingBalances === 1 ? "balance is" : "balances are"} unavailable; totals omit them.</p>}
-      <p className="mt-3 text-[11px] leading-4 text-muted">These balances reflect the latest available account state, independent of the selected reporting month. Tracked assets include only active bank and cash accounts marked for inclusion. Amounts stay grouped by native currency; no cross-currency total or net worth is calculated.</p>
-      <div className="mt-5 border-t border-border pt-4">
-        <h3 className="text-[12px] font-medium text-ink">Investment account ledgers</h3>
-        {investments.length ? <NativeAccountRows accounts={investments} timezone={timezone} /> : <p className="mt-3 text-[12px] text-muted">No investment account ledgers.</p>}
-        <p className="mt-2 text-[11px] leading-4 text-muted">Ledger balances remain separate and are not investment market valuations.</p>
-      </div>
-      {excludedNonInvestments.length > 0 && (
-        <div className="mt-5 border-t border-border pt-4">
-          <p className="text-[12px] font-medium text-ink">Other bank and cash accounts · excluded from tracked assets</p>
-          <NativeAccountRows accounts={excludedNonInvestments} timezone={timezone} />
-        </div>
-      )}
       {active.length === 0 && <div className="mt-5 border-t border-border pt-4"><Link className="inline-flex min-h-10 items-center text-[12px] font-medium text-mint underline underline-offset-4" href="/accounts/new">Add an account</Link></div>}
     </>
+  );
+}
+
+function AccountLedgerDetails({ accounts, timezone }: { accounts: TrackedAccount[] | null; timezone: string }) {
+  if (accounts === null) return null;
+  const active = accounts.filter((account) => account.status === "active");
+  const investments = active.filter((account) => account.accountKind === "investment");
+  const excludedNonInvestments = active.filter((account) => account.accountKind !== "investment" && !account.includeInAssets);
+  if (investments.length === 0 && excludedNonInvestments.length === 0) return null;
+  return (
+    <details className="rounded-2xl border border-border bg-surface px-4">
+      <summary className="flex min-h-11 cursor-pointer items-center text-[12px] font-medium text-ink underline decoration-border underline-offset-4">Investment and excluded account details</summary>
+      <div className="space-y-4 border-t border-border pb-4">
+        {investments.length > 0 && <section aria-label="Investment ledger balances" className="pt-4">
+          <h3 className="text-[13px] font-medium text-ink">Investment ledger balances</h3>
+          <NativeAccountRows accounts={investments} timezone={timezone} />
+          <p className="mt-2 text-[11px] leading-4 text-muted">Ledger balances are not investment market valuations.</p>
+        </section>}
+        {excludedNonInvestments.length > 0 && <section aria-label="Excluded bank and cash accounts" className="border-t border-border pt-4">
+          <h3 className="text-[13px] font-medium text-ink">Bank and cash accounts · excluded from tracked balances</h3>
+          <NativeAccountRows accounts={excludedNonInvestments} timezone={timezone} />
+        </section>}
+        <p className="text-[11px] leading-4 text-muted">Current balances are independent of the selected month. Currency totals remain separate; Faylo does not calculate a cross-currency total or net worth.</p>
+      </div>
+    </details>
   );
 }
 
@@ -489,9 +497,7 @@ export function DashboardView(props: DashboardViewProps) {
           <span>Reporting timezone · {timezone}</span>
           {asOf && <span>Snapshot · {formatRecordingTime(asOf, timezone)}</span>}
         </div>
-        {monthlyTotals === null ? (
-          <p className="account-form-message" role="alert">Monthly income and spending are unavailable. Check the dashboard reporting migration.</p>
-        ) : <CoverageBanner monthStart={monthStart} totals={totals} />}
+        {monthlyTotals === null && <p className="account-form-message" role="alert">Monthly income and spending are unavailable. Check the dashboard reporting migration.</p>}
 
 
         <div className="grid min-w-0 gap-4 lg:grid-cols-3 lg:items-stretch">
@@ -504,14 +510,14 @@ export function DashboardView(props: DashboardViewProps) {
             </>
           )}
           <section aria-labelledby="tracked-assets-title" className="flex min-w-0 flex-col rounded-3xl border border-border bg-surface p-4 sm:p-5">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div><h2 className="text-[15px] font-medium text-ink sm:text-[16px]" id="tracked-assets-title">Current Tracked Assets</h2><p className="mt-1 text-[12px] leading-5 text-muted">Current bank and cash · native currency</p></div>
-              <Link className="inline-flex min-h-11 items-center text-[12px] font-medium text-mint underline underline-offset-4 sm:text-[13px]" href="/accounts">Manage accounts</Link>
+            <div>
+              <h2 className="text-[15px] font-medium text-ink sm:text-[16px]" id="tracked-assets-title">Cash balances now</h2>
+              <p className="mt-1 text-[12px] leading-5 text-muted">Native currency · current, not month-filtered</p>
             </div>
-            <TrackedAssets accounts={accounts} timezone={timezone} />
+            <TrackedAssets accounts={accounts} />
+            <Link className="mt-auto inline-flex min-h-11 items-center self-start pt-4 text-[12px] font-medium text-mint underline underline-offset-4 sm:text-[13px]" href="/accounts">Manage accounts</Link>
           </section>
         </div>
-        {monthlyTotals !== null && <JpyDetails monthStart={monthStart} totals={totals} />}
 
         <div className="grid items-start gap-4 lg:grid-cols-12">
           <MonthlyTrendChart currentMonthStart={currentMonthStart} monthlyTotals={monthlyTotals} />
@@ -542,15 +548,18 @@ export function DashboardView(props: DashboardViewProps) {
               </ul>
             )}
           </section>
-
-          <section aria-labelledby="category-spending-title" className="min-w-0 rounded-3xl border border-border bg-surface p-4 lg:col-span-12 sm:p-6">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div><p className="text-[12px] text-muted">Selected month · native currency and JPY limits</p><h2 className="mt-1 text-[18px] font-medium tracking-[-0.03em] text-ink" id="category-spending-title">Spending categories</h2></div>
-              <Link className="inline-flex min-h-11 items-center text-[13px] font-medium text-mint underline underline-offset-4" href={`/categories?month=${monthStart.slice(0, 7)}`}>Manage categories</Link>
-            </div>
-            <CategorySpending available={categoryRows !== null} categories={categories} monthStart={monthStart} rows={categoryRows} />
-          </section>
         </div>
+        {monthlyTotals !== null && <JpyDetails monthStart={monthStart} totals={totals} />}
+        <AccountLedgerDetails accounts={accounts} timezone={timezone} />
+        {monthlyTotals !== null && <CoverageBanner monthStart={monthStart} totals={totals} />}
+
+        <section aria-labelledby="category-spending-title" className="min-w-0 rounded-3xl border border-border bg-surface p-4 sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div><p className="text-[12px] text-muted">Selected month · native currency and JPY limits</p><h2 className="mt-1 text-[18px] font-medium tracking-[-0.03em] text-ink" id="category-spending-title">Spending categories</h2></div>
+            <Link className="inline-flex min-h-11 items-center text-[13px] font-medium text-mint underline underline-offset-4" href={`/categories?month=${monthStart.slice(0, 7)}`}>Manage categories</Link>
+          </div>
+          <CategorySpending available={categoryRows !== null} categories={categories} monthStart={monthStart} rows={categoryRows} />
+        </section>
 
         <footer className="flex flex-col gap-2 border-t border-border pt-5 text-[11px] leading-5 text-muted sm:flex-row sm:items-center sm:justify-between">
           <span>Faylo private workspace</span>
