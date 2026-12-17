@@ -1,6 +1,6 @@
 # Faylo — Initial Data Model v0.2
 
-**Status:** Conceptual PostgreSQL schema for design review, with current database semantics noted where implemented. This model includes opening balances, payment-method-only credit cards, manual investment valuations, and reference FX overrides.
+**Status:** Conceptual PostgreSQL schema for design review, with current database semantics noted where implemented. This model includes opening balances, payment-method-only credit cards, manual investment valuations, and reference FX overrides. R1.2 rules from #61 are recorded as target behaviour; `docs/database.md` describes the implemented state until those tickets land.
 
 ## 1. Modeling approach
 
@@ -46,7 +46,7 @@
 
 **Balance formula, bank/cash:** At an as-of instant on or after the opening boundary, `opening_balance + SUM(account_entries)` for posted transactions with `occurred_on >= opening_as_of` and `occurred_at <= as_of`.
 
-**Balance formula, investment:** Latest manual valuation snapshot at or before `as_of` (or opening balance) + account entries whose parent transaction occurred after that snapshot and no later than `as_of`. The cutoff is strict (`occurred_at > valued_at`); an entry at the exact snapshot instant is treated as already reflected in the absolute snapshot.
+**Balance formula, investment:** Latest manual valuation snapshot at or before `as_of` (or opening balance) + account entries whose parent transaction occurred after that snapshot and no later than `as_of`. The cutoff is strict (`occurred_at > valued_at`); an entry at the exact snapshot instant is treated as already reflected in the absolute snapshot. Until manual valuations ship (deferred, #61), investment accounts show ledger contributions and are excluded from the Tracked Assets total.
 
 ### Payment methods (no tracked credit-card balances)
 
@@ -107,7 +107,7 @@ Corrections preserve the original as a voided audit record and post a new replac
 - Required idempotency key and request fingerprint, `created_at`
 - Owner-scoped RLS, composite owner/transaction FK, unique revision and idempotency constraints, append-only trigger. The latest revision is the reporting value; history remains inspectable.
 
-Only posted income/expense transactions receive reporting FX. Original transaction amount/currency and account entries never change. JPY-native events use an exact rate-one identity snapshot. For foreign currency, Frankfurter v2 is the sole initial provider; select the latest direct base-currency-to-JPY observation on or before the transaction's `occurred_on`, and reject a quote more than seven calendar days older. Preserve the quote's actual effective date. Do not substitute a current rate or chain through another currency.
+Only posted income/expense transactions receive reporting FX. Original transaction amount/currency and account entries never change. JPY-native events use an exact rate-one identity snapshot. For foreign currency, Frankfurter v2 is the sole initial provider; select the latest direct base-currency-to-JPY observation on or before the transaction's `occurred_on`, and reject a quote more than seven calendar days older. Preserve the quote's actual effective date. For transaction reporting, do not substitute a current rate or chain through another currency; the Tracked Assets total uses its own daily-rate rule (see Account balances below).
 
 Future-effective foreign-currency events remain `pending_future` and do not trigger a lookup before their economic date begins in `Asia/Tokyo`. An eligible event with no observation in the seven-day window is `unavailable`; transient provider/storage errors remain retryable as `unresolved`. Neither state is zero. Manual overrides require a positive exact decimal, an effective date no earlier than seven days before the economic date and no later than that date, and a non-empty explanation. Each save appends an audited revision; a later automatic resolver cannot replace a latest manual revision. Transaction-row locks, unique revisions, idempotency keys, and request fingerprints serialize concurrent changes and make retries safe.
 
@@ -115,9 +115,9 @@ After a future-effective transaction reaches its economic date in `Asia/Tokyo`, 
 
 The conversion multiplies exact PostgreSQL `numeric` values and rounds each transaction to whole JPY, ties away from zero, before monthly aggregation. `transaction_totals` preserves the native currency/amount/count rows and adds the resolved JPY subtotal, resolved count, non-resolved count, and included count. It includes only posted income/expense with the stored economic date in the report month and `occurred_at <= statement_timestamp()`. Unresolved, unavailable, and pending-future rows are counted as incomplete only if they pass that same inclusion cutoff. A JPY subtotal is absent when no included transaction has a resolved snapshot; incomplete subtotals must show the non-resolved count.
 
-`monthly_dashboard_totals(month_start, month_count)` returns posted income/expense per owner-local `occurred_on` month, with the existing `occurred_at <= statement_timestamp()` economic cutoff. It preserves transactions before later account-opening dates and labels each period `fully_tracked`, `partial_account_coverage`, or `insufficient_history`; empty periods are explicit rows. The dashboard trend chart uses only these stored JPY snapshot aggregates: incomplete FX totals and insufficient-history periods are not plotted, unresolved amounts are never zero, and a zero-activity bar appears only with fully tracked coverage. Partial coverage is labeled; a dashed break marks an adjacent period that is not comparable. Only adjacent completed periods with matching account-coverage signatures and complete JPY values are comparable. The current month is labeled month-to-date in the text alternative and excluded from completed-month bars; exact values, FX state, and coverage remain available there.
+`monthly_dashboard_totals(month_start, month_count)` returns posted income/expense per owner-local `occurred_on` month, with the existing `occurred_at <= statement_timestamp()` economic cutoff. It preserves transactions before later account-opening dates and labels each period `fully_tracked`, `partial_account_coverage`, or `insufficient_history`; empty periods are explicit rows. The completed-month trend chart, deferred with the analytics page (#61), uses only these stored JPY snapshot aggregates: incomplete FX totals and insufficient-history periods are not plotted, unresolved amounts are never zero, and a zero-activity bar appears only with fully tracked coverage. Partial coverage is labeled; a dashed break marks an adjacent period that is not comparable. Only adjacent completed periods with matching account-coverage signatures and complete JPY values are comparable. The current month is labeled month-to-date in the text alternative and excluded from completed-month bars; exact values, FX state, and coverage remain available there.
 
-Account balances remain grouped by native currency. **Current Tracked Assets** uses the latest available as-of account projections for active bank/cash accounts marked for inclusion, independently of the selected reporting month; the dashboard does not reconstruct historical account balances. Investment account ledger balances are displayed separately and are not market valuations. No cross-currency account sum or net-worth total is inferred.
+Account balances remain in native currency in the ledger. **Tracked Assets** (R1.2, #61) is the one JPY view of balances: each active bank/cash account marked for inclusion gets a JPY value, as do the Bank and Cash group values and the total. These are computed from the latest available as-of projection and the latest stored daily rate per currency (`fx_rate_cache`). Asset shares and the allocation bar are computed over the converted total only. A rate whose `effective_on` is more than seven calendar days before today in the owner's configured timezone is **still used and marked stale**; only a missing rate causes exclusion. This differs from the transaction snapshot rule, which rejects a quote more than seven days older. A currency with no rate at all is excluded, the exclusion is stated, and its account shows the native amount with "—" for JPY value and share; it is never zero. The total does not depend on the selected reporting month. The Tracked Assets line reconstructs each past day from account entries and opening dates, converting every day at today's rate and labelling it "at today's rates"; an account is excluded before its opening date. Investment ledger balances are displayed separately as contributions and are not market valuations or part of the total. The total is never labelled net worth.
 
 ### Budgets, future transactions and investments
 
@@ -139,7 +139,7 @@ Initial budgets apply only to expenses assigned directly to that exact category.
 
 Scheduling must not post a real transaction automatically; mark a due item as recorded only through an explicit posting action (manually or in a later approved workflow).
 
-**`investment_valuations`** (renamed from `valuation_snapshots`)
+**`investment_valuations`** (renamed from `valuation_snapshots`) — deferred (R1.2, #61); no valuation entry exists in R1.2
 - `id` UUID PK, `user_id` FK, `account_id` FK (account type must be investment)
 - `total_value_minor`, `currency_code` matching account
 - `valued_at`, `source` (e.g. manual), `note`, `created_at`
@@ -190,7 +190,7 @@ Posting from a draft must be atomic and idempotent; a repeated confirmation cann
 - Later pay card bill ¥10,000: `card_settlement`, bank entry −¥10,000, no expense category.
 - Month's expense total **does not** rise again. No tracked outstanding card payable; tracked-asset total can temporarily overstate true net worth before settlement.
 
-### Example C: bank-to-investment contribution and valuation
+### Example C: bank-to-investment contribution and valuation (valuation step deferred, #61)
 - Transfer ¥50,000 from bank to investment account: bank entry −¥50,000; investment entry +¥50,000; not spending.
 - Broker reports total investment value ¥630,000 at a later timestamp: save `investment_valuations.total_value = ¥630,000`.
 - Display from that snapshot until a later entry/valuation changes it; **do not add the earlier ¥50,000 again**.
@@ -203,10 +203,10 @@ Posting from a draft must be atomic and idempotent; a repeated confirmation cann
 ## 5. Important limitations / UI disclosures
 
 1. **No real credit-card liability ledger**: no precise outstanding card debt, true net worth, due statements, or liability-aware future cashflow from card purchases. A future `card_balances`/`liabilities` feature would be a deliberate scope expansion.
-2. **Historical limits**: before an account's opening date, account-based history is incomplete. The dashboard does not reconstruct historical account balances; its monthly reports use separate coverage labels.
-3. **Investment valuations are manually updated**: stale snapshots can misrepresent current market value. Show `valued_at` and stale-data warnings.
-4. **FX rates are reference data**: reported JPY-equivalent value may differ from actual bank execution and settlement fees. Keep manual override support and original monetary values.
-5. **Net-worth language**: present **Tracked Assets** by default; **Estimated Net Worth** only with explicit exclusions until liabilities are modeled.
+2. **Historical limits**: before an account's opening date, account-based history is incomplete and the account is left out of the Tracked Assets line. The line reconstructs past daily balances at today's rates, so it is not a historical valuation at the rates of the time. Monthly reports use separate coverage labels.
+3. **Investment valuations are manually updated**: stale snapshots can misrepresent current market value. Show `valued_at` and stale-data warnings. No valuations are entered in R1.2 (deferred, #61).
+4. **FX rates are reference data**: reported JPY-equivalent value may differ from actual bank execution and settlement fees. Keep manual override support and original monetary values. Tracked Assets uses the latest daily rate, so its JPY value moves with the rate rather than a fixed historical rate.
+5. **Net-worth language**: present **Tracked Assets** by default; **Estimated Net Worth** only with explicit exclusions until liabilities are modeled. R1.2 (#61) never labels the Tracked Assets total as net worth; Estimated Net Worth is not built in R1.2.
 
 ## 6. Core invariants to test
 
@@ -220,9 +220,10 @@ Posting from a draft must be atomic and idempotent; a repeated confirmation cann
 - Idempotent Telegram webhook and confirmation handling.
 - FX cache and snapshot reads remain owner-isolated; callers cannot write or mutate snapshot history directly.
 - JPY-native transactions use rate-one identity conversions. Foreign future-effective transactions remain pending until their Tokyo economic date.
-- Provider observations older than seven calendar days or later than the transaction date are rejected; no current-rate substitution is permitted.
+- Provider observations older than seven calendar days or later than the transaction date are rejected; no current-rate substitution is permitted for transaction reporting.
 - Exact per-transaction JPY rounding occurs before monthly summation. Native currency groups are unchanged; only included non-resolved snapshots contribute to the incomplete count.
 - Manual override explanation, effective date, rate, revision, request idempotency, and prior audit history are preserved; concurrent automatic resolution cannot overwrite a manual revision.
+- Tracked Assets (R1.2, #61): a currency with no rate at all is excluded with the exclusion stated, never zero; a rate more than seven calendar days old is still used and marked stale (unlike transaction snapshots, which reject it); an account is left out before its opening date.
 
 ## 7. Future-compatible changes, without implementing them now
 
