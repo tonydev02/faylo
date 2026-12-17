@@ -59,12 +59,15 @@ function AccountRow({ account, selected }: { account: TrackedAccount; selected: 
         scroll={false}
       >
         <span className="account-workspace-row-main">
-          <span className="account-workspace-row-name">{account.name}</span>
+          <span className="account-workspace-row-name" style={{ display: "block", fontSize: 15, lineHeight: 1.35, overflowWrap: "anywhere" }}>{account.name}</span>
           <span className="account-workspace-row-meta">{KIND_LABELS[account.accountKind]} · {account.currencyCode}{account.status === "archived" ? " · Archived" : ""}</span>
         </span>
-        <span className="account-workspace-row-balance">
-          {formatEffectiveBalance(account.balance, account.currencyCode)}
-          <span title={account.balance === null ? undefined : `As of ${formatBalanceAsOf(account.asOf)}`}>
+        <span className="account-workspace-row-balance" style={{ whiteSpace: "normal", overflowWrap: "anywhere", fontVariantNumeric: "tabular-nums", lineHeight: 1.3 }}>
+          <span style={{ display: "block", color: "inherit", fontSize: 16, fontWeight: 650, lineHeight: 1.3, overflowWrap: "anywhere" }}>{formatEffectiveBalance(account.balance, account.currencyCode)}</span>
+          <span
+            style={{ overflow: "visible", textOverflow: "clip", whiteSpace: "normal", overflowWrap: "anywhere", lineHeight: 1.45 }}
+            title={account.balance === null ? undefined : `As of ${formatBalanceAsOf(account.asOf)}`}
+          >
             {account.balance === null ? `From ${formatOpeningDate(account.openingAsOf)}` : `As of ${formatBalanceAsOfDate(account.asOf)}`}
           </span>
         </span>
@@ -216,14 +219,14 @@ function AccountInspector({ props, account }: { props: Props; account: TrackedAc
       {notice}
       <section aria-label="Current account balance" className="account-inspector-balance">
         <p>Current native-currency balance</p>
-        <strong>{formatEffectiveBalance(account.balance, account.currencyCode)}</strong>
-        <span>{account.balance === null ? `Tracking begins ${formatOpeningDate(account.openingAsOf)}` : `As of ${formatBalanceAsOf(account.asOf)}`}</span>
+        <strong style={{ maxWidth: "100%", overflowWrap: "anywhere", fontVariantNumeric: "tabular-nums" }}>{formatEffectiveBalance(account.balance, account.currencyCode)}</strong>
+        <span style={{ overflowWrap: "anywhere", fontVariantNumeric: "tabular-nums" }}>{account.balance === null ? `Tracking begins ${formatOpeningDate(account.openingAsOf)}` : `As of ${formatBalanceAsOf(account.asOf)}`}</span>
         <small>{account.includeInAssets ? "Included in tracked assets · native currency only" : "Excluded from tracked assets"}</small>
-        {account.accountKind === "investment" && <small className="account-investment-note">Ledger balance from its opening snapshot and posted account entries. No market valuation is stored.</small>}
+        {account.accountKind === "investment" && <small className="account-investment-note" style={{ fontSize: 13, lineHeight: 1.55 }}>Ledger balance from its opening snapshot and posted account entries. No market valuation is stored.</small>}
       </section>
       <section aria-labelledby="account-movements-title" className="account-inspector-movements">
         <div className="account-inspector-section-heading"><div><p>Latest recorded activity · up to 50 rows</p><h3 id="account-movements-title">Actual movements</h3></div><Link href="/transactions" scroll={false}>All transactions</Link></div>
-        <p className="account-movements-history-note">Recorded history may include voided or future-dated entries excluded from the current balance. A later investment valuation can supersede earlier ledger entries.</p>
+        <p className="account-movements-history-note" style={{ fontSize: 12, lineHeight: 1.5, overflowWrap: "anywhere" }}>Recorded history may include voided or future-dated entries excluded from the current balance. A later investment valuation can supersede earlier ledger entries.</p>
         <MovementList accounts={props.accounts ?? []} asOf={account.asOf} movementResult={props.movements} />
       </section>
       <section aria-label="Account actions" className="account-inspector-actions">
