@@ -96,28 +96,28 @@ function DirectBudgetSummary({ rows }: { rows: CategorySummary[] | null }) {
 
   return (
     <div className="category-summary-card category-summary-budget">
-      <p className="category-summary-label">Direct-category budgets</p>
-      <p className="category-summary-value">{budgetRows.length === 0 ? "No budget set" : formatMoney(budgetLimit, "JPY")}</p>
+      <p className="category-summary-label" style={{ fontSize: "var(--text-sm)", fontWeight: 500, letterSpacing: "normal", textTransform: "none" }}>Direct-category budgets</p>
+      <p className="category-summary-value" style={{ lineHeight: 1.3, overflowWrap: "anywhere" }}>{budgetRows.length === 0 ? "No budget set" : formatMoney(budgetLimit, "JPY")}</p>
       {progress === null ? (
-        <p className="category-summary-note">No expense budgets for this month.</p>
+        <p className="category-summary-note" style={{ fontSize: "var(--text-sm)" }}>No expense budgets for this month.</p>
       ) : progress.status === "incomplete" ? (
-        <p className="category-summary-note category-budget-summary-warning">
+        <p className="category-summary-note category-budget-summary-warning" style={{ fontSize: "var(--text-sm)" }}>
           {progress.resolvedJpyTotal !== null ? `At least ${formatMoney(progress.resolvedJpyTotal, "JPY")} resolved · ` : ""}
           {progress.unresolvedCount > 0 ? `${progress.unresolvedCount} unresolved conversion${progress.unresolvedCount === 1 ? "" : "s"}. ` : "Coverage incomplete. "}
           Progress is incomplete; remaining amount is not shown.
         </p>
       ) : progress.status === "complete" || progress.status === "zero_limit" ? (
         <>
-          <div className="category-budget-summary-copy">
-            <span>{formatMoney(progress.spentJpy, "JPY")} spent of {formatMoney(progress.limitJpy, "JPY")}{progress.status === "complete" ? ` · ${progress.percentageLabel}` : " · zero limit"}</span>
+          <div className="category-budget-summary-copy" style={{ fontSize: "var(--text-sm)" }}>
+            <span style={{ overflowWrap: "anywhere" }}>{formatMoney(progress.spentJpy, "JPY")} spent of {formatMoney(progress.limitJpy, "JPY")}{progress.status === "complete" ? ` · ${progress.percentageLabel}` : " · zero limit"}</span>
             {progress.status === "complete"
-              ? <strong>{BigInt(progress.remainingJpy) < BigInt(0) ? `Over by ${formatMoney((-BigInt(progress.remainingJpy)).toString(), "JPY")}` : `${formatMoney(progress.remainingJpy, "JPY")} remaining`}</strong>
+              ? <strong style={{ overflowWrap: "anywhere" }}>{BigInt(progress.remainingJpy) < BigInt(0) ? `Over by ${formatMoney((-BigInt(progress.remainingJpy)).toString(), "JPY")}` : `${formatMoney(progress.remainingJpy, "JPY")} remaining`}</strong>
               : BigInt(progress.remainingJpy) < BigInt(0) ? <strong>Over by {formatMoney((-BigInt(progress.remainingJpy)).toString(), "JPY")}</strong> : null}
           </div>
           {progress.status === "complete" && <div aria-label="Direct-category budget progress" aria-valuemax={100} aria-valuemin={0} aria-valuenow={progress.fillPercent} className="category-budget-summary-progress" role="progressbar"><span style={{ width: `${progress.fillPercent}%` }} /></div>}
         </>
       ) : (
-        <p className="category-summary-note">No expense budgets for this month.</p>
+        <p className="category-summary-note" style={{ fontSize: "var(--text-sm)" }}>No expense budgets for this month.</p>
       )}
     </div>
   );
@@ -142,9 +142,9 @@ function ExpenseSummary({ totals }: { totals: MonthlyDashboardTotal[] | null }) 
 
   return (
     <div className="category-summary-card">
-      <p className="category-summary-label">All expenses · native amounts</p>
-      <p className="category-summary-value category-native-summary">{nativeLabel}</p>
-      <p className="category-summary-note">{coverageLabel}{first?.unresolvedTransactionCount ? ` · ${first.unresolvedTransactionCount} unresolved JPY conversion${first.unresolvedTransactionCount === 1 ? "" : "s"}` : ""}</p>
+      <p className="category-summary-label" style={{ fontSize: "var(--text-sm)", fontWeight: 500, letterSpacing: "normal", textTransform: "none" }}>All expenses · native amounts</p>
+      <p className="category-summary-value category-native-summary" style={{ fontSize: "var(--text-base)", lineHeight: 1.5, overflowWrap: "anywhere" }}>{nativeLabel}</p>
+      <p className="category-summary-note" style={{ fontSize: "var(--text-sm)", overflowWrap: "anywhere" }}>{coverageLabel}{first?.unresolvedTransactionCount ? ` · ${first.unresolvedTransactionCount} unresolved JPY conversion${first.unresolvedTransactionCount === 1 ? "" : "s"}` : ""}</p>
     </div>
   );
 }
@@ -195,20 +195,22 @@ function CategoryListRow({
         aria-current={selected ? "true" : undefined}
         className={`category-list-row${selected ? " is-selected" : ""}${category.archivedAt ? " is-archived" : ""}`}
         data-confirm-discard="true"
+        style={{ alignItems: "start", gap: "8px", gridTemplateColumns: "8px minmax(0, 1fr) minmax(72px, 34%)", padding: "8px" }}
         data-master-item-id={category.id}
         href={categoriesHref(monthStart, category.id)}
         scroll={false}
       >
-        <span aria-hidden="true" className={`category-row-mark${category.kind === "income" ? " is-income" : ""}`} />
-        <span className="min-w-0 flex-1">
-          <span className="category-row-name">{category.name}</span>
-          <span className="category-row-context">{parentName ? `${parentName} · ` : ""}{category.archivedAt ? "Archived" : detail}</span>
-          {progress?.status === "complete" && <span aria-label={`${path} budget progress`} aria-valuemax={100} aria-valuemin={0} aria-valuenow={progress.fillPercent} className="category-row-progress" role="progressbar"><span style={{ width: `${progress.fillPercent}%` }} /></span>}
-        </span>
-        <span className="category-row-amount" title={primaryAmount ? `${primaryAmount.currencyCode} ${formatMoney(primaryAmount.amount, primaryAmount.currencyCode)}` : undefined}>
-          <span>{amount}</span>
-          {spending && spending.nativeTotals.length > 1 && <span className="category-row-more">+{spending.nativeTotals.length - 1} currencies</span>}
-        </span>
+      <span aria-hidden="true" className={`category-row-mark${category.kind === "income" ? " is-income" : ""}`} style={{ alignSelf: "center" }} />
+      <span className="min-w-0 flex-1">
+        <span className="category-row-name" style={{ fontSize: "var(--text-sm)", lineHeight: 1.35, overflow: "visible", overflowWrap: "anywhere", textOverflow: "clip", whiteSpace: "normal" }}>{category.name}</span>
+        <span className="category-row-context" style={{ fontSize: "var(--text-xs)", lineHeight: 1.45, overflow: "visible", overflowWrap: "anywhere", textOverflow: "clip", whiteSpace: "normal" }}>{parentName ? `${parentName} · ` : ""}{category.archivedAt ? "Archived" : detail}</span>
+        {progress?.status === "complete" && <span aria-label={`${path} budget progress`} aria-valuemax={100} aria-valuemin={0} aria-valuenow={progress.fillPercent} className="category-row-progress" role="progressbar"><span style={{ width: `${progress.fillPercent}%` }} /></span>}
+      </span>
+      <span className="category-row-amount" style={{ maxWidth: "none", fontSize: "var(--text-sm)", lineHeight: 1.4, overflowWrap: "anywhere", whiteSpace: "normal" }}>
+        {spending?.nativeTotals.length
+          ? spending.nativeTotals.map((total) => <span className="category-row-native-total" key={total.currencyCode} style={{ display: "block", overflowWrap: "anywhere" }}><span className="category-row-more" style={{ fontSize: "var(--text-xs)", fontWeight: 500 }}>{total.currencyCode}</span> {formatMoney(total.amount, total.currencyCode)}</span>)
+          : <span>{amount}</span>}
+      </span>
       </Link>
     </li>
   );
@@ -409,7 +411,7 @@ function CategoriesList({
         <div className="category-list-controls"><CategoryMonthPicker currentMonthStart={currentMonthStart} monthStart={monthStart} /><Link className="category-payment-method-link" data-confirm-discard="true" href="/settings">Payment methods <Icon className="size-3.5" name="arrow" /></Link></div>
       </header>
       <section aria-label="Monthly expense and budget summary" className="category-summary-grid">
-        <div className="category-summary-month"><span>Reporting month</span><strong>{monthLabel(monthStart)}</strong></div>
+        <div className="category-summary-month"><span style={{ fontSize: "var(--text-sm)", fontWeight: 500, letterSpacing: "normal", textTransform: "none" }}>Reporting month</span><strong style={{ fontSize: "var(--text-base)", lineHeight: 1.35, overflowWrap: "anywhere" }}>{monthLabel(monthStart)}</strong></div>
         <ExpenseSummary totals={monthlyTotals} />
         <DirectBudgetSummary rows={categoryRows === null ? null : spending} />
       </section>
