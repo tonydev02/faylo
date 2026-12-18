@@ -29,7 +29,7 @@ import type { TrackedAssetsView } from "@/lib/tracked-assets/conversion.ts";
 import type { TrackedAssetLine } from "@/lib/tracked-assets/balance-line.ts";
 import { buildAccountTableGroups, formatRateDecimal, type AccountTableGroup, type AccountTableRow } from "@/lib/tracked-assets/account-table.ts";
 import { BudgetProgressCard } from "@/components/dashboard/budget-progress-card";
-import { CARD, EMPTY_BOX, LINK_ACTION, TITLE, percentTone } from "@/components/dashboard/card-chrome";
+import { CARD, EMPTY_BOX, LINK_ACTION, TITLE, percentTextTone, percentTone } from "@/components/dashboard/card-chrome";
 import { RecentActivityCard } from "@/components/dashboard/recent-activity-card";
 import { SpendingByCategoryCard } from "@/components/dashboard/spending-by-category-card";
 
@@ -295,7 +295,7 @@ function MonthlySummaryCard({
               <MetricRow
                 barClassName={percentTone(percent)}
                 icon="percent"
-                iconClassName={percent > 100 ? "text-rose" : percent > 80 ? "text-apricot" : "text-mint"}
+                iconClassName={percentTextTone(percent)}
                 label="Income spent"
                 showBar={summary.incomeSpent.kind === "percent"}
                 value={summary.incomeSpent.kind === "percent" ? summary.incomeSpent.label : "—"}

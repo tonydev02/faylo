@@ -4,17 +4,26 @@ export const TITLE = "text-[19px] font-semibold leading-tight tracking-[-0.025em
 export const LINK_ACTION = "inline-flex min-h-11 items-center text-[13px] font-medium text-mint underline underline-offset-4";
 export const EMPTY_BOX = "rounded-[10px] border border-dashed border-border px-4 py-5 text-[13px] leading-5 text-muted";
 
-// Bar colour for a share of budget used: mint up to 80%, amber up to 100%, coral above.
+// Share of budget used: mint up to 80%, apricot up to 100%, rose above. One threshold feeds every tone.
+const PERCENT_TONES = {
+  ok: { bar: "bg-mint", text: "text-mint" },
+  near: { bar: "bg-apricot", text: "text-apricot" },
+  over: { bar: "bg-rose", text: "text-rose" },
+} as const;
+
+export function percentLevel(percent: number): keyof typeof PERCENT_TONES {
+  if (percent > 100) return "over";
+  if (percent > 80) return "near";
+  return "ok";
+}
+
+// Bar colour for a share of budget used.
 export function percentTone(percent: number): string {
-  if (percent > 100) return "bg-rose";
-  if (percent > 80) return "bg-apricot";
-  return "bg-mint";
+  return PERCENT_TONES[percentLevel(percent)].bar;
 }
 
 export function percentTextTone(percent: number): string {
-  if (percent > 100) return "text-rose";
-  if (percent > 80) return "text-apricot";
-  return "text-mint";
+  return PERCENT_TONES[percentLevel(percent)].text;
 }
 
 // Period tag shown in a month card header, for example "Dec · JPY".
