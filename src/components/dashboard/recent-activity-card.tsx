@@ -30,14 +30,31 @@ function recentAmounts(record: TransactionRecord): string[] {
   return [formatTransactionAmount(record.amount, record.currencyCode, record.kind)];
 }
 
-function recentReportingFx(record: TransactionRecord, today: string): string | null {
+type FxState = "resolved" | "pending" | "missing";
+
+// JPY reference state for income and expenses in a foreign currency; null for everything else.
+function recentFxState(record: TransactionRecord, today: string): FxState | null {
   if ((record.kind !== "income" && record.kind !== "expense") || !record.currencyCode || record.currencyCode === "JPY") return null;
-  if (record.reportingFx?.status === "resolved" && record.reportingFx.convertedAmountJpy !== null) {
-    return `JPY reference · ${formatMoney(record.reportingFx.convertedAmountJpy, "JPY")}`;
-  }
-  if (record.occurredOn > today) return "JPY conversion pending until its economic date";
-  if (record.reportingFx?.status === "unavailable") return "JPY conversion unavailable · no eligible historical rate";
-  return "JPY conversion unresolved · open transaction for details";
+  if (record.reportingFx?.status === "resolved" && record.reportingFx.convertedAmountJpy !== null) return "resolved";
+  if (record.occurredOn > today) return "pending";
+  return "missing";
+}
+
+function recentReportingFx(record: TransactionRecord, today: string): string | null {
+  const state = recentFxState(record, today);
+  if (state === "resolved" && record.reportingFx?.convertedAmountJpy) return `JPY reference · ${formatMoney(record.reportingFx.convertedAmountJpy, "JPY")}`;
+  if (state === "pending") return "JPY conversion pending until its economic date";
+  if (state === "missing" && record.reportingFx?.status === "unavailable") return "JPY conversion unavailable · no eligible historical rate";
+  if (state === "missing") return "JPY conversion unresolved · open transaction for details";
+  return null;
+}
+
+// Short marker for phones, where the full note is hidden. Resolved amounts get no marker.
+function recentFxMarker(record: TransactionRecord, today: string): string | null {
+  const state = recentFxState(record, today);
+  if (state === "pending") return "pending";
+  if (state === "missing") return "rate missing";
+  return null;
 }
 
 // No category icon exists in the data model yet, so the icon follows the transaction kind.
@@ -83,6 +100,7 @@ export function RecentActivityCard({
           {recent.map((record) => {
             const amounts = recentAmounts(record);
             const reportingFx = recentReportingFx(record, recentFxToday);
+            const fxMarker = recentFxMarker(record, recentFxToday);
             return (
               <li key={record.id}>
                 <Link className="flex min-h-[66px] items-center justify-between gap-3 rounded-xl py-3 transition-colors hover:bg-canvas/70" href={`/transactions/${record.id}`}>
@@ -90,7 +108,7 @@ export function RecentActivityCard({
                     <ActivityTile record={record} />
                     <span className="min-w-0">
                       <span className="block break-words text-[14px] font-medium leading-5 text-ink">{recentTitle(record)}</span>
-                      <span className="mt-0.5 block break-words text-[12px] leading-4 text-muted">{activityDateLabel(record.occurredOn, recentFxToday)} · {recentCategory(record)}</span>
+                      <span className="mt-0.5 block break-words text-[12px] leading-4 text-muted">{activityDateLabel(record.occurredOn, recentFxToday)} · {recentCategory(record)}{fxMarker && <span className="sm:hidden"> · {fxMarker}</span>}</span>
                       {reportingFx && <span className="mt-1 hidden break-words text-[10px] leading-4 text-muted sm:block">{reportingFx}</span>}
                     </span>
                   </span>

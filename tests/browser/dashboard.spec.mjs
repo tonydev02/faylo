@@ -351,6 +351,10 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   await captureReview(page, "dashboard-incomplete-fx-desktop");
   await mobile.goto("/");
   await expect(mobile.getByRole("region", { name: "Monthly summary" }).getByText("1 rate missing", { exact: true })).toBeVisible();
+  // Phones keep a short marker on the unresolved row (visible and announced) and hide the full JPY note.
+  const mobileRecent = mobile.getByRole("region", { name: "Recent activity" });
+  await expect(mobileRecent.getByText(/· rate missing$/)).toBeVisible();
+  await expect(mobileRecent.getByText("JPY conversion unavailable · no eligible historical rate", { exact: true })).toBeHidden();
   await capture(mobile, "dashboard-incomplete-fx-mobile.png");
   await captureReview(mobile, "dashboard-incomplete-fx-mobile");
 
