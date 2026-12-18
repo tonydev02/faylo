@@ -16,6 +16,7 @@ This schema implements the financial tables and RPCs for account balance project
 | `transaction_corrections` | Immutable owner-scoped audit linkage from a voided original transaction to its posted replacement, including the correction reason. |
 | `fx_rate_cache` | Owner-scoped cache of exact Frankfurter v2 observations and provider provenance for requested currency pairs/dates. |
 | `transaction_reporting_fx_snapshots` | Owner-scoped, append-only JPY reporting conversions and manual revision audit for transactions. |
+| `fx_rate_refresh_claims` | Owner-scoped daily claim per foreign currency taken before a Frankfurter refresh, so the Tracked Assets rate is requested at most once per currency per owner-local day (R1.2, #68). Read-only to clients; written by `claim_daily_fx_rate_refresh`. |
 
 Every user-owned row references `auth.users`. Composite `(user_id, id)` foreign keys prevent cross-owner account, category, payment-method, transaction, and entry references. Foreign keys restrict deletion of referenced financial records; no cascade can silently erase a posted event.
 
