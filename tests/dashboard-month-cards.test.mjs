@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildBudgetRanking, buildSpendingBreakdown } from "../src/lib/dashboard/month-cards.ts";
+import { activityDateLabel, budgetShareText, buildBudgetRanking, buildSpendingBreakdown, compactJpy } from "../src/lib/dashboard/month-cards.ts";
+import { calculateBudgetProgress } from "../src/lib/dashboard/presentation.ts";
 
 function row(categoryId, categoryName, overrides = {}) {
   return {
@@ -132,4 +133,74 @@ test("a zero budget that has spending ranks above any finite share, and an unspe
   ]);
   assert.deepEqual(ranking.items.map((item) => item.label), ["Gifts", "Housing", "Books"]);
   assert.equal(ranking.items[0].progress.status, "zero_limit");
+});
+
+test("an all-unconverted category is unknown rather than zero and stays out of the total", () => {
+  const breakdown = buildSpendingBreakdown([
+    row("b", "Travel", { resolvedJpyTotal: null, resolvedTransactionCount: 0, unresolvedTransactionCount: 2, includedTransactionCount: 2 }),
+    row("a", "Housing", { resolvedJpyTotal: "132000" }),
+  ]);
+  assert.equal(breakdown.totalJpy, "132000");
+  assert.equal(breakdown.incomplete, true);
+  assert.deepEqual(breakdown.slices.map((slice) => [slice.label, slice.jpy, slice.incomplete]), [
+    ["Housing", "132000", false],
+    ["Travel", null, true],
+  ]);
+  assert.equal(breakdown.largest.label, "Housing");
+});
+
+test("Other is flagged incomplete when a hidden category is incomplete, and stays unknown when every hidden category is unconverted", () => {
+  const top = [
+    row("a", "Housing", { resolvedJpyTotal: "500000" }),
+    row("b", "Travel", { resolvedJpyTotal: "400000" }),
+    row("c", "Groceries", { resolvedJpyTotal: "300000" }),
+    row("d", "Transport", { resolvedJpyTotal: "200000" }),
+    row("e", "Books", { resolvedJpyTotal: "100000" }),
+  ];
+  const withIncompleteHidden = buildSpendingBreakdown([
+    ...top,
+    row("f", "Dining", { resolvedJpyTotal: "50000", resolvedTransactionCount: 1, unresolvedTransactionCount: 1, includedTransactionCount: 2 }),
+  ]);
+  assert.deepEqual(withIncompleteHidden.slices[5], { key: "other", label: "Other", jpy: "50000", incomplete: true, categoryCount: 1 });
+
+  const allUnknownHidden = buildSpendingBreakdown([
+    ...top,
+    row("f", "Dining", { resolvedJpyTotal: null, resolvedTransactionCount: 0, unresolvedTransactionCount: 1, includedTransactionCount: 1 }),
+  ]);
+  assert.deepEqual(allUnknownHidden.slices[5], { key: "other", label: "Other", jpy: null, incomplete: true, categoryCount: 1 });
+});
+
+test("a budget with no converted spending is unknown and ranks after budgets with a known lower bound", () => {
+  const ranking = buildBudgetRanking([
+    budgeted("g", "Groceries", "90000", "84320"),
+    budgeted("h", "Housing", "100000", "900000", { resolvedTransactionCount: 2, unresolvedTransactionCount: 1, includedTransactionCount: 3 }),
+    budgeted("u", "Unconverted", "100000", null, { resolvedTransactionCount: 0, unresolvedTransactionCount: 2, includedTransactionCount: 2 }),
+  ]);
+  assert.deepEqual(ranking.items.map((item) => item.label), ["Groceries", "Housing", "Unconverted"]);
+  assert.equal(ranking.items[2].progress.status, "incomplete");
+  assert.equal(ranking.items[2].progress.resolvedJpyTotal, null);
+});
+
+test("the one-decimal share truncates the hundredths from calculateBudgetProgress instead of rounding", () => {
+  const share = (spent, limit) => budgetShareText(calculateBudgetProgress({
+    limitJpy: limit, resolvedJpyTotal: spent, resolvedTransactionCount: 1, unresolvedTransactionCount: 0, includedTransactionCount: 1,
+  }));
+  assert.equal(share("99960", "100000"), "99.9");
+  assert.equal(share("138000", "140000"), "98.5");
+  assert.equal(share("0", "0"), null);
+  assert.equal(budgetShareText(calculateBudgetProgress({ limitJpy: "5000", resolvedJpyTotal: null, resolvedTransactionCount: 0, unresolvedTransactionCount: 1, includedTransactionCount: 1 })), null);
+});
+
+test("activity dates drop the year in the current year and keep it otherwise", () => {
+  assert.equal(activityDateLabel("2026-12-15", "2026-12-18"), "Dec 15");
+  assert.equal(activityDateLabel("2025-12-15", "2026-12-18"), "Dec 15, 2025");
+});
+
+test("compact yen uses thousands below one million and never prints 1000k", () => {
+  assert.equal(compactJpy("563460"), "¥563k");
+  assert.equal(compactJpy("1200"), "¥1k");
+  assert.equal(compactJpy("500"), "¥500");
+  assert.equal(compactJpy("999499"), "¥999k");
+  assert.equal(compactJpy("999500"), "¥1.0M");
+  assert.equal(compactJpy("1234567"), "¥1.2M");
 });

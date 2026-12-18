@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { formatMoney } from "@/lib/accounts/money";
-import { buildBudgetRanking, type BudgetRankItem } from "@/lib/dashboard/month-cards";
+import { budgetShareText, buildBudgetRanking, type BudgetRankItem } from "@/lib/dashboard/month-cards";
 import type { MonthlyCategorySpending } from "@/lib/dashboard/repository";
 import { CARD, EMPTY_BOX, LINK_ACTION, TITLE, monthTag, percentTextTone, percentTone } from "@/components/dashboard/card-chrome";
 
@@ -11,7 +11,7 @@ function money(amount: string): string {
 function BudgetLine({ item }: { item: BudgetRankItem }) {
   const { progress } = item;
   if (progress.status === "incomplete") {
-    const resolved = progress.resolvedJpyTotal ?? "0";
+    const resolved = progress.resolvedJpyTotal;
     return (
       <>
         <div className="flex items-baseline justify-between gap-3">
@@ -19,7 +19,7 @@ function BudgetLine({ item }: { item: BudgetRankItem }) {
           <span className="shrink-0 text-[13px] font-medium text-[#e6b6a1]">Incomplete</span>
         </div>
         <div className="mt-2 flex flex-wrap justify-between gap-x-3 gap-y-1 text-[13px] text-muted">
-          <span>At least {money(resolved)} of {money(item.limitJpy)}</span>
+          <span>{resolved === null ? `Rate missing · ${money(item.limitJpy)} budget` : `At least ${money(resolved)} of ${money(item.limitJpy)}`}</span>
           <span>{progress.unresolvedCount} unresolved</span>
         </div>
       </>
@@ -39,13 +39,15 @@ function BudgetLine({ item }: { item: BudgetRankItem }) {
     );
   }
   if (progress.status !== "complete") return null;
-  const percent = Number(progress.spentJpy) / Number(progress.limitJpy) * 100;
+  // The share shown and the bar colour both come from the same truncated one-decimal value.
+  const share = budgetShareText(progress) ?? "0.0";
+  const percent = Number(share);
   const overBy = progress.remainingJpy.startsWith("-") ? progress.remainingJpy.slice(1) : null;
   return (
     <>
       <div className="flex items-baseline justify-between gap-3">
         <span className="min-w-0 break-words text-[15px] text-ink">{item.label}</span>
-        <span className={`shrink-0 text-[15px] font-medium tabular-nums ${percentTextTone(percent)}`}>{`${percent.toFixed(1)}%`}</span>
+        <span className={`shrink-0 text-[15px] font-medium tabular-nums ${percentTextTone(percent)}`}>{`${share}%`}</span>
       </div>
       <div aria-label={`${item.label} budget progress`} aria-valuemax={100} aria-valuemin={0} aria-valuenow={progress.fillPercent} className="mt-2 h-2 overflow-hidden rounded-full bg-[#333632]" role="progressbar">
         <div className={`h-full rounded-full ${percentTone(percent)}`} style={{ width: `${progress.fillPercent}%` }} />

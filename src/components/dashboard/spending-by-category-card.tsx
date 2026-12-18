@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { formatMoney } from "@/lib/accounts/money";
-import { buildSpendingBreakdown, type SpendingBreakdown, type SpendingSlice } from "@/lib/dashboard/month-cards";
+import { buildSpendingBreakdown, compactJpy, type SpendingBreakdown, type SpendingSlice } from "@/lib/dashboard/month-cards";
 import type { MonthlyCategorySpending } from "@/lib/dashboard/repository";
 import { CARD, EMPTY_BOX, TITLE, monthTag } from "@/components/dashboard/card-chrome";
 
@@ -12,14 +12,6 @@ function sliceColor(index: number, slice: SpendingSlice): string {
   return slice.key === "other" ? OTHER_COLOR : SLICE_COLORS[index] ?? OTHER_COLOR;
 }
 
-// Compact centre total, for example "¥563k" or "¥1.2M".
-function compactYen(amount: string): string {
-  const value = Number(amount);
-  if (value < 1000) return formatMoney(amount, "JPY");
-  if (value < 1_000_000) return `¥${Math.round(value / 1000)}k`;
-  return `¥${(value / 1_000_000).toFixed(1)}M`;
-}
-
 function percentText(percent: number): string {
   return `${percent.toFixed(1)}%`;
 }
@@ -29,15 +21,17 @@ function Donut({ breakdown }: { breakdown: SpendingBreakdown }) {
   const arcs: { color: string; start: number; size: number }[] = [];
   let offset = 0;
   breakdown.slices.forEach((slice, index) => {
+    if (slice.jpy === null || total <= 0) return;
     const value = Number(slice.jpy);
-    if (value <= 0 || total <= 0) return;
+    if (value <= 0) return;
     const size = (100 * value) / total;
     arcs.push({ color: sliceColor(index, slice), start: offset, size });
     offset += size;
   });
+  const totalText = total > 0 ? formatMoney(breakdown.totalJpy, "JPY") : "unknown";
   const description = [
-    `Spending by category, total ${formatMoney(breakdown.totalJpy, "JPY")}.`,
-    ...breakdown.slices.map((slice) => `${slice.label} ${formatMoney(slice.jpy, "JPY")}${slice.incomplete ? ", incomplete" : ""}.`),
+    `Spending by category, total ${totalText}${breakdown.incomplete ? ", incomplete" : ""}.`,
+    ...breakdown.slices.map((slice) => `${slice.label} ${slice.jpy === null ? "not converted" : formatMoney(slice.jpy, "JPY")}${slice.incomplete ? ", incomplete" : ""}.`),
   ].join(" ");
 
   return (
@@ -55,7 +49,7 @@ function Donut({ breakdown }: { breakdown: SpendingBreakdown }) {
       <div aria-hidden="true" className="absolute inset-0 flex flex-col items-center justify-center gap-1 text-center">
         <span className="text-[13px] text-muted">Spent</span>
         <span className="text-[clamp(16px,4.2vw,24px)] font-semibold leading-none tracking-[-0.03em] tabular-nums text-ink">
-          {total > 0 ? compactYen(breakdown.totalJpy) : "—"}
+          {total > 0 ? compactJpy(breakdown.totalJpy) : "—"}
         </span>
       </div>
     </div>
@@ -97,7 +91,7 @@ export function SpendingByCategoryCard({
                       {slice.categoryCount > 1 && <span className="block text-[11px] text-muted">{slice.categoryCount} categories</span>}
                     </span>
                   </span>
-                  <span className="shrink-0 whitespace-nowrap text-right font-medium tabular-nums text-ink">{formatMoney(slice.jpy, "JPY")}</span>
+                  <span className="shrink-0 whitespace-nowrap text-right font-medium tabular-nums text-ink">{slice.jpy === null ? "—" : formatMoney(slice.jpy, "JPY")}</span>
                 </li>
               ))}
             </ul>
