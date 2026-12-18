@@ -174,3 +174,13 @@ test("bank and cash groups sum their converted accounts separately", () => {
     { kind: "cash", accountCount: 2, convertedCount: 2, jpyValue: "1130" },
   ]);
 });
+
+test("JPY accounts use no foreign rate, so the rate list names only foreign currencies", () => {
+  const view = convertTrackedAssets({
+    today: TODAY,
+    rates: [{ currencyCode: "USD", rate: "150", effectiveOn: TODAY }],
+    accounts: [bank({ id: "jp", balance: "1000" })],
+  });
+  assert.deepEqual(view.rates, []);
+  assert.equal(view.accounts[0].rate.currencyCode, "JPY");
+});

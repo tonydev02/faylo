@@ -199,7 +199,8 @@ export function convertTrackedAssets(input: {
   });
 
   const rateByUsed = new Map<string, TrackedAssetRate>();
-  for (const entry of converted) rateByUsed.set(entry.rate.currencyCode, entry.rate);
+  // JPY accounts use an identity rate, which is not a foreign rate to show in the footer.
+  for (const entry of converted) if (entry.rate.currencyCode !== JPY) rateByUsed.set(entry.rate.currencyCode, entry.rate);
   const rates = [...rateByUsed.values()].sort((left, right) => left.currencyCode.localeCompare(right.currencyCode));
 
   const positive = converted.filter((entry) => entry.value > BigInt(0)).sort(compareConverted);
