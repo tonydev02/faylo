@@ -1,5 +1,6 @@
 import { addMoney } from "../money.ts";
 import { multiplyDecimalAndRoundToInteger } from "../transactions/fx-decimal.ts";
+import { CALENDAR_DATE_PATTERN, CURRENCY_CODE_PATTERN } from "../validation-patterns.ts";
 
 // Pure Tracked Assets conversion (R1.2, #68). Reused by the Accounts table (#69) and the line (#70).
 // Balances and rates are exact decimal strings. Each account is rounded to whole yen (ties away from zero)
@@ -69,8 +70,6 @@ type IncludedAccount = TrackedAssetAccount & { accountKind: "bank" | "cash" };
 type Converted = { account: IncludedAccount; value: bigint; rate: TrackedAssetRate };
 
 const JPY = "JPY";
-const CURRENCY_PATTERN = /^[A-Z]{3}$/;
-const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 export function daysBetween(earlier: string, later: string): number {
   const start = Date.parse(`${earlier}T00:00:00Z`);
@@ -108,11 +107,11 @@ export function convertTrackedAssets(input: {
   rates: readonly TrackedAssetRateInput[];
   today: string;
 }): TrackedAssetsView {
-  if (!DATE_PATTERN.test(input.today)) throw new RangeError("Tracked Assets need an owner-local date.");
+  if (!CALENDAR_DATE_PATTERN.test(input.today)) throw new RangeError("Tracked Assets need an owner-local date.");
 
   const rateByCurrency = new Map<string, TrackedAssetRate>();
   for (const rate of input.rates) {
-    if (!CURRENCY_PATTERN.test(rate.currencyCode) || rate.currencyCode === JPY) continue;
+    if (!CURRENCY_CODE_PATTERN.test(rate.currencyCode) || rate.currencyCode === JPY) continue;
     rateByCurrency.set(rate.currencyCode, {
       currencyCode: rate.currencyCode,
       rate: rate.rate,

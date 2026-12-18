@@ -1,12 +1,11 @@
 import { lookupFrankfurterRate, type FrankfurterLookup } from "../transactions/fx-provider.ts";
 import { dateInTimezone } from "../transactions/presentation.ts";
 import type { TrackedAssetRateInput } from "./conversion.ts";
+import { CALENDAR_DATE_PATTERN, CURRENCY_CODE_PATTERN } from "../validation-patterns.ts";
 
 // Dashboard budget for all Frankfurter requests together. A slow or failed request falls back to the cached rate.
 export const FX_REFRESH_BUDGET_MS = 1500;
 
-const CURRENCY_PATTERN = /^[A-Z]{3}$/;
-const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 export type CachedRate = { rate: string; effectiveOn: string; fetchedAt: string };
 export type FoundLookup = Extract<FrankfurterLookup, { kind: "found" }>;
@@ -33,7 +32,7 @@ export type RateRefreshInput = {
 };
 
 function normalizeCodes(codes: readonly string[]): string[] {
-  return [...new Set(codes)].filter((code) => CURRENCY_PATTERN.test(code) && code !== "JPY").sort();
+  return [...new Set(codes)].filter((code) => CURRENCY_CODE_PATTERN.test(code) && code !== "JPY").sort();
 }
 
 // Malformed rows are skipped rather than failing the Dashboard.
@@ -41,8 +40,8 @@ export function parseLatestRows(data: unknown): Map<string, CachedRate & { curre
   const latest = new Map<string, CachedRate & { currencyCode: string }>();
   if (!Array.isArray(data)) return latest;
   for (const row of data as Record<string, unknown>[]) {
-    if (typeof row.base_currency !== "string" || !CURRENCY_PATTERN.test(row.base_currency)
-      || typeof row.rate !== "string" || typeof row.effective_on !== "string" || !DATE_PATTERN.test(row.effective_on)
+    if (typeof row.base_currency !== "string" || !CURRENCY_CODE_PATTERN.test(row.base_currency)
+      || typeof row.rate !== "string" || typeof row.effective_on !== "string" || !CALENDAR_DATE_PATTERN.test(row.effective_on)
       || typeof row.fetched_at !== "string") continue;
     latest.set(row.base_currency, {
       currencyCode: row.base_currency,

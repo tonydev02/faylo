@@ -1,4 +1,5 @@
 import { subtractMoney } from "./presentation.ts";
+import { CALENDAR_DATE_PATTERN, MONTH_START_PATTERN } from "../validation-patterns.ts";
 
 // Pure Monthly summary calculation over the JPY totals of posted income and expense transactions for one month.
 // The totals come from monthly_dashboard_totals (stored per-transaction JPY snapshots). Like Tracked assets, a
@@ -33,8 +34,6 @@ export type MonthlyCashFlowSummary = {
 
 export type UnresolvedRow = { kind: string; currencyCode: string | null; resolved: boolean; occurredAt: string };
 
-const MONTH_START = /^\d{4}-(0[1-9]|1[0-2])-01$/;
-const CALENDAR_DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 
 function figureFor(totals: MonthlyKindJpyTotals): MonthlyFigure {
@@ -106,7 +105,7 @@ export function unresolvedCurrencyCodes(rows: readonly UnresolvedRow[], asOf: st
 }
 
 function parseMonthStart(monthStart: string): { year: number; monthIndex: number } {
-  if (!MONTH_START.test(monthStart)) throw new Error("Month start must be the first day of a calendar month.");
+  if (!MONTH_START_PATTERN.test(monthStart)) throw new Error("Month start must be the first day of a calendar month.");
   return { year: Number(monthStart.slice(0, 4)), monthIndex: Number(monthStart.slice(5, 7)) - 1 };
 }
 
@@ -122,7 +121,7 @@ export function monthEndDate(monthStart: string): string {
 
 export function monthDateRange(monthStart: string, today: string): string {
   const { monthIndex, year } = parseMonthStart(monthStart);
-  if (!CALENDAR_DATE.test(today)) throw new Error("Today must be a calendar date.");
+  if (!CALENDAR_DATE_PATTERN.test(today)) throw new Error("Today must be a calendar date.");
   const isCurrentMonth = today.slice(0, 7) === monthStart.slice(0, 7);
   const endDay = isCurrentMonth ? Number(today.slice(8, 10)) : lastDayOfMonth(year, monthIndex);
   return `${SHORT_MONTHS[monthIndex]} 1–${endDay}`;

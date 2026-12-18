@@ -1,4 +1,5 @@
 import { monthEndDate } from "./monthly-summary.ts";
+import { CALENDAR_DATE_PATTERN, MONTH_START_PATTERN } from "../validation-patterns.ts";
 
 // Daily running income and expenses for the Dashboard Cash flow card (R1.2, #66).
 // Rows come from monthly_daily_cash_flow: posted income/expense per owner-local day, JPY from the stored
@@ -50,15 +51,13 @@ export type CashFlowSeries = {
   isEmpty: boolean;
 };
 
-const MONTH_START = /^\d{4}-(0[1-9]|1[0-2])-01$/;
-const CALENDAR_DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 
 function assertMonthStart(monthStart: string): void {
-  if (!MONTH_START.test(monthStart)) throw new Error("Month start must be the first day of a calendar month.");
+  if (!MONTH_START_PATTERN.test(monthStart)) throw new Error("Month start must be the first day of a calendar month.");
 }
 
 function assertCalendarDate(value: string): void {
-  if (!CALENDAR_DATE.test(value)) throw new Error("Date must be a calendar date.");
+  if (!CALENDAR_DATE_PATTERN.test(value)) throw new Error("Date must be a calendar date.");
 }
 
 // Number of days the series runs through. A future month has no days; the current month stops at today.
