@@ -203,10 +203,11 @@ export function convertTrackedAssets(input: {
     };
   });
 
-  const rateByUsed = new Map<string, TrackedAssetRate>();
+  // Foreign-currency rates that converted at least one included account, keyed by currency, for the rate footer.
+  const usedForeignRates = new Map<string, TrackedAssetRate>();
   // JPY accounts use an identity rate, which is not a foreign rate to show in the footer.
-  for (const entry of converted) if (entry.rate.currencyCode !== JPY) rateByUsed.set(entry.rate.currencyCode, entry.rate);
-  const rates = [...rateByUsed.values()].sort((left, right) => left.currencyCode.localeCompare(right.currencyCode));
+  for (const entry of converted) if (entry.rate.currencyCode !== JPY) usedForeignRates.set(entry.rate.currencyCode, entry.rate);
+  const rates = [...usedForeignRates.values()].sort((left, right) => left.currencyCode.localeCompare(right.currencyCode));
 
   const positive = converted.filter((entry) => entry.value > BigInt(0)).sort(compareConverted);
   const top = positive.slice(0, ALLOCATION_TOP_COUNT);
