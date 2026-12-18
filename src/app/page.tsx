@@ -53,11 +53,14 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
 
   const trackedAccounts = setupResult.ok ? setupResult.value.accounts : null;
   const trackedAssets = trackedAccounts === null ? null : convertTrackedAssets({ accounts: trackedAccounts, rates: trackedRates, today });
+  // Accounts the card total leaves out are left out of the line too, so the line's last day agrees with the total.
+  const trackedExcludedIds = trackedAssets === null ? [] : trackedAssets.accounts.filter((account) => account.status !== "converted").map((account) => account.id);
   const trackedLines = trackedHistory === null ? null : TRACKED_ASSET_LINE_WINDOWS.map((days) => buildTrackedAssetLine({
     rows: trackedHistory,
     rates: trackedRates,
     today,
     days,
+    excludedAccountIds: trackedExcludedIds,
   }));
 
   // Names of unresolved currencies are only needed when the month has an unresolved conversion.

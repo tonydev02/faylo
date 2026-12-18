@@ -58,7 +58,11 @@ export function buildTrackedAssetLine(input: {
   rates: readonly TrackedAssetRateInput[];
   today: string;
   days: number;
+  // Accounts left out of the card total (balance unavailable or rate missing). The line leaves them out too, so its
+  // last point agrees with the total.
+  excludedAccountIds?: readonly string[];
 }): TrackedAssetLine {
+  const excluded = new Set(input.excludedAccountIds ?? []);
   // Only a valid, non-JPY foreign rate is used. JPY is always the identity rate, as in conversion.ts.
   const rateByCurrency = new Map<string, string>([[JPY, "1"]]);
   for (const rate of input.rates) {
@@ -72,6 +76,7 @@ export function buildTrackedAssetLine(input: {
   let firstDate: string | null = null;
 
   for (const entry of input.rows) {
+    if (excluded.has(entry.accountId)) continue;
     const rate = CURRENCY_PATTERN.test(entry.currencyCode) ? rateByCurrency.get(entry.currencyCode) : undefined;
     if (rate === undefined) continue;
     const inWindow = entry.balanceDate >= startDate && entry.balanceDate <= input.today;

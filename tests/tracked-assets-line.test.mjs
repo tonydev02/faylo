@@ -217,3 +217,18 @@ test("the line path is a smooth curve through each point with horizontal tangent
   assert.equal(path.match(/M/g).length, 1);
   assert.equal(path.match(/C/g).length, 3);
 });
+
+test("an account whose current balance cannot be loaded is left out of the line as well as the total", () => {
+  const accounts = [
+    { id: BANK_A, name: "Everyday", accountKind: "bank", currencyCode: "JPY", balance: "1200", status: "active", includeInAssets: true },
+    { id: CASH_B, name: "Travel", accountKind: "cash", currencyCode: "USD", balance: null, status: "active", includeInAssets: true },
+  ];
+  const view = convertTrackedAssets({ today: TODAY, rates: RATES, accounts });
+  assert.equal(view.total.jpyValue, "1200");
+
+  const line = buildTrackedAssetLine({ rows: fixtureRows(), rates: RATES, today: TODAY, days: 7, excludedAccountIds: [CASH_B] });
+  assert.equal(line.points.at(-1).jpyValue, view.total.jpyValue, "the last point agrees with the card total");
+  assert.deepEqual(line.points.map((point) => point.jpyValue), ["1000", "1000", "1000", "1000", "1000", "1200", "1200", "1200"]);
+  assert.deepEqual(line.added, [], "the excluded account's joining day is not a marker");
+  assert.deepEqual(line.change, { jpy: "200", percent: "20.00" });
+});
