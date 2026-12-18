@@ -40,7 +40,6 @@ export default async function CategoriesPage({ searchParams }: { searchParams: S
   if (selectedId && setupResult.ok && !setupResult.value.categories.some((category) => category.id === selectedId)) notFound();
 
   return <CategoriesWorkspace
-    accounts={setupResult.ok ? setupResult.value.accounts : null}
     categories={setupResult.ok ? setupResult.value.categories : null}
     categoryRows={categoryRowsResult.ok ? categoryRowsResult.value : null}
     creating={creating}
@@ -49,7 +48,6 @@ export default async function CategoriesPage({ searchParams }: { searchParams: S
     monthStart={monthStart}
     monthlyTotals={monthlyTotalsResult.ok ? monthlyTotalsResult.value : null}
     notice={categoryNotice(query)}
-    ownerId={owner.id}
     selectedId={selectedId}
   />;
 }

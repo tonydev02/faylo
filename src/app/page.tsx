@@ -32,7 +32,6 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
     categoryRows={categoryResult.ok ? categoryResult.value : null}
     currentMonthStart={currentMonthStart}
     email={owner.email}
-    ownerId={owner.id}
     monthStart={monthStart}
     monthlyTotals={totalsResult.ok ? totalsResult.value : null}
     recentFxToday={tokyoDateToday()}

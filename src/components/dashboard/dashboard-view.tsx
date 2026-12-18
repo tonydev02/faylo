@@ -17,7 +17,6 @@ import type { TransactionCategory, TransactionRecord } from "@/lib/transactions/
 
 export type DashboardViewProps = {
   email: string | null;
-  ownerId: string;
   monthStart: string;
   currentMonthStart: string;
   timezone: string;
@@ -402,7 +401,6 @@ function MonthControls({ monthStart, currentMonthStart }: { monthStart: string; 
 
 export function DashboardView(props: DashboardViewProps) {
   const {
-    ownerId,
     monthStart,
     currentMonthStart,
     timezone,
@@ -420,7 +418,7 @@ export function DashboardView(props: DashboardViewProps) {
   const asOf = expenseSummary?.asOf ?? incomeSummary?.asOf;
 
   return (
-    <AppShell accountShortcuts={accounts} ownerId={ownerId}>
+    <AppShell>
       <div className="mx-auto max-w-[1240px] space-y-4 sm:space-y-6">
         <header className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
           <h1 className="text-[28px] font-medium leading-tight tracking-[-0.045em] text-ink sm:text-[38px]">Dashboard</h1>

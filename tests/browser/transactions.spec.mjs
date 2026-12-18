@@ -532,6 +532,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(page.getByLabel("Amount", { exact: true })).toHaveValue("999");
 
   const settingsWarningPromise = page.waitForEvent("dialog");
+  await page.getByRole("button", { name: "Account menu" }).click();
   const settingsNavigation = page.getByRole("link", { name: "Settings", exact: true }).click();
   const settingsWarning = await settingsWarningPromise;
   await settingsWarning.dismiss();
@@ -555,7 +556,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await draftRowClick;
   await expect(page.getByLabel("Amount", { exact: true })).toHaveValue("999");
   await page.getByRole("button", { name: "Filters" }).click();
-  await page.getByLabel("Search").fill("Lunch");
+  await page.getByLabel("Search", { exact: true }).fill("Lunch");
   await page.getByRole("button", { name: "Apply filters" }).click();
   await expect(page).toHaveURL(/create=expense/);
   await expect(page.getByLabel("Amount", { exact: true })).toHaveValue("999");
@@ -573,7 +574,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(page).toHaveURL("/");
 
   await page.goto("/transactions");
-  await page.getByLabel("Search").fill("Lunch");
+  await page.getByLabel("Search", { exact: true }).fill("Lunch");
   await page.getByRole("button", { name: "Filters" }).click();
   await page.getByLabel("Type").selectOption("expense");
   await page.getByLabel("Status").selectOption("voided");
@@ -639,7 +640,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(page.getByRole("region", { name: "Spending report" }).getByRole("region", { name: "Spending in original currencies" }).getByText("¥10,000", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Current Tracked Assets" }).getByText("¥105,000", { exact: true })).toBeVisible();
   await page.goto("/transactions");
-  await page.getByLabel("Search").fill("Travel card");
+  await page.getByLabel("Search", { exact: true }).fill("Travel card");
   await page.getByRole("button", { name: "Filters" }).click();
   await page.getByLabel("Type").selectOption("card_settlement");
   await page.getByLabel("Status").selectOption("posted");
@@ -708,7 +709,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(page.getByRole("region", { name: "Current Tracked Assets" }).getByText("₫180,100", { exact: true })).toBeVisible();
 
   await page.goto("/transactions");
-  await page.getByLabel("Search").fill("Browser cash account");
+  await page.getByLabel("Search", { exact: true }).fill("Browser cash account");
   await page.getByRole("button", { name: "Filters" }).click();
   await page.getByLabel("Type").selectOption("transfer");
   await page.getByLabel("Status").selectOption("posted");
@@ -716,7 +717,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(page.getByRole("link", { name: /Browser cash account → Browser VND account/ })).toHaveCount(1);
 
   await page.goto("/transactions");
-  await page.getByLabel("Search").fill("Synthetic VND reconciliation");
+  await page.getByLabel("Search", { exact: true }).fill("Synthetic VND reconciliation");
   await page.getByRole("button", { name: "Filters" }).click();
   await page.getByLabel("Type").selectOption("balance_adjustment");
   await page.getByLabel("Status").selectOption("posted");
@@ -762,7 +763,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   });
   const mobile = await mobileContext.newPage();
   await mobile.goto("/transactions");
-  await mobile.getByLabel("Search").fill("Salary");
+  await mobile.getByLabel("Search", { exact: true }).fill("Salary");
   await mobile.getByRole("button", { name: "Filters" }).click();
   await mobile.getByLabel("Type").selectOption("income");
   await mobile.getByLabel("Status").selectOption("posted");
@@ -775,7 +776,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await mobile.getByRole("region", { name: "Transaction list" }).scrollIntoViewIfNeeded();
   await capture(mobile, "issue-5-transactions-mobile.png", false);
 
-  await mobile.getByLabel("Search").fill("no matching synthetic transaction");
+  await mobile.getByLabel("Search", { exact: true }).fill("no matching synthetic transaction");
   await mobile.getByRole("button", { name: "Filters" }).click();
   await mobile.getByRole("button", { name: "Apply filters" }).click();
   await expect(mobile.getByRole("heading", { name: "No matching transactions" })).toBeVisible();
@@ -824,6 +825,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
 
   await page.goto("/transactions");
   const listScroll = page.locator("[data-master-list-scroll]");
+  await expect(listScroll).toBeVisible();
   const scrollDiagnostics = await listScroll.evaluate((element) => {
     element.scrollTop = 160;
     const rect = element.getBoundingClientRect();

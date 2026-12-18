@@ -1,0 +1,93 @@
+"use client";
+
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { isSearchShortcut } from "@/lib/shell/search-shortcut";
+import { Icon } from "@/components/shell/icons";
+
+// Header search. Submits a plain GET form to /transactions?q=, so it works without JavaScript.
+// Below sm the field collapses to an icon that opens the same form as a row under the header.
+const noopSubscribe = () => () => {};
+
+function readIsMac() {
+  return /Mac|iPhone|iPad/.test(navigator.platform);
+}
+
+function readShortcutLabel() {
+  return readIsMac() ? "⌘ K" : "Ctrl K";
+}
+
+export function SearchForm() {
+  const [open, setOpen] = useState(false);
+  const [focusRequest, setFocusRequest] = useState(0);
+    const shortcutLabel = useSyncExternalStore(noopSubscribe, readShortcutLabel, () => "Ctrl K");
+  const inputRef = useRef<HTMLInputElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      const dialogOpen = document.querySelector("dialog[open]") !== null;
+      if (!isSearchShortcut(event, { isMac: readIsMac(), dialogOpen })) return;
+      event.preventDefault();
+      setOpen(true);
+      setFocusRequest((count) => count + 1);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  useEffect(() => {
+    if (focusRequest > 0) inputRef.current?.focus();
+  }, [focusRequest]);
+
+  function openSearch() {
+    setOpen(true);
+    setFocusRequest((count) => count + 1);
+  }
+
+  return (
+    <div className="flex items-center lg:mr-auto">
+      <button
+        aria-controls="header-search"
+        aria-expanded={open}
+        aria-label="Search transactions"
+        ref={toggleRef}
+        className="inline-flex size-11 items-center justify-center rounded-xl border border-border text-muted transition-colors hover:bg-raised hover:text-ink sm:hidden"
+        onClick={() => (open ? setOpen(false) : openSearch())}
+        type="button"
+      >
+        <Icon className="size-[18px]" name="search" />
+      </button>
+      <form
+        action="/transactions"
+        aria-label="Search transactions"
+        className={`${open ? "flex" : "hidden"} absolute inset-x-0 top-full z-30 border-b border-border bg-chrome p-3 sm:static sm:flex sm:w-[min(30vw,348px)] sm:border-0 sm:bg-transparent sm:p-0`}
+        id="header-search"
+        method="get"
+        onSubmit={() => setOpen(false)}
+        role="search"
+      >
+        <div className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-lg border border-border bg-surface px-3 transition-colors focus-within:border-mint/60">
+          <Icon className="size-[18px] shrink-0 text-muted" name="search" />
+          <label className="sr-only" htmlFor="header-search-input">Search transactions</label>
+          <input
+            aria-keyshortcuts="Control+K Meta+K"
+            autoComplete="off"
+            className="min-w-0 flex-1 bg-transparent text-[14px] text-ink placeholder:text-muted focus:outline-none"
+            id="header-search-input"
+            maxLength={120}
+            name="q"
+            onKeyDown={(event) => {
+              if (event.key !== "Escape") return;
+              setOpen(false);
+              toggleRef.current?.focus();
+            }}
+            placeholder="Search transactions"
+            ref={inputRef}
+            type="search"
+          />
+          <kbd aria-hidden="true" className="hidden shrink-0 rounded border border-border bg-raised px-1.5 py-0.5 text-[12px] text-muted lg:inline-block">{shortcutLabel}</kbd>
+        </div>
+      </form>
+    </div>
+  );
+}

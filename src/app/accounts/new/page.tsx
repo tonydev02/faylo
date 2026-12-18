@@ -6,10 +6,10 @@ import { supportedCurrencies } from "@/lib/accounts/money";
 import { requireOwner } from "@/lib/auth/server";
 
 export default async function NewAccountPage() {
-  const owner = await requireOwner();
+  await requireOwner();
 
   return (
-    <AppShell activeSection="accounts" ownerId={owner.id} showAddTransaction={false}>
+    <AppShell activeSection="accounts" showAddTransaction={false}>
       <div className="mx-auto max-w-[880px] space-y-7">
         <div>
           <Link className="inline-flex min-h-11 items-center text-[13px] font-medium text-muted underline underline-offset-4 transition-colors hover:text-ink" href="/accounts">Back to accounts</Link>
