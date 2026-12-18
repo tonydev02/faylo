@@ -35,7 +35,9 @@ export type CashFlowDay = {
 };
 
 export type CashFlowTotal = {
-  resolvedJpy: string;
+  // Whole-yen sum of the resolved transactions. Null when some conversions are missing and none resolved: an
+  // unconverted amount is never presented as a zero total.
+  resolvedJpy: string | null;
   unresolvedCount: number;
   transactionCount: number;
 };
@@ -81,9 +83,9 @@ export function buildDailyCashFlow(input: {
 
   type DayAccumulator = { resolved: bigint; unresolved: number };
   const perDay = new Map<string, Record<CashFlowKind, DayAccumulator>>();
-  const totals: Record<CashFlowKind, { resolved: bigint; unresolved: number; transactions: number }> = {
-    income: { resolved: BigInt(0), unresolved: 0, transactions: 0 },
-    expense: { resolved: BigInt(0), unresolved: 0, transactions: 0 },
+  const totals: Record<CashFlowKind, { resolved: bigint; resolvedTransactions: number; unresolved: number; transactions: number }> = {
+    income: { resolved: BigInt(0), resolvedTransactions: 0, unresolved: 0, transactions: 0 },
+    expense: { resolved: BigInt(0), resolvedTransactions: 0, unresolved: 0, transactions: 0 },
   };
 
   for (const row of rows) {
@@ -103,6 +105,7 @@ export function buildDailyCashFlow(input: {
     accumulator.resolved += resolved;
     accumulator.unresolved += row.unresolvedTransactionCount;
     totals[row.kind].resolved += resolved;
+    totals[row.kind].resolvedTransactions += row.resolvedTransactionCount;
     totals[row.kind].unresolved += row.unresolvedTransactionCount;
     totals[row.kind].transactions += row.transactionCount;
   }
@@ -138,9 +141,18 @@ export function buildDailyCashFlow(input: {
 
   return {
     days,
-    income: { resolvedJpy: totals.income.resolved.toString(), unresolvedCount: totals.income.unresolved, transactionCount: totals.income.transactions },
-    expense: { resolvedJpy: totals.expense.resolved.toString(), unresolvedCount: totals.expense.unresolved, transactionCount: totals.expense.transactions },
+    income: totalFor(totals.income),
+    expense: totalFor(totals.expense),
     isEmpty: totals.income.transactions === 0 && totals.expense.transactions === 0,
+  };
+}
+
+function totalFor(total: { resolved: bigint; resolvedTransactions: number; unresolved: number; transactions: number }): CashFlowTotal {
+  const noneResolved = total.unresolved > 0 && total.resolvedTransactions === 0;
+  return {
+    resolvedJpy: noneResolved ? null : total.resolved.toString(),
+    unresolvedCount: total.unresolved,
+    transactionCount: total.transactions,
   };
 }
 

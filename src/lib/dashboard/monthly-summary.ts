@@ -58,10 +58,11 @@ export function summarizeMonthlyCashFlow(
   const expense = figureFor(expenseTotals);
   const missingRateCount = incomeTotals.unresolvedCount + expenseTotals.unresolvedCount;
   const bothComplete = income.complete && expense.complete;
-  const nothingResolved = incomeTotals.resolvedJpyTotal === null && expenseTotals.resolvedJpyTotal === null && missingRateCount > 0;
+  // Net needs both sides. A side with no resolved conversion is unknown, so net is unknown too, never the other side alone.
+  const sideUnknown = income.amount === null || expense.amount === null;
 
   const net: MonthlyFigure = {
-    amount: nothingResolved
+    amount: sideUnknown
       ? null
       : subtractMoney(incomeTotals.resolvedJpyTotal ?? "0", expenseTotals.resolvedJpyTotal ?? "0", "JPY"),
     complete: bothComplete,

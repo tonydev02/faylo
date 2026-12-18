@@ -198,3 +198,35 @@ test("labels pluralise the count of missing rates", () => {
   assert.equal(runningIncompleteNote(value), "incomplete · 3 rates missing so far");
   assert.equal(dayUnresolvedNote(value), "2 rates missing on this day");
 });
+
+test("a kind with unresolved conversions and none resolved has no total, rather than a zero total", () => {
+  const series = buildDailyCashFlow({
+    monthStart: "2026-11-01",
+    today: "2026-12-18",
+    rows: [
+      row("2026-11-04", "expense", { resolvedJpyTotal: null, resolvedTransactionCount: 0, unresolvedTransactionCount: 2, transactionCount: 2 }),
+      row("2026-11-05", "income", { resolvedJpyTotal: "300" }),
+    ],
+  });
+  assert.equal(series.expense.resolvedJpy, null, "unconverted expenses are never shown as a zero total");
+  assert.equal(series.expense.unresolvedCount, 2);
+  assert.equal(series.income.resolvedJpy, "300");
+});
+
+test("a kind with some conversions resolved keeps the partial total and its missing count", () => {
+  const series = buildDailyCashFlow({
+    monthStart: "2026-11-01",
+    today: "2026-12-18",
+    rows: [
+      row("2026-11-04", "expense", { resolvedJpyTotal: "400", resolvedTransactionCount: 1, unresolvedTransactionCount: 1, transactionCount: 2 }),
+    ],
+  });
+  assert.equal(series.expense.resolvedJpy, "400");
+  assert.equal(series.expense.unresolvedCount, 1);
+});
+
+test("a kind with no transactions in the month has a zero total, not a missing one", () => {
+  const series = buildDailyCashFlow({ monthStart: "2026-11-01", today: "2026-12-18", rows: [] });
+  assert.equal(series.income.resolvedJpy, "0");
+  assert.equal(series.expense.resolvedJpy, "0");
+});

@@ -54,8 +54,7 @@ test("a missing income conversion shows no income spent % until some income reso
   const nothingResolved = summarizeMonthlyCashFlow({ resolvedJpyTotal: null, includedCount: 1, unresolvedCount: 1 }, complete("1200", 1));
   assert.deepEqual(nothingResolved.income, { amount: null, complete: false });
   assert.equal(nothingResolved.incomeSpent.kind, "unavailable");
-  assert.equal(nothingResolved.net.amount, "-1200");
-  assert.equal(nothingResolved.net.complete, false);
+  assert.deepEqual(nothingResolved.net, { amount: null, complete: false }, "net is unknown when the income side is fully unknown, never the bare expense");
 
   const resolvedZero = summarizeMonthlyCashFlow({ resolvedJpyTotal: "0", includedCount: 2, unresolvedCount: 1 }, complete("1200", 1));
   assert.equal(resolvedZero.incomeSpent.kind, "unavailable");
@@ -137,4 +136,12 @@ test("month options run newest first for twelve months and always include the se
   assert.equal(options[11], "2026-01-01");
   assert.deepEqual(monthOptions("2026-12-01", "2010-01-01").slice(-1), ["2010-01-01"]);
   assert.equal(monthOptions("2026-12-01", "2010-01-01").length, 13);
+});
+
+test("net is unknown whenever either side is fully unknown, and a partial side keeps a partial net", () => {
+  const unknownExpense = summarizeMonthlyCashFlow(complete("425000", 1), { resolvedJpyTotal: null, includedCount: 1, unresolvedCount: 1 });
+  assert.deepEqual(unknownExpense.net, { amount: null, complete: false });
+
+  const partialExpense = summarizeMonthlyCashFlow(complete("425000", 1), { resolvedJpyTotal: "1000", includedCount: 2, unresolvedCount: 1 });
+  assert.deepEqual(partialExpense.net, { amount: "424000", complete: false });
 });

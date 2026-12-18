@@ -67,7 +67,11 @@ function MonthTotal({ color, divided, label, total }: { color: string; divided: 
         <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
         {label}
       </dt>
-      <dd className="mt-1 whitespace-nowrap text-[20px] font-medium tabular-nums text-ink sm:text-[24px]"><Amount>{formatMoney(total.resolvedJpy, "JPY")}</Amount></dd>
+      <dd className="mt-1 whitespace-nowrap text-[20px] font-medium tabular-nums text-ink sm:text-[24px]">
+        {total.resolvedJpy === null
+          ? <><span aria-hidden="true">—</span><span className="sr-only">{rateMissingLabel(total.unresolvedCount)}</span></>
+          : <Amount>{formatMoney(total.resolvedJpy, "JPY")}</Amount>}
+      </dd>
       {total.unresolvedCount > 0 && <dd className="mt-1 text-[12px] text-[#e2d2a3]">{rateCountText(total.unresolvedCount)}</dd>}
     </div>
   );
