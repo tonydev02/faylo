@@ -1,12 +1,11 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { AppShell, Icon } from "@/components/app-shell";
+import { AppShell } from "@/components/app-shell";
 import { MonthSelect } from "@/components/dashboard/month-select";
 import { formatEffectiveBalance } from "@/lib/accounts/presentation";
 import { formatMoney } from "@/lib/accounts/money";
 import type { TrackedAccount } from "@/lib/accounts/repository";
 import {
-  calculateBudgetProgress,
   compareNativeTotals,
   previousMonthStart,
   sumByCurrency,
@@ -20,8 +19,12 @@ import {
 } from "@/lib/dashboard/monthly-summary";
 import type { MonthlyCategorySpending, MonthlyDashboardTotal } from "@/lib/dashboard/repository";
 import { MonthlyTrendChart } from "@/components/dashboard/monthly-trend-chart";
-import { categoryPath, formatRecordingTime, formatSignedAmount, formatTransactionAmount, formatTransactionDate } from "@/lib/transactions/presentation";
-import type { TransactionCategory, TransactionRecord } from "@/lib/transactions/repository";
+import { formatRecordingTime, formatSignedAmount } from "@/lib/transactions/presentation";
+import type { TransactionRecord } from "@/lib/transactions/repository";
+import { BudgetProgressCard } from "@/components/dashboard/budget-progress-card";
+import { CARD, EMPTY_BOX, LINK_ACTION, TITLE, percentTone } from "@/components/dashboard/card-chrome";
+import { RecentActivityCard } from "@/components/dashboard/recent-activity-card";
+import { SpendingByCategoryCard } from "@/components/dashboard/spending-by-category-card";
 
 export type DashboardViewProps = {
   email: string | null;
@@ -34,7 +37,6 @@ export type DashboardViewProps = {
   unresolvedCurrencies: string[] | null;
   categoryRows: MonthlyCategorySpending[] | null;
   accounts: TrackedAccount[] | null;
-  categories: TransactionCategory[];
   recentTransactions: TransactionRecord[] | null;
   recentFxToday: string;
 };
@@ -47,16 +49,6 @@ type MonthSummary = {
   includedTransactionCount: number;
   asOf: string;
 };
-
-type CategorySummary = Omit<MonthlyCategorySpending, "currencyCode" | "nativeTotal" | "transactionCount"> & {
-  nativeTotals: CurrencyAmount[];
-};
-
-// Card chrome from the mockup: 12px radius, 19px semibold titles.
-const CARD = "flex h-full min-w-0 flex-col rounded-[12px] border border-border bg-surface p-4 sm:p-6";
-const TITLE = "text-[19px] font-semibold leading-tight tracking-[-0.025em] text-ink";
-const LINK_ACTION = "inline-flex min-h-11 items-center text-[13px] font-medium text-mint underline underline-offset-4";
-const EMPTY_BOX = "rounded-[10px] border border-dashed border-border px-4 py-5 text-[13px] leading-5 text-muted";
 
 function rowsForMonth(totals: MonthlyDashboardTotal[], monthStart: string, kind: "income" | "expense"): MonthlyDashboardTotal[] {
   return totals.filter((row) => row.monthStart === monthStart && row.kind === kind);
@@ -81,24 +73,6 @@ function kindJpyTotals(summary: MonthSummary | null): MonthlyKindJpyTotals {
     includedCount: summary?.includedTransactionCount ?? 0,
     unresolvedCount: summary?.unresolvedTransactionCount ?? 0,
   };
-}
-
-function groupCategoryRows(rows: MonthlyCategorySpending[]): CategorySummary[] {
-  const grouped = new Map<string, { summary: MonthlyCategorySpending; nativeAmounts: CurrencyAmount[] }>();
-  for (const row of rows) {
-    let group = grouped.get(row.categoryId);
-    if (!group) {
-      group = { summary: row, nativeAmounts: [] };
-      grouped.set(row.categoryId, group);
-    }
-    if (row.currencyCode !== null && row.nativeTotal !== null) {
-      group.nativeAmounts.push({ currencyCode: row.currencyCode, amount: row.nativeTotal });
-    }
-  }
-  return [...grouped.values()].map(({ summary, nativeAmounts }) => ({
-    ...summary,
-    nativeTotals: sumByCurrency(nativeAmounts),
-  }));
 }
 
 function monthComparison(
@@ -198,12 +172,6 @@ function MetricRow({
 
 function figureText(amount: string | null): string {
   return amount === null ? "—" : formatMoney(amount, "JPY");
-}
-
-function percentTone(percent: number): string {
-  if (percent > 100) return "bg-[#df8580]";
-  if (percent > 80) return "bg-[#dfaa71]";
-  return "bg-mint";
 }
 
 function barWidth(amount: string | null, maximum: number): number {
@@ -339,129 +307,6 @@ function monthShortLabel(monthStart: string): string {
     .format(new Date(`${monthStart}T00:00:00.000Z`));
 }
 
-function CategoryList({
-  rows,
-  categories,
-  monthStart,
-}: {
-  rows: MonthlyCategorySpending[];
-  categories: TransactionCategory[];
-  monthStart: string;
-}) {
-  const grouped = groupCategoryRows(rows);
-  return (
-    <>
-      <ul className="mt-2 divide-y divide-border">
-        {grouped.slice(0, 5).map((category) => {
-          const title = categoryPath(category.categoryName, category.parentCategoryName);
-          const progress = calculateBudgetProgress({
-            limitJpy: category.budgetLimitJpy,
-            resolvedJpyTotal: category.resolvedJpyTotal,
-            resolvedTransactionCount: category.resolvedTransactionCount,
-            unresolvedTransactionCount: category.unresolvedTransactionCount,
-            includedTransactionCount: category.includedTransactionCount,
-          });
-          const sourceCategory = categories.find((item) => item.id === category.categoryId);
-          const remainingText = progress.status === "complete" || progress.status === "zero_limit"
-            ? BigInt(progress.remainingJpy) < BigInt(0)
-              ? `Over by ${formatMoney((BigInt(progress.remainingJpy) * BigInt(-1)).toString(), "JPY")}`
-              : `${formatMoney(progress.remainingJpy, "JPY")} remaining`
-            : "";
-          const progressText = progress.status === "complete"
-            ? `${formatMoney(progress.spentJpy, "JPY")} of ${formatMoney(progress.limitJpy, "JPY")} · ${progress.percentageLabel} · ${remainingText}`
-            : progress.status === "zero_limit"
-              ? `${formatMoney(progress.spentJpy, "JPY")} of ${formatMoney(progress.limitJpy, "JPY")} · zero limit · ${remainingText}`
-              : progress.status === "incomplete"
-                ? `${progress.resolvedJpyTotal !== null ? `At least ${formatMoney(progress.resolvedJpyTotal, "JPY")} · ` : ""}Budget progress incomplete · remaining balance unavailable · ${progress.unresolvedCount} unresolved`
-                : category.unresolvedTransactionCount > 0
-                  ? `No budget · ${category.unresolvedTransactionCount} unresolved conversion${category.unresolvedTransactionCount === 1 ? "" : "s"}`
-                  : category.includedTransactionCount === 0
-                    ? "No spending recorded · no budget"
-                    : category.resolvedJpyTotal !== null
-                      ? `No budget · ${formatMoney(category.resolvedJpyTotal, "JPY")} resolved`
-                      : "No budget";
-          return (
-            <li key={category.categoryId}>
-              <Link className="category-list-row" href={`/categories?month=${monthStart.slice(0, 7)}&selected=${category.categoryId}`}>
-                <span aria-hidden="true" className="category-row-mark" />
-                <span className="min-w-0">
-                  <span className="block break-words text-[13px] font-medium leading-4 text-ink">{title}{sourceCategory?.archivedAt ? " · archived" : ""}</span>
-                  <span className="mt-1 block text-[10px] leading-4 text-muted">{category.includedTransactionCount} directly assigned {category.includedTransactionCount === 1 ? "expense" : "expenses"}</span>
-                  <span className={progress.status === "incomplete" ? "mt-1 block break-words text-[10px] leading-4 text-[#e6b6a1]" : "mt-1 block break-words text-[10px] leading-4 text-muted"}>{progressText}</span>
-                  {progress.status === "complete" && <span aria-label={`${title} budget progress`} aria-valuemax={100} aria-valuemin={0} aria-valuenow={progress.fillPercent} className="category-row-progress" role="progressbar"><span style={{ width: `${progress.fillPercent}%` }} /></span>}
-                </span>
-                <span className="max-w-[145px] self-start break-words pt-1 text-right text-[10px] leading-4 tabular-nums text-ink sm:text-[11px]">
-                  {category.nativeTotals.length
-                    ? category.nativeTotals.map((total) => <span className="block" key={total.currencyCode}>{total.currencyCode} {formatMoney(total.amount, total.currencyCode)}</span>)
-                    : <span className="text-muted">—</span>}
-                </span>
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-      {grouped.length > 5 && <p className="mt-2 text-[11px] text-muted">Showing up to 5 categories.</p>}
-    </>
-  );
-}
-
-function SpendingByCategoryCard({
-  categories,
-  categoryRows,
-  monthStart,
-}: {
-  categories: TransactionCategory[];
-  categoryRows: MonthlyCategorySpending[] | null;
-  monthStart: string;
-}) {
-  return (
-    <section aria-labelledby="category-spending-title" className={CARD}>
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <h2 className={TITLE} id="category-spending-title">Spending by category</h2>
-        <Link className={LINK_ACTION} href={`/categories?month=${monthStart.slice(0, 7)}`}>Manage categories</Link>
-      </div>
-      {categoryRows === null ? (
-        <p className="account-form-message mt-5" role="alert">Category spending is unavailable. Check the dashboard reporting migration.</p>
-      ) : categoryRows.length === 0 ? (
-        <div className={`mt-4 ${EMPTY_BOX}`}>
-          No category spending this month. <Link className="font-medium text-mint underline underline-offset-4" href="/transactions/new">Add transaction</Link>
-        </div>
-      ) : (
-        <CategoryList categories={categories} monthStart={monthStart} rows={categoryRows} />
-      )}
-    </section>
-  );
-}
-
-function BudgetProgressCard({
-  categories,
-  categoryRows,
-  monthStart,
-}: {
-  categories: TransactionCategory[];
-  categoryRows: MonthlyCategorySpending[] | null;
-  monthStart: string;
-}) {
-  const budgetRows = categoryRows?.filter((row) => row.budgetLimitJpy !== null) ?? null;
-  return (
-    <section aria-labelledby="budget-progress-title" className={CARD}>
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <h2 className={TITLE} id="budget-progress-title">Budget progress</h2>
-        <Link className={LINK_ACTION} href={`/categories?month=${monthStart.slice(0, 7)}`}>Set budgets</Link>
-      </div>
-      {budgetRows === null ? (
-        <p className="account-form-message mt-5" role="alert">Budget progress is unavailable. Check the dashboard reporting migration.</p>
-      ) : budgetRows.length === 0 ? (
-        <div className={`mt-4 ${EMPTY_BOX}`}>
-          No budgets set for this month. <Link className="font-medium text-mint underline underline-offset-4" href={`/categories?month=${monthStart.slice(0, 7)}`}>Set a budget</Link>
-        </div>
-      ) : (
-        <CategoryList categories={categories} monthStart={monthStart} rows={budgetRows} />
-      )}
-    </section>
-  );
-}
-
 function NativeAccountRows({ accounts, timezone }: { accounts: TrackedAccount[]; timezone: string }) {
   return (
       <ul className="mt-3 divide-y divide-border">
@@ -542,82 +387,6 @@ function AccountsCard({ accounts, timezone }: { accounts: TrackedAccount[] | nul
   );
 }
 
-function recentTitle(record: TransactionRecord): string {
-  if (record.kind === "transfer") {
-    const [source, destination] = record.accountMovements;
-    return source && destination ? `${source.accountName} → ${destination.accountName}` : "Own-account transfer";
-  }
-  if (record.kind === "balance_adjustment") return "Balance adjustment";
-  return record.merchant ?? record.categoryName;
-}
-
-function recentSubtitle(record: TransactionRecord): string {
-  if (record.kind === "transfer") return `${formatTransactionDate(record.occurredOn)} · excluded from income and spending`;
-  if (record.kind === "balance_adjustment") {
-    const account = record.accountMovements[0]?.accountName ?? "Tracked account";
-    return `${formatTransactionDate(record.occurredOn)} · ${account} · ${record.adjustmentReason ?? "Reason not available"}`;
-  }
-  return `${formatTransactionDate(record.occurredOn)} · ${record.categoryName}`;
-}
-
-function recentAmounts(record: TransactionRecord): string[] {
-  if (record.kind === "transfer") return record.accountMovements.map((movement) => formatSignedAmount(movement.amount, movement.currencyCode));
-  if (record.amount === null || record.currencyCode === null) return ["Account movement"];
-  return [formatTransactionAmount(record.amount, record.currencyCode, record.kind)];
-}
-
-function recentReportingFx(record: TransactionRecord, today: string): string | null {
-  if ((record.kind !== "income" && record.kind !== "expense") || !record.currencyCode || record.currencyCode === "JPY") return null;
-  if (record.reportingFx?.status === "resolved" && record.reportingFx.convertedAmountJpy !== null) {
-    return `JPY reference · ${formatMoney(record.reportingFx.convertedAmountJpy, "JPY")}`;
-  }
-  if (record.occurredOn > today) return "JPY conversion pending until its economic date";
-  if (record.reportingFx?.status === "unavailable") return "JPY conversion unavailable · no eligible historical rate";
-  return "JPY conversion unresolved · open transaction for details";
-}
-
-function RecentActivityCard({
-  recentFxToday,
-  recentTransactions,
-}: {
-  recentFxToday: string;
-  recentTransactions: TransactionRecord[] | null;
-}) {
-  const recent = recentTransactions?.slice(0, 5) ?? [];
-  return (
-    <section aria-labelledby="recent-activity-title" className={CARD}>
-      <div className="flex items-start justify-between gap-4">
-        <h2 className={TITLE} id="recent-activity-title">Recent activity</h2>
-        <Link className={LINK_ACTION} href="/transactions">View all</Link>
-      </div>
-      {recentTransactions === null ? (
-        <p className="account-form-message mt-5" role="alert">Recent activity is unavailable. Try reloading the transaction history.</p>
-      ) : recent.length === 0 ? (
-        <div className={`mt-5 ${EMPTY_BOX} py-8 text-center`}>
-          <span className="mx-auto flex size-10 items-center justify-center rounded-full border border-border bg-canvas text-muted"><Icon className="size-[18px]" name="activity" /></span>
-          <p className="mt-3 text-[13px] text-muted">No posted activity yet. <Link className="font-medium text-mint underline underline-offset-4" href="/transactions/new">Add transaction</Link></p>
-        </div>
-      ) : (
-        <ul className="mt-3 divide-y divide-border">
-          {recent.map((record) => {
-            const amounts = recentAmounts(record);
-            const reportingFx = recentReportingFx(record, recentFxToday);
-            return <li key={record.id}>
-              <Link className="transaction-row-link flex min-h-[66px] items-center justify-between gap-3 rounded-xl px-2 py-3 transition-colors hover:bg-canvas/70" href={`/transactions/${record.id}`}>
-                <span className="min-w-0"><span className="block break-words text-[13px] leading-4 font-medium text-ink">{recentTitle(record)}</span><span className="mt-1 block break-words text-[11px] leading-4 text-muted">{recentSubtitle(record)}</span></span>
-                <span aria-label="Native amount, account movements, and JPY reference" className={record.kind === "income" ? "shrink-0 text-right text-[14px] font-semibold tabular-nums text-mint" : "shrink-0 text-right text-[12px] font-medium tabular-nums text-ink"}>
-                  {amounts.map((amount, index) => <span className="block whitespace-nowrap" key={`${record.id}-${index}`}>{amount}</span>)}
-                  {reportingFx && <span className="mt-1 block max-w-[190px] text-[10px] font-normal leading-4 text-muted">{reportingFx}</span>}
-                </span>
-              </Link>
-            </li>;
-          })}
-        </ul>
-      )}
-    </section>
-  );
-}
-
 function GridCell({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
   return <div className={`h-full min-w-0 ${wide ? "lg:col-span-7" : "lg:col-span-5"}`}>{children}</div>;
 }
@@ -632,7 +401,6 @@ export function DashboardView(props: DashboardViewProps) {
     unresolvedCurrencies,
     categoryRows,
     accounts,
-    categories,
     recentTransactions,
     recentFxToday,
   } = props;
@@ -655,10 +423,10 @@ export function DashboardView(props: DashboardViewProps) {
           </GridCell>
 
           <GridCell wide><MonthlyTrendChart currentMonthStart={currentMonthStart} monthlyTotals={monthlyTotals} /></GridCell>
-          <GridCell><SpendingByCategoryCard categories={categories} categoryRows={categoryRows} monthStart={monthStart} /></GridCell>
+          <GridCell><SpendingByCategoryCard categoryRows={categoryRows} monthStart={monthStart} /></GridCell>
 
           <GridCell wide><RecentActivityCard recentFxToday={recentFxToday} recentTransactions={recentTransactions} /></GridCell>
-          <GridCell><BudgetProgressCard categories={categories} categoryRows={categoryRows} monthStart={monthStart} /></GridCell>
+          <GridCell><BudgetProgressCard categoryRows={categoryRows} monthStart={monthStart} /></GridCell>
 
           <div className="h-full min-w-0 lg:col-span-12"><AccountsCard accounts={accounts} timezone={timezone} /></div>
         </div>

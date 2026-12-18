@@ -35,7 +35,6 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
   // Month selection scopes monthly reports; this setup lookup returns the latest account projections.
   return <DashboardView
     accounts={setupResult.ok ? setupResult.value.accounts : null}
-    categories={setupResult.ok ? setupResult.value.categories : []}
     categoryRows={categoryResult.ok ? categoryResult.value : null}
     currentMonthStart={currentMonthStart}
     email={owner.email}
