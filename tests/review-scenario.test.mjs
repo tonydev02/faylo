@@ -130,14 +130,6 @@ test("foreign-currency cash accounts are sized like the mockup's visible allocat
   assert.equal(hanoi.openingBalance, "30000000");
 });
 
-test("the five most recent activity rows include one income row, as in the mockup", () => {
-  const scenario = buildReviewScenario("2026-12-18");
-  const latestFive = [...scenario.transactions]
-    .sort((a, b) => b.occurredOn.localeCompare(a.occurredOn))
-    .slice(0, 5);
-  assert.ok(latestFive.some((transaction) => transaction.kind === "income"), "no income row in the latest five");
-});
-
 test("rate-cache seeds give USD and VND a fresh rate dated today, outside the monthly totals", () => {
   const scenario = buildReviewScenario("2026-12-18");
   const byCurrency = Object.fromEntries(scenario.rateSeeds.map((seed) => [seed.currency, seed]));

@@ -131,10 +131,10 @@ export function buildReviewScenario(todayTokyo) {
     expense({ occurredOn: earlierDay(9), amount: "58000", category: "Groceries", method: "everyday-debit", merchant: "Supermarket weekly", entryAccount: "everyday" }),
     expense({ occurredOn: earlierDay(7), amount: "21000", category: "Transport", method: "everyday-debit", merchant: "Rail and taxi", entryAccount: "everyday" }),
     expense({ occurredOn: earlierDay(14), amount: "62000", category: "Shopping", method: "everyday-debit", merchant: "Clothing and household", entryAccount: "everyday" }),
-    // Current month, up to today. The salary lands on the 16th so it is among the five latest rows.
+    // Current month, up to today. The salary lands early in the month, as in the mockup's cash flow.
     {
       kind: "income",
-      occurredOn: onDay(16),
+      occurredOn: onDay(3),
       amount: "425000",
       currency: "JPY",
       category: "Salary",
