@@ -1,11 +1,13 @@
 import "server-only";
 
 import { createSupabaseServerClient } from "@/lib/auth/server";
+import type { DailyCashFlowRow } from "@/lib/dashboard/cash-flow";
 import { unresolvedCurrencyCodes, type UnresolvedRow } from "@/lib/dashboard/monthly-summary";
 import { listTransactions } from "@/lib/transactions/repository";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MONTH_START_PATTERN = /^\d{4}-(0[1-9]|1[0-2])-01$/;
+const CALENDAR_DATE_PATTERN = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const DECIMAL_PATTERN = /^(0|[1-9][0-9]*)(?:\.[0-9]+)?$/;
 const INTEGER_PATTERN = /^(0|[1-9][0-9]*)$/;
 const TRANSACTION_KINDS: Record<"income" | "expense", true> = { income: true, expense: true };
@@ -175,6 +177,45 @@ export async function listMonthlyCategorySpending(
     const rows = data.map(parseMonthlyCategorySpending);
     if (rows.some((row) => row === null)) return { ok: false, kind: "unavailable" };
     return { ok: true, value: rows as MonthlyCategorySpending[] };
+  } catch {
+    return { ok: false, kind: "unavailable" };
+  }
+}
+
+function parseDailyCashFlow(value: unknown, monthStart: string): DailyCashFlowRow | null {
+  if (!isObject(value)) return null;
+  const row = value;
+  if (typeof row.occurred_on !== "string" || !CALENDAR_DATE_PATTERN.test(row.occurred_on)
+    || !row.occurred_on.startsWith(`${monthStart.slice(0, 7)}-`)
+    || typeof row.transaction_kind !== "string" || !Object.hasOwn(TRANSACTION_KINDS, row.transaction_kind)
+    || (row.resolved_total_jpy !== null && (typeof row.resolved_total_jpy !== "string" || !INTEGER_PATTERN.test(row.resolved_total_jpy)))) return null;
+
+  const transactionCount = safeCount(row.transaction_count);
+  const resolvedTransactionCount = safeCount(row.resolved_transaction_count);
+  const unresolvedTransactionCount = safeCount(row.unresolved_transaction_count);
+  if (transactionCount === null || resolvedTransactionCount === null || unresolvedTransactionCount === null) return null;
+  return {
+    date: row.occurred_on,
+    kind: row.transaction_kind as "income" | "expense",
+    transactionCount,
+    resolvedJpyTotal: row.resolved_total_jpy as string | null,
+    resolvedTransactionCount,
+    unresolvedTransactionCount,
+  };
+}
+
+export async function listMonthlyDailyCashFlow(
+  ownerId: string,
+  monthStart: string,
+): Promise<DashboardServiceResult<DailyCashFlowRow[]>> {
+  if (!UUID_PATTERN.test(ownerId) || !isMonthStart(monthStart)) return { ok: false, kind: "rejected" };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc("monthly_daily_cash_flow", { p_month_start: monthStart });
+    if (error || !Array.isArray(data)) return { ok: false, kind: "unavailable" };
+    const rows = data.map((item) => parseDailyCashFlow(item, monthStart));
+    if (rows.some((row) => row === null)) return { ok: false, kind: "unavailable" };
+    return { ok: true, value: rows as DailyCashFlowRow[] };
   } catch {
     return { ok: false, kind: "unavailable" };
   }
