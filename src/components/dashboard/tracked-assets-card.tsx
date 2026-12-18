@@ -10,7 +10,7 @@ import { allocationBarWidths, type AllocationSegment, type TrackedAssetsView } f
 const CARD = "flex h-full min-w-0 flex-col rounded-[12px] border border-border bg-surface p-4 sm:p-6";
 const TITLE = "text-[19px] font-semibold leading-tight tracking-[-0.025em] text-ink";
 // Allocation colours from the Faylo-Polished mockup.
-const SEGMENT_COLORS = ["var(--color-mint-soft)", "var(--color-pine)", "var(--color-peach)"];
+const SEGMENT_COLORS = ["var(--color-mint)", "var(--color-moss)", "var(--color-peach)"];
 const OTHER_COLOR = "var(--color-slate)";
 
 function segmentColor(index: number, segment: AllocationSegment): string {
