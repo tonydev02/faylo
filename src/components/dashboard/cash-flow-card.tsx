@@ -26,9 +26,9 @@ function tableCell(value: CashFlowSeriesValue): string {
   return value.dayUnresolvedCount > 0 ? "Unresolved · not drawn" : formatMoney(value.runningJpy, "JPY");
 }
 
-function MonthTotal({ color, label, total }: { color: string; label: string; total: CashFlowTotal }) {
+function MonthTotal({ color, divided, label, total }: { color: string; divided: boolean; label: string; total: CashFlowTotal }) {
   return (
-    <div className="min-w-0">
+    <div className={`min-w-0 ${divided ? "border-l border-border pl-4" : ""}`}>
       <dt className="flex items-center gap-2 text-[13px] text-[#c6cbc8]">
         <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
         {label}
@@ -78,8 +78,8 @@ export function CashFlowCard({
     <section aria-labelledby="cash-flow-title" className={`${CARD} gap-4`}>
       {heading}
       <dl className="grid grid-cols-2 gap-4">
-        <MonthTotal color="#80c7a2" label="Income" total={series.income} />
-        <MonthTotal color="#dfb49f" label="Expenses" total={series.expense} />
+        <MonthTotal color="#80c7a2" divided={false} label="Income" total={series.income} />
+        <MonthTotal color="#dfb49f" divided label="Expenses" total={series.expense} />
       </dl>
       <div className="min-w-0">
         <CashFlowChart days={series.days} monthName={monthName} shortMonth={shortMonth} todayIndex={todayIndex >= 0 ? todayIndex : null} />

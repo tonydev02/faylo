@@ -17,14 +17,11 @@ const TICK_DAYS = [1, 5, 10, 15, 20, 25, 30];
 
 type Kind = "income" | "expense";
 
-// Smallest 1, 2, 2.5, 5 or 10 times a power of ten that is at least rawStep, so four steps cover the data.
+// Four equal steps that cover rawStep, rounded up to a unit of about a twentieth of its magnitude (e.g. 150k, 300k).
 function niceStep(rawStep: number): number {
   if (!(rawStep > 0)) return 1000;
-  const magnitude = 10 ** Math.floor(Math.log10(rawStep));
-  for (const factor of [1, 2, 2.5, 5, 10]) {
-    if (factor * magnitude >= rawStep) return factor * magnitude;
-  }
-  return 10 * magnitude;
+  const unit = 5 * 10 ** (Math.floor(Math.log10(rawStep)) - 1);
+  return Math.ceil(rawStep / unit) * unit;
 }
 
 function compactYen(value: number): string {

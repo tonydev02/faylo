@@ -7,7 +7,8 @@ SELECT base.today,
        base.current_month,
        (base.current_month - INTERVAL '1 month')::date AS previous_month,
        (base.current_month - INTERVAL '1 day')::date AS previous_last_day,
-       (base.today + INTERVAL '1 day')::date AS tomorrow
+       (base.today + INTERVAL '1 day')::date AS tomorrow,
+       (base.current_month - INTERVAL '2 months')::date AS first_account_opening
 FROM (
   SELECT (pg_catalog.statement_timestamp() AT TIME ZONE 'Asia/Tokyo')::date AS today,
          pg_catalog.date_trunc('month', pg_catalog.statement_timestamp() AT TIME ZONE 'Asia/Tokyo')::date AS current_month
@@ -28,6 +29,8 @@ SET LOCAL request.jwt.claim.sub = 'c6600000-0000-4000-8000-000000000001';
 SET LOCAL request.jwt.claims = '{"sub":"c6600000-0000-4000-8000-000000000001","role":"authenticated"}';
 SET LOCAL ROLE authenticated;
 
+INSERT INTO public.accounts (user_id, name, account_kind, currency_code, opening_balance, opening_as_of)
+VALUES (auth.uid(), 'Synthetic cash flow account', 'bank', 'JPY', '0', (SELECT first_account_opening FROM pg_temp.cash_flow_test_context));
 INSERT INTO public.categories (user_id, kind, name)
 VALUES (auth.uid(), 'expense', 'Synthetic cash flow expense'), (auth.uid(), 'income', 'Synthetic cash flow income');
 
@@ -192,6 +195,8 @@ WHERE singleton;
 SET LOCAL request.jwt.claim.sub = 'c6600000-0000-4000-8000-000000000002';
 SET LOCAL request.jwt.claims = '{"sub":"c6600000-0000-4000-8000-000000000002","role":"authenticated"}';
 SET LOCAL ROLE authenticated;
+INSERT INTO public.accounts (user_id, name, account_kind, currency_code, opening_balance, opening_as_of)
+VALUES (auth.uid(), 'Synthetic cash flow other account', 'bank', 'JPY', '0', (SELECT first_account_opening FROM pg_temp.cash_flow_test_context));
 INSERT INTO public.categories (user_id, kind, name)
 VALUES (auth.uid(), 'expense', 'Synthetic cash flow other expense');
 SELECT public.post_transaction(
