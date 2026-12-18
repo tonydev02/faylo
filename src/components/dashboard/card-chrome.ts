@@ -6,14 +6,14 @@ export const EMPTY_BOX = "rounded-[10px] border border-dashed border-border px-4
 
 // Bar colour for a share of budget used: mint up to 80%, amber up to 100%, coral above.
 export function percentTone(percent: number): string {
-  if (percent > 100) return "bg-[#df8580]";
-  if (percent > 80) return "bg-[#dfaa71]";
+  if (percent > 100) return "bg-rose";
+  if (percent > 80) return "bg-apricot";
   return "bg-mint";
 }
 
 export function percentTextTone(percent: number): string {
-  if (percent > 100) return "text-[#df8580]";
-  if (percent > 80) return "text-[#dfaa71]";
+  if (percent > 100) return "text-rose";
+  if (percent > 80) return "text-apricot";
   return "text-mint";
 }
 

@@ -10,6 +10,42 @@
   --color-ink: #f1f3f2;
   --color-muted: #a3aaa6;
   --color-border: #292929;
+  /* R1.2 (#61) dashboard palette: named tokens for every colour the Dashboard and its shared components use. */
+  --color-mint-hover: #a0d8b8;
+  --color-mint-soft: #81c6a3;
+  --color-forest-hover: #205c45;
+  --color-amber: #e2d2a3;
+  --color-peach: #dfb49f;
+  --color-clay: #e6b6a1;
+  --color-rose: #df8580;
+  --color-apricot: #dfaa71;
+  --color-mist: #c6cbc8;
+  --color-fog: #d5d9d6;
+  --color-sage: #b4c7bb;
+  --color-moss: #418469;
+  --color-pine: #448669;
+  --color-slate: #909e98;
+  --color-stone: #68746e;
+  --color-haze: #adbaaf;
+  --color-ash: #8c948d;
+  --color-track: #262826;
+  --color-meter: #303230;
+  --color-meter-alt: #333632;
+  --color-grid: #383a39;
+  --color-axis: #4a4d4b;
+  --color-tooltip: #101211;
+  --color-tooltip-border: #414843;
+  --color-chip-neutral: #272a29;
+  --color-chip-neutral-ink: #c4cbc8;
+  --color-chip-sage: #222b27;
+  --color-chip-sage-ink: #bed8ca;
+  --color-chip-mint: #1b3429;
+  --color-raised-hover: #282828;
+  --color-white: #ffffff;
+  --color-danger-line: #633f3f;
+  --color-danger-surface: #251919;
+  --color-danger-hover: #382222;
+  --color-danger-ink: #f2c5c5;
   --font-sans: var(--font-host-grotesk), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 

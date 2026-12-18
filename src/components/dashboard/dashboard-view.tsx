@@ -188,10 +188,10 @@ function MetricRow({
   return (
     <div>
       <div className="flex items-center justify-between gap-3">
-        <dt className="flex items-center gap-2 text-[15px] text-[#d5d9d6]"><TrendIcon className={iconClassName} name={icon} />{label}</dt>
+        <dt className="flex items-center gap-2 text-[15px] text-fog"><TrendIcon className={iconClassName} name={icon} />{label}</dt>
         <dd className={`whitespace-nowrap text-[20px] font-medium tabular-nums sm:text-[22px] ${tone ?? "text-ink"}`}>{value === "—" ? value : <Amount>{value}</Amount>}</dd>
       </div>
-      {showBar && <div aria-hidden="true" className="mt-2 h-[7px] overflow-hidden rounded-full bg-[#303230]"><div className={`h-full rounded-full ${barClassName}`} style={{ width: `${width}%` }} /></div>}
+      {showBar && <div aria-hidden="true" className="mt-2 h-[7px] overflow-hidden rounded-full bg-meter"><div className={`h-full rounded-full ${barClassName}`} style={{ width: `${width}%` }} /></div>}
     </div>
   );
 }
@@ -248,7 +248,7 @@ function MonthlySummaryCard({
   const coverage = (expenseSummary ?? incomeSummary)?.coverageStatus ?? "fully_tracked";
   const scale = Math.max(Number(summary.income.amount ?? 0), Number(summary.expense.amount ?? 0));
   const percent = summary.incomeSpent.kind === "percent" ? Number.parseFloat(summary.incomeSpent.label) : 0;
-  const netTone = summary.net.amount === null ? "text-muted" : summary.net.amount.startsWith("-") ? "text-[#e6b6a1]" : "text-mint";
+  const netTone = summary.net.amount === null ? "text-muted" : summary.net.amount.startsWith("-") ? "text-clay" : "text-mint";
   const missing = summary.missingRateCount;
   const currencies = unresolvedCurrencies === null ? null : currencyList(unresolvedCurrencies);
   const comparison = comparisonLines(totals, monthStart, currentMonthStart);
@@ -276,7 +276,7 @@ function MonthlySummaryCard({
       ) : (
         <>
           {(coverage !== "fully_tracked" || missing > 0) && (
-            <div className="-mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[12px] font-medium text-[#e2d2a3]">
+            <div className="-mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[12px] font-medium text-amber">
               {coverage === "partial_account_coverage" && <p>Partial account coverage.</p>}
               {coverage === "insufficient_history" && <p>Insufficient tracking history.</p>}
               {missing > 0 && <p>{missing} {missing === 1 ? "rate" : "rates"} missing</p>}
@@ -290,12 +290,12 @@ function MonthlySummaryCard({
           </div>
           <dl className="grid gap-4">
             <MetricRow barClassName="bg-mint" icon="down-left" iconClassName="text-mint" label="Income" value={figureText(summary.income.amount)} width={barWidth(summary.income.amount, scale)} />
-            <MetricRow barClassName="bg-[#dfb49f]" icon="up-right" iconClassName="text-[#dfb49f]" label="Expenses" value={figureText(summary.expense.amount)} width={barWidth(summary.expense.amount, scale)} />
+            <MetricRow barClassName="bg-peach" icon="up-right" iconClassName="text-peach" label="Expenses" value={figureText(summary.expense.amount)} width={barWidth(summary.expense.amount, scale)} />
             {summary.incomeSpent.kind !== "hidden" && (
               <MetricRow
                 barClassName={percentTone(percent)}
                 icon="percent"
-                iconClassName={percent > 100 ? "text-[#df8580]" : percent > 80 ? "text-[#dfaa71]" : "text-mint"}
+                iconClassName={percent > 100 ? "text-rose" : percent > 80 ? "text-apricot" : "text-mint"}
                 label="Income spent"
                 showBar={summary.incomeSpent.kind === "percent"}
                 value={summary.incomeSpent.kind === "percent" ? summary.incomeSpent.label : "—"}

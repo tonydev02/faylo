@@ -7,7 +7,7 @@ export function AccountShareBar({ percent }: { percent: string | null }) {
   const hidden = useAmountsHidden();
   const width = hidden || percent === null ? 0 : Math.min(100, Math.max(0, Number(percent)));
   return (
-    <span aria-hidden="true" className="block h-[7px] min-w-0 flex-1 overflow-hidden rounded-full bg-[#303230]">
+    <span aria-hidden="true" className="block h-[7px] min-w-0 flex-1 overflow-hidden rounded-full bg-meter">
       <span className="block h-full rounded-full bg-mint" style={{ width: `${width}%` }} />
     </span>
   );

@@ -13,7 +13,7 @@ export function BudgetBar({ label, fillPercent, toneClass }: { label: string; fi
       aria-label={`${label} budget progress`}
       aria-valuemax={100}
       aria-valuemin={0}
-      className="mt-2 h-2 overflow-hidden rounded-full bg-[#333632]"
+      className="mt-2 h-2 overflow-hidden rounded-full bg-meter-alt"
       role="progressbar"
       {...valueProps}
     >

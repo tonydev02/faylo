@@ -38,8 +38,8 @@ function TableCell({ value }: { value: CashFlowSeriesValue }) {
   return (
     <>
       <span className="block"><Amount>{formatMoney(value.runningJpy, "JPY")}</Amount></span>
-      {incomplete && <span className="block text-[11px] leading-4 text-[#e2d2a3]">{incomplete}</span>}
-      {dayNote && <span className="block text-[11px] leading-4 text-[#e2d2a3]">{dayNote}</span>}
+      {incomplete && <span className="block text-[11px] leading-4 text-amber">{incomplete}</span>}
+      {dayNote && <span className="block text-[11px] leading-4 text-amber">{dayNote}</span>}
     </>
   );
 }
@@ -49,11 +49,11 @@ function ChartKey() {
   return (
     <div className="flex flex-wrap gap-x-5 gap-y-1 text-[12px] text-muted">
       <span className="inline-flex items-center gap-2">
-        <svg aria-hidden="true" className="size-3.5 shrink-0" viewBox="0 0 14 14"><circle cx="7" cy="7" fill="#171717" r="5" stroke="#e2d2a3" strokeWidth="1.8" /></svg>
+        <svg aria-hidden="true" className="size-3.5 shrink-0" viewBox="0 0 14 14"><circle cx="7" cy="7" fill="var(--color-surface)" r="5" stroke="var(--color-amber)" strokeWidth="1.8" /></svg>
         Rate missing
       </span>
       <span className="inline-flex items-center gap-2">
-        <svg aria-hidden="true" className="h-2 w-6 shrink-0" viewBox="0 0 24 8"><line stroke="#c6cbc8" strokeDasharray="5 4" strokeWidth="2.4" x1="0" x2="24" y1="4" y2="4" /></svg>
+        <svg aria-hidden="true" className="h-2 w-6 shrink-0" viewBox="0 0 24 8"><line stroke="var(--color-mist)" strokeDasharray="5 4" strokeWidth="2.4" x1="0" x2="24" y1="4" y2="4" /></svg>
         Running total incomplete
       </span>
     </div>
@@ -63,7 +63,7 @@ function ChartKey() {
 function MonthTotal({ color, divided, label, total }: { color: string; divided: boolean; label: string; total: CashFlowTotal }) {
   return (
     <div className={`min-w-0 ${divided ? "border-l border-border pl-4" : ""}`}>
-      <dt className="flex items-center gap-2 text-[13px] text-[#c6cbc8]">
+      <dt className="flex items-center gap-2 text-[13px] text-mist">
         <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
         {label}
       </dt>
@@ -72,7 +72,7 @@ function MonthTotal({ color, divided, label, total }: { color: string; divided: 
           ? <><span aria-hidden="true">—</span><span className="sr-only">{rateMissingLabel(total.unresolvedCount)}</span></>
           : <Amount>{formatMoney(total.resolvedJpy, "JPY")}</Amount>}
       </dd>
-      {total.unresolvedCount > 0 && <dd className="mt-1 text-[12px] text-[#e2d2a3]">{rateCountText(total.unresolvedCount)}</dd>}
+      {total.unresolvedCount > 0 && <dd className="mt-1 text-[12px] text-amber">{rateCountText(total.unresolvedCount)}</dd>}
     </div>
   );
 }
@@ -116,8 +116,8 @@ export function CashFlowCard({
     <section aria-labelledby="cash-flow-title" className={`${CARD} gap-4`}>
       {heading}
       <dl className="grid grid-cols-2 gap-4">
-        <MonthTotal color="#80c7a2" divided={false} label="Income" total={series.income} />
-        <MonthTotal color="#dfb49f" divided label="Expenses" total={series.expense} />
+        <MonthTotal color="var(--color-mint)" divided={false} label="Income" total={series.income} />
+        <MonthTotal color="var(--color-peach)" divided label="Expenses" total={series.expense} />
       </dl>
       <div className="min-w-0">
         <CashFlowChart days={series.days} monthName={monthName} shortMonth={shortMonth} todayIndex={todayIndex >= 0 ? todayIndex : null} />

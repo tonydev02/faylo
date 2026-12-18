@@ -118,7 +118,7 @@ export function AccountForm({ currencies, defaultDate }: { currencies: readonly 
       </div>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <button className="inline-flex min-h-12 items-center justify-center rounded-2xl bg-mint px-5 text-[14px] font-semibold text-canvas transition-colors hover:bg-[#a0d8b8] disabled:cursor-wait disabled:opacity-60" disabled={pending} type="submit">
+        <button className="inline-flex min-h-12 items-center justify-center rounded-2xl bg-mint px-5 text-[14px] font-semibold text-canvas transition-colors hover:bg-mint-hover disabled:cursor-wait disabled:opacity-60" disabled={pending} type="submit">
           {pending ? "Saving account…" : "Create account"}
         </button>
         <p aria-live="polite" className="text-[13px] text-muted">{pending ? "Saving your account securely." : "Your opening amount and account type cannot be edited later."}</p>

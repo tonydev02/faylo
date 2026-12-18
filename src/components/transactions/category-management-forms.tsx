@@ -50,7 +50,7 @@ export function CategoryCreateForm({
         </div>
       </div>
       <p className="text-[11px] leading-4 text-muted">Income and expense categories stay separate. Archiving leaves transaction history unchanged.</p>
-      <button className="inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-border bg-raised px-4 text-[13px] font-semibold text-ink transition-colors hover:bg-[#282828] disabled:opacity-60 sm:w-auto" disabled={pending} type="submit">{pending ? "Saving category…" : "Add category"}</button>
+      <button className="inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-border bg-raised px-4 text-[13px] font-semibold text-ink transition-colors hover:bg-raised-hover disabled:opacity-60 sm:w-auto" disabled={pending} type="submit">{pending ? "Saving category…" : "Add category"}</button>
     </form>
   );
 }
@@ -85,7 +85,7 @@ export function CategoryRow({
             <input name="returnScrollTop" type="hidden" value="0" />
             <label className="sr-only" htmlFor={`rename-category-${category.id}`}>Rename {category.name}</label>
             <input className="account-field-control min-h-11" defaultValue={category.name} id={`rename-category-${category.id}`} maxLength={120} name="name" required />
-            <button className="min-h-11 shrink-0 rounded-xl border border-border bg-raised px-4 text-[12px] font-medium text-ink hover:bg-[#282828] disabled:opacity-60" disabled={renamePending} type="submit">{renamePending ? "Saving…" : "Rename"}</button>
+            <button className="min-h-11 shrink-0 rounded-xl border border-border bg-raised px-4 text-[12px] font-medium text-ink hover:bg-raised-hover disabled:opacity-60" disabled={renamePending} type="submit">{renamePending ? "Saving…" : "Rename"}</button>
           </form>
           <form action={archiveAction} className="flex flex-col gap-2 sm:flex-row sm:items-center lg:justify-end" data-draft-guard="true" data-draft-submit="true">
             {archiveState.message && <p className="account-form-message sm:basis-full" role="alert">{archiveState.message}</p>}
@@ -96,7 +96,7 @@ export function CategoryRow({
               <input className="account-checkbox" name="confirmArchive" required type="checkbox" value="on" />
               Archive
             </label>
-            <button className="min-h-11 shrink-0 rounded-xl border border-[#633f3f] bg-[#251919] px-4 text-[12px] font-medium text-[#f2c5c5] hover:bg-[#382222] disabled:opacity-60" disabled={archivePending} type="submit">{archivePending ? "Archiving…" : "Archive"}</button>
+            <button className="min-h-11 shrink-0 rounded-xl border border-danger-line bg-danger-surface px-4 text-[12px] font-medium text-danger-ink hover:bg-danger-hover disabled:opacity-60" disabled={archivePending} type="submit">{archivePending ? "Archiving…" : "Archive"}</button>
           </form>
         </div>
       )}

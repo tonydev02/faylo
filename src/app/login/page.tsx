@@ -91,7 +91,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
 
         {access.status === "forbidden" ? (
           <form action={signOut} className="mt-7">
-            <button className="inline-flex min-h-12 w-full items-center justify-center rounded-2xl border border-border bg-raised px-5 text-[14px] font-medium text-ink transition-colors hover:bg-[#282828]" type="submit">
+            <button className="inline-flex min-h-12 w-full items-center justify-center rounded-2xl border border-border bg-raised px-5 text-[14px] font-medium text-ink transition-colors hover:bg-raised-hover" type="submit">
               Sign out to switch accounts
             </button>
           </form>
@@ -99,7 +99,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
           <form action={signInWithGoogle} className="mt-7">
             <input name="next" type="hidden" value={returnPath} />
             <button
-              className="inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-2xl bg-forest px-5 text-[14px] font-medium text-ink transition-colors hover:bg-[#205c45] disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-2xl bg-forest px-5 text-[14px] font-medium text-ink transition-colors hover:bg-forest-hover disabled:cursor-not-allowed disabled:opacity-50"
               disabled={!oauthConfigured}
               type="submit"
             >

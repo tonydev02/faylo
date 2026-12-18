@@ -19,7 +19,7 @@ function signedPercent(percent: string): string {
 function ChangeLine({ line }: { line: TrackedAssetLine }) {
   if (line.change === null) return null;
   const { jpy, percent } = line.change;
-  const tone = jpy.startsWith("-") ? "text-[#dfb49f]" : jpy === "0" ? "text-muted" : "text-mint";
+  const tone = jpy.startsWith("-") ? "text-peach" : jpy === "0" ? "text-muted" : "text-mint";
   return (
     <p className={`mt-1 text-[15px] font-medium tabular-nums ${tone}`}>
       <Amount>{formatSignedAmount(jpy, "JPY")}</Amount>

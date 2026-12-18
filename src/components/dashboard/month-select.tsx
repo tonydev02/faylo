@@ -11,7 +11,7 @@ export function MonthSelect({ value, options }: { value: string; options: MonthO
       <label className="sr-only" htmlFor="dashboard-month">Reporting month</label>
       <span className="relative inline-flex">
         <select
-          className="h-11 appearance-none rounded-[8px] border border-border bg-raised pl-3 pr-9 text-[14px] font-medium text-ink transition-colors hover:bg-[#292929] focus-visible:outline-2 focus-visible:outline-mint"
+          className="h-11 appearance-none rounded-[8px] border border-border bg-raised pl-3 pr-9 text-[14px] font-medium text-ink transition-colors hover:bg-border focus-visible:outline-2 focus-visible:outline-mint"
           defaultValue={value}
           id="dashboard-month"
           name="month"

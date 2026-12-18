@@ -10,8 +10,8 @@ import { allocationBarWidths, type AllocationSegment, type TrackedAssetsView } f
 const CARD = "flex h-full min-w-0 flex-col rounded-[12px] border border-border bg-surface p-4 sm:p-6";
 const TITLE = "text-[19px] font-semibold leading-tight tracking-[-0.025em] text-ink";
 // Allocation colours from the Faylo-Polished mockup.
-const SEGMENT_COLORS = ["#81c6a3", "#448669", "#dfb49f"];
-const OTHER_COLOR = "#909e98";
+const SEGMENT_COLORS = ["var(--color-mint-soft)", "var(--color-pine)", "var(--color-peach)"];
+const OTHER_COLOR = "var(--color-slate)";
 
 function segmentColor(index: number, segment: AllocationSegment): string {
   return segment.kind === "other" ? OTHER_COLOR : SEGMENT_COLORS[index] ?? OTHER_COLOR;
@@ -23,7 +23,7 @@ function segmentName(segment: AllocationSegment): string {
 
 function ExclusionLine({ view }: { view: TrackedAssetsView }) {
   return (
-    <p className="mt-2 text-[12px] leading-5 text-[#e2d2a3]">
+    <p className="mt-2 text-[12px] leading-5 text-amber">
       Excludes{" "}
       {view.exclusions.map((exclusion, index) => (
         <span key={exclusion.currencyCode}>

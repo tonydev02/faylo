@@ -30,6 +30,9 @@
 - Retain the responsive shell and core layout where practical. R1.2 (#61) is the exception for the Dashboard and shell, which follow the approved Faylo-Polished mockup; other pages keep their layouts and take only the new font and colours until each has its own mockup.
 - Review screenshots at 390px phone and 1440px desktop before merging. The black background / neutral cards hierarchy must be obvious at both sizes.
 
+### Dashboard palette tokens (R1.2, #61)
+Every colour in `src/components` and `src/lib` is a named token from `src/app/globals.css` (`@theme inline`), so there are no inline hex values outside the theme. Tokens: `mint-hover` `#A0D8B8`, `mint-soft` `#81C6A3`, `forest-hover` `#205C45`, `amber` `#E2D2A3` (rate missing, flags), `peach` `#DFB49F` (expenses), `clay` `#E6B6A1` (negative and incomplete text), `rose` `#DF8580` (over budget), `apricot` `#DFAA71` (near budget), `mist` `#C6CBC8`, `fog` `#D5D9D6`, `sage` `#B4C7BB`, `moss` `#418469`, `pine` `#448669`, `slate` `#909E98`, `stone` `#68746E`, `haze` `#ADBAAF`, `ash` `#8C948D`, `track` `#262826`, `meter` `#303230`, `meter-alt` `#333632`, `grid` `#383A39`, `axis` `#4A4D4B`, `tooltip` `#101211`, `tooltip-border` `#414843`, `chip-neutral` `#272A29`, `chip-neutral-ink` `#C4CBC8`, `chip-sage` `#222B27`, `chip-sage-ink` `#BED8CA`, `chip-mint` `#1B3429`, `raised-hover` `#282828`, `white` `#FFFFFF`, and `danger-line` `#633F3F`, `danger-surface` `#251919`, `danger-hover` `#382222`, `danger-ink` `#F2C5C5` for destructive actions. Use the token name (`text-amber`, `bg-surface`) in classes, and `var(--color-*)` in SVG attributes and JS style values.
+
 ## Typography
 
 - **Font:** Host Grotesk, loaded at build time through `next/font` and served from Faylo's own server (R1.2, #61).
