@@ -39,6 +39,8 @@ for (const testArguments of testRuns) {
     APP_URL: APP_ORIGIN,
     // Specs that run psql in the database container must use the guarded project, never a default name.
     FAYLO_DB_CONTAINER: dbContainer,
+    // Browser tests must not depend on live exchange rates: the Dashboard uses cached rates only.
+    FAYLO_FX_PROVIDER_REFRESH: "disabled",
   };
   const needsTransactionFailureProxy = testArguments.some((argument) => argument.endsWith("issue-40-transaction-error.spec.mjs"));
   if (needsTransactionFailureProxy) env.FAYLO_BROWSER_PROXY_URL = "http://127.0.0.1:55321";

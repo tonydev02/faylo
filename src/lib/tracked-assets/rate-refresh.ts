@@ -13,6 +13,8 @@ export async function loadTrackedAssetRates(input: {
   try {
     const supabase = await createSupabaseServerClient();
     return await refreshTrackedAssetRates(input, {
+      // FAYLO_FX_PROVIDER_REFRESH=disabled is set by the browser runner and review captures so tests never call Frankfurter.
+      refreshEnabled: process.env.FAYLO_FX_PROVIDER_REFRESH !== "disabled",
       readLatestCachedRates: async (currencyCodes) => {
         const { data, error } = await supabase.rpc("get_latest_reporting_fx_rates", { p_base_currencies: [...currencyCodes] });
         if (error) throw error;

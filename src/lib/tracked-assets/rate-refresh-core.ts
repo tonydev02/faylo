@@ -21,6 +21,8 @@ export type RateRefreshDependencies = {
   lookupRate?: typeof lookupFrankfurterRate;
   budgetMs?: number;
   createBudgetSignal?: (milliseconds: number) => AbortSignal;
+  // False serves cached rates only: no claim and no provider request. Browser tests and review captures use it.
+  refreshEnabled?: boolean;
 };
 
 export type RateRefreshInput = {
@@ -104,6 +106,7 @@ export async function refreshTrackedAssetRates(input: RateRefreshInput, deps: Ra
 
   const resolveOne = async (code: string): Promise<TrackedAssetRateInput | null> => {
     const cached = latest.get(code);
+    if (deps.refreshEnabled === false) return fallback(code);
     if (cached && fetchedOnOwnerDate(cached.fetchedAt, input.timezone, input.today)) return fallback(code);
 
     // The claim is taken before the request, so a failed or slow request is not retried until the next owner-local day.

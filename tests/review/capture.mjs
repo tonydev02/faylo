@@ -73,6 +73,8 @@ function startApp(apiUrl, publishableKey) {
       SUPABASE_OWNER_USER_ID: REVIEW_OWNER_ID,
       APP_URL: APP_ORIGIN,
       FAYLO_BROWSER_TEST: "1",
+      // Captures use the seeded synthetic rates only and never call the live provider.
+      FAYLO_FX_PROVIDER_REFRESH: "disabled",
     },
   });
 }

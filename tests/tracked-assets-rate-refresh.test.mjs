@@ -207,3 +207,15 @@ test("JPY is never requested and duplicate or malformed codes are ignored", asyn
   assert.deepEqual(calls.find(([name]) => name === "read"), ["read", ["USD"]]);
   assert.equal(rates.length, 1);
 });
+
+test("with the provider refresh disabled, only cached rates are read and no claim or request is made", async () => {
+  const transport = answeringFetch(frankfurterBody("153.2"));
+  const { deps, calls } = dependencies({ latest: [cachedUsd()], fetch: transport });
+  deps.refreshEnabled = false;
+
+  const rates = await refreshTrackedAssetRates({ currencyCodes: ["USD", "EUR"], today: TODAY, timezone: TIMEZONE }, deps);
+
+  assert.deepEqual(rates, [{ currencyCode: "USD", rate: "150.1", effectiveOn: "2026-12-15" }]);
+  assert.deepEqual(calls.filter(([name]) => name === "claim"), []);
+  assert.deepEqual(transport.urls, []);
+});
