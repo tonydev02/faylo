@@ -68,8 +68,9 @@ export function summarizeMonthlyCashFlow(
   let incomeSpent: IncomeSpent;
   if (income.complete && income.amount === "0") {
     incomeSpent = { kind: "hidden" };
-  } else if (incomeTotals.resolvedJpyTotal === null || incomeTotals.resolvedJpyTotal === "0") {
-    // No usable income to divide by: income is unresolved, or only zero-value conversions resolved while some are missing.
+  } else if (incomeTotals.resolvedJpyTotal === null || incomeTotals.resolvedJpyTotal === "0" || expense.amount === null) {
+    // Unknown share: no usable income to divide by (income unresolved, or only zero-value conversions resolved while
+    // some are missing), or no expense has converted, so the expense side is unknown and never a 0.00% share.
     incomeSpent = { kind: "unavailable" };
   } else {
     incomeSpent = {

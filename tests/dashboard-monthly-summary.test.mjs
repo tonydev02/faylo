@@ -145,3 +145,9 @@ test("net is unknown whenever either side is fully unknown, and a partial side k
   const partialExpense = summarizeMonthlyCashFlow(complete("425000", 1), { resolvedJpyTotal: "1000", includedCount: 2, unresolvedCount: 1 });
   assert.deepEqual(partialExpense.net, { amount: "424000", complete: false });
 });
+
+test("income spent is unavailable when no expense has converted, never 0.00%", () => {
+  const summary = summarizeMonthlyCashFlow(complete("425000", 1), { resolvedJpyTotal: null, includedCount: 1, unresolvedCount: 1 });
+  assert.deepEqual(summary.expense, { amount: null, complete: false });
+  assert.deepEqual(summary.incomeSpent, { kind: "unavailable" }, "a fully unknown expense side is unknown, not a zero share");
+});
