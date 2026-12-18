@@ -161,19 +161,6 @@ export function TrackedAssetsLine({ line, exclusions }: { line: TrackedAssetLine
         )}
       </p>
 
-      {exclusions.length > 0 && (
-        <p className="mt-2 text-[12px] leading-5 text-[#e2d2a3]">
-          Excludes{" "}
-          {exclusions.map((exclusion, index) => (
-            <span key={exclusion.currencyCode}>
-              {index > 0 && ", "}
-              <Amount>{formatMoney(exclusion.nativeAmount, exclusion.currencyCode)}</Amount>
-            </span>
-          ))}
-          {" "}· rate missing
-        </p>
-      )}
-
       <table className="sr-only">
         <caption>Tracked assets by day, {windowName}, at today&apos;s rates{excludedCodes ? `, excludes ${excludedCodes} (rate missing)` : ""}</caption>
         <thead>
