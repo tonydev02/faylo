@@ -104,7 +104,7 @@ test("the scenario has the required accounts, one missing rate and one card sett
   const currencies = new Set(scenario.accounts.filter((account) => account.kind !== "investment").map((account) => `${account.kind}:${account.currency}`));
   for (const required of ["bank:JPY", "cash:JPY", "cash:USD", "cash:VND"]) assert.ok(currencies.has(required), `missing ${required}`);
   assert.ok(scenario.accounts.some((account) => account.kind === "investment"), "an investment account is required");
-  assert.ok(scenario.accounts.some((account) => account.kind !== "investment" && account.includeInAssets === false), "an excluded Other account is required");
+  assert.ok(scenario.accounts.some((account) => account.kind !== "investment" && account.includeInAssets === false), "an excluded cash account (Old wallet) is required");
 
   const unresolved = scenario.transactions.filter((transaction) => transaction.fx?.status === "unavailable");
   assert.equal(unresolved.length, 1);
@@ -118,4 +118,39 @@ test("the scenario has the required accounts, one missing rate and one card sett
   const contributions = scenario.transactions.filter((transaction) => transaction.kind === "transfer");
   assert.equal(contributions.length, 1);
   assert.equal(contributions[0].amount, "150000");
+});
+
+test("foreign-currency cash accounts are sized like the mockup's visible allocation segments", () => {
+  const scenario = buildReviewScenario("2026-12-18");
+  const travel = scenario.accounts.find((account) => account.key === "travel");
+  const hanoi = scenario.accounts.find((account) => account.key === "hanoi");
+  assert.equal(travel.currency, "USD");
+  assert.equal(travel.openingBalance, "2500.00");
+  assert.equal(hanoi.currency, "VND");
+  assert.equal(hanoi.openingBalance, "30000000");
+});
+
+test("the five most recent activity rows include one income row, as in the mockup", () => {
+  const scenario = buildReviewScenario("2026-12-18");
+  const latestFive = [...scenario.transactions]
+    .sort((a, b) => b.occurredOn.localeCompare(a.occurredOn))
+    .slice(0, 5);
+  assert.ok(latestFive.some((transaction) => transaction.kind === "income"), "no income row in the latest five");
+});
+
+test("rate-cache seeds give USD and VND a fresh rate dated today, outside the monthly totals", () => {
+  const scenario = buildReviewScenario("2026-12-18");
+  const byCurrency = Object.fromEntries(scenario.rateSeeds.map((seed) => [seed.currency, seed]));
+  assert.deepEqual(Object.keys(byCurrency).sort(), ["USD", "VND"]);
+  for (const seed of scenario.rateSeeds) assert.equal(seed.effectiveOn, "2026-12-18");
+  assert.equal(byCurrency.USD.rate, "150.25");
+  assert.equal(byCurrency.VND.rate, "0.0059");
+
+  assert.equal(scenario.rateSeedTransactions.length, 2);
+  for (const seedTransaction of scenario.rateSeedTransactions) {
+    assert.equal(seedTransaction.voidReason.length > 0, true);
+    assert.equal(seedTransaction.occurredOn, "2026-12-18");
+    assert.equal(scenario.transactions.includes(seedTransaction), false, "seed transactions must not join the reported set");
+  }
+  assert.deepEqual(spendByCategory(scenario), MOCKUP_SPEND);
 });

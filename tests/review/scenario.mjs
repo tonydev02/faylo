@@ -49,13 +49,14 @@ export function buildReviewScenario(todayTokyo) {
   const dayOf = (firstOfMonth, day) => `${firstOfMonth.slice(0, 7)}-${pad(day)}`;
   const octoberDay = (day) => dayOf(trackedFrom, day);
   const earlierDay = (day) => dayOf(novemberStart, day);
+  const today = () => todayTokyo;
 
   const accounts = [
     { key: "everyday", name: "Everyday account", kind: "bank", currency: "JPY", openingBalance: "1250000", includeInAssets: true },
     { key: "savings", name: "Savings account", kind: "bank", currency: "JPY", openingBalance: "3800000", includeInAssets: true },
     { key: "wallet", name: "Wallet", kind: "cash", currency: "JPY", openingBalance: "150000", includeInAssets: true },
-    { key: "travel", name: "Travel wallet", kind: "cash", currency: "USD", openingBalance: "1250.00", includeInAssets: true },
-    { key: "hanoi", name: "Hanoi cash", kind: "cash", currency: "VND", openingBalance: "12000000", includeInAssets: true },
+    { key: "travel", name: "Travel wallet", kind: "cash", currency: "USD", openingBalance: "2500.00", includeInAssets: true },
+    { key: "hanoi", name: "Hanoi cash", kind: "cash", currency: "VND", openingBalance: "30000000", includeInAssets: true },
     { key: "brokerage", name: "Brokerage ledger", kind: "investment", currency: "JPY", openingBalance: "2000000", includeInAssets: false },
     { key: "old-wallet", name: "Old wallet", kind: "cash", currency: "JPY", openingBalance: "6000", includeInAssets: false },
   ].map((account) => ({ ...account, openingAsOf: trackedFrom }));
@@ -130,10 +131,10 @@ export function buildReviewScenario(todayTokyo) {
     expense({ occurredOn: earlierDay(9), amount: "58000", category: "Groceries", method: "everyday-debit", merchant: "Supermarket weekly", entryAccount: "everyday" }),
     expense({ occurredOn: earlierDay(7), amount: "21000", category: "Transport", method: "everyday-debit", merchant: "Rail and taxi", entryAccount: "everyday" }),
     expense({ occurredOn: earlierDay(14), amount: "62000", category: "Shopping", method: "everyday-debit", merchant: "Clothing and household", entryAccount: "everyday" }),
-    // Current month, up to today.
+    // Current month, up to today. The salary lands on the 16th so it is among the five latest rows.
     {
       kind: "income",
-      occurredOn: onDay(3),
+      occurredOn: onDay(16),
       amount: "425000",
       currency: "JPY",
       category: "Salary",
@@ -198,5 +199,36 @@ export function buildReviewScenario(todayTokyo) {
     },
   ];
 
-  return { monthStart, accounts, categories, paymentMethods, budgets, transactions };
+  // Deterministic synthetic latest rates, dated today. They seed the owner's FX rate cache through
+  // record_transaction_reporting_fx_snapshot, so no capture ever calls the live provider. Each seed
+  // rides on a voided transaction, so it never counts in any reporting total.
+  const rateSeedTransactions = [
+    {
+      kind: "expense",
+      occurredOn: today(),
+      amount: "1.00",
+      currency: "USD",
+      category: "Shopping",
+      paymentMethod: null,
+      merchant: "Rate cache seed (USD)",
+      fx: { status: "resolved", source: "frankfurter_blended", rate: "150.25", effectiveOn: today(), jpyAmount: "150" },
+      entries: [],
+      voidReason: "Synthetic fixture: seeds the USD to JPY rate cache; voided so it never counts in reporting.",
+    },
+    {
+      kind: "expense",
+      occurredOn: today(),
+      amount: "1000",
+      currency: "VND",
+      category: "Shopping",
+      paymentMethod: null,
+      merchant: "Rate cache seed (VND)",
+      fx: { status: "resolved", source: "frankfurter_blended", rate: "0.0059", effectiveOn: today(), jpyAmount: "6" },
+      entries: [],
+      voidReason: "Synthetic fixture: seeds the VND to JPY rate cache; voided so it never counts in reporting.",
+    },
+  ];
+  const rateSeeds = rateSeedTransactions.map((seed) => ({ currency: seed.currency, rate: seed.fx.rate, effectiveOn: seed.fx.effectiveOn }));
+
+  return { monthStart, accounts, categories, paymentMethods, budgets, transactions, rateSeeds, rateSeedTransactions };
 }
