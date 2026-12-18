@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { CashFlowChart } from "@/components/dashboard/cash-flow-chart";
+import { Amount } from "@/components/dashboard/amount-visibility";
 import { formatMoney } from "@/lib/accounts/money";
 import {
   buildDailyCashFlow,
@@ -36,7 +37,7 @@ function TableCell({ value }: { value: CashFlowSeriesValue }) {
   const dayNote = dayUnresolvedNote(value);
   return (
     <>
-      <span className="block">{formatMoney(value.runningJpy, "JPY")}</span>
+      <span className="block"><Amount>{formatMoney(value.runningJpy, "JPY")}</Amount></span>
       {incomplete && <span className="block text-[11px] leading-4 text-[#e2d2a3]">{incomplete}</span>}
       {dayNote && <span className="block text-[11px] leading-4 text-[#e2d2a3]">{dayNote}</span>}
     </>
@@ -66,7 +67,7 @@ function MonthTotal({ color, divided, label, total }: { color: string; divided: 
         <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
         {label}
       </dt>
-      <dd className="mt-1 whitespace-nowrap text-[20px] font-medium tabular-nums text-ink sm:text-[24px]">{formatMoney(total.resolvedJpy, "JPY")}</dd>
+      <dd className="mt-1 whitespace-nowrap text-[20px] font-medium tabular-nums text-ink sm:text-[24px]"><Amount>{formatMoney(total.resolvedJpy, "JPY")}</Amount></dd>
       {total.unresolvedCount > 0 && <dd className="mt-1 text-[12px] text-[#e2d2a3]">{rateCountText(total.unresolvedCount)}</dd>}
     </div>
   );

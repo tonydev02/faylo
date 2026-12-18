@@ -16,6 +16,7 @@ This schema implements the financial tables and RPCs for account balance project
 | `transaction_corrections` | Immutable owner-scoped audit linkage from a voided original transaction to its posted replacement, including the correction reason. |
 | `fx_rate_cache` | Owner-scoped cache of exact Frankfurter v2 observations and provider provenance for requested currency pairs/dates. |
 | `transaction_reporting_fx_snapshots` | Owner-scoped, append-only JPY reporting conversions and manual revision audit for transactions. |
+| `fx_rate_refresh_claims` | Owner-scoped daily claim per foreign currency taken before a Frankfurter refresh, so the Tracked Assets rate is requested at most once per currency per owner-local day (R1.2, #68). Read-only to clients; written by `claim_daily_fx_rate_refresh`. |
 
 Every user-owned row references `auth.users`. Composite `(user_id, id)` foreign keys prevent cross-owner account, category, payment-method, transaction, and entry references. Foreign keys restrict deletion of referenced financial records; no cascade can silently erase a posted event.
 
@@ -63,6 +64,14 @@ Future-effective conversions remain pending until eligible. Missing, stale, malf
 When a `pending_future` event reaches its Tokyo economic date, opening its transaction detail runs the on-demand resolver; eligible unresolved/unavailable events can be retried from that page. Resolution appends an audited snapshot revision. There is no scheduled worker or hosted FX job.
 
 The FX cache and snapshot history are owner-scoped under forced RLS. Authenticated users can read only their own records; writes and revision logic go through owner-checked RPCs. JPY reporting is presentation/reporting data only: account balances, transfers, and investment values remain in their native currencies.
+
+### Tracked Assets FX (R1.2, #68)
+
+The Dashboard's Tracked Assets total uses one latest daily rate per foreign currency. It is separate from the transaction snapshot resolver. On each Dashboard load the app reads the newest cached rate per currency (`get_latest_reporting_fx_rates`). A cache entry fetched on the owner's local day is used as is. Otherwise `claim_daily_fx_rate_refresh` takes that day's claim for the currency. The claim is owner-scoped under RLS and must be within one day of the database date. Only a successful claim sends one Frankfurter request, with a single attempt and no retry, and `record_fx_rate_observations` stores its seven-day window.
+
+The refresh shares a 1.5-second budget and runs alongside the other Dashboard queries. A failed, timed-out or unclaimed refresh falls back to the last cached rate, and the card shows that rate's date. A rate more than seven calendar days before today in the owner's timezone is still used and marked stale. Only a missing rate excludes an amount. This differs from the transaction snapshot rule, which rejects a quote more than seven days old.
+
+Browser runs and review captures set `FAYLO_FX_PROVIDER_REFRESH=disabled`, so they read cached rates only and never call Frankfurter.
 
 ## Account balance projection
 
@@ -146,6 +155,8 @@ FAYLO_SUPABASE_WORKDIR=.supabase-isolated npm run test:browser
 npm run test:stack:stop                       # stops faylo-test only and removes its volumes
 ```
 
+The browser runner and the review capture set `FAYLO_FX_PROVIDER_REFRESH=disabled`, so the Dashboard's Tracked assets total uses cached rates only and never calls Frankfurter during tests; the review scenario's seeded rates supply the captured rates.
+
 The isolated commands refuse any workdir whose `supabase/config.toml` is not `faylo-test`. Do not add `FAYLO_SUPABASE_WORKDIR` to CI, and do not use `--linked` with any of these commands.
 
 ### Review captures (`npm run review:capture`)
@@ -170,7 +181,7 @@ Issue #9 browser regressions cover authenticated budgets, month coverage, transa
 
 The test suite verifies provider-response parsing, transaction posting, and FX snapshot storage separately; it does not exercise the complete `post_transaction` → automatic resolver → Frankfurter HTTP lookup → snapshot persistence path. Deterministic end-to-end coverage would require provider transport injection or external HTTP interception in the Next.js server test process, so this issue records the gap rather than adding test-only networking infrastructure.
 
-The pgTAP suite uses only synthetic Auth identities and financial values inside a rolled-back transaction. It covers RLS for owner, non-owner, and anonymous roles; cross-owner FKs; exact JPY/VND/USD values and text-returning balances; before/on/after opening-date boundaries in the configured timezone; posted, voided, corrected, and future-effective account entries; account creation, rename, asset inclusion, archive, deletion of unused active and archived accounts, and rejection of deletion with linked methods or posted/voided entries; owner-only deletion and foreign-key protection when a dependency appears after preflight; retry conflicts, payment-method/account mismatch, archived accounts and methods, category/payment semantics; cash/debit, credit-card, and unassigned posting; cross-month card purchases and settlements, exact-once account debits, card-settlement history, required active owner-owned credit-card methods, rejection of missing/archived/non-credit-card/foreign-owner methods and currency mismatches, voided settlement balance restoration without spending changes; same- and cross-currency transfers, atomic rollback on a failed transfer leg, investment-account movements, signed reasoned adjustments, transfer/adjustment history and audit search, voided balance reversal, correction rollback/audit/idempotency; native-currency monthly totals, filtered transaction history, standalone voiding, and authorization. Issue 8 FX pgTAP assertions cover exact JPY rounding, owner isolation, actual effective dates, stale/future rejection, cache/snapshot idempotency, manual revision audit and precedence, unchanged native amounts, and future-event exclusion from today's JPY subtotal and unresolved count.
+The pgTAP suite uses only synthetic Auth identities and financial values inside a rolled-back transaction. It covers RLS for owner, non-owner, and anonymous roles; cross-owner FKs; exact JPY/VND/USD values and text-returning balances; before/on/after opening-date boundaries in the configured timezone; posted, voided, corrected, and future-effective account entries; account creation, rename, asset inclusion, archive, deletion of unused active and archived accounts, and rejection of deletion with linked methods or posted/voided entries; owner-only deletion and foreign-key protection when a dependency appears after preflight; retry conflicts, payment-method/account mismatch, archived accounts and methods, category/payment semantics; cash/debit, credit-card, and unassigned posting; cross-month card purchases and settlements, exact-once account debits, card-settlement history, required active owner-owned credit-card methods, rejection of missing/archived/non-credit-card/foreign-owner methods and currency mismatches, voided settlement balance restoration without spending changes; same- and cross-currency transfers, atomic rollback on a failed transfer leg, investment-account movements, signed reasoned adjustments, transfer/adjustment history and audit search, voided balance reversal, correction rollback/audit/idempotency; native-currency monthly totals, filtered transaction history, standalone voiding, and authorization. Tracked Assets FX pgTAP assertions (R1.2, #68) cover the once-per-day claim, RLS and owner isolation on `fx_rate_refresh_claims`, exact seven-day window validation, positive rates, JPY and malformed-code rejection, latest-rate selection and anonymous or non-owner refusal. Issue 8 FX pgTAP assertions cover exact JPY rounding, owner isolation, actual effective dates, stale/future rejection, cache/snapshot idempotency, manual revision audit and precedence, unchanged native amounts, and future-event exclusion from today's JPY subtotal and unresolved count.
 
 ## Safe hosted deployment process
 

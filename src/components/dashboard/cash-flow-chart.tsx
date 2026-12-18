@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { Amount, useAmountsHidden } from "@/components/dashboard/amount-visibility";
 import { formatMoney } from "@/lib/accounts/money";
 import { dayUnresolvedNote, runningIncompleteNote, type CashFlowDay, type CashFlowSeriesValue } from "@/lib/dashboard/cash-flow";
 
@@ -34,9 +35,15 @@ function compactYen(value: number): string {
   return `¥${value}`;
 }
 
-function readoutLines(value: CashFlowSeriesValue): string[] {
-  return [formatMoney(value.runningJpy, "JPY"), runningIncompleteNote(value), dayUnresolvedNote(value)]
-    .filter((line): line is string => line !== null);
+// The running figure is an amount; the notes never contain one, so they stay visible while amounts are hidden.
+function ReadoutValue({ value }: { value: CashFlowSeriesValue }) {
+  const notes = [runningIncompleteNote(value), dayUnresolvedNote(value)].filter((note): note is string => note !== null);
+  return (
+    <>
+      <Amount>{formatMoney(value.runningJpy, "JPY")}</Amount>
+      {notes.map((note) => <span key={note}> · {note}</span>)}
+    </>
+  );
 }
 
 export type CashFlowChartProps = {
@@ -50,6 +57,7 @@ export function CashFlowChart({ days, todayIndex, monthName, shortMonth }: CashF
   const containerRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(DEFAULT_WIDTH);
   const [active, setActive] = useState<number | null>(null);
+  const amountsHidden = useAmountsHidden();
 
   useEffect(() => {
     const element = containerRef.current;
@@ -105,6 +113,8 @@ export function CashFlowChart({ days, todayIndex, monthName, shortMonth }: CashF
     lastIndex,
   ];
   const yTicks = [1, 2, 3, 4].map((multiple) => multiple * step);
+  // Axis labels are SVG text, so while amounts are hidden they show the mask instead of a figure (or nothing).
+  const axisLabel = (value: number) => (amountsHidden ? "••••" : compactYen(value));
 
   const indexAt = (clientX: number, left: number) => {
     const ratio = (clientX - left - plotLeft) / (plotRight - plotLeft);
@@ -159,11 +169,11 @@ export function CashFlowChart({ days, todayIndex, monthName, shortMonth }: CashF
         {yTicks.map((value) => (
           <g key={value}>
             <line stroke="#383a39" strokeDasharray="3 5" x1={plotLeft} x2={plotRight} y1={y(value)} y2={y(value)} />
-            <text fill="#a3aaa6" fontSize="12" textAnchor="end" x={plotLeft - 8} y={y(value) + 4}>{compactYen(value)}</text>
+            <text fill="#a3aaa6" fontSize="12" textAnchor="end" x={plotLeft - 8} y={y(value) + 4}>{axisLabel(value)}</text>
           </g>
         ))}
         <line stroke="#4a4d4b" x1={plotLeft} x2={plotRight} y1={plotBottom} y2={plotBottom} />
-        <text fill="#a3aaa6" fontSize="12" textAnchor="end" x={plotLeft - 8} y={plotBottom + 4}>¥0</text>
+        <text fill="#a3aaa6" fontSize="12" textAnchor="end" x={plotLeft - 8} y={plotBottom + 4}>{axisLabel(0)}</text>
 
         {todayIndex !== null && (
           <g>
@@ -221,8 +231,8 @@ export function CashFlowChart({ days, todayIndex, monthName, shortMonth }: CashF
             style={{ left: inspectedRight ? inspectedLeft - 12 : inspectedLeft + 12, transform: inspectedRight ? "translateX(-100%)" : undefined }}
           >
             <p className="font-medium">{shortMonth} {inspected.day}{inspected.isToday ? " · today" : ""}</p>
-            <p><span className="text-mint">Income to date</span> {readoutLines(inspected.income).join(" · ")}</p>
-            <p><span className="text-[#dfb49f]">Expenses to date</span> {readoutLines(inspected.expense).join(" · ")}</p>
+            <p><span className="text-mint">Income to date</span> <ReadoutValue value={inspected.income} /></p>
+            <p><span className="text-[#dfb49f]">Expenses to date</span> <ReadoutValue value={inspected.expense} /></p>
           </div>
         )}
       </div>

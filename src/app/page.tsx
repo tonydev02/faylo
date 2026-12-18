@@ -1,11 +1,15 @@
+import { cookies } from "next/headers";
 import { DashboardView } from "@/components/dashboard/dashboard-view";
 import { monthEndDate } from "@/lib/dashboard/monthly-summary";
+import { AMOUNT_VISIBILITY_COOKIE, amountsHiddenFromCookie } from "@/lib/dashboard/amount-visibility-cookie";
 import { monthStartForTimezone, parseMonthParameter } from "@/lib/dashboard/presentation";
 import { listMonthlyCategorySpending, listMonthlyDailyCashFlow, listMonthlyDashboardTotals, listUnresolvedMonthlyCurrencies } from "@/lib/dashboard/repository";
 import { requireOwner } from "@/lib/auth/server";
 import { dateInTimezone } from "@/lib/transactions/presentation";
 import { getUserTimezone, listTransactionSetup, listTransactions, type TransactionFilters } from "@/lib/transactions/repository";
 import { tokyoDateToday } from "@/lib/transactions/fx-types";
+import { convertTrackedAssets } from "@/lib/tracked-assets/conversion.ts";
+import { loadTrackedAssetRates } from "@/lib/tracked-assets/rate-refresh";
 
 export const dynamic = "force-dynamic";
 
@@ -20,13 +24,30 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
   const params = await searchParams;
   const requestedMonth = typeof params.month === "string" ? params.month : undefined;
   const monthStart = parseMonthParameter(requestedMonth, currentMonthStart);
-  const [totalsResult, dailyResult, categoryResult, setupResult, historyResult] = await Promise.all([
+  const cookieStore = await cookies();
+  const amountsHidden = amountsHiddenFromCookie(cookieStore.get(AMOUNT_VISIBILITY_COOKIE)?.value);
+  const today = dateInTimezone(new Date(), timezone);
+  // Tracked Assets (#68) converts only included bank and cash balances, so only their currencies need a rate.
+  // The rate refresh waits only for the account setup it depends on and runs alongside the other queries.
+  const setupPromise = listTransactionSetup(owner.id);
+  const trackedRatesPromise = setupPromise.then((setup) => setup.ok ? loadTrackedAssetRates({
+    currencyCodes: setup.value.accounts
+      .filter((account) => account.status === "active" && account.includeInAssets && account.accountKind !== "investment")
+      .map((account) => account.currencyCode),
+    today,
+    timezone,
+  }) : []);
+  const [totalsResult, dailyResult, categoryResult, setupResult, historyResult, trackedRates] = await Promise.all([
     listMonthlyDashboardTotals(owner.id, monthStart, 6),
     listMonthlyDailyCashFlow(owner.id, monthStart),
     listMonthlyCategorySpending(owner.id, monthStart),
-    listTransactionSetup(owner.id),
+    setupPromise,
     listTransactions(owner.id, RECENT_ACTIVITY_FILTERS, 1),
+    trackedRatesPromise,
   ]);
+
+  const trackedAccounts = setupResult.ok ? setupResult.value.accounts : null;
+  const trackedAssets = trackedAccounts === null ? null : convertTrackedAssets({ accounts: trackedAccounts, rates: trackedRates, today });
 
   // Names of unresolved currencies are only needed when the month has an unresolved conversion.
   const monthHasUnresolved = totalsResult.ok && totalsResult.value.some((row) => row.monthStart === monthStart && row.unresolvedTransactionCount > 0);
@@ -36,16 +57,17 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
   // Month selection scopes monthly reports; this setup lookup returns the latest account projections.
   return <DashboardView
     accounts={setupResult.ok ? setupResult.value.accounts : null}
-    categories={setupResult.ok ? setupResult.value.categories : []}
+    trackedAssets={trackedAssets}
     categoryRows={categoryResult.ok ? categoryResult.value : null}
     currentMonthStart={currentMonthStart}
+    amountsHidden={amountsHidden}
     email={owner.email}
     monthStart={monthStart}
     monthlyTotals={totalsResult.ok ? totalsResult.value : null}
     dailyCashFlow={dailyResult.ok ? dailyResult.value : null}
     unresolvedCurrencies={unresolvedCurrencies}
     recentFxToday={tokyoDateToday()}
-    today={dateInTimezone(new Date(), timezone)}
+    today={today}
     recentTransactions={historyResult.ok ? historyResult.value.rows : null}
     timezone={timezone}
   />;
