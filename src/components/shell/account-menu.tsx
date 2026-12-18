@@ -32,7 +32,13 @@ export function AccountMenu() {
   }, [open]);
 
   return (
-    <div className="relative" ref={rootRef}>
+    <div
+      className="relative"
+      onBlur={(event) => {
+        if (!rootRef.current?.contains(event.relatedTarget as Node | null)) setOpen(false);
+      }}
+      ref={rootRef}
+    >
       <button
         aria-controls="account-menu"
         aria-expanded={open}
@@ -55,7 +61,7 @@ export function AccountMenu() {
             <Icon className="size-[18px] shrink-0 text-muted" name="settings" />
             Settings
           </Link>
-          <form action={signOut} data-discard-guard>
+          <form action={signOut} data-discard-guard data-draft-guard="true">
             <button className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-[14px] text-ink transition-colors hover:bg-raised" type="submit">
               <Icon className="size-[18px] shrink-0 text-muted" name="arrow" />
               Sign out

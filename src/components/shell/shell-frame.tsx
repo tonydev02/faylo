@@ -42,7 +42,7 @@ export function ShellFrame({
 
       <div className={`min-w-0 transition-[padding] duration-150 motion-reduce:transition-none ${expanded ? "lg:pl-[204px]" : "lg:pl-[88px]"}`}>
         {header}
-        <main id="main-content" tabIndex={-1} className="mx-auto min-h-[calc(100vh-64px)] max-w-[1440px] px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-7 sm:px-6 sm:pt-8 lg:px-8 lg:pb-16 lg:pt-10">
+        <main id="main-content" tabIndex={-1} className="mx-auto min-h-[calc(100vh-64px)] lg:min-h-[calc(100vh-68px)] max-w-[1440px] px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-7 sm:px-6 sm:pt-8 lg:px-8 lg:pb-16 lg:pt-10">
           {children}
         </main>
       </div>

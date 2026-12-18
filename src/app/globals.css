@@ -166,7 +166,7 @@ button:disabled {
 }
 
 .sidebar-link[aria-current="page"] {
-  background: #202020;
+  background: #174a39;
   color: #f1f3f2;
 }
 

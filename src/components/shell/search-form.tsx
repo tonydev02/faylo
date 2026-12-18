@@ -8,8 +8,12 @@ import { Icon } from "@/components/shell/icons";
 // Below sm the field collapses to an icon that opens the same form as a row under the header.
 const noopSubscribe = () => () => {};
 
+function readIsMac() {
+  return /Mac|iPhone|iPad/.test(navigator.platform);
+}
+
 function readShortcutLabel() {
-  return /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : "Ctrl K";
+  return readIsMac() ? "⌘ K" : "Ctrl K";
 }
 
 export function SearchForm() {
@@ -17,10 +21,12 @@ export function SearchForm() {
   const [focusRequest, setFocusRequest] = useState(0);
     const shortcutLabel = useSyncExternalStore(noopSubscribe, readShortcutLabel, () => "Ctrl K");
   const inputRef = useRef<HTMLInputElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (!isSearchShortcut(event)) return;
+      const dialogOpen = document.querySelector("dialog[open]") !== null;
+      if (!isSearchShortcut(event, { isMac: readIsMac(), dialogOpen })) return;
       event.preventDefault();
       setOpen(true);
       setFocusRequest((count) => count + 1);
@@ -39,11 +45,12 @@ export function SearchForm() {
   }
 
   return (
-    <div className="relative flex items-center lg:mr-auto">
+    <div className="flex items-center lg:mr-auto">
       <button
         aria-controls="header-search"
         aria-expanded={open}
         aria-label="Search transactions"
+        ref={toggleRef}
         className="inline-flex size-11 items-center justify-center rounded-xl border border-border text-muted transition-colors hover:bg-raised hover:text-ink sm:hidden"
         onClick={() => (open ? setOpen(false) : openSearch())}
         type="button"
@@ -70,7 +77,9 @@ export function SearchForm() {
             maxLength={120}
             name="q"
             onKeyDown={(event) => {
-              if (event.key === "Escape") setOpen(false);
+              if (event.key !== "Escape") return;
+              setOpen(false);
+              toggleRef.current?.focus();
             }}
             placeholder="Search transactions"
             ref={inputRef}

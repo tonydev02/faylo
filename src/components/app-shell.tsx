@@ -13,8 +13,8 @@ type AppSection = "overview" | "accounts" | "transactions" | "categories" | "set
 const navigationItems: { label: string; icon: IconName; href: string; section: AppSection }[] = [
   { label: "Dashboard", icon: "overview", href: "/", section: "overview" },
   { label: "Accounts", icon: "accounts", href: "/accounts", section: "accounts" },
-  { label: "Transactions", icon: "activity", href: "/transactions", section: "transactions" },
-  { label: "Categories", icon: "categories", href: "/categories", section: "categories" },
+  { label: "Transactions", icon: "transfer", href: "/transactions", section: "transactions" },
+  { label: "Categories", icon: "pie", href: "/categories", section: "categories" },
 ];
 
 function Brand() {
@@ -97,7 +97,7 @@ export function AppShell({
         brand={<Brand />}
         header={
           <header className="app-header sticky top-0 z-20 border-b border-border bg-chrome">
-            <div className="mx-auto flex h-16 max-w-[1440px] items-center gap-2 px-4 sm:px-6 lg:h-[68px] lg:gap-[18px] lg:px-8">
+            <div className="relative mx-auto flex h-16 max-w-[1440px] items-center gap-2 px-4 sm:px-6 lg:h-[68px] lg:gap-[18px] lg:px-8">
               <div className="mr-auto lg:hidden">
                 <Brand />
               </div>

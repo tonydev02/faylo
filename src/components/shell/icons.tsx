@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-export type IconName = "mark" | "overview" | "activity" | "accounts" | "categories" | "insights" | "settings" | "arrow" | "plus" | "shield" | "spark" | "search" | "user" | "sidebar";
+export type IconName = "mark" | "overview" | "activity" | "accounts" | "categories" | "insights" | "settings" | "arrow" | "plus" | "shield" | "spark" | "search" | "user" | "sidebar" | "transfer" | "pie";
 
 const iconPaths: Record<IconName, ReactNode> = {
   mark: (
@@ -70,6 +70,13 @@ const iconPaths: Record<IconName, ReactNode> = {
       <rect x="2.5" y="3.5" width="19" height="17" rx="3.25" />
       <path d="M8.5 4v16" />
       <path d="m13.5 9 3 3-3 3" />
+    </>
+  ),
+  transfer: <path d="M3.5 7.5h16.8l-4-4M20.5 16.5H3.7l4 4" />,
+  pie: (
+    <>
+      <path d="M10 3.3A8.9 8.9 0 1 0 20.7 14H10z" />
+      <path d="M14 3.25V10h6.75A8.95 8.95 0 0 0 14 3.25Z" />
     </>
   ),
   spark: (
