@@ -12,7 +12,6 @@
   --color-border: #292929;
   /* R1.2 (#61) dashboard palette: named tokens for every colour the Dashboard and its shared components use. */
   --color-mint-hover: #a0d8b8;
-  --color-mint-soft: #81c6a3;
   --color-forest-hover: #205c45;
   --color-amber: #e2d2a3;
   --color-peach: #dfb49f;
@@ -23,7 +22,6 @@
   --color-fog: #d5d9d6;
   --color-sage: #b4c7bb;
   --color-moss: #418469;
-  --color-pine: #448669;
   --color-slate: #909e98;
   --color-stone: #68746e;
   --color-haze: #adbaaf;
