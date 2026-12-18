@@ -228,7 +228,19 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   // No rates are cached in this fixture: USD and VND are excluded from the total, with their amounts stated.
   await expect(trackedAssets).toContainText("Excludes $2,500.00, ₫30,000,000 · rate missing");
   const accountsRegion = page.getByRole("region", { name: "Accounts" });
-  await expect(accountsRegion).toContainText("Contributions, not market value.");
+  await expect(accountsRegion.getByText("Investments · contributions, not market value", { exact: true })).toBeVisible();
+  // Accounts table (#69): Bank and Cash groups are disclosures; the USD and VND wallets have no rate, so Cash lists them as excluded.
+  await expect(accountsRegion.getByText("Bank · 1 account", { exact: true })).toBeVisible();
+  const cashGroup = accountsRegion.locator("details").filter({ hasText: "Cash · 2 accounts · 2 excluded" });
+  await expect(cashGroup).toBeVisible();
+  await expect(cashGroup).not.toHaveJSProperty("open", true);
+  await cashGroup.locator("summary").focus();
+  await page.keyboard.press("Enter");
+  await expect(cashGroup).toHaveJSProperty("open", true);
+  const travelRow = cashGroup.locator("li").filter({ hasText: "Travel wallet" });
+  await expect(travelRow).toContainText("$2,500.00");
+  await expect(travelRow).toContainText("—");
+  await expect(accountsRegion).toContainText("Tracked assets");
   const categoryPreview = page.getByRole("region", { name: "Spending by category" });
   await expect(categoryPreview.locator("ul > li")).toHaveCount(5);
   // The legend names each category; it is not a link (the mockup legend highlights, it does not navigate).
@@ -249,11 +261,11 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   await expect(todayRow).toHaveCount(1);
   await expect(todayRow).toContainText("¥425,000");
   await expect(todayRow).toContainText("¥563,460");
-  const summaryBox = await summary.boundingBox();
-  const spendingBox = await categoryPreview.boundingBox();
-  const chartBox = await chart.boundingBox();
-  const assetsBox = await trackedAssets.boundingBox();
-  assert.ok(summaryBox && spendingBox && chartBox && assetsBox);
+  // Measured in one pass: separate boundingBox calls can straddle a smooth scroll started by an earlier focus step.
+  const [summaryBox, spendingBox, chartBox, assetsBox] = await page.evaluate(() => ["monthly-summary-title", "category-spending-title", "cash-flow-title", "tracked-assets-title"].map((id) => {
+    const rect = document.querySelector(`[aria-labelledby="${id}"]`).getBoundingClientRect();
+    return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+  }));
   assert.ok(assetsBox.x < summaryBox.x, "tracked assets sit in the left desktop column beside the monthly summary");
   assert.ok(Math.abs(assetsBox.y - summaryBox.y) <= 1, "tracked assets and monthly summary share the first row");
   assert.ok(chartBox.y >= Math.max(assetsBox.y + assetsBox.height, summaryBox.y + summaryBox.height) - 1, "the cash flow card starts below the first row");
@@ -273,7 +285,7 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   await captureReview(page, "dashboard-populated-desktop");
   // Hidden amounts (R1.2, #68): with the eye toggle hidden, the month cards show no amounts or percentages.
   await page.getByRole("region", { name: "Tracked assets" }).getByRole("button", { name: "Hide amounts" }).click();
-  for (const name of ["Spending by category", "Budget progress", "Recent activity", "Cash flow"]) {
+  for (const name of ["Spending by category", "Budget progress", "Recent activity", "Cash flow", "Accounts"]) {
     const card = page.getByRole("region", { name, exact: true });
     await expect(card.getByText("Amount hidden").first()).toBeAttached();
     assert.doesNotMatch(await card.innerText(), /[¥₫$]\s?\d|\d%/, `${name} shows no amount while hidden`);
