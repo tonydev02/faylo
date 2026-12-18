@@ -91,7 +91,7 @@ export function RecentActivityCard({
                     <span className="min-w-0">
                       <span className="block break-words text-[14px] font-medium leading-5 text-ink">{recentTitle(record)}</span>
                       <span className="mt-0.5 block break-words text-[12px] leading-4 text-muted">{activityDateLabel(record.occurredOn, recentFxToday)} · {recentCategory(record)}</span>
-                      {reportingFx && <span className="mt-1 block break-words text-[10px] leading-4 text-muted">{reportingFx}</span>}
+                      {reportingFx && <span className="mt-1 hidden break-words text-[10px] leading-4 text-muted sm:block">{reportingFx}</span>}
                     </span>
                   </span>
                   <span className={record.kind === "income" ? "shrink-0 text-right text-[15px] font-semibold tabular-nums text-mint" : "shrink-0 text-right text-[15px] font-semibold tabular-nums text-ink"}>
