@@ -77,8 +77,31 @@ SELECT public.post_transaction(
     'account_id', 'f7220000-0000-4000-8000-000000000002', 'amount', '10.50', 'currency_code', 'USD'
   )), 'manual', 'Daily USD income'
 );
+-- Cutoff: one posted movement dated today (included in today's balance) and one dated two days ahead (excluded).
+SELECT public.post_transaction(
+  'f7330000-0000-4000-8000-000000000005', 'income', CURRENT_DATE, '25', 'JPY',
+  (SELECT id FROM public.categories WHERE user_id = auth.uid() AND name = 'Daily income'),
+  (SELECT id FROM public.payment_methods WHERE user_id = auth.uid() AND name = 'Daily JPY method'),
+  pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
+    'account_id', 'f7220000-0000-4000-8000-000000000001', 'amount', '25', 'currency_code', 'JPY'
+  )), 'manual', 'Daily income dated today'
+);
+SELECT public.post_transaction(
+  'f7330000-0000-4000-8000-000000000006', 'expense', CURRENT_DATE + 2, '100', 'JPY',
+  (SELECT id FROM public.categories WHERE user_id = auth.uid() AND name = 'Daily expense'),
+  (SELECT id FROM public.payment_methods WHERE user_id = auth.uid() AND name = 'Daily JPY method'),
+  pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
+    'account_id', 'f7220000-0000-4000-8000-000000000001', 'amount', '-100', 'currency_code', 'JPY'
+  )), 'manual', 'Daily expense dated ahead'
+);
+
 UPDATE public.accounts SET status = 'archived' WHERE id = 'f7220000-0000-4000-8000-000000000003';
 
+SELECT extensions.is(
+  (SELECT opening_balance FROM public.tracked_asset_daily_balances('2026-11-01', '2026-11-30')
+   WHERE account_id = 'f7220000-0000-4000-8000-000000000001' AND balance_date = '2026-11-20'),
+  '1000', 'each row carries the immutable opening snapshot the line uses for the joining value'
+);
 -- Balances on each day equal the opening snapshot plus posted movements dated on or before that day.
 SELECT extensions.is(
   (SELECT balance FROM public.tracked_asset_daily_balances('2026-11-01', '2026-11-30')
@@ -141,6 +164,12 @@ SELECT extensions.is(
   'the last day of the line equals the current projection for the USD account'
 );
 
+SELECT extensions.is(
+  (SELECT balance FROM public.tracked_asset_daily_balances(CURRENT_DATE - 30, CURRENT_DATE)
+   WHERE account_id = 'f7220000-0000-4000-8000-000000000001' AND balance_date = CURRENT_DATE),
+  '1325', 'a movement dated today is in today''s balance, and the one dated two days ahead is not'
+);
+
 -- Input validation: reversed, over-long and null windows are refused.
 SELECT extensions.throws_ok(
   $$SELECT * FROM public.tracked_asset_daily_balances('2026-11-30', '2026-11-01')$$, '22023', NULL,
@@ -153,6 +182,10 @@ SELECT extensions.throws_ok(
 SELECT extensions.throws_ok(
   $$SELECT * FROM public.tracked_asset_daily_balances(NULL, '2026-11-30')$$, '22023', NULL,
   'a missing start date is rejected'
+);
+SELECT extensions.throws_ok(
+  $$SELECT * FROM public.tracked_asset_daily_balances(CURRENT_DATE - 30, CURRENT_DATE + 2)$$, '22023', NULL,
+  'a window cannot end after the owner''s local today'
 );
 
 -- Owner isolation: another owner's account never appears for the owner.
