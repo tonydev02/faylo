@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { Icon } from "@/components/shell/icons";
 import { formatMoney } from "@/lib/accounts/money";
-import { formatSignedAmount, formatTransactionAmount, formatTransactionDate } from "@/lib/transactions/presentation";
+import { activityDateLabel } from "@/lib/dashboard/month-cards";
+import { formatSignedAmount, formatTransactionAmount } from "@/lib/transactions/presentation";
 import type { TransactionRecord } from "@/lib/transactions/repository";
-import { CARD, EMPTY_BOX, LINK_ACTION, TITLE } from "@/components/dashboard/card-chrome";
+import { CARD, EMPTY_BOX, TITLE } from "@/components/dashboard/card-chrome";
 
 const RECENT_LIMIT = 5;
 
@@ -48,7 +49,8 @@ function ActivityTile({ record }: { record: TransactionRecord }) {
       </span>
     );
   }
-  const isMove = record.kind === "transfer" || record.kind === "balance_adjustment";
+  // Transfers, adjustments and card settlements move money between tracked accounts; they are not spending.
+  const isMove = record.kind === "transfer" || record.kind === "balance_adjustment" || record.kind === "card_settlement";
   return (
     <span aria-hidden="true" className={`flex size-10 shrink-0 items-center justify-center rounded-[11px] ${isMove ? "bg-[#272a29] text-[#c4cbc8]" : "bg-[#222b27] text-[#bed8ca]"}`}>
       <Icon className="size-[18px]" name={isMove ? "transfer" : "categories"} />
@@ -68,7 +70,7 @@ export function RecentActivityCard({
     <section aria-labelledby="recent-activity-title" className={CARD}>
       <div className="flex items-start justify-between gap-4">
         <h2 className={TITLE} id="recent-activity-title">Recent activity</h2>
-        <Link className={LINK_ACTION} href="/transactions">View all</Link>
+        <Link className="inline-flex min-h-11 items-center gap-1.5 text-[13px] font-medium text-mint" href="/transactions">View all<Icon className="size-4" name="arrow" /></Link>
       </div>
       {recentTransactions === null ? (
         <p className="account-form-message mt-5" role="alert">Recent activity is unavailable. Try reloading the transaction history.</p>
@@ -83,17 +85,17 @@ export function RecentActivityCard({
             const reportingFx = recentReportingFx(record, recentFxToday);
             return (
               <li key={record.id}>
-                <Link className="flex min-h-[66px] items-center justify-between gap-3 rounded-xl px-2 py-3 transition-colors hover:bg-canvas/70" href={`/transactions/${record.id}`}>
+                <Link className="flex min-h-[66px] items-center justify-between gap-3 rounded-xl py-3 transition-colors hover:bg-canvas/70" href={`/transactions/${record.id}`}>
                   <span className="flex min-w-0 flex-1 items-center gap-3">
                     <ActivityTile record={record} />
                     <span className="min-w-0">
                       <span className="block break-words text-[14px] font-medium leading-5 text-ink">{recentTitle(record)}</span>
-                      <span className="mt-0.5 block break-words text-[12px] leading-4 text-muted">{formatTransactionDate(record.occurredOn)} · {recentCategory(record)}</span>
+                      <span className="mt-0.5 block break-words text-[12px] leading-4 text-muted">{activityDateLabel(record.occurredOn, recentFxToday)} · {recentCategory(record)}</span>
+                      {reportingFx && <span className="mt-1 block break-words text-[10px] leading-4 text-muted">{reportingFx}</span>}
                     </span>
                   </span>
                   <span className={record.kind === "income" ? "shrink-0 text-right text-[15px] font-semibold tabular-nums text-mint" : "shrink-0 text-right text-[15px] font-semibold tabular-nums text-ink"}>
                     {amounts.map((amount, index) => <span className="block whitespace-nowrap" key={`${record.id}-${index}`}>{amount}</span>)}
-                    {reportingFx && <span className="mt-1 block max-w-[190px] text-[10px] font-normal leading-4 text-muted">{reportingFx}</span>}
                   </span>
                 </Link>
               </li>
