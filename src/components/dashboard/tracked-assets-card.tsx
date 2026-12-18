@@ -1,0 +1,109 @@
+import Link from "next/link";
+import { Amount, AmountVisibilityToggle } from "@/components/dashboard/amount-visibility";
+import { formatMoney } from "@/lib/accounts/money";
+import type { AllocationSegment, TrackedAssetsView } from "@/lib/tracked-assets/conversion.ts";
+import { formatTransactionDate } from "@/lib/transactions/presentation";
+
+const CARD = "flex h-full min-w-0 flex-col rounded-[12px] border border-border bg-surface p-4 sm:p-6";
+const TITLE = "text-[19px] font-semibold leading-tight tracking-[-0.025em] text-ink";
+// Allocation colours from the Faylo-Polished mockup.
+const SEGMENT_COLORS = ["#81c6a3", "#448669", "#dfb49f"];
+const OTHER_COLOR = "#909e98";
+
+function segmentColor(index: number, segment: AllocationSegment): string {
+  return segment.kind === "other" ? OTHER_COLOR : SEGMENT_COLORS[index] ?? OTHER_COLOR;
+}
+
+function segmentName(segment: AllocationSegment): string {
+  return segment.kind === "other" ? `Other (${segment.accountCount} ${segment.accountCount === 1 ? "account" : "accounts"})` : segment.name;
+}
+
+function ExclusionLine({ view }: { view: TrackedAssetsView }) {
+  return (
+    <p className="mt-2 text-[12px] leading-5 text-[#e2d2a3]">
+      Excludes{" "}
+      {view.exclusions.map((exclusion, index) => (
+        <span key={exclusion.currencyCode}>
+          {index > 0 && ", "}
+          <Amount>{formatMoney(exclusion.nativeAmount, exclusion.currencyCode)}</Amount>
+        </span>
+      ))}
+      {" "}· rate missing
+    </p>
+  );
+}
+
+function RateNotes({ view }: { view: TrackedAssetsView }) {
+  const stale = view.rates.filter((rate) => rate.stale);
+  if (stale.length === 0) return null;
+  return (
+    <p className="mt-2 text-[12px] leading-5 text-[#e2d2a3]">
+      Stale rate: {stale.map((rate) => `${rate.currencyCode} from ${formatTransactionDate(rate.effectiveOn)}`).join(", ")}. Still used; more than 7 days old.
+    </p>
+  );
+}
+
+export function TrackedAssetsCard({ view }: { view: TrackedAssetsView | null }) {
+  return (
+    <section aria-labelledby="tracked-assets-title" className={CARD}>
+      <div className="flex items-start justify-between gap-3">
+        <h2 className={TITLE} id="tracked-assets-title">Tracked assets</h2>
+        <AmountVisibilityToggle />
+      </div>
+      {view === null ? (
+        <p className="account-form-message mt-5" role="alert">Account balances are unavailable. Check the account balance projection migration.</p>
+      ) : view.total.includedCount === 0 ? (
+        <p className="mt-4 text-[13px] leading-5 text-muted">
+          No included bank or cash accounts. <Link className="font-medium text-mint underline underline-offset-4" href="/accounts/new">Add an account</Link>
+        </p>
+      ) : (
+        <>
+          <p className="mt-4 flex items-baseline gap-2 text-[26px] font-semibold tabular-nums text-ink sm:text-[34px]">
+            {view.total.jpyValue === null
+              ? <span aria-label="Total unavailable">—</span>
+              : <Amount>{formatMoney(view.total.jpyValue, "JPY")}</Amount>}
+            <span className="text-[12px] font-medium text-muted">JPY</span>
+          </p>
+          {view.isPartial && <ExclusionLine view={view} />}
+          <RateNotes view={view} />
+          {view.unavailableBalanceCount > 0 && (
+            <p className="mt-2 text-[12px] leading-5 text-muted">
+              {view.unavailableBalanceCount} included {view.unavailableBalanceCount === 1 ? "balance is" : "balances are"} unavailable; totals omit {view.unavailableBalanceCount === 1 ? "it" : "them"}.
+            </p>
+          )}
+          {view.allocation.length > 0 && (
+            <>
+              <div aria-hidden="true" className="mt-5 flex h-2 overflow-hidden rounded-full bg-raised">
+                {view.allocation.map((segment, index) => (
+                  <span
+                    key={segment.kind === "account" ? segment.id : "other"}
+                    style={{ width: `${segment.sharePercent}%`, backgroundColor: segmentColor(index, segment) }}
+                  />
+                ))}
+              </div>
+              <ul className="mt-3 divide-y divide-border">
+                {view.allocation.map((segment, index) => (
+                  <li className="flex min-h-11 items-center justify-between gap-3 py-2" key={segment.kind === "account" ? segment.id : "other"}>
+                    <span className="flex min-w-0 items-center gap-2 text-[13px] text-ink">
+                      <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: segmentColor(index, segment) }} />
+                      <span className="truncate">{segmentName(segment)}</span>
+                    </span>
+                    <span className="flex shrink-0 items-baseline gap-3 text-right text-[13px] tabular-nums text-ink">
+                      <Amount>{formatMoney(segment.jpyValue, "JPY")}</Amount>
+                      <span className="w-14 text-muted"><Amount>{`${segment.sharePercent}%`}</Amount></span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </>
+      )}
+      <p className="mt-auto border-t border-border pt-3 text-[12px] leading-5 text-muted">
+        {view && view.rates.length > 0
+          ? `Latest daily rates to JPY · ${view.rates.map((rate) => `${rate.currencyCode} ${formatTransactionDate(rate.effectiveOn)}${rate.stale ? " (stale)" : ""}`).join(" · ")}`
+          : "Latest balances"}
+      </p>
+    </section>
+  );
+}

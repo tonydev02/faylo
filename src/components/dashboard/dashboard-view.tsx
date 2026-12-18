@@ -1,7 +1,9 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { AppShell, Icon } from "@/components/app-shell";
+import { AmountVisibilityRoot } from "@/components/dashboard/amount-visibility";
 import { MonthSelect } from "@/components/dashboard/month-select";
+import { TrackedAssetsCard } from "@/components/dashboard/tracked-assets-card";
 import { formatEffectiveBalance } from "@/lib/accounts/presentation";
 import { formatMoney } from "@/lib/accounts/money";
 import type { TrackedAccount } from "@/lib/accounts/repository";
@@ -22,6 +24,7 @@ import type { MonthlyCategorySpending, MonthlyDashboardTotal } from "@/lib/dashb
 import { MonthlyTrendChart } from "@/components/dashboard/monthly-trend-chart";
 import { categoryPath, formatRecordingTime, formatSignedAmount, formatTransactionAmount, formatTransactionDate } from "@/lib/transactions/presentation";
 import type { TransactionCategory, TransactionRecord } from "@/lib/transactions/repository";
+import type { TrackedAssetsView } from "@/lib/tracked-assets/conversion.ts";
 
 export type DashboardViewProps = {
   email: string | null;
@@ -34,6 +37,8 @@ export type DashboardViewProps = {
   unresolvedCurrencies: string[] | null;
   categoryRows: MonthlyCategorySpending[] | null;
   accounts: TrackedAccount[] | null;
+  // Tracked Assets view (#68); null when account balances are unavailable.
+  trackedAssets: TrackedAssetsView | null;
   categories: TransactionCategory[];
   recentTransactions: TransactionRecord[] | null;
   recentFxToday: string;
@@ -473,40 +478,6 @@ function NativeAccountRows({ accounts, timezone }: { accounts: TrackedAccount[];
   );
 }
 
-function TrackedAssetsCard({ accounts }: { accounts: TrackedAccount[] | null }) {
-  return (
-    <section aria-labelledby="tracked-assets-title" className={CARD}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <h2 className={TITLE} id="tracked-assets-title">Tracked assets</h2>
-        <Link className={LINK_ACTION} href="/accounts">Manage accounts</Link>
-      </div>
-      <TrackedAssetTotals accounts={accounts} />
-      <p className="mt-auto border-t border-border pt-3 text-[12px] text-muted">Latest balances · grouped by native currency</p>
-    </section>
-  );
-}
-
-function TrackedAssetTotals({ accounts }: { accounts: TrackedAccount[] | null }) {
-  if (accounts === null) return <p className="account-form-message mt-5" role="alert">Account balances are unavailable. Check the account balance projection migration.</p>;
-  const active = accounts.filter((account) => account.status === "active");
-  const includedCashAndBank = active.filter((account) => account.accountKind !== "investment" && account.includeInAssets);
-  const availableBalances = includedCashAndBank.flatMap((account) => account.balance === null ? [] : [{ currencyCode: account.currencyCode, amount: account.balance }]);
-  const missingBalances = includedCashAndBank.filter((account) => account.balance === null).length;
-  const totals = sumByCurrency(availableBalances);
-  return (
-    <>
-      {totals.length === 0 ? (
-        <p className="mt-4 text-[13px] leading-5 text-muted">No included bank or cash balances are available. <Link className="font-medium text-mint underline underline-offset-4" href="/accounts/new">Add an account</Link></p>
-      ) : (
-        <ul className="mt-4 space-y-2">
-          {totals.map((total) => <li className="flex min-h-12 items-baseline justify-between gap-3 border-b border-border pb-2" key={total.currencyCode}><span className="text-[12px] font-medium text-muted">{total.currencyCode}</span><span className="text-[22px] font-semibold tabular-nums text-ink sm:text-[26px]">{formatMoney(total.amount, total.currencyCode)}</span></li>)}
-        </ul>
-      )}
-      {missingBalances > 0 && <p className="mt-3 text-[12px] text-[#e2d2a3]">{missingBalances} included account {missingBalances === 1 ? "balance is" : "balances are"} unavailable; totals omit them.</p>}
-    </>
-  );
-}
-
 function AccountsCard({ accounts, timezone }: { accounts: TrackedAccount[] | null; timezone: string }) {
   if (accounts === null) return <section className={CARD}><p className="account-form-message" role="alert">Accounts are unavailable. Check the account balance projection migration.</p></section>;
   const active = accounts.filter((account) => account.status === "active");
@@ -632,17 +603,19 @@ export function DashboardView(props: DashboardViewProps) {
     unresolvedCurrencies,
     categoryRows,
     accounts,
+    trackedAssets,
     categories,
     recentTransactions,
     recentFxToday,
   } = props;
 
   return (
+    <AmountVisibilityRoot>
     <AppShell>
       <div className="mx-auto max-w-[1500px] space-y-4 sm:space-y-6">
         <h1 className="sr-only">Dashboard</h1>
         <div className="grid gap-4 lg:grid-cols-12">
-          <GridCell wide><TrackedAssetsCard accounts={accounts} /></GridCell>
+          <GridCell wide><TrackedAssetsCard view={trackedAssets} /></GridCell>
           <GridCell>
             <MonthlySummaryCard
               currentMonthStart={currentMonthStart}
@@ -669,5 +642,6 @@ export function DashboardView(props: DashboardViewProps) {
         </footer>
       </div>
     </AppShell>
+    </AmountVisibilityRoot>
   );
 }
