@@ -45,7 +45,7 @@ function BudgetLine({ item }: { item: BudgetRankItem }) {
     <>
       <div className="flex items-baseline justify-between gap-3">
         <span className="min-w-0 break-words text-[15px] text-ink">{item.label}</span>
-        <span className={`shrink-0 text-[15px] font-medium tabular-nums ${percentTextTone(percent)}`}>{progress.percentageLabel}</span>
+        <span className={`shrink-0 text-[15px] font-medium tabular-nums ${percentTextTone(percent)}`}>{`${percent.toFixed(1)}%`}</span>
       </div>
       <div aria-label={`${item.label} budget progress`} aria-valuemax={100} aria-valuemin={0} aria-valuenow={progress.fillPercent} className="mt-2 h-2 overflow-hidden rounded-full bg-[#333632]" role="progressbar">
         <div className={`h-full rounded-full ${percentTone(percent)}`} style={{ width: `${progress.fillPercent}%` }} />

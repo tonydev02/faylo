@@ -84,7 +84,7 @@ export function SpendingByCategoryCard({
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-[minmax(0,40%)_minmax(0,1fr)] items-center gap-4 py-5">
+          <div className="my-auto grid grid-cols-[minmax(0,40%)_minmax(0,1fr)] items-center gap-4 py-5">
             <Donut breakdown={breakdown} />
             <ul className="grid min-w-0 gap-3 text-[14px]">
               {breakdown.slices.map((slice, index) => (

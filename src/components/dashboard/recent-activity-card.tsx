@@ -84,7 +84,7 @@ export function RecentActivityCard({
             return (
               <li key={record.id}>
                 <Link className="flex min-h-[66px] items-center justify-between gap-3 rounded-xl px-2 py-3 transition-colors hover:bg-canvas/70" href={`/transactions/${record.id}`}>
-                  <span className="flex min-w-0 items-center gap-3">
+                  <span className="flex min-w-0 flex-1 items-center gap-3">
                     <ActivityTile record={record} />
                     <span className="min-w-0">
                       <span className="block break-words text-[14px] font-medium leading-5 text-ink">{recentTitle(record)}</span>
