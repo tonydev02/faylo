@@ -1,8 +1,11 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { Amount, AmountVisibilityToggle } from "@/components/dashboard/amount-visibility";
+import { TrackedAssetsWindows } from "@/components/dashboard/tracked-assets-windows";
 import { formatMoney } from "@/lib/accounts/money";
-import { allocationBarWidths, type AllocationSegment, type TrackedAssetsView } from "@/lib/tracked-assets/conversion.ts";
 import { formatTransactionDate } from "@/lib/transactions/presentation";
+import type { TrackedAssetLine } from "@/lib/tracked-assets/balance-line.ts";
+import { allocationBarWidths, type AllocationSegment, type TrackedAssetsView } from "@/lib/tracked-assets/conversion.ts";
 
 const CARD = "flex h-full min-w-0 flex-col rounded-[12px] border border-border bg-surface p-4 sm:p-6";
 const TITLE = "text-[19px] font-semibold leading-tight tracking-[-0.025em] text-ink";
@@ -43,64 +46,100 @@ function RateNotes({ view }: { view: TrackedAssetsView }) {
   );
 }
 
-export function TrackedAssetsCard({ view }: { view: TrackedAssetsView | null }) {
+// lines: the 7D, 30D and 90D views (#70); null when the daily balance history is unavailable.
+export function TrackedAssetsCard({ view, lines }: { view: TrackedAssetsView | null; lines: TrackedAssetLine[] | null }) {
   // Bars are normalised over the segments shown; the table shares below stay over the converted total.
   const widths = view ? allocationBarWidths(view.allocation) : [];
-  return (
-    <section aria-labelledby="tracked-assets-title" className={CARD}>
-      <div className="flex items-center gap-1">
-        <h2 className={TITLE} id="tracked-assets-title">Tracked assets</h2>
-        <AmountVisibilityToggle />
-      </div>
-      {view === null ? (
+  const hasTotal = view !== null && view.total.jpyValue !== null;
+  const title = (
+    <div className="flex min-w-0 items-center gap-1">
+      <h2 className={`${TITLE} whitespace-nowrap`} id="tracked-assets-title">Tracked assets</h2>
+      <AmountVisibilityToggle />
+    </div>
+  );
+
+  let body: ReactNode;
+  if (view === null) {
+    body = (
+      <>
+        <div className="flex items-start justify-between gap-3">{title}</div>
         <p className="account-form-message mt-5" role="alert">Account balances are unavailable. Check the account balance projection migration.</p>
-      ) : view.total.includedCount === 0 ? (
+      </>
+    );
+  } else if (view.total.includedCount === 0) {
+    body = (
+      <>
+        <div className="flex items-start justify-between gap-3">{title}</div>
         <p className="mt-4 text-[13px] leading-5 text-muted">
           No included bank or cash accounts. <Link className="font-medium text-mint underline underline-offset-4" href="/accounts/new">Add an account</Link>
         </p>
-      ) : (
-        <>
-          <p className="mt-4 flex items-baseline gap-2 text-[36px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-ink sm:text-[52px]">
-            {view.total.jpyValue === null
-              ? <span><span aria-hidden="true">—</span><span className="sr-only">Total unavailable</span></span>
-              : <span data-testid="tracked-assets-total"><Amount>{formatMoney(view.total.jpyValue, "JPY")}</Amount></span>}
-            <span className="text-[12px] font-medium text-muted">JPY</span>
+      </>
+    );
+  } else {
+    const total = (
+      <p className="mt-4 flex items-baseline gap-2 text-[36px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-ink sm:text-[52px]">
+        {view.total.jpyValue === null
+          ? <span><span aria-hidden="true">—</span><span className="sr-only">Total unavailable</span></span>
+          : <span data-testid="tracked-assets-total"><Amount>{formatMoney(view.total.jpyValue, "JPY")}</Amount></span>}
+        <span className="text-[12px] font-medium text-muted">JPY</span>
+      </p>
+    );
+    const notes = (
+      <>
+        {view.isPartial && <ExclusionLine view={view} />}
+        <RateNotes view={view} />
+        {view.unavailableBalanceCount > 0 && (
+          <p className="mt-2 text-[12px] leading-5 text-muted">
+            {view.unavailableBalanceCount} included {view.unavailableBalanceCount === 1 ? "balance is" : "balances are"} unavailable; totals omit {view.unavailableBalanceCount === 1 ? "it" : "them"}.
           </p>
-          {view.isPartial && <ExclusionLine view={view} />}
-          <RateNotes view={view} />
-          {view.unavailableBalanceCount > 0 && (
-            <p className="mt-2 text-[12px] leading-5 text-muted">
-              {view.unavailableBalanceCount} included {view.unavailableBalanceCount === 1 ? "balance is" : "balances are"} unavailable; totals omit {view.unavailableBalanceCount === 1 ? "it" : "them"}.
-            </p>
-          )}
-          {view.allocation.length > 0 && (
-            <>
-              <div aria-hidden="true" className="mt-5 flex h-2 overflow-hidden rounded-full bg-raised">
-                {view.allocation.map((segment, index) => (
-                  <span
-                    key={segment.kind === "account" ? segment.id : "other"}
-                    style={{ width: `${widths[index]}%`, backgroundColor: segmentColor(index, segment) }}
-                  />
-                ))}
-              </div>
-              <ul className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-4">
-                {view.allocation.map((segment, index) => (
-                  <li className="min-w-0" key={segment.kind === "account" ? segment.id : "other"}>
-                    <p className="flex min-w-0 items-center gap-2 text-[12px] text-muted">
-                      <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: segmentColor(index, segment) }} />
-                      <span className="truncate">{segmentName(segment)}</span>
-                    </p>
-                    <p className="mt-1 flex items-baseline justify-between gap-2 text-[15px] font-medium tabular-nums text-ink">
-                      <Amount>{formatMoney(segment.jpyValue, "JPY")}</Amount>
-                      <span className="text-[12px] font-normal text-muted"><Amount>{`${segment.sharePercent}%`}</Amount></span>
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
+        )}
+      </>
+    );
+    const allocation = view.allocation.length > 0 ? (
+      <>
+        <div aria-hidden="true" className="mt-5 flex h-2 overflow-hidden rounded-full bg-raised">
+          {view.allocation.map((segment, index) => (
+            <span
+              key={segment.kind === "account" ? segment.id : "other"}
+              style={{ width: `${widths[index]}%`, backgroundColor: segmentColor(index, segment) }}
+            />
+          ))}
+        </div>
+        <ul className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-4">
+          {view.allocation.map((segment, index) => (
+            <li className="min-w-0" key={segment.kind === "account" ? segment.id : "other"}>
+              <p className="flex min-w-0 items-center gap-2 text-[12px] text-muted">
+                <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: segmentColor(index, segment) }} />
+                <span className="truncate">{segmentName(segment)}</span>
+              </p>
+              <p className="mt-1 flex items-baseline justify-between gap-2 text-[15px] font-medium tabular-nums text-ink">
+                <Amount>{formatMoney(segment.jpyValue, "JPY")}</Amount>
+                <span className="text-[12px] font-normal text-muted"><Amount>{`${segment.sharePercent}%`}</Amount></span>
+              </p>
+            </li>
+          ))}
+        </ul>
+      </>
+    ) : null;
+
+    body = hasTotal && lines !== null && lines.length > 0
+      ? <TrackedAssetsWindows allocation={allocation} exclusions={view.exclusions} lines={lines} notes={notes} title={title} total={total} />
+      : (
+        <>
+          <div className="flex items-start justify-between gap-3">{title}</div>
+          {total}
+          {notes}
+          <p className="mt-4 text-[12px] leading-5 text-muted">
+            {hasTotal ? "Balance history is unavailable." : "Line not shown: no included balance has a rate yet."}
+          </p>
+          {allocation}
         </>
-      )}
+      );
+  }
+
+  return (
+    <section aria-labelledby="tracked-assets-title" className={CARD}>
+      {body}
       <p className="mt-auto border-t border-border pt-3 text-[12px] leading-5 text-muted">
         {view && view.rates.length > 0 ? (
           <>

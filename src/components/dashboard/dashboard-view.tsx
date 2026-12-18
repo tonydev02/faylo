@@ -26,6 +26,7 @@ import type { DailyCashFlowRow } from "@/lib/dashboard/cash-flow";
 import { formatRecordingTime, formatSignedAmount, formatTransactionDate } from "@/lib/transactions/presentation";
 import type { TransactionRecord } from "@/lib/transactions/repository";
 import type { TrackedAssetsView } from "@/lib/tracked-assets/conversion.ts";
+import type { TrackedAssetLine } from "@/lib/tracked-assets/balance-line.ts";
 import { buildAccountTableGroups, formatRateDecimal, type AccountTableGroup, type AccountTableRow } from "@/lib/tracked-assets/account-table.ts";
 import { BudgetProgressCard } from "@/components/dashboard/budget-progress-card";
 import { CARD, EMPTY_BOX, LINK_ACTION, TITLE, percentTone } from "@/components/dashboard/card-chrome";
@@ -48,6 +49,8 @@ export type DashboardViewProps = {
   accounts: TrackedAccount[] | null;
   // Tracked Assets view (#68); null when account balances are unavailable.
   trackedAssets: TrackedAssetsView | null;
+  // Tracked Assets line for 7D, 30D and 90D (#70); null when the daily history is unavailable.
+  trackedLines: TrackedAssetLine[] | null;
   recentTransactions: TransactionRecord[] | null;
   recentFxToday: string;
 };
@@ -538,6 +541,7 @@ export function DashboardView(props: DashboardViewProps) {
     categoryRows,
     accounts,
     trackedAssets,
+    trackedLines,
     recentTransactions,
     recentFxToday,
   } = props;
@@ -548,7 +552,7 @@ export function DashboardView(props: DashboardViewProps) {
       <div className="mx-auto max-w-[1500px] space-y-4 sm:space-y-6">
         <h1 className="sr-only">Dashboard</h1>
         <div className="grid gap-4 lg:grid-cols-12">
-          <GridCell wide><TrackedAssetsCard view={trackedAssets} /></GridCell>
+          <GridCell wide><TrackedAssetsCard lines={trackedLines} view={trackedAssets} /></GridCell>
           <GridCell>
             <MonthlySummaryCard
               currentMonthStart={currentMonthStart}

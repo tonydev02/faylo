@@ -9,6 +9,8 @@ import { dateInTimezone } from "@/lib/transactions/presentation";
 import { getUserTimezone, listTransactionSetup, listTransactions, type TransactionFilters } from "@/lib/transactions/repository";
 import { tokyoDateToday } from "@/lib/transactions/fx-types";
 import { convertTrackedAssets } from "@/lib/tracked-assets/conversion.ts";
+import { buildTrackedAssetLine, TRACKED_ASSET_LINE_WINDOWS } from "@/lib/tracked-assets/balance-line.ts";
+import { loadTrackedAssetDailyBalances } from "@/lib/tracked-assets/balance-history";
 import { loadTrackedAssetRates } from "@/lib/tracked-assets/rate-refresh";
 
 export const dynamic = "force-dynamic";
@@ -37,17 +39,26 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
     today,
     timezone,
   }) : []);
-  const [totalsResult, dailyResult, categoryResult, setupResult, historyResult, trackedRates] = await Promise.all([
+  // The Tracked Assets line (#70) reads one owner-scoped daily history for 90 days; 7D and 30D are sliced from it.
+  const trackedHistoryPromise = loadTrackedAssetDailyBalances(today);
+  const [totalsResult, dailyResult, categoryResult, setupResult, historyResult, trackedRates, trackedHistory] = await Promise.all([
     listMonthlyDashboardTotals(owner.id, monthStart, 6),
     listMonthlyDailyCashFlow(owner.id, monthStart),
     listMonthlyCategorySpending(owner.id, monthStart),
     setupPromise,
     listTransactions(owner.id, RECENT_ACTIVITY_FILTERS, 1),
     trackedRatesPromise,
+    trackedHistoryPromise,
   ]);
 
   const trackedAccounts = setupResult.ok ? setupResult.value.accounts : null;
   const trackedAssets = trackedAccounts === null ? null : convertTrackedAssets({ accounts: trackedAccounts, rates: trackedRates, today });
+  const trackedLines = trackedHistory === null ? null : TRACKED_ASSET_LINE_WINDOWS.map((days) => buildTrackedAssetLine({
+    rows: trackedHistory,
+    rates: trackedRates,
+    today,
+    days,
+  }));
 
   // Names of unresolved currencies are only needed when the month has an unresolved conversion.
   const monthHasUnresolved = totalsResult.ok && totalsResult.value.some((row) => row.monthStart === monthStart && row.unresolvedTransactionCount > 0);
@@ -58,6 +69,7 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
   return <DashboardView
     accounts={setupResult.ok ? setupResult.value.accounts : null}
     trackedAssets={trackedAssets}
+    trackedLines={trackedLines}
     categoryRows={categoryResult.ok ? categoryResult.value : null}
     currentMonthStart={currentMonthStart}
     amountsHidden={amountsHidden}

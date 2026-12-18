@@ -84,17 +84,17 @@ export function isRateStale(effectiveOn: string, today: string): boolean {
   return daysBetween(effectiveOn, today) > STALE_AFTER_DAYS;
 }
 
-// Percent of total to one decimal, rounded half away from zero. Null when the total is zero.
-export function sharePercent(value: bigint, total: bigint): string | null {
+// Percent of total with the given decimals, rounded half away from zero. Null when the total is zero.
+export function sharePercent(value: bigint, total: bigint, decimals = 1): string | null {
   if (total === BigInt(0)) return null;
   const negative = (value < BigInt(0)) !== (total < BigInt(0));
-  const numerator = (value < BigInt(0) ? -value : value) * BigInt(1000);
+  const numerator = (value < BigInt(0) ? -value : value) * BigInt(100) * BigInt(10) ** BigInt(decimals);
   const denominator = total < BigInt(0) ? -total : total;
-  let tenths = numerator / denominator;
-  if ((numerator % denominator) * BigInt(2) >= denominator) tenths += BigInt(1);
-  const digits = tenths.toString().padStart(2, "0");
-  const label = `${digits.slice(0, -1)}.${digits.slice(-1)}`;
-  return negative && tenths !== BigInt(0) ? `-${label}` : label;
+  let scaled = numerator / denominator;
+  if ((numerator % denominator) * BigInt(2) >= denominator) scaled += BigInt(1);
+  const digits = scaled.toString().padStart(decimals + 1, "0");
+  const label = decimals === 0 ? digits : `${digits.slice(0, -decimals)}.${digits.slice(-decimals)}`;
+  return negative && scaled !== BigInt(0) ? `-${label}` : label;
 }
 
 function compareConverted(left: Converted, right: Converted): number {
