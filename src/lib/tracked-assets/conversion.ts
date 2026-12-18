@@ -238,3 +238,11 @@ export function convertTrackedAssets(input: {
     allocation: total === BigInt(0) ? [] : allocation,
   };
 }
+
+// Bar widths in percent, normalised over the segments shown. The table shares stay over the converted total.
+// Allocation segments are positive by construction, so an overdraft never inflates the bar past 100%.
+export function allocationBarWidths(segments: readonly AllocationSegment[]): number[] {
+  const sum = segments.reduce((accumulator, segment) => accumulator + Number(segment.jpyValue), 0);
+  if (sum <= 0) return segments.map(() => 0);
+  return segments.map((segment) => (Number(segment.jpyValue) / sum) * 100);
+}

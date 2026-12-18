@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { convertTrackedAssets } from "../src/lib/tracked-assets/conversion.ts";
+import { allocationBarWidths, convertTrackedAssets } from "../src/lib/tracked-assets/conversion.ts";
 
 const TODAY = "2026-12-18";
 
@@ -183,4 +183,35 @@ test("JPY accounts use no foreign rate, so the rate list names only foreign curr
   });
   assert.deepEqual(view.rates, []);
   assert.equal(view.accounts[0].rate.currencyCode, "JPY");
+});
+
+test("the allocation bar is normalised over its own positive segments, so an overdraft cannot push it past 100%", () => {
+  const view = convertTrackedAssets({
+    today: TODAY,
+    rates: RATES,
+    accounts: [
+      bank({ id: "a", name: "Alpha", balance: "400" }),
+      bank({ id: "b", name: "Bravo", balance: "200" }),
+      bank({ id: "o", name: "Overdraft", balance: "-300" }),
+    ],
+  });
+  // The table keeps the shares over the converted total (300): 133.3% and 66.7%, and the overdraft is -100.0%.
+  assert.deepEqual(view.allocation.map((segment) => segment.sharePercent), ["133.3", "66.7"]);
+  assert.equal(view.accounts.find((account) => account.id === "o").sharePercent, "-100.0");
+
+  const widths = allocationBarWidths(view.allocation);
+  assert.equal(widths.length, 2);
+  assert.ok(Math.abs(widths[0] - 200 / 3) < 1e-9, `first width ${widths[0]}`);
+  assert.ok(Math.abs(widths[1] - 100 / 3) < 1e-9, `second width ${widths[1]}`);
+  assert.ok(Math.abs(widths.reduce((sum, width) => sum + width, 0) - 100) < 1e-9);
+});
+
+test("the amount visibility cookie is read only when hidden is set, and is written for a year, same-site, on the whole site", async () => {
+  const { amountsHiddenFromCookie, amountVisibilityCookie, AMOUNT_VISIBILITY_COOKIE } = await import("../src/lib/dashboard/amount-visibility-cookie.ts");
+  assert.equal(AMOUNT_VISIBILITY_COOKIE, "faylo_hide_amounts");
+  assert.equal(amountsHiddenFromCookie("1"), true);
+  assert.equal(amountsHiddenFromCookie("0"), false);
+  assert.equal(amountsHiddenFromCookie(undefined), false);
+  assert.equal(amountVisibilityCookie(true, false), "faylo_hide_amounts=1; Path=/; Max-Age=31536000; SameSite=Lax");
+  assert.equal(amountVisibilityCookie(false, true), "faylo_hide_amounts=0; Path=/; Max-Age=31536000; SameSite=Lax; Secure");
 });

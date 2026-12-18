@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Amount, AmountVisibilityToggle } from "@/components/dashboard/amount-visibility";
 import { formatMoney } from "@/lib/accounts/money";
-import type { AllocationSegment, TrackedAssetsView } from "@/lib/tracked-assets/conversion.ts";
+import { allocationBarWidths, type AllocationSegment, type TrackedAssetsView } from "@/lib/tracked-assets/conversion.ts";
 import { formatTransactionDate } from "@/lib/transactions/presentation";
 
 const CARD = "flex h-full min-w-0 flex-col rounded-[12px] border border-border bg-surface p-4 sm:p-6";
@@ -44,6 +44,8 @@ function RateNotes({ view }: { view: TrackedAssetsView }) {
 }
 
 export function TrackedAssetsCard({ view }: { view: TrackedAssetsView | null }) {
+  // Bars are normalised over the segments shown; the table shares below stay over the converted total.
+  const widths = view ? allocationBarWidths(view.allocation) : [];
   return (
     <section aria-labelledby="tracked-assets-title" className={CARD}>
       <div className="flex items-center gap-1">
@@ -60,8 +62,8 @@ export function TrackedAssetsCard({ view }: { view: TrackedAssetsView | null }) 
         <>
           <p className="mt-4 flex items-baseline gap-2 text-[36px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-ink sm:text-[52px]">
             {view.total.jpyValue === null
-              ? <span aria-label="Total unavailable">—</span>
-              : <Amount>{formatMoney(view.total.jpyValue, "JPY")}</Amount>}
+              ? <span><span aria-hidden="true">—</span><span className="sr-only">Total unavailable</span></span>
+              : <span data-testid="tracked-assets-total"><Amount>{formatMoney(view.total.jpyValue, "JPY")}</Amount></span>}
             <span className="text-[12px] font-medium text-muted">JPY</span>
           </p>
           {view.isPartial && <ExclusionLine view={view} />}
@@ -77,7 +79,7 @@ export function TrackedAssetsCard({ view }: { view: TrackedAssetsView | null }) 
                 {view.allocation.map((segment, index) => (
                   <span
                     key={segment.kind === "account" ? segment.id : "other"}
-                    style={{ width: `${segment.sharePercent}%`, backgroundColor: segmentColor(index, segment) }}
+                    style={{ width: `${widths[index]}%`, backgroundColor: segmentColor(index, segment) }}
                   />
                 ))}
               </div>
@@ -100,9 +102,16 @@ export function TrackedAssetsCard({ view }: { view: TrackedAssetsView | null }) 
         </>
       )}
       <p className="mt-auto border-t border-border pt-3 text-[12px] leading-5 text-muted">
-        {view && view.rates.length > 0
-          ? `Latest daily rates to JPY · ${view.rates.map((rate) => `${rate.currencyCode} ${formatTransactionDate(rate.effectiveOn)}${rate.stale ? " (stale)" : ""}`).join(" · ")}`
-          : "Latest balances"}
+        {view && view.rates.length > 0 ? (
+          <>
+            Latest daily rates to JPY
+            {view.rates.map((rate) => (
+              <span className="whitespace-nowrap" key={rate.currencyCode}>
+                {" · "}{rate.currencyCode} {formatTransactionDate(rate.effectiveOn)}{rate.stale ? " (stale)" : ""}
+              </span>
+            ))}
+          </>
+        ) : "Latest balances"}
       </p>
     </section>
   );
