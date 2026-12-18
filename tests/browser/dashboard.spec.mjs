@@ -224,8 +224,8 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   await expect(dashboardCategoryPreview.getByRole("link", { name: "Manage categories" })).toHaveAttribute("href", `/categories?month=${currentMonth.slice(0, 7)}`);
   await expect(dashboardCategoryPreview.locator("input, select, button")).toHaveCount(0);
   const trackedAssets = page.getByRole("region", { name: "Tracked assets" });
-  await expect(trackedAssets).toContainText("USD");
-  await expect(trackedAssets).toContainText("VND");
+  // No rates are cached in this fixture: USD and VND are excluded from the total, with their amounts stated.
+  await expect(trackedAssets).toContainText("Excludes $2,500.00, ₫30,000,000 · rate missing");
   const accountsRegion = page.getByRole("region", { name: "Accounts" });
   await expect(accountsRegion).toContainText("Contributions, not market value.");
   const categoryPreview = page.getByRole("region", { name: "Spending by category" });
@@ -279,7 +279,8 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   await expect(mobile.getByText(longCategoryName, { exact: true }).first()).toBeVisible();
   await expect(mobile.getByText("Large appliance and apartment maintenance payment", { exact: true })).toBeVisible();
   const mobileAssets = mobile.getByRole("region", { name: "Tracked assets" });
-  const largeBalance = mobileAssets.getByText("¥12,896,818", { exact: true });
+  // The total and the single account row show the same figure here, so take the total (the first match).
+  const largeBalance = mobileAssets.getByText("¥12,896,818", { exact: true }).first();
   const longInvestmentLink = mobile.getByRole("link", { name: longInvestmentAccountName, exact: true });
   await expect(largeBalance).toBeVisible();
   await expect(longInvestmentLink).toBeVisible();
