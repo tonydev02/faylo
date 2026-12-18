@@ -1,8 +1,9 @@
 import { subtractMoney } from "./presentation.ts";
 
 // Pure Monthly summary calculation over the JPY totals of posted income and expense transactions for one month.
-// The totals come from monthly_dashboard_totals (stored per-transaction JPY snapshots). Unresolved conversions are
-// never counted as zero: a kind with any unresolved conversion is incomplete, and so is any figure derived from it.
+// The totals come from monthly_dashboard_totals (stored per-transaction JPY snapshots). Like Tracked assets, a
+// missing rate is excluded and stated, never shown as zero: every derived figure is computed from the resolved
+// subtotals and flagged incomplete when any conversion of the month is unresolved.
 
 export type MonthlyKindJpyTotals = {
   resolvedJpyTotal: string | null;
@@ -11,13 +12,13 @@ export type MonthlyKindJpyTotals = {
 };
 
 export type MonthlyFigure = {
-  // Complete total, or the resolved subtotal when incomplete (null when nothing resolved).
+  // Complete total, or the resolved subtotal when incomplete. Null when incomplete with nothing resolved.
   amount: string | null;
   complete: boolean;
 };
 
 export type IncomeSpent =
-  | { kind: "percent"; label: string }
+  | { kind: "percent"; label: string; complete: boolean }
   | { kind: "hidden" }
   | { kind: "unavailable" };
 
@@ -25,10 +26,12 @@ export type MonthlyCashFlowSummary = {
   isEmpty: boolean;
   income: MonthlyFigure;
   expense: MonthlyFigure;
-  net: string | null;
+  net: MonthlyFigure;
   incomeSpent: IncomeSpent;
   missingRateCount: number;
 };
+
+export type UnresolvedRow = { kind: string; currencyCode: string | null; resolved: boolean };
 
 const MONTH_START = /^\d{4}-(0[1-9]|1[0-2])-01$/;
 const CALENDAR_DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
@@ -53,34 +56,82 @@ export function summarizeMonthlyCashFlow(
 ): MonthlyCashFlowSummary {
   const income = figureFor(incomeTotals);
   const expense = figureFor(expenseTotals);
+  const missingRateCount = incomeTotals.unresolvedCount + expenseTotals.unresolvedCount;
   const bothComplete = income.complete && expense.complete;
+  const nothingResolved = incomeTotals.resolvedJpyTotal === null && expenseTotals.resolvedJpyTotal === null && missingRateCount > 0;
+
+  const net: MonthlyFigure = {
+    amount: nothingResolved
+      ? null
+      : subtractMoney(incomeTotals.resolvedJpyTotal ?? "0", expenseTotals.resolvedJpyTotal ?? "0", "JPY"),
+    complete: bothComplete,
+  };
 
   let incomeSpent: IncomeSpent;
-  if (!bothComplete) {
-    incomeSpent = { kind: "unavailable" };
-  } else if (income.amount === "0") {
+  if (income.complete && income.amount === "0") {
     incomeSpent = { kind: "hidden" };
+  } else if (incomeTotals.resolvedJpyTotal === null || incomeTotals.resolvedJpyTotal === "0") {
+    // No usable income to divide by: income is unresolved, or only zero-value conversions resolved while some are missing.
+    incomeSpent = { kind: "unavailable" };
   } else {
-    incomeSpent = { kind: "percent", label: incomeSpentLabel(expense.amount ?? "0", income.amount ?? "0") };
+    incomeSpent = {
+      kind: "percent",
+      label: incomeSpentLabel(expenseTotals.resolvedJpyTotal ?? "0", incomeTotals.resolvedJpyTotal),
+      complete: bothComplete,
+    };
   }
 
   return {
     isEmpty: incomeTotals.includedCount === 0 && expenseTotals.includedCount === 0,
     income,
     expense,
-    net: bothComplete ? subtractMoney(income.amount ?? "0", expense.amount ?? "0", "JPY") : null,
+    net,
     incomeSpent,
-    missingRateCount: incomeTotals.unresolvedCount + expenseTotals.unresolvedCount,
+    missingRateCount,
   };
 }
 
-export function monthDateRange(monthStart: string, today: string): string {
+// Native currencies of income and expense transactions whose JPY conversion is unresolved, for the Details note.
+export function unresolvedCurrencyCodes(rows: readonly UnresolvedRow[]): string[] {
+  const codes = new Set<string>();
+  for (const row of rows) {
+    if ((row.kind === "income" || row.kind === "expense") && !row.resolved && row.currencyCode !== null) codes.add(row.currencyCode);
+  }
+  return [...codes].sort();
+}
+
+function parseMonthStart(monthStart: string): { year: number; monthIndex: number } {
   if (!MONTH_START.test(monthStart)) throw new Error("Month start must be the first day of a calendar month.");
+  return { year: Number(monthStart.slice(0, 4)), monthIndex: Number(monthStart.slice(5, 7)) - 1 };
+}
+
+function lastDayOfMonth(year: number, monthIndex: number): number {
+  return new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
+}
+
+export function monthEndDate(monthStart: string): string {
+  const { year, monthIndex } = parseMonthStart(monthStart);
+  const day = String(lastDayOfMonth(year, monthIndex)).padStart(2, "0");
+  return `${monthStart.slice(0, 7)}-${day}`;
+}
+
+export function monthDateRange(monthStart: string, today: string): string {
+  const { monthIndex, year } = parseMonthStart(monthStart);
   if (!CALENDAR_DATE.test(today)) throw new Error("Today must be a calendar date.");
-  const year = Number(monthStart.slice(0, 4));
-  const monthIndex = Number(monthStart.slice(5, 7)) - 1;
-  const lastDay = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
   const isCurrentMonth = today.slice(0, 7) === monthStart.slice(0, 7);
-  const endDay = isCurrentMonth ? Number(today.slice(8, 10)) : lastDay;
+  const endDay = isCurrentMonth ? Number(today.slice(8, 10)) : lastDayOfMonth(year, monthIndex);
   return `${SHORT_MONTHS[monthIndex]} 1–${endDay}`;
+}
+
+// Month starts for the month picker: the twelve months up to the current month, plus the selected month when older.
+export function monthOptions(currentMonthStart: string, selectedMonthStart: string, count = 12): string[] {
+  const { year, monthIndex } = parseMonthStart(currentMonthStart);
+  parseMonthStart(selectedMonthStart);
+  const options: string[] = [];
+  for (let offset = 0; offset < count; offset += 1) {
+    const date = new Date(Date.UTC(year, monthIndex - offset, 1));
+    options.push(`${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-01`);
+  }
+  if (!options.includes(selectedMonthStart)) options.push(selectedMonthStart);
+  return options.sort().reverse();
 }

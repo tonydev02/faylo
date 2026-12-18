@@ -78,8 +78,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(trackedAssets.getByText("¥100,000", { exact: true })).toBeVisible();
   await expect(trackedAssets).toContainText("Latest balances");
   await expect(accountsRegion.getByText(/as of/).first()).toBeVisible();
-  await expect(page.getByText("Insufficient tracking history.", { exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Monthly summary" }).getByText("No posted income or spending this month.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Monthly summary" }).getByText("Insufficient tracking history.", { exact: true })).toBeVisible();
   await page.goto("/categories");
   const emptyCategoryList = page.getByRole("region", { name: "Category list" });
   await expect(emptyCategoryList.getByRole("heading", { name: "No categories yet" })).toBeVisible();

@@ -391,11 +391,12 @@ test("Issue 8 historical FX reporting is authenticated, exact, auditable, and re
   assert.ok(monthlyIncome, "synthetic resolved income must contribute a monthly JPY subtotal");
   const expectedJpyTotal = formatMoney(String(monthlyIncome.resolved_total_jpy), "JPY");
   const summary = page.getByRole("region", { name: "Monthly summary" });
-  const incompleteLabel = /^Incomplete reference · \d+ included transactions? (?:has|have) no resolved JPY conversion\. Unknown conversions are not treated as zero\.$/;
-  await summary.getByText(/rates? missing/).click();
-  await expect(summary.getByText(incompleteLabel)).toBeVisible();
+  const incompleteLabel = /^Incomplete · \d+ included transactions? (?:has|have) no resolved JPY conversion(?: in [A-Z]{3}(?:, [A-Z]{3})*)?\. Figures use resolved amounts only; unknown conversions are not treated as zero\.$/;
+  await expect(summary.getByText(/^\d+ rates? missing$/)).toBeVisible();
   await expect(summary.getByText(expectedJpyTotal, { exact: true })).toBeVisible();
-  await expect(summary.getByText("Month to date · full-month comparison is not available.", { exact: true })).toBeVisible();
+  await summary.getByText("Details", { exact: true }).click();
+  await expect(summary.getByText(incompleteLabel)).toBeVisible();
+  await expect(summary.getByText(/^[A-Z][a-z]{2} 1–\d+$/)).toBeVisible();
   await expect(page.getByText("JPY conversion unavailable · no eligible historical rate", { exact: true })).toBeVisible();
   await captureScreenshot(page, "issue-8-incomplete-desktop.png");
   const trendRegion = page.getByRole("region", { name: "Income and spending trends" });
@@ -425,9 +426,9 @@ test("Issue 8 historical FX reporting is authenticated, exact, auditable, and re
   await captureScreenshot(mobile, "issue-8-pending-mobile.png", "Reporting conversion");
 
   await mobile.goto("/");
-  await mobile.getByRole("region", { name: "Monthly summary" }).getByText(/rates? missing/).click();
+  await mobile.getByRole("region", { name: "Monthly summary" }).getByText("Details", { exact: true }).click();
   await expect(mobile.getByRole("region", { name: "Monthly summary" }).getByText(incompleteLabel)).toBeVisible();
-  await expect(mobile.getByRole("region", { name: "Monthly summary" }).getByText("Month to date · full-month comparison is not available.", { exact: true })).toBeVisible();
+  await expect(mobile.getByRole("region", { name: "Monthly summary" }).getByText(/^[A-Z][a-z]{2} 1–\d+$/)).toBeVisible();
   const mobileTrend = mobile.getByRole("region", { name: "Income and spending trends" });
   await expect(mobileTrend.getByRole("img", { name: /Monthly income and spending in Japanese yen/ })).toBeVisible();
   const exactValuesSummary = mobileTrend.getByText("Read exact monthly values and coverage", { exact: true });

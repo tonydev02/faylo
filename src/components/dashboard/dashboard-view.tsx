@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { AppShell, Icon } from "@/components/app-shell";
+import { MonthSelect } from "@/components/dashboard/month-select";
 import { formatEffectiveBalance } from "@/lib/accounts/presentation";
 import { formatMoney } from "@/lib/accounts/money";
 import type { TrackedAccount } from "@/lib/accounts/repository";
@@ -11,7 +12,12 @@ import {
   sumByCurrency,
   type CurrencyAmount,
 } from "@/lib/dashboard/presentation";
-import { monthDateRange, summarizeMonthlyCashFlow, type MonthlyKindJpyTotals } from "@/lib/dashboard/monthly-summary";
+import {
+  monthDateRange,
+  monthOptions,
+  summarizeMonthlyCashFlow,
+  type MonthlyKindJpyTotals,
+} from "@/lib/dashboard/monthly-summary";
 import type { MonthlyCategorySpending, MonthlyDashboardTotal } from "@/lib/dashboard/repository";
 import { MonthlyTrendChart } from "@/components/dashboard/monthly-trend-chart";
 import { categoryPath, formatRecordingTime, formatSignedAmount, formatTransactionAmount, formatTransactionDate } from "@/lib/transactions/presentation";
@@ -24,6 +30,8 @@ export type DashboardViewProps = {
   today: string;
   timezone: string;
   monthlyTotals: MonthlyDashboardTotal[] | null;
+  // Currencies with an unresolved conversion this month: [] when none (or not needed), null when unavailable.
+  unresolvedCurrencies: string[] | null;
   categoryRows: MonthlyCategorySpending[] | null;
   accounts: TrackedAccount[] | null;
   categories: TransactionCategory[];
@@ -44,7 +52,11 @@ type CategorySummary = Omit<MonthlyCategorySpending, "currencyCode" | "nativeTot
   nativeTotals: CurrencyAmount[];
 };
 
-const CARD = "min-w-0 rounded-3xl border border-border bg-surface p-4 sm:p-6";
+// Card chrome from the mockup: 12px radius, 19px semibold titles.
+const CARD = "flex h-full min-w-0 flex-col rounded-[12px] border border-border bg-surface p-4 sm:p-6";
+const TITLE = "text-[19px] font-semibold leading-tight tracking-[-0.025em] text-ink";
+const LINK_ACTION = "inline-flex min-h-11 items-center text-[13px] font-medium text-mint underline underline-offset-4";
+const EMPTY_BOX = "rounded-[10px] border border-dashed border-border px-4 py-5 text-[13px] leading-5 text-muted";
 
 function rowsForMonth(totals: MonthlyDashboardTotal[], monthStart: string, kind: "income" | "expense"): MonthlyDashboardTotal[] {
   return totals.filter((row) => row.monthStart === monthStart && row.kind === kind);
@@ -110,43 +122,53 @@ function formatDelta(amount: string, currencyCode: string): string {
   return amount.startsWith("-") ? formatted : `+${formatted}`;
 }
 
-function ComparisonNote({
-  totals,
-  monthStart,
-  currentMonthStart,
-}: {
-  totals: MonthlyDashboardTotal[];
-  monthStart: string;
-  currentMonthStart: string;
-}) {
-  const kinds = [
-    { kind: "income", label: "Income" },
-    { kind: "expense", label: "Spending" },
-  ] as const;
-  const comparisons = kinds.map(({ kind, label }) => {
-    const currentRows = rowsForMonth(totals, monthStart, kind);
-    const previousRows = rowsForMonth(totals, previousMonthStart(monthStart), kind);
-    return { label, comparison: monthComparison(currentRows, previousRows, monthStart, currentMonthStart) };
+// Change against the previous month, one line per kind and currency. Lives inside the Monthly summary Details.
+function comparisonLines(totals: MonthlyDashboardTotal[], monthStart: string, currentMonthStart: string): string[] {
+  const kinds = [{ kind: "income", label: "Income" }, { kind: "expense", label: "Spending" }] as const;
+  const lines: string[] = [];
+  for (const { kind, label } of kinds) {
+    const comparison = monthComparison(
+      rowsForMonth(totals, monthStart, kind),
+      rowsForMonth(totals, previousMonthStart(monthStart), kind),
+      monthStart,
+      currentMonthStart,
+    );
+    if (comparison.status === "current") return [];
+    if (comparison.status === "insufficient") return ["No direct comparison with last month · insufficient tracking history."];
+    if (comparison.status === "coverage") return ["No direct comparison with last month · account coverage differs."];
+    for (const change of comparison.changes) lines.push(`vs last month · ${label} ${change.currencyCode} ${formatDelta(change.amount, change.currencyCode)}`);
+  }
+  return lines;
+}
+
+// Posted income and spending in original currencies, for the Details note. JPY is already the card's basis.
+function originalCurrencyLines(incomeRows: MonthlyDashboardTotal[], expenseRows: MonthlyDashboardTotal[]): string[] {
+  const income = sumByCurrency(incomeRows.flatMap((row) => row.currencyCode && row.totalAmount !== null ? [{ currencyCode: row.currencyCode, amount: row.totalAmount }] : []));
+  const expense = sumByCurrency(expenseRows.flatMap((row) => row.currencyCode && row.totalAmount !== null ? [{ currencyCode: row.currencyCode, amount: row.totalAmount }] : []));
+  const currencies = [...new Set([...income, ...expense].map((entry) => entry.currencyCode))].filter((code) => code !== "JPY").sort();
+  return currencies.map((code) => {
+    const incomeAmount = income.find((entry) => entry.currencyCode === code)?.amount;
+    const expenseAmount = expense.find((entry) => entry.currencyCode === code)?.amount;
+    return `${code} · income ${incomeAmount ? formatMoney(incomeAmount, code) : "—"} · spending ${expenseAmount ? formatMoney(expenseAmount, code) : "—"}`;
   });
-  if (comparisons[0]?.comparison.status === "current") {
-    return <p className="text-[12px] leading-5 text-muted">Month to date · full-month comparison is not available.</p>;
-  }
-  if (comparisons.some(({ comparison }) => comparison.status === "insufficient")) {
-    return <p className="text-[12px] leading-5 text-muted">No direct comparison · insufficient tracking history.</p>;
-  }
-  if (comparisons.some(({ comparison }) => comparison.status === "coverage")) {
-    return <p className="text-[12px] leading-5 text-muted">No direct comparison · account coverage differs from last month.</p>;
-  }
-  const changes = comparisons.flatMap(({ label, comparison }) => comparison.changes.map((change) => ({ ...change, label })));
-  if (changes.length === 0) return null;
+}
+
+function TrendIcon({ name, className }: { name: "down-left" | "up-right" | "percent"; className: string }) {
+  const paths = {
+    "down-left": <path d="M17 7 7 17M7 9v8h8" />,
+    "up-right": <path d="M7 17 17 7M9 7h8v8" />,
+    percent: <path d="M19 5 5 19M6.5 9a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM17.5 20a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z" />,
+  } as const;
   return (
-    <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[12px] tabular-nums text-muted">
-      {changes.map((change) => <li className="text-ink" key={`${change.label}-${change.currencyCode}`}>vs last month · {change.label} {change.currencyCode} {formatDelta(change.amount, change.currencyCode)}</li>)}
-    </ul>
+    <svg aria-hidden="true" className={`size-4 shrink-0 ${className}`} fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24">
+      {paths[name]}
+    </svg>
   );
 }
 
 function MetricRow({
+  icon,
+  iconClassName,
   label,
   value,
   tone,
@@ -154,6 +176,8 @@ function MetricRow({
   barClassName,
   showBar = true,
 }: {
+  icon: "down-left" | "up-right" | "percent";
+  iconClassName: string;
   label: string;
   value: string;
   tone?: string;
@@ -163,8 +187,8 @@ function MetricRow({
 }) {
   return (
     <div>
-      <div className="flex items-baseline justify-between gap-3">
-        <dt className="text-[15px] text-[#d5d9d6]">{label}</dt>
+      <div className="flex items-center justify-between gap-3">
+        <dt className="flex items-center gap-2 text-[15px] text-[#d5d9d6]"><TrendIcon className={iconClassName} name={icon} />{label}</dt>
         <dd className={`whitespace-nowrap text-[20px] font-medium tabular-nums sm:text-[22px] ${tone ?? "text-ink"}`}>{value}</dd>
       </div>
       {showBar && <div aria-hidden="true" className="mt-2 h-[7px] overflow-hidden rounded-full bg-[#303230]"><div className={`h-full rounded-full ${barClassName}`} style={{ width: `${width}%` }} /></div>}
@@ -174,17 +198,6 @@ function MetricRow({
 
 function figureText(amount: string | null): string {
   return amount === null ? "—" : formatMoney(amount, "JPY");
-}
-
-function nativeLines(incomeRows: MonthlyDashboardTotal[], expenseRows: MonthlyDashboardTotal[]): string[] {
-  const income = sumByCurrency(incomeRows.flatMap((row) => row.currencyCode && row.totalAmount !== null ? [{ currencyCode: row.currencyCode, amount: row.totalAmount }] : []));
-  const expense = sumByCurrency(expenseRows.flatMap((row) => row.currencyCode && row.totalAmount !== null ? [{ currencyCode: row.currencyCode, amount: row.totalAmount }] : []));
-  const currencies = [...new Set([...income, ...expense].map((entry) => entry.currencyCode))].filter((code) => code !== "JPY").sort();
-  return currencies.map((code) => {
-    const incomeAmount = income.find((entry) => entry.currencyCode === code)?.amount;
-    const expenseAmount = expense.find((entry) => entry.currencyCode === code)?.amount;
-    return `${code} · income ${incomeAmount ? formatMoney(incomeAmount, code) : "—"} · spending ${expenseAmount ? formatMoney(expenseAmount, code) : "—"}`;
-  });
 }
 
 function percentTone(percent: number): string {
@@ -198,58 +211,95 @@ function barWidth(amount: string | null, maximum: number): number {
   return Math.min(100, (Number(amount) / maximum) * 100);
 }
 
+function currencyList(codes: string[]): string {
+  return codes.length === 0 ? "" : codes.join(", ");
+}
+
 function MonthlySummaryCard({
   currentMonthStart,
   monthStart,
   timezone,
   today,
   totals,
+  unresolvedCurrencies,
 }: {
   currentMonthStart: string;
   monthStart: string;
   timezone: string;
   today: string;
-  totals: MonthlyDashboardTotal[];
+  totals: MonthlyDashboardTotal[] | null;
+  unresolvedCurrencies: string[] | null;
 }) {
+  const picker = (
+    <MonthSelect
+      options={monthOptions(currentMonthStart, monthStart).map((value) => ({ value: value.slice(0, 7), label: monthShortLabel(value) }))}
+      value={monthStart.slice(0, 7)}
+    />
+  );
+  const heading = <h2 className={TITLE} id="monthly-summary-title">Monthly summary</h2>;
+  if (totals === null) {
+    return (
+      <section aria-labelledby="monthly-summary-title" className={`${CARD} gap-4`}>
+        <div className="flex flex-wrap items-center justify-between gap-3">{heading}{picker}</div>
+        <p className="text-[13px] text-muted" role="alert">Monthly totals could not be loaded. Try reloading the Dashboard.</p>
+      </section>
+    );
+  }
+
   const incomeRows = rowsForMonth(totals, monthStart, "income");
   const expenseRows = rowsForMonth(totals, monthStart, "expense");
-  const summary = summarizeMonthlyCashFlow(kindJpyTotals(summarizeMonth(incomeRows)), kindJpyTotals(summarizeMonth(expenseRows)));
+  const incomeSummary = summarizeMonth(incomeRows);
+  const expenseSummary = summarizeMonth(expenseRows);
+  const summary = summarizeMonthlyCashFlow(kindJpyTotals(incomeSummary), kindJpyTotals(expenseSummary));
+  const coverage = (expenseSummary ?? incomeSummary)?.coverageStatus ?? "fully_tracked";
   const scale = Math.max(Number(summary.income.amount ?? 0), Number(summary.expense.amount ?? 0));
-  const netTone = summary.net === null ? "text-muted" : summary.net.startsWith("-") ? "text-[#e6b6a1]" : "text-mint";
   const percent = summary.incomeSpent.kind === "percent" ? Number.parseFloat(summary.incomeSpent.label) : 0;
-  const native = nativeLines(incomeRows, expenseRows);
+  const netTone = summary.net.amount === null ? "text-muted" : summary.net.amount.startsWith("-") ? "text-[#e6b6a1]" : "text-mint";
+  const missing = summary.missingRateCount;
+  const currencies = unresolvedCurrencies === null ? null : currencyList(unresolvedCurrencies);
+  const comparison = comparisonLines(totals, monthStart, currentMonthStart);
+  const native = originalCurrencyLines(incomeRows, expenseRows);
 
   return (
-    <section aria-labelledby="monthly-summary-title" className={`${CARD} flex flex-col gap-4`}>
+    <section aria-labelledby="monthly-summary-title" className={`${CARD} gap-4`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-[17px] font-medium tracking-[-0.03em] text-ink sm:text-[18px]" id="monthly-summary-title">Monthly summary</h2>
-        <MonthControls currentMonthStart={currentMonthStart} monthStart={monthStart} />
+        {heading}
+        {picker}
       </div>
       {summary.isEmpty ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-border px-4 py-8 text-center">
-          <p className="text-[13px] text-muted">No posted income or spending this month.</p>
-          <Link className="inline-flex min-h-11 items-center text-[13px] font-medium text-mint underline underline-offset-4" href="/transactions/new">Add transaction</Link>
+        <div className={`flex flex-1 flex-col items-center justify-center gap-3 ${EMPTY_BOX} py-8 text-center`}>
+          {coverage === "insufficient_history" ? (
+            <p className="text-[14px] font-medium text-ink">Insufficient tracking history.</p>
+          ) : (
+            <p className="text-[13px] text-muted">No posted income or spending this month.</p>
+          )}
+          {coverage === "insufficient_history"
+            ? <Link className={LINK_ACTION} href="/accounts">Manage accounts</Link>
+            : <Link className={LINK_ACTION} href="/transactions/new">Add transaction</Link>}
         </div>
       ) : (
         <>
+          {(coverage !== "fully_tracked" || missing > 0) && (
+            <div className="-mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[12px] font-medium text-[#e2d2a3]">
+              {coverage === "partial_account_coverage" && <p>Partial account coverage.</p>}
+              {coverage === "insufficient_history" && <p>Insufficient tracking history.</p>}
+              {missing > 0 && <p>{missing} {missing === 1 ? "rate" : "rates"} missing</p>}
+            </div>
+          )}
           <div>
-            <p className="text-[13px] text-muted">Net cash flow</p>
+            <p className="text-[13px] text-muted">Net cash flow{summary.net.complete ? "" : " · incomplete"}</p>
             <p className={`mt-1 text-[clamp(32px,9vw,46px)] font-semibold leading-tight tracking-[-0.045em] tabular-nums ${netTone}`}>
-              {summary.net === null ? "—" : formatSignedAmount(summary.net, "JPY")}
+              {summary.net.amount === null ? "—" : formatSignedAmount(summary.net.amount, "JPY")}
             </p>
-            {summary.missingRateCount > 0 && (
-              <details className="mt-2 text-[12px] leading-5 text-muted">
-                <summary className="inline-flex min-h-8 cursor-pointer items-center gap-1 font-medium text-[#e2d2a3]"><span>{summary.missingRateCount} {summary.missingRateCount === 1 ? "rate" : "rates"} missing</span><span className="font-normal text-muted">· Details</span></summary>
-                <p className="mt-1">Incomplete reference · {summary.missingRateCount} included {summary.missingRateCount === 1 ? "transaction has" : "transactions have"} no resolved JPY conversion. Unknown conversions are not treated as zero.</p>
-              </details>
-            )}
           </div>
           <dl className="grid gap-4">
-            <MetricRow barClassName="bg-mint" label="Income" value={figureText(summary.income.amount)} width={barWidth(summary.income.amount, scale)} />
-            <MetricRow barClassName="bg-[#dfb49f]" label="Expenses" value={figureText(summary.expense.amount)} width={barWidth(summary.expense.amount, scale)} />
+            <MetricRow barClassName="bg-mint" icon="down-left" iconClassName="text-mint" label="Income" value={figureText(summary.income.amount)} width={barWidth(summary.income.amount, scale)} />
+            <MetricRow barClassName="bg-[#dfb49f]" icon="up-right" iconClassName="text-[#dfb49f]" label="Expenses" value={figureText(summary.expense.amount)} width={barWidth(summary.expense.amount, scale)} />
             {summary.incomeSpent.kind !== "hidden" && (
               <MetricRow
                 barClassName={percentTone(percent)}
+                icon="percent"
+                iconClassName={percent > 100 ? "text-[#df8580]" : percent > 80 ? "text-[#dfaa71]" : "text-mint"}
                 label="Income spent"
                 showBar={summary.incomeSpent.kind === "percent"}
                 value={summary.incomeSpent.kind === "percent" ? summary.incomeSpent.label : "—"}
@@ -257,12 +307,21 @@ function MonthlySummaryCard({
               />
             )}
           </dl>
-          {native.length > 0 && (
-            <ul className="text-[12px] leading-5 tabular-nums text-muted">
-              {native.map((line) => <li key={line}>{line}</li>)}
-            </ul>
-          )}
-          <ComparisonNote currentMonthStart={currentMonthStart} monthStart={monthStart} totals={totals} />
+          <details className="text-[12px] leading-5 text-muted">
+            <summary className="inline-flex min-h-11 cursor-pointer items-center font-medium text-mint underline underline-offset-4">Details</summary>
+            <div className="mt-2 grid gap-2">
+              {missing > 0 && (
+                <p>
+                  Incomplete · {missing} included {missing === 1 ? "transaction has" : "transactions have"} no resolved JPY conversion
+                  {currencies === null ? "" : currencies ? ` in ${currencies}` : ""}. Figures use resolved amounts only; unknown conversions are not treated as zero.
+                </p>
+              )}
+              {coverage === "partial_account_coverage" && <p>Not every tracked account was open for the full month. Valid historical transactions remain included.</p>}
+              {coverage === "insufficient_history" && <p>Tracking history is insufficient to treat this month as a complete zero-activity month.</p>}
+              {native.map((line) => <p key={line}>{line}</p>)}
+              {comparison.map((line) => <p className="text-ink" key={line}>{line}</p>)}
+            </div>
+          </details>
         </>
       )}
       <div className="mt-auto flex items-center justify-between gap-3 border-t border-border pt-3 text-[13px] text-muted">
@@ -273,17 +332,9 @@ function MonthlySummaryCard({
   );
 }
 
-function CoverageBanner({ totals, monthStart }: { totals: MonthlyDashboardTotal[]; monthStart: string }) {
-  const expense = summarizeMonth(rowsForMonth(totals, monthStart, "expense"));
-  if (!expense) return null;
-  const coverage = expense.coverageStatus;
-  if (coverage === "fully_tracked") {
-    return <div className="rounded-2xl border border-[#315c48] bg-[#14231b] px-4 py-3 text-[13px] leading-5 text-[#c2e4cf]"><strong className="font-semibold">Fully tracked month.</strong> Account opening history covers this entire period{expense.includedTransactionCount === 0 ? "; zero posted spending is complete, not missing data." : "."}</div>;
-  }
-  if (coverage === "partial_account_coverage") {
-    return <div className="rounded-2xl border border-[#5a4a2b] bg-[#211e15] px-4 py-3 text-[13px] leading-5 text-[#e2d2a3]"><strong className="font-semibold">Partial account coverage.</strong> Valid historical transactions remain included; not every tracked account was open for the full month. Month-over-month comparisons are shown only when account coverage matches.</div>;
-  }
-  return <div className="rounded-2xl border border-border bg-surface px-4 py-3 text-[13px] leading-5 text-muted"><strong className="font-medium text-ink">Insufficient tracking history.</strong> This period cannot be treated as a complete zero-activity month.</div>;
+function monthShortLabel(monthStart: string): string {
+  return new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric", timeZone: "UTC" })
+    .format(new Date(`${monthStart}T00:00:00.000Z`));
 }
 
 function CategoryList({
@@ -362,15 +413,15 @@ function SpendingByCategoryCard({
   monthStart: string;
 }) {
   return (
-    <section aria-labelledby="category-spending-title" className={`${CARD} flex flex-col`}>
+    <section aria-labelledby="category-spending-title" className={CARD}>
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <h2 className="text-[17px] font-medium tracking-[-0.03em] text-ink sm:text-[18px]" id="category-spending-title">Spending by category</h2>
-        <Link className="inline-flex min-h-11 items-center text-[13px] font-medium text-mint underline underline-offset-4" href={`/categories?month=${monthStart.slice(0, 7)}`}>Manage categories</Link>
+        <h2 className={TITLE} id="category-spending-title">Spending by category</h2>
+        <Link className={LINK_ACTION} href={`/categories?month=${monthStart.slice(0, 7)}`}>Manage categories</Link>
       </div>
       {categoryRows === null ? (
         <p className="account-form-message mt-5" role="alert">Category spending is unavailable. Check the dashboard reporting migration.</p>
       ) : categoryRows.length === 0 ? (
-        <div className="mt-4 rounded-2xl border border-dashed border-border px-4 py-5 text-[13px] leading-5 text-muted">
+        <div className={`mt-4 ${EMPTY_BOX}`}>
           No category spending this month. <Link className="font-medium text-mint underline underline-offset-4" href="/transactions/new">Add transaction</Link>
         </div>
       ) : (
@@ -391,15 +442,15 @@ function BudgetProgressCard({
 }) {
   const budgetRows = categoryRows?.filter((row) => row.budgetLimitJpy !== null) ?? null;
   return (
-    <section aria-labelledby="budget-progress-title" className={`${CARD} flex flex-col`}>
+    <section aria-labelledby="budget-progress-title" className={CARD}>
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <h2 className="text-[17px] font-medium tracking-[-0.03em] text-ink sm:text-[18px]" id="budget-progress-title">Budget progress</h2>
-        <Link className="inline-flex min-h-11 items-center text-[13px] font-medium text-mint underline underline-offset-4" href={`/categories?month=${monthStart.slice(0, 7)}`}>Set budgets</Link>
+        <h2 className={TITLE} id="budget-progress-title">Budget progress</h2>
+        <Link className={LINK_ACTION} href={`/categories?month=${monthStart.slice(0, 7)}`}>Set budgets</Link>
       </div>
       {budgetRows === null ? (
         <p className="account-form-message mt-5" role="alert">Budget progress is unavailable. Check the dashboard reporting migration.</p>
       ) : budgetRows.length === 0 ? (
-        <div className="mt-4 rounded-2xl border border-dashed border-border px-4 py-5 text-[13px] leading-5 text-muted">
+        <div className={`mt-4 ${EMPTY_BOX}`}>
           No budgets set for this month. <Link className="font-medium text-mint underline underline-offset-4" href={`/categories?month=${monthStart.slice(0, 7)}`}>Set a budget</Link>
         </div>
       ) : (
@@ -422,10 +473,10 @@ function NativeAccountRows({ accounts, timezone }: { accounts: TrackedAccount[];
 
 function TrackedAssetsCard({ accounts }: { accounts: TrackedAccount[] | null }) {
   return (
-    <section aria-labelledby="tracked-assets-title" className={`${CARD} flex flex-col`}>
+    <section aria-labelledby="tracked-assets-title" className={CARD}>
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <h2 className="text-[17px] font-medium tracking-[-0.03em] text-ink sm:text-[18px]" id="tracked-assets-title">Tracked assets</h2>
-        <Link className="inline-flex min-h-11 items-center text-[12px] font-medium text-mint underline underline-offset-4 sm:text-[13px]" href="/accounts">Manage accounts</Link>
+        <h2 className={TITLE} id="tracked-assets-title">Tracked assets</h2>
+        <Link className={LINK_ACTION} href="/accounts">Manage accounts</Link>
       </div>
       <TrackedAssetTotals accounts={accounts} />
       <p className="mt-auto border-t border-border pt-3 text-[12px] text-muted">Latest balances · grouped by native currency</p>
@@ -460,13 +511,13 @@ function AccountsCard({ accounts, timezone }: { accounts: TrackedAccount[] | nul
   const investments = active.filter((account) => account.accountKind === "investment");
   const excludedNonInvestments = active.filter((account) => account.accountKind !== "investment" && !account.includeInAssets);
   return (
-    <section aria-labelledby="accounts-title" className={`${CARD} flex flex-col`}>
+    <section aria-labelledby="accounts-title" className={CARD}>
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <h2 className="text-[17px] font-medium tracking-[-0.03em] text-ink sm:text-[18px]" id="accounts-title">Accounts</h2>
-        <Link className="inline-flex min-h-11 items-center text-[12px] font-medium text-mint underline underline-offset-4 sm:text-[13px]" href="/accounts">Manage accounts</Link>
+        <h2 className={TITLE} id="accounts-title">Accounts</h2>
+        <Link className={LINK_ACTION} href="/accounts">Manage accounts</Link>
       </div>
       {investments.length === 0 && excludedNonInvestments.length === 0 && (
-        <div className="mt-4 rounded-2xl border border-dashed border-border px-4 py-5 text-[13px] leading-5 text-muted">
+        <div className={`mt-4 ${EMPTY_BOX}`}>
           {active.length === 0
             ? <>No accounts yet. <Link className="font-medium text-mint underline underline-offset-4" href="/accounts/new">Add an account</Link></>
             : <>No investment or excluded accounts. <Link className="font-medium text-mint underline underline-offset-4" href="/accounts">Manage accounts</Link></>}
@@ -534,13 +585,13 @@ function RecentActivityCard({
   return (
     <section aria-labelledby="recent-activity-title" className={CARD}>
       <div className="flex items-start justify-between gap-4">
-        <h2 className="text-[18px] font-medium tracking-[-0.03em] text-ink" id="recent-activity-title">Recent activity</h2>
-        <Link className="inline-flex min-h-11 items-center text-[13px] font-medium text-mint underline underline-offset-4" href="/transactions">View all</Link>
+        <h2 className={TITLE} id="recent-activity-title">Recent activity</h2>
+        <Link className={LINK_ACTION} href="/transactions">View all</Link>
       </div>
       {recentTransactions === null ? (
         <p className="account-form-message mt-5" role="alert">Recent activity is unavailable. Try reloading the transaction history.</p>
       ) : recent.length === 0 ? (
-        <div className="mt-5 rounded-2xl border border-dashed border-border px-5 py-8 text-center">
+        <div className={`mt-5 ${EMPTY_BOX} py-8 text-center`}>
           <span className="mx-auto flex size-10 items-center justify-center rounded-full border border-border bg-canvas text-muted"><Icon className="size-[18px]" name="activity" /></span>
           <p className="mt-3 text-[13px] text-muted">No posted activity yet. <Link className="font-medium text-mint underline underline-offset-4" href="/transactions/new">Add transaction</Link></p>
         </div>
@@ -565,26 +616,8 @@ function RecentActivityCard({
   );
 }
 
-function MonthControls({ monthStart, currentMonthStart }: { monthStart: string; currentMonthStart: string }) {
-  const previous = previousMonthStart(monthStart);
-  const next = new Date(`${monthStart}T00:00:00.000Z`);
-  next.setUTCMonth(next.getUTCMonth() + 1);
-  const nextStart = next.toISOString().slice(0, 10);
-  return (
-    <div className="flex min-w-0 items-center gap-1 rounded-2xl border border-border bg-canvas p-1">
-      <Link aria-label="Previous month" className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl border border-border text-muted transition-colors hover:bg-raised hover:text-ink" href={`/?month=${previous.slice(0, 7)}`}>←</Link>
-      <form action="/" className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-1" method="get">
-        <label className="sr-only" htmlFor="dashboard-month">Choose month</label>
-        <input className="account-field-control min-h-11 min-w-0 w-full px-2 text-[12px] sm:text-[13px]" id="dashboard-month" max={currentMonthStart.slice(0, 7)} name="month" type="month" defaultValue={monthStart.slice(0, 7)} />
-        <button className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl border border-border bg-raised px-2 text-[12px] font-medium text-ink transition-colors hover:bg-[#292929]" type="submit">View</button>
-      </form>
-      {monthStart < currentMonthStart ? <Link aria-label="Next month" className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl border border-border text-muted transition-colors hover:bg-raised hover:text-ink" href={`/?month=${nextStart.slice(0, 7)}`}>→</Link> : <button aria-label="Next month" className="inline-flex min-h-11 min-w-11 shrink-0 cursor-not-allowed items-center justify-center rounded-xl border border-border text-muted opacity-40" disabled type="button">→</button>}
-    </div>
-  );
-}
-
 function GridCell({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
-  return <div className={`min-w-0 ${wide ? "lg:col-span-7" : "lg:col-span-5"}`}>{children}</div>;
+  return <div className={`h-full min-w-0 ${wide ? "lg:col-span-7" : "lg:col-span-5"}`}>{children}</div>;
 }
 
 export function DashboardView(props: DashboardViewProps) {
@@ -594,30 +627,29 @@ export function DashboardView(props: DashboardViewProps) {
     today,
     timezone,
     monthlyTotals,
+    unresolvedCurrencies,
     categoryRows,
     accounts,
     categories,
     recentTransactions,
     recentFxToday,
   } = props;
-  const totals = monthlyTotals ?? [];
 
   return (
     <AppShell>
-      <div className="mx-auto max-w-[1240px] space-y-4 sm:space-y-6">
+      <div className="mx-auto max-w-[1500px] space-y-4 sm:space-y-6">
         <h1 className="sr-only">Dashboard</h1>
-        {monthlyTotals === null ? (
-          <p className="account-form-message" role="alert">Monthly income and spending are unavailable. Check the dashboard reporting migration.</p>
-        ) : <CoverageBanner monthStart={monthStart} totals={totals} />}
-
-        <div className="grid items-stretch gap-4 lg:grid-cols-12">
+        <div className="grid gap-4 lg:grid-cols-12">
           <GridCell wide><TrackedAssetsCard accounts={accounts} /></GridCell>
           <GridCell>
-            {monthlyTotals === null ? (
-              <section className={CARD} role="alert"><p className="text-[13px] text-muted">Monthly totals could not be loaded.</p></section>
-            ) : (
-              <MonthlySummaryCard currentMonthStart={currentMonthStart} monthStart={monthStart} timezone={timezone} today={today} totals={totals} />
-            )}
+            <MonthlySummaryCard
+              currentMonthStart={currentMonthStart}
+              monthStart={monthStart}
+              timezone={timezone}
+              today={today}
+              totals={monthlyTotals}
+              unresolvedCurrencies={unresolvedCurrencies}
+            />
           </GridCell>
 
           <GridCell wide><MonthlyTrendChart currentMonthStart={currentMonthStart} monthlyTotals={monthlyTotals} /></GridCell>
@@ -626,7 +658,7 @@ export function DashboardView(props: DashboardViewProps) {
           <GridCell wide><RecentActivityCard recentFxToday={recentFxToday} recentTransactions={recentTransactions} /></GridCell>
           <GridCell><BudgetProgressCard categories={categories} categoryRows={categoryRows} monthStart={monthStart} /></GridCell>
 
-          <div className="min-w-0 lg:col-span-12"><AccountsCard accounts={accounts} timezone={timezone} /></div>
+          <div className="h-full min-w-0 lg:col-span-12"><AccountsCard accounts={accounts} timezone={timezone} /></div>
         </div>
 
         <footer className="flex flex-col gap-2 border-t border-border pt-5 text-[11px] leading-5 text-muted sm:flex-row sm:items-center sm:justify-between">

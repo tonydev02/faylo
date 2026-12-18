@@ -338,7 +338,9 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   await postUnavailableFxExpense(request, token, { categoryId: travel.id, occurredOn: today });
   await page.goto("/");
   await expect(page.getByRole("region", { name: "Monthly summary" }).getByText("1 rate missing", { exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Monthly summary" }).getByText("—", { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "Monthly summary" }).getByText(/Net cash flow · incomplete/)).toBeVisible();
+  await page.getByRole("region", { name: "Monthly summary" }).getByText("Details", { exact: true }).click();
+  await expect(page.getByRole("region", { name: "Monthly summary" })).toContainText("in USD");
   await expect(page.getByText("JPY conversion unavailable · no eligible historical rate", { exact: true })).toBeVisible();
   await capture(page, "dashboard-incomplete-fx-desktop.png");
   await captureReview(page, "dashboard-incomplete-fx-desktop");
@@ -348,11 +350,11 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   await captureReview(mobile, "dashboard-incomplete-fx-mobile");
 
   await page.goto("/?month=2010-01");
-  await expect(page.getByText("Insufficient tracking history.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Monthly summary" }).getByText("Insufficient tracking history.", { exact: true })).toBeVisible();
   await capture(page, "dashboard-insufficient-history-desktop.png");
   await captureReview(page, "dashboard-insufficient-history-desktop");
   await mobile.goto("/?month=2010-01");
-  await expect(mobile.getByText("Insufficient tracking history.", { exact: true })).toBeVisible();
+  await expect(mobile.getByRole("region", { name: "Monthly summary" }).getByText("Insufficient tracking history.", { exact: true })).toBeVisible();
   await expect(mobile.getByRole("region", { name: "Tracked assets" })).toContainText("¥12,896,818");
   await capture(mobile, "dashboard-insufficient-history-mobile.png");
   await captureReview(mobile, "dashboard-insufficient-history-mobile");
