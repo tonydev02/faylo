@@ -21,7 +21,8 @@ import {
   type MonthlyKindJpyTotals,
 } from "@/lib/dashboard/monthly-summary";
 import type { MonthlyCategorySpending, MonthlyDashboardTotal } from "@/lib/dashboard/repository";
-import { MonthlyTrendChart } from "@/components/dashboard/monthly-trend-chart";
+import { CashFlowCard } from "@/components/dashboard/cash-flow-card";
+import type { DailyCashFlowRow } from "@/lib/dashboard/cash-flow";
 import { formatRecordingTime, formatSignedAmount, formatTransactionDate } from "@/lib/transactions/presentation";
 import type { TransactionRecord } from "@/lib/transactions/repository";
 import type { TrackedAssetsView } from "@/lib/tracked-assets/conversion.ts";
@@ -40,6 +41,7 @@ export type DashboardViewProps = {
   today: string;
   timezone: string;
   monthlyTotals: MonthlyDashboardTotal[] | null;
+  dailyCashFlow: DailyCashFlowRow[] | null;
   // Currencies with an unresolved conversion this month: [] when none (or not needed), null when unavailable.
   unresolvedCurrencies: string[] | null;
   categoryRows: MonthlyCategorySpending[] | null;
@@ -531,6 +533,7 @@ export function DashboardView(props: DashboardViewProps) {
     today,
     timezone,
     monthlyTotals,
+    dailyCashFlow,
     unresolvedCurrencies,
     categoryRows,
     accounts,
@@ -557,7 +560,7 @@ export function DashboardView(props: DashboardViewProps) {
             />
           </GridCell>
 
-          <GridCell wide><MonthlyTrendChart currentMonthStart={currentMonthStart} monthlyTotals={monthlyTotals} /></GridCell>
+          <GridCell wide><CashFlowCard dailyRows={dailyCashFlow} monthStart={monthStart} today={today} /></GridCell>
           <GridCell><SpendingByCategoryCard categoryRows={categoryRows} monthStart={monthStart} /></GridCell>
 
           <GridCell wide><RecentActivityCard recentFxToday={recentFxToday} recentTransactions={recentTransactions} /></GridCell>

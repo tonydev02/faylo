@@ -399,14 +399,12 @@ test("Issue 8 historical FX reporting is authenticated, exact, auditable, and re
   await expect(summary.getByText(/^[A-Z][a-z]{2} 1–\d+$/)).toBeVisible();
   await expect(page.getByText("JPY conversion unavailable · no eligible historical rate", { exact: true })).toBeVisible();
   await captureScreenshot(page, "issue-8-incomplete-desktop.png");
-  const trendRegion = page.getByRole("region", { name: "Income and spending trends" });
-  await expect(trendRegion.getByRole("img", { name: /Monthly income and spending in Japanese yen/ })).toBeVisible();
-  await trendRegion.getByText("Read exact monthly values and coverage", { exact: true }).click();
-  await expect(trendRegion).toContainText("¥1,500 · all included JPY snapshots resolved");
-  await expect(trendRegion).toContainText("unresolved conversion");
-  await expect(trendRegion).toContainText("month to date");
-  await expect(trendRegion).toContainText("Same account coverage as the previous completed month; values are comparable.");
-  await captureScreenshot(page, "issue-9-monthly-trends-desktop.png", "Income and spending trends");
+  const cashFlowRegion = page.getByRole("region", { name: "Cash flow" });
+  await expect(cashFlowRegion.getByRole("group", { name: /Daily cash flow/ })).toBeVisible();
+  await cashFlowRegion.getByText("Read daily running totals", { exact: true }).click();
+  await expect(cashFlowRegion).toContainText("rate missing on this day");
+  await expect(cashFlowRegion).toContainText("rate missing · excluded");
+  await captureScreenshot(page, "issue-9-cash-flow-desktop.png", "Cash flow");
 
   const mobileContext = await browser.newContext({
     viewport: { width: 390, height: 844 },
@@ -429,15 +427,15 @@ test("Issue 8 historical FX reporting is authenticated, exact, auditable, and re
   await mobile.getByRole("region", { name: "Monthly summary" }).getByText("Details", { exact: true }).click();
   await expect(mobile.getByRole("region", { name: "Monthly summary" }).getByText(incompleteLabel)).toBeVisible();
   await expect(mobile.getByRole("region", { name: "Monthly summary" }).getByText(/^[A-Z][a-z]{2} 1–\d+$/)).toBeVisible();
-  const mobileTrend = mobile.getByRole("region", { name: "Income and spending trends" });
-  await expect(mobileTrend.getByRole("img", { name: /Monthly income and spending in Japanese yen/ })).toBeVisible();
-  const exactValuesSummary = mobileTrend.getByText("Read exact monthly values and coverage", { exact: true });
-  await exactValuesSummary.focus();
-  await exactValuesSummary.press("Enter");
-  const chartBounds = await mobileTrend.locator("svg[role='img']").boundingBox();
-  assert.ok(chartBounds && chartBounds.width <= 390, "the trend chart must fit the 390px viewport");
-  await expect(mobileTrend).toContainText("¥1,500 · all included JPY snapshots resolved");
-  await captureScreenshot(mobile, "issue-9-monthly-trends-mobile.png", "Income and spending trends");
+  const mobileCashFlow = mobile.getByRole("region", { name: "Cash flow" });
+  await expect(mobileCashFlow.getByRole("group", { name: /Daily cash flow/ })).toBeVisible();
+  const dailyTotalsSummary = mobileCashFlow.getByText("Read daily running totals", { exact: true });
+  await dailyTotalsSummary.focus();
+  await dailyTotalsSummary.press("Enter");
+  const chartBounds = await mobileCashFlow.getByRole("group", { name: /Daily cash flow/ }).boundingBox();
+  assert.ok(chartBounds && chartBounds.width <= 390, "the cash flow chart must fit the 390px viewport");
+  await expect(mobileCashFlow).toContainText("rate missing on this day");
+  await captureScreenshot(mobile, "issue-9-cash-flow-mobile.png", "Cash flow");
   const dimensions = await mobile.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, viewportWidth: window.innerWidth }));
   assert.ok(dimensions.scrollWidth <= dimensions.viewportWidth, `mobile dashboard overflows by ${dimensions.scrollWidth - dimensions.viewportWidth}px`);
   await captureScreenshot(mobile, "issue-8-incomplete-mobile.png", "Monthly summary");
