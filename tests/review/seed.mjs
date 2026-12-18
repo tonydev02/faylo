@@ -130,9 +130,8 @@ export async function seedReviewScenario({ apiUrl, publishableKey, token, ownerI
     limit_jpy: budget.limitJpy,
   })));
 
-  let posted = 0;
-  let snapshots = 0;
-  for (const transaction of scenario.transactions) {
+  // Posts one scenario item and records its FX snapshot, returning the new transaction id.
+  const postItem = async (transaction) => {
     const isTransfer = transaction.kind === "transfer";
     const transactionId = await callApi(ctx, "/rest/v1/rpc/post_transaction", {
       p_idempotency_key: randomUUID(),
@@ -153,11 +152,28 @@ export async function seedReviewScenario({ apiUrl, publishableKey, token, ownerI
       p_adjustment_reason: null,
       p_occurred_at: null,
     });
-    posted += 1;
     if (transaction.fx) {
       await callApi(ctx, "/rest/v1/rpc/record_transaction_reporting_fx_snapshot", snapshotRequest(transactionId, transaction, nowIso));
-      snapshots += 1;
     }
+    return transactionId;
+  };
+
+  for (const transaction of scenario.transactions) await postItem(transaction);
+
+  // Rate-cache seeds: post, record the synthetic latest rate (which fills the owner's rate cache), then void
+  // so the seed never counts in any reporting total. The cache row survives the void.
+  for (const seedTransaction of scenario.rateSeedTransactions) {
+    const seedId = await postItem(seedTransaction);
+    await callApi(ctx, "/rest/v1/rpc/void_transaction", { p_transaction_id: seedId, p_reason: seedTransaction.voidReason });
   }
-  return { accounts: scenario.accounts.length, categories: scenario.categories.length, methods: scenario.paymentMethods.length, budgets: scenario.budgets.length, posted, snapshots };
+
+  return {
+    accounts: scenario.accounts.length,
+    categories: scenario.categories.length,
+    methods: scenario.paymentMethods.length,
+    budgets: scenario.budgets.length,
+    posted: scenario.transactions.length,
+    rateSeeds: scenario.rateSeedTransactions.length,
+    snapshots: scenario.transactions.filter((transaction) => transaction.fx).length + scenario.rateSeedTransactions.length,
+  };
 }
