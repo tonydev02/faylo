@@ -59,6 +59,24 @@ test.describe("desktop shell", () => {
     expect(googleRequests).toEqual([]);
   });
 
+  test("avatar menu ignores a focus-out with no target and closes when focus moves outside", async ({ page }) => {
+    await page.goto("/transactions");
+    await page.getByRole("button", { name: "Account menu" }).click();
+    const menu = page.locator("#account-menu");
+    await expect(menu).toBeVisible();
+
+    // Safari does not focus buttons on click, so a menu item click can report no focus target.
+    await menu.getByRole("link", { name: "Settings" }).evaluate((element) => {
+      element.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: null }));
+    });
+    await expect(menu).toBeVisible();
+
+    await menu.getByRole("link", { name: "Settings" }).evaluate((element) => {
+      element.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: document.body }));
+    });
+    await expect(menu).toHaveCount(0);
+  });
+
   test("Sign out from the avatar menu asks before discarding a dirty draft", async ({ page }) => {
     // The accounts create form needs no seeded setup, so a fresh test owner can dirty it.
     await page.goto("/accounts?create=account");

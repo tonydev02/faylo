@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { signOut } from "@/lib/auth/actions";
+import { shouldCloseAccountMenuOnFocusOut } from "@/lib/shell/account-menu-focus";
 import { Icon } from "@/components/shell/icons";
 
 // Avatar menu with Settings and Sign out. A disclosure: Escape and an outside click close it.
@@ -35,7 +36,8 @@ export function AccountMenu() {
     <div
       className="relative"
       onBlur={(event) => {
-        if (!rootRef.current?.contains(event.relatedTarget as Node | null)) setOpen(false);
+        const root = rootRef.current;
+        if (root && shouldCloseAccountMenuOnFocusOut(event.relatedTarget, (node) => root.contains(node))) setOpen(false);
       }}
       ref={rootRef}
     >
