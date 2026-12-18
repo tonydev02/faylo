@@ -48,7 +48,7 @@ export function TrackedAssetsWindows({ title, lines, exclusions, total, notes, a
           {WINDOW_DAYS.map((days) => (
             <button
               aria-pressed={line.days === days}
-              className={`h-8 min-w-11 rounded-[8px] px-2.5 text-[12px] font-medium ${line.days === days ? "bg-surface text-ink" : "text-muted hover:text-ink"}`}
+              className={`h-8 min-w-10 rounded-[8px] px-2 text-[12px] font-medium ${line.days === days ? "bg-surface text-ink" : "text-muted hover:text-ink"}`}
               key={days}
               onClick={() => setWindowDays(days)}
               type="button"

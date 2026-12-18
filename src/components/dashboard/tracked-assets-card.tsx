@@ -53,7 +53,7 @@ export function TrackedAssetsCard({ view, lines }: { view: TrackedAssetsView | n
   const hasTotal = view !== null && view.total.jpyValue !== null;
   const title = (
     <div className="flex min-w-0 items-center gap-1">
-      <h2 className={TITLE} id="tracked-assets-title">Tracked assets</h2>
+      <h2 className={`${TITLE} whitespace-nowrap`} id="tracked-assets-title">Tracked assets</h2>
       <AmountVisibilityToggle />
     </div>
   );
