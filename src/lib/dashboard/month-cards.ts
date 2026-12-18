@@ -172,6 +172,14 @@ function compareShareUsed(left: ShareUsed, right: ShareUsed): number {
   return difference === BigInt(0) ? 0 : difference > BigInt(0) ? 1 : -1;
 }
 
+// Spending the share is measured on: exact for a definitive budget, the resolved part for an incomplete one. Null when
+// no conversion has resolved yet, so the share is unknown.
+function lowerBoundSpentJpy(progress: BudgetProgress): string | null {
+  if (progress.status === "incomplete") return progress.resolvedJpyTotal;
+  if (progress.status === "complete" || progress.status === "zero_limit") return progress.spentJpy;
+  return null;
+}
+
 export function buildBudgetRanking(rows: readonly MonthlyCategorySpending[]): BudgetRanking {
   const budgeted = groupCategoryFigures(rows).filter((figures) => figures.budgetLimitJpy !== null);
   const entries = budgeted.map((figures) => {
@@ -185,31 +193,31 @@ export function buildBudgetRanking(rows: readonly MonthlyCategorySpending[]): Bu
     return { figures, progress, limitJpy: figures.budgetLimitJpy ?? "0" };
   });
 
-  // Definitive budgets rank by share used; incomplete ones follow, by their resolved lower bound (unknown last).
-  const definitive = entries.filter((entry) => entry.progress.status === "complete" || entry.progress.status === "zero_limit");
-  const incomplete = entries.filter((entry) => entry.progress.status === "incomplete");
-  definitive.sort((left, right) => {
-    const leftProgress = left.progress as { spentJpy: string; limitJpy: string };
-    const rightProgress = right.progress as { spentJpy: string; limitJpy: string };
+  // Every budget ranks by share used on its converted spending. An incomplete budget ranks by its resolved lower
+  // bound and keeps its incomplete marking; one with no resolved spending is unknown and ranks last.
+  const ranked = [...entries].sort((left, right) => {
+    const leftSpent = lowerBoundSpentJpy(left.progress);
+    const rightSpent = lowerBoundSpentJpy(right.progress);
+    if (leftSpent === null || rightSpent === null) {
+      if (leftSpent === rightSpent) return left.figures.label.localeCompare(right.figures.label);
+      return leftSpent === null ? 1 : -1;
+    }
     const order = compareShareUsed(
-      shareUsed(BigInt(rightProgress.spentJpy), BigInt(rightProgress.limitJpy)),
-      shareUsed(BigInt(leftProgress.spentJpy), BigInt(leftProgress.limitJpy)),
+      shareUsed(BigInt(rightSpent), BigInt(right.limitJpy)),
+      shareUsed(BigInt(leftSpent), BigInt(left.limitJpy)),
     );
     return order !== 0 ? order : left.figures.label.localeCompare(right.figures.label);
   });
-  incomplete.sort((left, right) =>
-    compareKnownDescending(knownJpy(left.figures), knownJpy(right.figures)) || left.figures.label.localeCompare(right.figures.label));
 
-  const ordered = [...definitive, ...incomplete];
   return {
-    items: ordered.slice(0, BUDGET_RANKING_LIMIT).map(({ figures, progress, limitJpy }) => ({
+    items: ranked.slice(0, BUDGET_RANKING_LIMIT).map(({ figures, progress, limitJpy }) => ({
       categoryId: figures.categoryId,
       label: figures.label,
       limitJpy,
       progress,
     })),
     budgetedCount: budgeted.length,
-    incompleteCount: incomplete.length,
+    incompleteCount: entries.filter((entry) => entry.progress.status === "incomplete").length,
     unresolvedTransactionCount: budgeted.reduce((sum, figures) => sum + figures.unresolvedTransactionCount, 0),
   };
 }

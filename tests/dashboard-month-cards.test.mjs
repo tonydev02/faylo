@@ -105,18 +105,39 @@ test("budget progress shows the three budgets with the highest share used, with 
   assert.equal(ranking.incompleteCount, 0);
 });
 
-test("an incomplete budget is not ranked as definitive: complete budgets come first and it is counted for the footnote", () => {
+test("an incomplete budget ranks by its converted lower bound alongside complete budgets and is still marked incomplete", () => {
   const ranking = buildBudgetRanking([
     budgeted("h", "Housing", "100000", "900000", { resolvedTransactionCount: 2, unresolvedTransactionCount: 1, includedTransactionCount: 3 }),
     budgeted("g", "Groceries", "90000", "84320"),
     budgeted("t", "Transport", "70000", "38800"),
     budgeted("d", "Dining", "100000", "50000"),
   ]);
-  assert.deepEqual(ranking.items.map((item) => item.label), ["Groceries", "Transport", "Dining"]);
+  assert.deepEqual(ranking.items.map((item) => item.label), ["Housing", "Groceries", "Transport"]);
+  assert.equal(ranking.items[0].progress.status, "incomplete");
   assert.equal(ranking.incompleteCount, 1);
   assert.equal(ranking.unresolvedTransactionCount, 1);
   const incomplete = buildBudgetRanking([budgeted("h", "Housing", "100000", "900000", { resolvedTransactionCount: 2, unresolvedTransactionCount: 1, includedTransactionCount: 3 })]);
   assert.equal(incomplete.items[0].progress.status, "incomplete");
+});
+
+test("an incomplete budget at 120% of its limit on converted spending outranks a complete budget at 10%", () => {
+  const ranking = buildBudgetRanking([
+    budgeted("d", "Dining", "100000", "10000"),
+    budgeted("h", "Housing", "100000", "120000", { resolvedTransactionCount: 1, unresolvedTransactionCount: 1, includedTransactionCount: 2 }),
+  ]);
+  assert.deepEqual(ranking.items.map((item) => item.label), ["Housing", "Dining"]);
+  assert.equal(ranking.items[0].progress.status, "incomplete");
+  assert.equal(ranking.items[1].progress.status, "complete");
+  assert.equal(ranking.incompleteCount, 1);
+});
+
+test("an incomplete budget with no resolved spending is unknown and ranks after every known share", () => {
+  const ranking = buildBudgetRanking([
+    budgeted("u", "Unknown", "50000", null, { resolvedTransactionCount: 0, unresolvedTransactionCount: 1, includedTransactionCount: 1 }),
+    budgeted("d", "Dining", "100000", "10000"),
+    budgeted("t", "Transport", "70000", "38800"),
+  ]);
+  assert.deepEqual(ranking.items.map((item) => item.label), ["Transport", "Dining", "Unknown"]);
 });
 
 test("no budgets gives an empty ranking", () => {
@@ -176,7 +197,7 @@ test("a budget with no converted spending is unknown and ranks after budgets wit
     budgeted("h", "Housing", "100000", "900000", { resolvedTransactionCount: 2, unresolvedTransactionCount: 1, includedTransactionCount: 3 }),
     budgeted("u", "Unconverted", "100000", null, { resolvedTransactionCount: 0, unresolvedTransactionCount: 2, includedTransactionCount: 2 }),
   ]);
-  assert.deepEqual(ranking.items.map((item) => item.label), ["Groceries", "Housing", "Unconverted"]);
+  assert.deepEqual(ranking.items.map((item) => item.label), ["Housing", "Groceries", "Unconverted"]);
   assert.equal(ranking.items[2].progress.status, "incomplete");
   assert.equal(ranking.items[2].progress.resolvedJpyTotal, null);
 });
