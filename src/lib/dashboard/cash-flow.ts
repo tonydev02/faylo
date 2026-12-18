@@ -19,8 +19,11 @@ export type DailyCashFlowRow = {
 };
 
 export type CashFlowSeriesValue = {
-  // Resolved running total through this day, inclusive. It leaves out unresolved conversions.
-  runningJpy: string;
+  // Resolved running total through this day, inclusive. It leaves out unresolved conversions. Null when some
+  // conversions are unresolved so far and none has resolved yet: the total is unknown, never a zero.
+  runningJpy: string | null;
+  // Resolved conversions posted up to and including this day.
+  runningResolvedCount: number;
   // Unresolved conversions posted on this day alone.
   dayUnresolvedCount: number;
   // Unresolved conversions posted up to and including this day. Non-zero means runningJpy is incomplete.
@@ -80,7 +83,7 @@ export function buildDailyCashFlow(input: {
   const lastDay = cashFlowLastDay(monthStart, today);
   const monthKey = monthStart.slice(0, 7);
 
-  type DayAccumulator = { resolved: bigint; unresolved: number };
+  type DayAccumulator = { resolved: bigint; resolvedTransactions: number; unresolved: number };
   const perDay = new Map<string, Record<CashFlowKind, DayAccumulator>>();
   const totals: Record<CashFlowKind, { resolved: bigint; resolvedTransactions: number; unresolved: number; transactions: number }> = {
     income: { resolved: BigInt(0), resolvedTransactions: 0, unresolved: 0, transactions: 0 },
@@ -94,14 +97,15 @@ export function buildDailyCashFlow(input: {
     let day = perDay.get(row.date);
     if (!day) {
       day = {
-        income: { resolved: BigInt(0), unresolved: 0 },
-        expense: { resolved: BigInt(0), unresolved: 0 },
+        income: { resolved: BigInt(0), resolvedTransactions: 0, unresolved: 0 },
+        expense: { resolved: BigInt(0), resolvedTransactions: 0, unresolved: 0 },
       };
       perDay.set(row.date, day);
     }
     const accumulator = day[row.kind];
     const resolved = row.resolvedJpyTotal === null ? BigInt(0) : BigInt(row.resolvedJpyTotal);
     accumulator.resolved += resolved;
+    accumulator.resolvedTransactions += row.resolvedTransactionCount;
     accumulator.unresolved += row.unresolvedTransactionCount;
     totals[row.kind].resolved += resolved;
     totals[row.kind].resolvedTransactions += row.resolvedTransactionCount;
@@ -110,31 +114,25 @@ export function buildDailyCashFlow(input: {
   }
 
   const days: CashFlowDay[] = [];
-  let runningIncome = BigInt(0);
-  let runningExpense = BigInt(0);
-  let runningIncomeUnresolved = 0;
-  let runningExpenseUnresolved = 0;
+  const running: Record<CashFlowKind, { resolved: bigint; resolvedTransactions: number; unresolved: number }> = {
+    income: { resolved: BigInt(0), resolvedTransactions: 0, unresolved: 0 },
+    expense: { resolved: BigInt(0), resolvedTransactions: 0, unresolved: 0 },
+  };
   for (let day = 1; day <= lastDay; day += 1) {
     const date = `${monthKey}-${String(day).padStart(2, "0")}`;
     const dayTotals = perDay.get(date);
-    runningIncome += dayTotals?.income.resolved ?? BigInt(0);
-    runningExpense += dayTotals?.expense.resolved ?? BigInt(0);
-    runningIncomeUnresolved += dayTotals?.income.unresolved ?? 0;
-    runningExpenseUnresolved += dayTotals?.expense.unresolved ?? 0;
+    for (const kind of ["income", "expense"] as const) {
+      const dayTotal = dayTotals?.[kind];
+      running[kind].resolved += dayTotal?.resolved ?? BigInt(0);
+      running[kind].resolvedTransactions += dayTotal?.resolvedTransactions ?? 0;
+      running[kind].unresolved += dayTotal?.unresolved ?? 0;
+    }
     days.push({
       day,
       date,
       isToday: date === today,
-      income: {
-        runningJpy: runningIncome.toString(),
-        dayUnresolvedCount: dayTotals?.income.unresolved ?? 0,
-        runningUnresolvedCount: runningIncomeUnresolved,
-      },
-      expense: {
-        runningJpy: runningExpense.toString(),
-        dayUnresolvedCount: dayTotals?.expense.unresolved ?? 0,
-        runningUnresolvedCount: runningExpenseUnresolved,
-      },
+      income: seriesValue(running.income, dayTotals?.income.unresolved ?? 0),
+      expense: seriesValue(running.expense, dayTotals?.expense.unresolved ?? 0),
     });
   }
 
@@ -143,6 +141,20 @@ export function buildDailyCashFlow(input: {
     income: totalFor(totals.income),
     expense: totalFor(totals.expense),
     isEmpty: totals.income.transactions === 0 && totals.expense.transactions === 0,
+  };
+}
+
+// A running total is unknown only while unresolved conversions exist and none has resolved yet in the month.
+function seriesValue(
+  running: { resolved: bigint; resolvedTransactions: number; unresolved: number },
+  dayUnresolvedCount: number,
+): CashFlowSeriesValue {
+  const noneResolvedYet = running.unresolved > 0 && running.resolvedTransactions === 0;
+  return {
+    runningJpy: noneResolvedYet ? null : running.resolved.toString(),
+    runningResolvedCount: running.resolvedTransactions,
+    dayUnresolvedCount,
+    runningUnresolvedCount: running.unresolved,
   };
 }
 

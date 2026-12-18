@@ -37,7 +37,11 @@ function TableCell({ value }: { value: CashFlowSeriesValue }) {
   const dayNote = dayUnresolvedNote(value);
   return (
     <>
-      <span className="block"><Amount>{formatMoney(value.runningJpy, "JPY")}</Amount></span>
+      <span className="block">
+        {value.runningJpy === null
+          ? <><span aria-hidden="true">—</span><span className="sr-only">Rate missing: no converted amount yet</span></>
+          : <Amount>{formatMoney(value.runningJpy, "JPY")}</Amount>}
+      </span>
       {incomplete && <span className="block text-[11px] leading-4 text-amber">{incomplete}</span>}
       {dayNote && <span className="block text-[11px] leading-4 text-amber">{dayNote}</span>}
     </>

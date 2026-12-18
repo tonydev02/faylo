@@ -230,3 +230,35 @@ test("a kind with no transactions in the month has a zero total, not a missing o
   assert.equal(series.income.resolvedJpy, "0");
   assert.equal(series.expense.resolvedJpy, "0");
 });
+
+test("before any conversion has resolved in the month, a running total is unknown rather than zero", () => {
+  const series = buildDailyCashFlow({
+    monthStart: "2026-11-01",
+    today: "2026-12-18",
+    rows: [
+      row("2026-11-05", "expense", { resolvedJpyTotal: null, resolvedTransactionCount: 0, unresolvedTransactionCount: 1, transactionCount: 1 }),
+      row("2026-11-06", "expense", { resolvedJpyTotal: null, resolvedTransactionCount: 0, unresolvedTransactionCount: 1, transactionCount: 1 }),
+      row("2026-11-08", "expense", { resolvedJpyTotal: "300" }),
+    ],
+  });
+  const expense = (day) => series.days[day - 1].expense;
+  assert.equal(expense(4).runningJpy, "0", "a day before any activity is a genuine zero");
+  assert.equal(expense(5).runningJpy, null, "nothing has converted yet: the running total is not zero");
+  assert.equal(expense(6).runningJpy, null);
+  assert.equal(expense(7).runningJpy, null);
+  assert.equal(expense(8).runningJpy, "300", "the line starts at the first resolved amount");
+  assert.equal(series.days[1].income.runningJpy, "0", "the other kind is unaffected");
+});
+
+test("a running total with resolved amounts keeps its resolved figure even while incomplete", () => {
+  const series = buildDailyCashFlow({
+    monthStart: "2026-11-01",
+    today: "2026-12-18",
+    rows: [
+      row("2026-11-03", "income", { resolvedJpyTotal: "100" }),
+      row("2026-11-04", "income", { resolvedJpyTotal: null, resolvedTransactionCount: 0, unresolvedTransactionCount: 1 }),
+    ],
+  });
+  assert.equal(series.days[3].income.runningJpy, "100");
+  assert.equal(series.days[3].income.runningUnresolvedCount, 1);
+});

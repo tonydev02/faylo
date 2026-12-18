@@ -8,7 +8,8 @@ import { dayUnresolvedNote, runningIncompleteNote, type CashFlowDay, type CashFl
 // Daily running income and expenses for the Cash flow card. The SVG is decorative; the focusable group carries the
 // accessible name and keyboard inspection, and the card's details table is the text alternative.
 // A running total that leaves out an unresolved conversion is drawn dashed from its first unresolved day onward,
-// and each unresolved day is a ring at the break in the line.
+// and each unresolved day is a ring at the break in the line. Before any conversion has resolved a total is unknown,
+// so nothing is drawn for it: the line starts at the first resolved amount, never at a zero.
 
 const DEFAULT_WIDTH = 560;
 const HEIGHT = 220;
@@ -40,7 +41,7 @@ function ReadoutValue({ value }: { value: CashFlowSeriesValue }) {
   const notes = [runningIncompleteNote(value), dayUnresolvedNote(value)].filter((note): note is string => note !== null);
   return (
     <>
-      <Amount>{formatMoney(value.runningJpy, "JPY")}</Amount>
+      {value.runningJpy === null ? <span aria-hidden="true">—</span> : <Amount>{formatMoney(value.runningJpy, "JPY")}</Amount>}
       {notes.map((note) => <span key={note}> · {note}</span>)}
     </>
   );
@@ -77,7 +78,7 @@ export function CashFlowChart({ days, todayIndex, monthName, shortMonth }: CashF
   const plotRight = Math.max(plotLeft + 40, width - MARGIN.right);
   const plotTop = MARGIN.top;
   const plotBottom = HEIGHT - MARGIN.bottom;
-  const largest = Math.max(0, ...days.flatMap((day) => [Number(day.income.runningJpy), Number(day.expense.runningJpy)]));
+  const largest = Math.max(0, ...days.flatMap((day) => [Number(day.income.runningJpy ?? 0), Number(day.expense.runningJpy ?? 0)]));
   const step = niceStep(largest / 4);
   const ceiling = step * 4;
   const x = (index: number) => (lastIndex === 0 ? plotLeft : plotLeft + ((plotRight - plotLeft) * index) / lastIndex);
@@ -91,8 +92,8 @@ export function CashFlowChart({ days, todayIndex, monthName, shortMonth }: CashF
     let incomplete = "";
     for (let index = 1; index < days.length; index += 1) {
       const target = days[index][kind];
-      if (target.dayUnresolvedCount > 0) continue;
       const from = days[index - 1][kind];
+      if (target.dayUnresolvedCount > 0 || target.runningJpy === null || from.runningJpy === null) continue;
       const segment = `M${x(index - 1).toFixed(1)} ${y(Number(from.runningJpy)).toFixed(1)} L${x(index).toFixed(1)} ${y(Number(target.runningJpy)).toFixed(1)} `;
       if (target.runningUnresolvedCount > 0) incomplete += segment;
       else complete += segment;
@@ -100,13 +101,17 @@ export function CashFlowChart({ days, todayIndex, monthName, shortMonth }: CashF
     return { complete: complete.trim(), incomplete: incomplete.trim() };
   };
 
+  // Days with a known running total: the end point is the last of these with no unresolved conversion of its own.
   const lastKnownIndex = (kind: Kind) => {
     for (let index = lastIndex; index >= 0; index -= 1) {
-      if (days[index][kind].dayUnresolvedCount === 0) return index;
+      if (days[index][kind].dayUnresolvedCount === 0 && days[index][kind].runningJpy !== null) return index;
     }
     return null;
   };
-  const unresolvedIndexes = (kind: Kind) => days.flatMap((day, index) => (day[kind].dayUnresolvedCount > 0 ? [index] : []));
+  // A ring marks an unresolved day only where the running total is known; before any resolution there is no point to ring.
+  const unresolvedIndexes = (kind: Kind) => days.flatMap((day, index) => (
+    day[kind].dayUnresolvedCount > 0 && day[kind].runningJpy !== null ? [index] : []
+  ));
 
   const tickIndexes = [
     ...TICK_DAYS.filter((day) => day <= days.length && days.length - day >= 3).map((day) => day - 1),
@@ -205,8 +210,8 @@ export function CashFlowChart({ days, todayIndex, monthName, shortMonth }: CashF
         {active !== null && (
           <g>
             <line stroke="var(--color-haze)" strokeDasharray="3 4" x1={x(active)} x2={x(active)} y1={plotTop} y2={plotBottom} />
-            {days[active].income.dayUnresolvedCount === 0 && <circle cx={x(active)} cy={y(Number(days[active].income.runningJpy))} fill="var(--color-white)" r="4" stroke="var(--color-surface)" strokeWidth="2" />}
-            {days[active].expense.dayUnresolvedCount === 0 && <circle cx={x(active)} cy={y(Number(days[active].expense.runningJpy))} fill="var(--color-white)" r="4" stroke="var(--color-surface)" strokeWidth="2" />}
+            {days[active].income.dayUnresolvedCount === 0 && days[active].income.runningJpy !== null && <circle cx={x(active)} cy={y(Number(days[active].income.runningJpy))} fill="var(--color-white)" r="4" stroke="var(--color-surface)" strokeWidth="2" />}
+            {days[active].expense.dayUnresolvedCount === 0 && days[active].expense.runningJpy !== null && <circle cx={x(active)} cy={y(Number(days[active].expense.runningJpy))} fill="var(--color-white)" r="4" stroke="var(--color-surface)" strokeWidth="2" />}
           </g>
         )}
 
