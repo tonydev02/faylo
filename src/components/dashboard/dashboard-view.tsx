@@ -488,7 +488,7 @@ function AccountsCard({ accounts, timezone, trackedAssets }: { accounts: Tracked
                 <span className="hidden text-right sm:block">Asset share</span>
               </div>
               {groups.map((group) => <AccountTableGroupItem group={group} key={group.kind} />)}
-              <div className="mt-auto border-t border-border pt-3">
+              <div className="border-t border-border pt-3">
                 <div className={`${ACCOUNT_GRID} py-1`}>
                   <span className="text-[14px] font-medium text-ink">Tracked assets</span>
                   <span className="hidden sm:block" />
