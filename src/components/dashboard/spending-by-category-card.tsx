@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { formatMoney } from "@/lib/accounts/money";
+import { Amount } from "@/components/dashboard/amount-visibility";
 import { buildSpendingBreakdown, compactJpy, type SpendingBreakdown, type SpendingSlice } from "@/lib/dashboard/month-cards";
 import type { MonthlyCategorySpending } from "@/lib/dashboard/repository";
 import { CARD, EMPTY_BOX, TITLE, monthTag } from "@/components/dashboard/card-chrome";
@@ -28,16 +29,9 @@ function Donut({ breakdown }: { breakdown: SpendingBreakdown }) {
     arcs.push({ color: sliceColor(index, slice), start: offset, size });
     offset += size;
   });
-  const totalText = total > 0 ? formatMoney(breakdown.totalJpy, "JPY") : "unknown";
-  const description = [
-    `Spending by category, total ${totalText}${breakdown.incomplete ? ", incomplete" : ""}.`,
-    ...breakdown.slices.map((slice) => `${slice.label} ${slice.jpy === null ? "not converted" : formatMoney(slice.jpy, "JPY")}${slice.incomplete ? ", incomplete" : ""}.`),
-  ].join(" ");
-
   return (
     <div className="relative mx-auto aspect-square w-full max-w-[200px]">
-      <svg aria-labelledby="spending-donut-title" className="absolute inset-0 size-full" role="img" viewBox="0 0 100 100">
-        <title id="spending-donut-title">{description}</title>
+      <svg aria-hidden="true" className="absolute inset-0 size-full" focusable="false" viewBox="0 0 100 100">
         <g transform="rotate(-90 50 50)">
           <circle cx="50" cy="50" fill="none" pathLength="100" r="43.5" stroke={TRACK_COLOR} strokeWidth="10" />
           {arcs.map((arc) => {
@@ -46,11 +40,11 @@ function Donut({ breakdown }: { breakdown: SpendingBreakdown }) {
           })}
         </g>
       </svg>
-      <div aria-hidden="true" className="absolute inset-0 flex flex-col items-center justify-center gap-1 text-center">
+      <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 text-center">
         <span className="text-[13px] text-muted">Spent</span>
-        <span className="text-[clamp(16px,4.2vw,24px)] font-semibold leading-none tracking-[-0.03em] tabular-nums text-ink">
+        <Amount className="text-[clamp(16px,4.2vw,24px)] font-semibold leading-none tracking-[-0.03em] tabular-nums text-ink">
           {total > 0 ? compactJpy(breakdown.totalJpy) : "—"}
-        </span>
+        </Amount>
       </div>
     </div>
   );
@@ -91,7 +85,7 @@ export function SpendingByCategoryCard({
                       {slice.categoryCount > 1 && <span className="block text-[11px] text-muted">{slice.categoryCount} categories</span>}
                     </span>
                   </span>
-                  <span className="shrink-0 whitespace-nowrap text-right font-medium tabular-nums text-ink">{slice.jpy === null ? "—" : formatMoney(slice.jpy, "JPY")}</span>
+                  <span className="shrink-0 whitespace-nowrap text-right font-medium tabular-nums text-ink">{slice.jpy === null ? "—" : <Amount>{formatMoney(slice.jpy, "JPY")}</Amount>}</span>
                 </li>
               ))}
             </ul>
@@ -101,7 +95,7 @@ export function SpendingByCategoryCard({
             <span className="text-right font-medium text-ink">
               {breakdown.largest === null
                 ? "—"
-                : `${breakdown.largest.label} · ${percentText(breakdown.largest.percent)}${breakdown.incomplete ? " · incomplete" : ""}`}
+                : <>{`${breakdown.largest.label} · `}<Amount>{percentText(breakdown.largest.percent)}</Amount>{breakdown.incomplete ? " · incomplete" : ""}</>}
             </span>
           </div>
         </>

@@ -225,8 +225,8 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   await expect(dashboardCategoryPreview.getByRole("link", { name: "Manage categories" })).toHaveCount(0);
   await expect(dashboardCategoryPreview.locator("input, select, button")).toHaveCount(0);
   const trackedAssets = page.getByRole("region", { name: "Tracked assets" });
-  await expect(trackedAssets).toContainText("USD");
-  await expect(trackedAssets).toContainText("VND");
+  // No rates are cached in this fixture: USD and VND are excluded from the total, with their amounts stated.
+  await expect(trackedAssets).toContainText("Excludes $2,500.00, ₫30,000,000 · rate missing");
   const accountsRegion = page.getByRole("region", { name: "Accounts" });
   await expect(accountsRegion).toContainText("Contributions, not market value.");
   const categoryPreview = page.getByRole("region", { name: "Spending by category" });
@@ -265,6 +265,21 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   await expect(page.getByText("Large appliance and apartment maintenance payment", { exact: true })).toBeVisible();
   await capture(page, "dashboard-populated-desktop.png");
   await captureReview(page, "dashboard-populated-desktop");
+  // Hidden amounts (R1.2, #68): with the eye toggle hidden, the month cards show no amounts or percentages.
+  await page.getByRole("region", { name: "Tracked assets" }).getByRole("button", { name: "Hide amounts" }).click();
+  for (const name of ["Spending by category", "Budget progress", "Recent activity"]) {
+    const card = page.getByRole("region", { name, exact: true });
+    await expect(card.getByText("Amount hidden").first()).toBeAttached();
+    assert.doesNotMatch(await card.innerText(), /[¥₫$]\s?\d|\d%/, `${name} shows no amount while hidden`);
+  }
+  // The budget bars keep their role but expose no share while hidden; the shown state keeps aria-valuenow.
+  const budgetBars = page.getByRole("region", { name: "Budget progress", exact: true }).getByRole("progressbar");
+  await expect(budgetBars.first()).toHaveAttribute("aria-valuetext", "Amount hidden");
+  await expect(budgetBars.first()).not.toHaveAttribute("aria-valuenow", /.*/);
+  await page.getByRole("region", { name: "Tracked assets" }).getByRole("button", { name: "Show amounts" }).click();
+  await expect(page.getByRole("region", { name: "Budget progress", exact: true })).toContainText("¥");
+  await expect(budgetBars.first()).toHaveAttribute("aria-valuenow", /^\d+$/);
+  await expect(budgetBars.first()).not.toHaveAttribute("aria-valuetext", /.*/);
   await mobile.goto("/");
   await expect(mobile.getByRole("heading", { name: "Monthly summary", exact: true })).toBeVisible();
   await expect(mobile.getByRole("heading", { name: "Tracked assets" })).toBeVisible();
@@ -282,7 +297,8 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   await expect(mobile.getByText(longCategoryName, { exact: true }).first()).toBeVisible();
   await expect(mobile.getByText("Large appliance and apartment maintenance payment", { exact: true })).toBeVisible();
   const mobileAssets = mobile.getByRole("region", { name: "Tracked assets" });
-  const largeBalance = mobileAssets.getByText("¥12,896,818", { exact: true });
+  const largeBalance = mobileAssets.getByTestId("tracked-assets-total");
+  await expect(largeBalance).toHaveText("¥12,896,818");
   const longInvestmentLink = mobile.getByRole("link", { name: longInvestmentAccountName, exact: true });
   await expect(largeBalance).toBeVisible();
   await expect(longInvestmentLink).toBeVisible();

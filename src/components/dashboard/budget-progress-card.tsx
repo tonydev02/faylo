@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { formatMoney } from "@/lib/accounts/money";
+import { Amount } from "@/components/dashboard/amount-visibility";
 import { budgetShareText, buildBudgetRanking, type BudgetRankItem } from "@/lib/dashboard/month-cards";
 import type { MonthlyCategorySpending } from "@/lib/dashboard/repository";
 import { CARD, EMPTY_BOX, LINK_ACTION, TITLE, monthTag, percentTextTone, percentTone } from "@/components/dashboard/card-chrome";
+import { BudgetBar } from "@/components/dashboard/budget-bar";
 
 function money(amount: string): string {
   return formatMoney(amount, "JPY");
@@ -19,7 +21,7 @@ function BudgetLine({ item }: { item: BudgetRankItem }) {
           <span className="shrink-0 text-[13px] font-medium text-[#e6b6a1]">Incomplete</span>
         </div>
         <div className="mt-2 flex flex-wrap justify-between gap-x-3 gap-y-1 text-[13px] text-muted">
-          <span>{resolved === null ? `Rate missing · ${money(item.limitJpy)} budget` : `At least ${money(resolved)} of ${money(item.limitJpy)}`}</span>
+          <span>{resolved === null ? <>Rate missing · <Amount>{money(item.limitJpy)}</Amount> budget</> : <>At least <Amount>{money(resolved)}</Amount> of <Amount>{money(item.limitJpy)}</Amount></>}</span>
           <span>{progress.unresolvedCount} unresolved</span>
         </div>
       </>
@@ -33,7 +35,7 @@ function BudgetLine({ item }: { item: BudgetRankItem }) {
           <span className="shrink-0 text-[13px] font-medium text-muted">Zero limit</span>
         </div>
         <div className="mt-2 flex flex-wrap justify-between gap-x-3 gap-y-1 text-[13px] text-muted">
-          <span>{money(progress.spentJpy)} of {money(item.limitJpy)}</span>
+          <span><Amount>{money(progress.spentJpy)}</Amount> of <Amount>{money(item.limitJpy)}</Amount></span>
         </div>
       </>
     );
@@ -47,14 +49,12 @@ function BudgetLine({ item }: { item: BudgetRankItem }) {
     <>
       <div className="flex items-baseline justify-between gap-3">
         <span className="min-w-0 break-words text-[15px] text-ink">{item.label}</span>
-        <span className={`shrink-0 text-[15px] font-medium tabular-nums ${percentTextTone(percent)}`}>{`${share}%`}</span>
+        <Amount className={`shrink-0 text-[15px] font-medium tabular-nums ${percentTextTone(percent)}`}>{`${share}%`}</Amount>
       </div>
-      <div aria-label={`${item.label} budget progress`} aria-valuemax={100} aria-valuemin={0} aria-valuenow={progress.fillPercent} className="mt-2 h-2 overflow-hidden rounded-full bg-[#333632]" role="progressbar">
-        <div className={`h-full rounded-full ${percentTone(percent)}`} style={{ width: `${progress.fillPercent}%` }} />
-      </div>
+      <BudgetBar fillPercent={progress.fillPercent} label={item.label} toneClass={percentTone(percent)} />
       <div className="mt-2 flex flex-wrap justify-between gap-x-3 gap-y-1 text-[13px] text-muted">
-        <span className="tabular-nums">{money(progress.spentJpy)} of {money(item.limitJpy)}</span>
-        <span className="tabular-nums text-[#d5d9d6]">{overBy === null ? `${money(progress.remainingJpy)} left` : `${money(overBy)} over`}</span>
+        <span className="tabular-nums"><Amount>{money(progress.spentJpy)}</Amount> of <Amount>{money(item.limitJpy)}</Amount></span>
+        <span className="tabular-nums text-[#d5d9d6]">{overBy === null ? <><Amount>{money(progress.remainingJpy)}</Amount> left</> : <><Amount>{money(overBy)}</Amount> over</>}</span>
       </div>
     </>
   );
