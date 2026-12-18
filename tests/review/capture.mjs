@@ -113,8 +113,9 @@ async function captureDashboard(browser, view, storageState) {
     const page = await context.newPage();
     await page.goto(`${APP_ORIGIN}/`, { waitUntil: "load" });
     await page.getByRole("heading", { name: "Dashboard", exact: true }).waitFor();
-    await page.getByRole("region", { name: "Current Tracked Assets" }).waitFor();
-    await page.getByRole("region", { name: "Category budgets" }).waitFor();
+    await page.getByRole("region", { name: "Tracked assets" }).waitFor();
+    await page.getByRole("region", { name: "Monthly summary" }).waitFor();
+    await page.getByRole("region", { name: "Spending by category" }).waitFor();
     // The Next.js dev badge is development tooling, not product UI; hide it so the captures show the Dashboard.
     await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
     await page.evaluate(() => window.scrollTo(0, 0));

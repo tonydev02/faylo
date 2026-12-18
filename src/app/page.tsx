@@ -2,6 +2,7 @@ import { DashboardView } from "@/components/dashboard/dashboard-view";
 import { monthStartForTimezone, parseMonthParameter } from "@/lib/dashboard/presentation";
 import { listMonthlyCategorySpending, listMonthlyDashboardTotals } from "@/lib/dashboard/repository";
 import { requireOwner } from "@/lib/auth/server";
+import { dateInTimezone } from "@/lib/transactions/presentation";
 import { getUserTimezone, listTransactionSetup, listTransactions, type TransactionFilters } from "@/lib/transactions/repository";
 import { tokyoDateToday } from "@/lib/transactions/fx-types";
 
@@ -35,6 +36,7 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
     monthStart={monthStart}
     monthlyTotals={totalsResult.ok ? totalsResult.value : null}
     recentFxToday={tokyoDateToday()}
+    today={dateInTimezone(new Date(), timezone)}
     recentTransactions={historyResult.ok ? historyResult.value.rows : null}
     timezone={timezone}
   />;
