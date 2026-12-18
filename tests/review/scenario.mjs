@@ -39,7 +39,7 @@ export function buildReviewScenario(todayTokyo) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(todayTokyo)) throw new Error("todayTokyo must be a YYYY-MM-DD date.");
   const monthPrefix = todayTokyo.slice(0, 7);
   const monthStart = `${monthPrefix}-01`;
-  // Two completed earlier months feed the Dashboard trend; the current month is month-to-date.
+  // Two completed earlier months give the Monthly summary a previous-month comparison; the current month is month-to-date.
   const trackedFrom = shiftMonth(monthStart, -2);
   const novemberStart = shiftMonth(monthStart, -1);
   const todayDay = Number(todayTokyo.slice(8, 10));
@@ -100,7 +100,7 @@ export function buildReviewScenario(todayTokyo) {
   });
 
   const transactions = [
-    // Two completed earlier months, so the Dashboard trend has history.
+    // Two completed earlier months, so the Monthly summary has a previous-month comparison.
     {
       kind: "income",
       occurredOn: octoberDay(3),

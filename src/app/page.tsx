@@ -3,7 +3,7 @@ import { DashboardView } from "@/components/dashboard/dashboard-view";
 import { monthEndDate } from "@/lib/dashboard/monthly-summary";
 import { AMOUNT_VISIBILITY_COOKIE, amountsHiddenFromCookie } from "@/lib/dashboard/amount-visibility-cookie";
 import { monthStartForTimezone, parseMonthParameter } from "@/lib/dashboard/presentation";
-import { listMonthlyCategorySpending, listMonthlyDashboardTotals, listUnresolvedMonthlyCurrencies } from "@/lib/dashboard/repository";
+import { listMonthlyCategorySpending, listMonthlyDailyCashFlow, listMonthlyDashboardTotals, listUnresolvedMonthlyCurrencies } from "@/lib/dashboard/repository";
 import { requireOwner } from "@/lib/auth/server";
 import { dateInTimezone } from "@/lib/transactions/presentation";
 import { getUserTimezone, listTransactionSetup, listTransactions, type TransactionFilters } from "@/lib/transactions/repository";
@@ -41,8 +41,9 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
   }) : []);
   // The Tracked Assets line (#70) reads one owner-scoped daily history for 90 days; 7D and 30D are sliced from it.
   const trackedHistoryPromise = loadTrackedAssetDailyBalances(today);
-  const [totalsResult, categoryResult, setupResult, historyResult, trackedRates, trackedHistory] = await Promise.all([
+  const [totalsResult, dailyResult, categoryResult, setupResult, historyResult, trackedRates, trackedHistory] = await Promise.all([
     listMonthlyDashboardTotals(owner.id, monthStart, 6),
+    listMonthlyDailyCashFlow(owner.id, monthStart),
     listMonthlyCategorySpending(owner.id, monthStart),
     setupPromise,
     listTransactions(owner.id, RECENT_ACTIVITY_FILTERS, 1),
@@ -75,6 +76,7 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
     email={owner.email}
     monthStart={monthStart}
     monthlyTotals={totalsResult.ok ? totalsResult.value : null}
+    dailyCashFlow={dailyResult.ok ? dailyResult.value : null}
     unresolvedCurrencies={unresolvedCurrencies}
     recentFxToday={tokyoDateToday()}
     today={today}

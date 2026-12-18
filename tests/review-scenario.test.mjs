@@ -58,7 +58,7 @@ test("scenario dates cover two earlier months plus the current month up to today
   }
 });
 
-test("both earlier months have income and spending, so the Dashboard trend has completed history", () => {
+test("both earlier months have income and spending, so the Monthly summary can compare with the previous month", () => {
   const scenario = buildReviewScenario("2026-12-18");
   for (const monthStart of [shiftMonth("2026-12-01", -2), shiftMonth("2026-12-01", -1)]) {
     const prefix = monthStart.slice(0, 7);
