@@ -1,5 +1,7 @@
+import { cookies } from "next/headers";
 import { DashboardView } from "@/components/dashboard/dashboard-view";
 import { monthEndDate } from "@/lib/dashboard/monthly-summary";
+import { AMOUNT_VISIBILITY_COOKIE, amountsHiddenFromCookie } from "@/lib/dashboard/amount-visibility-cookie";
 import { monthStartForTimezone, parseMonthParameter } from "@/lib/dashboard/presentation";
 import { listMonthlyCategorySpending, listMonthlyDashboardTotals, listUnresolvedMonthlyCurrencies } from "@/lib/dashboard/repository";
 import { requireOwner } from "@/lib/auth/server";
@@ -22,23 +24,28 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
   const params = await searchParams;
   const requestedMonth = typeof params.month === "string" ? params.month : undefined;
   const monthStart = parseMonthParameter(requestedMonth, currentMonthStart);
-  const [totalsResult, categoryResult, setupResult, historyResult] = await Promise.all([
-    listMonthlyDashboardTotals(owner.id, monthStart, 6),
-    listMonthlyCategorySpending(owner.id, monthStart),
-    listTransactionSetup(owner.id),
-    listTransactions(owner.id, RECENT_ACTIVITY_FILTERS, 1),
-  ]);
-
-  // Tracked Assets (#68) converts only included bank and cash balances, so only their currencies need a rate.
+  const cookieStore = await cookies();
+  const amountsHidden = amountsHiddenFromCookie(cookieStore.get(AMOUNT_VISIBILITY_COOKIE)?.value);
   const today = dateInTimezone(new Date(), timezone);
-  const trackedAccounts = setupResult.ok ? setupResult.value.accounts : null;
-  const trackedRates = trackedAccounts === null ? [] : await loadTrackedAssetRates({
-    currencyCodes: trackedAccounts
+  // Tracked Assets (#68) converts only included bank and cash balances, so only their currencies need a rate.
+  // The rate refresh waits only for the account setup it depends on and runs alongside the other queries.
+  const setupPromise = listTransactionSetup(owner.id);
+  const trackedRatesPromise = setupPromise.then((setup) => setup.ok ? loadTrackedAssetRates({
+    currencyCodes: setup.value.accounts
       .filter((account) => account.status === "active" && account.includeInAssets && account.accountKind !== "investment")
       .map((account) => account.currencyCode),
     today,
     timezone,
-  });
+  }) : []);
+  const [totalsResult, categoryResult, setupResult, historyResult, trackedRates] = await Promise.all([
+    listMonthlyDashboardTotals(owner.id, monthStart, 6),
+    listMonthlyCategorySpending(owner.id, monthStart),
+    setupPromise,
+    listTransactions(owner.id, RECENT_ACTIVITY_FILTERS, 1),
+    trackedRatesPromise,
+  ]);
+
+  const trackedAccounts = setupResult.ok ? setupResult.value.accounts : null;
   const trackedAssets = trackedAccounts === null ? null : convertTrackedAssets({ accounts: trackedAccounts, rates: trackedRates, today });
 
   // Names of unresolved currencies are only needed when the month has an unresolved conversion.
@@ -53,6 +60,7 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
     categories={setupResult.ok ? setupResult.value.categories : []}
     categoryRows={categoryResult.ok ? categoryResult.value : null}
     currentMonthStart={currentMonthStart}
+    amountsHidden={amountsHidden}
     email={owner.email}
     monthStart={monthStart}
     monthlyTotals={totalsResult.ok ? totalsResult.value : null}

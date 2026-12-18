@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { AppShell, Icon } from "@/components/app-shell";
-import { AmountVisibilityRoot } from "@/components/dashboard/amount-visibility";
+import { Amount, AmountVisibilityRoot } from "@/components/dashboard/amount-visibility";
 import { MonthSelect } from "@/components/dashboard/month-select";
 import { TrackedAssetsCard } from "@/components/dashboard/tracked-assets-card";
 import { formatEffectiveBalance } from "@/lib/accounts/presentation";
@@ -27,6 +27,8 @@ import type { TransactionCategory, TransactionRecord } from "@/lib/transactions/
 import type { TrackedAssetsView } from "@/lib/tracked-assets/conversion.ts";
 
 export type DashboardViewProps = {
+  // The per-device amount preference, read from its cookie on the server so hidden amounts are never rendered.
+  amountsHidden: boolean;
   email: string | null;
   monthStart: string;
   currentMonthStart: string;
@@ -127,10 +129,12 @@ function formatDelta(amount: string, currencyCode: string): string {
   return amount.startsWith("-") ? formatted : `+${formatted}`;
 }
 
+type DetailLine = { key: string; content: ReactNode };
+
 // Change against the previous month, one line per kind and currency. Lives inside the Monthly summary Details.
-function comparisonLines(totals: MonthlyDashboardTotal[], monthStart: string, currentMonthStart: string): string[] {
+function comparisonLines(totals: MonthlyDashboardTotal[], monthStart: string, currentMonthStart: string): DetailLine[] {
   const kinds = [{ kind: "income", label: "Income" }, { kind: "expense", label: "Spending" }] as const;
-  const lines: string[] = [];
+  const lines: DetailLine[] = [];
   for (const { kind, label } of kinds) {
     const comparison = monthComparison(
       rowsForMonth(totals, monthStart, kind),
@@ -139,22 +143,32 @@ function comparisonLines(totals: MonthlyDashboardTotal[], monthStart: string, cu
       currentMonthStart,
     );
     if (comparison.status === "current") return [];
-    if (comparison.status === "insufficient") return ["No direct comparison with last month · insufficient tracking history."];
-    if (comparison.status === "coverage") return ["No direct comparison with last month · account coverage differs."];
-    for (const change of comparison.changes) lines.push(`vs last month · ${label} ${change.currencyCode} ${formatDelta(change.amount, change.currencyCode)}`);
+    if (comparison.status === "insufficient") return [{ key: "insufficient", content: "No direct comparison with last month · insufficient tracking history." }];
+    if (comparison.status === "coverage") return [{ key: "coverage", content: "No direct comparison with last month · account coverage differs." }];
+    for (const change of comparison.changes) {
+      lines.push({
+        key: `${kind}-${change.currencyCode}`,
+        content: <>vs last month · {label} {change.currencyCode} <Amount>{formatDelta(change.amount, change.currencyCode)}</Amount></>,
+      });
+    }
   }
   return lines;
 }
 
 // Posted income and spending in original currencies, for the Details note. JPY is already the card's basis.
-function originalCurrencyLines(incomeRows: MonthlyDashboardTotal[], expenseRows: MonthlyDashboardTotal[]): string[] {
+function originalCurrencyLines(incomeRows: MonthlyDashboardTotal[], expenseRows: MonthlyDashboardTotal[]): DetailLine[] {
   const income = sumByCurrency(incomeRows.flatMap((row) => row.currencyCode && row.totalAmount !== null ? [{ currencyCode: row.currencyCode, amount: row.totalAmount }] : []));
   const expense = sumByCurrency(expenseRows.flatMap((row) => row.currencyCode && row.totalAmount !== null ? [{ currencyCode: row.currencyCode, amount: row.totalAmount }] : []));
   const currencies = [...new Set([...income, ...expense].map((entry) => entry.currencyCode))].filter((code) => code !== "JPY").sort();
   return currencies.map((code) => {
     const incomeAmount = income.find((entry) => entry.currencyCode === code)?.amount;
     const expenseAmount = expense.find((entry) => entry.currencyCode === code)?.amount;
-    return `${code} · income ${incomeAmount ? formatMoney(incomeAmount, code) : "—"} · spending ${expenseAmount ? formatMoney(expenseAmount, code) : "—"}`;
+    return {
+      key: code,
+      content: <>
+        {code} · income {incomeAmount ? <Amount>{formatMoney(incomeAmount, code)}</Amount> : "—"} · spending {expenseAmount ? <Amount>{formatMoney(expenseAmount, code)}</Amount> : "—"}
+      </>,
+    };
   });
 }
 
@@ -194,7 +208,7 @@ function MetricRow({
     <div>
       <div className="flex items-center justify-between gap-3">
         <dt className="flex items-center gap-2 text-[15px] text-[#d5d9d6]"><TrendIcon className={iconClassName} name={icon} />{label}</dt>
-        <dd className={`whitespace-nowrap text-[20px] font-medium tabular-nums sm:text-[22px] ${tone ?? "text-ink"}`}>{value}</dd>
+        <dd className={`whitespace-nowrap text-[20px] font-medium tabular-nums sm:text-[22px] ${tone ?? "text-ink"}`}>{value === "—" ? value : <Amount>{value}</Amount>}</dd>
       </div>
       {showBar && <div aria-hidden="true" className="mt-2 h-[7px] overflow-hidden rounded-full bg-[#303230]"><div className={`h-full rounded-full ${barClassName}`} style={{ width: `${width}%` }} /></div>}
     </div>
@@ -296,7 +310,7 @@ function MonthlySummaryCard({
           <div>
             <p className="text-[13px] text-muted">Net cash flow{summary.net.complete ? "" : " · incomplete"}</p>
             <p className={`mt-1 text-[clamp(32px,9vw,46px)] font-semibold leading-tight tracking-[-0.045em] tabular-nums ${netTone}`}>
-              {summary.net.amount === null ? "—" : formatSignedAmount(summary.net.amount, "JPY")}
+              {summary.net.amount === null ? "—" : <Amount>{formatSignedAmount(summary.net.amount, "JPY")}</Amount>}
             </p>
           </div>
           <dl className="grid gap-4">
@@ -325,8 +339,8 @@ function MonthlySummaryCard({
               )}
               {coverage === "partial_account_coverage" && <p>Not every tracked account was open for the full month. Valid historical transactions remain included.</p>}
               {coverage === "insufficient_history" && <p>Tracking history is insufficient to treat this month as a complete zero-activity month.</p>}
-              {native.map((line) => <p key={line}>{line}</p>)}
-              {comparison.map((line) => <p className="text-ink" key={line}>{line}</p>)}
+              {native.map((line) => <p key={line.key}>{line.content}</p>)}
+              {comparison.map((line) => <p className="text-ink" key={line.key}>{line.content}</p>)}
             </div>
           </details>}
         </>
@@ -472,7 +486,7 @@ function NativeAccountRows({ accounts, timezone }: { accounts: TrackedAccount[];
       <ul className="mt-3 divide-y divide-border">
       {accounts.map((account) => <li className="flex min-h-[64px] items-center justify-between gap-4 py-3" key={account.id}>
         <div className="min-w-0"><Link className="break-words text-[13px] font-medium leading-4 text-ink underline decoration-border underline-offset-4 hover:text-mint" href={`/accounts/${account.id}`}>{account.name}</Link><p className="mt-1 text-[11px] capitalize leading-4 text-muted">{account.accountKind} · {account.currencyCode} · as of {formatRecordingTime(account.asOf, timezone)}</p></div>
-        <p className="shrink-0 text-right text-[15px] font-medium tabular-nums text-ink">{formatEffectiveBalance(account.balance, account.currencyCode)}</p>
+        <p className="shrink-0 text-right text-[15px] font-medium tabular-nums text-ink">{account.balance === null ? formatEffectiveBalance(null, account.currencyCode) : <Amount>{formatEffectiveBalance(account.balance, account.currencyCode)}</Amount>}</p>
       </li>)}
     </ul>
   );
@@ -595,6 +609,7 @@ function GridCell({ children, wide = false }: { children: ReactNode; wide?: bool
 
 export function DashboardView(props: DashboardViewProps) {
   const {
+    amountsHidden,
     monthStart,
     currentMonthStart,
     today,
@@ -610,7 +625,7 @@ export function DashboardView(props: DashboardViewProps) {
   } = props;
 
   return (
-    <AmountVisibilityRoot>
+    <AmountVisibilityRoot initialHidden={amountsHidden}>
     <AppShell>
       <div className="mx-auto max-w-[1500px] space-y-4 sm:space-y-6">
         <h1 className="sr-only">Dashboard</h1>

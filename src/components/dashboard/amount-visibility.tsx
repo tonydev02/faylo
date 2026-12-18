@@ -1,59 +1,55 @@
 "use client";
 
-import { useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useContext, useSyncExternalStore, type ReactNode } from "react";
+import { AMOUNT_VISIBILITY_COOKIE, amountVisibilityCookie, amountsHiddenFromCookie } from "@/lib/dashboard/amount-visibility-cookie";
 
-// Shared Dashboard amount visibility (R1.2, #68). Every Dashboard amount should render through <Amount>,
-// so hidden values are removed from the accessible text as well as the screen.
-// The choice is remembered per device in localStorage and shared across cards and open tabs.
+// Shared Dashboard amount visibility (R1.2, #68). The preference is a per-device cookie that the server reads,
+// so hidden amounts are not rendered into the HTML at all. Every Dashboard amount should render through <Amount>,
+// which also removes hidden values from the accessible text.
 //
 // Adopting it (no client boundary needed in the caller):
 //   import { Amount } from "@/components/dashboard/amount-visibility";
 //   <Amount>{formatMoney(value, "JPY")}</Amount>
-// This module is a client component, so a server component (for example a card rendered from page.tsx)
-// can import and render <Amount> directly. Pass only a pre-formatted string as children; do not pass
-// other React nodes, because a hidden amount replaces the whole child with "••••".
-// Use the AmountVisibilityRoot wrapper once per page (DashboardView already has it).
+// This module is a client component, so a server component can import and render <Amount> directly. Pass only a
+// pre-formatted string as children; the child is replaced by "••••" while hidden. Wrap the page once in
+// AmountVisibilityRoot with the server-read preference (DashboardView already does).
 
-const STORAGE_KEY = "faylo.dashboard.hideAmounts";
+// The server-read value, provided by AmountVisibilityRoot. It is the first render's state on both server and client.
+const InitialHiddenContext = createContext(false);
 const listeners = new Set<() => void>();
 
-function readHidden(): boolean {
-  try {
-    return window.localStorage.getItem(STORAGE_KEY) === "1";
-  } catch {
-    return false;
-  }
+function cookieHidden(): boolean {
+  const entry = document.cookie.split(";").map((part) => part.trim()).find((part) => part.startsWith(`${AMOUNT_VISIBILITY_COOKIE}=`));
+  return amountsHiddenFromCookie(entry?.slice(AMOUNT_VISIBILITY_COOKIE.length + 1));
 }
 
 function subscribe(onChange: () => void): () => void {
   listeners.add(onChange);
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === null || event.key === STORAGE_KEY) onChange();
-  };
-  window.addEventListener("storage", onStorage);
   return () => {
     listeners.delete(onChange);
-    window.removeEventListener("storage", onStorage);
   };
 }
 
-export function toggleAmountsHidden(): void {
-  const next = !readHidden();
-  try {
-    window.localStorage.setItem(STORAGE_KEY, next ? "1" : "0");
-  } catch {
-    // Storage can be unavailable (private mode); the toggle still works for this page view.
-  }
+function setAmountsHidden(hidden: boolean): void {
+  document.cookie = amountVisibilityCookie(hidden, window.location.protocol === "https:");
   listeners.forEach((listener) => listener());
 }
 
-// Fallback value of false for server rendering; the stored preference applies after hydration.
 export function useAmountsHidden(): boolean {
-  return useSyncExternalStore(subscribe, readHidden, () => false);
+  const initialHidden = useContext(InitialHiddenContext);
+  return useSyncExternalStore(subscribe, cookieHidden, () => initialHidden);
 }
 
 // Root wrapper exposing the state as data-amounts-hidden for CSS hooks. display: contents keeps the layout unchanged.
-export function AmountVisibilityRoot({ children }: { children: ReactNode }) {
+export function AmountVisibilityRoot({ initialHidden, children }: { initialHidden: boolean; children: ReactNode }) {
+  return (
+    <InitialHiddenContext.Provider value={initialHidden}>
+      <AmountVisibilityFrame>{children}</AmountVisibilityFrame>
+    </InitialHiddenContext.Provider>
+  );
+}
+
+function AmountVisibilityFrame({ children }: { children: ReactNode }) {
   const hidden = useAmountsHidden();
   return <div className="contents" data-amounts-hidden={hidden ? "true" : "false"}>{children}</div>;
 }
@@ -80,7 +76,7 @@ export function AmountVisibilityToggle() {
     <button
       aria-label={label}
       className="inline-flex size-11 shrink-0 items-center justify-center rounded-[10px] text-muted hover:text-ink"
-      onClick={toggleAmountsHidden}
+      onClick={() => setAmountsHidden(!hidden)}
       title={label}
       type="button"
     >
