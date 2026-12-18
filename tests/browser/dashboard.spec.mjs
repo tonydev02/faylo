@@ -279,8 +279,8 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   await expect(mobile.getByText(longCategoryName, { exact: true }).first()).toBeVisible();
   await expect(mobile.getByText("Large appliance and apartment maintenance payment", { exact: true })).toBeVisible();
   const mobileAssets = mobile.getByRole("region", { name: "Tracked assets" });
-  // The total and the single account row show the same figure here, so take the total (the first match).
-  const largeBalance = mobileAssets.getByText("¥12,896,818", { exact: true }).first();
+  const largeBalance = mobileAssets.getByTestId("tracked-assets-total");
+  await expect(largeBalance).toHaveText("¥12,896,818");
   const longInvestmentLink = mobile.getByRole("link", { name: longInvestmentAccountName, exact: true });
   await expect(largeBalance).toBeVisible();
   await expect(longInvestmentLink).toBeVisible();
