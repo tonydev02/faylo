@@ -18,6 +18,8 @@ export type FrankfurterLookup =
   | { kind: "unresolved"; reason: string };
 
 type LookupOptions = {
+  // Transient failures (network, 429, 5xx) are retried once by default. Tracked Assets passes 1: one request per day.
+  maxAttempts?: number;
   fetcher?: typeof fetch;
   now?: () => number;
   sleep?: (milliseconds: number) => Promise<void>;
@@ -150,7 +152,8 @@ export async function lookupFrankfurterRate(
   const deadline = now() + TOTAL_TIMEOUT_MS;
   let response: Response | null = null;
 
-  for (let attempt = 0; attempt < 2; attempt += 1) {
+  const maxAttempts = options.maxAttempts ?? 2;
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     try {
       response = await fetcher(url, { cache: "no-store", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
     } catch {
@@ -159,7 +162,7 @@ export async function lookupFrankfurterRate(
 
     const transient = response === null || response.status === 429 || response.status >= 500;
     if (!transient) break;
-    if (attempt === 1) return { kind: "unresolved", reason: "frankfurter_request_failed" };
+    if (attempt === maxAttempts - 1) return { kind: "unresolved", reason: "frankfurter_request_failed" };
 
     const retryAfter = response ? retryAfterMilliseconds(response.headers.get("Retry-After"), now()) : null;
     const jitter = 100 + Math.floor(random() * 151);

@@ -120,7 +120,8 @@ export async function refreshTrackedAssetRates(input: RateRefreshInput, deps: Ra
 
     let lookup: FrankfurterLookup;
     try {
-      lookup = await lookupRate(code, input.today, { fetcher, sleep });
+      // One attempt only: the day's claim is spent, so a transient failure is not retried until tomorrow.
+      lookup = await lookupRate(code, input.today, { fetcher, sleep, maxAttempts: 1 });
     } catch {
       return fallback(code);
     }

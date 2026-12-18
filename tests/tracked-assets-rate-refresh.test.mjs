@@ -219,3 +219,26 @@ test("with the provider refresh disabled, only cached rates are read and no clai
   assert.deepEqual(calls.filter(([name]) => name === "claim"), []);
   assert.deepEqual(transport.urls, []);
 });
+
+test("a 503, a 429 or a network error costs exactly one provider request for the currency, then the cached rate", async () => {
+  const failures = {
+    unavailable: async () => new Response("unavailable", { status: 503 }),
+    rateLimited: async () => new Response("slow down", { status: 429, headers: { "Retry-After": "0" } }),
+    networkError: async () => {
+      throw new TypeError("fetch failed");
+    },
+  };
+  for (const [name, respond] of Object.entries(failures)) {
+    let requests = 0;
+    const fetch = async (url, init) => {
+      requests += 1;
+      return respond(url, init);
+    };
+    const { deps } = dependencies({ latest: [cachedUsd()], fetch: { fetch } });
+
+    const rates = await refreshTrackedAssetRates({ currencyCodes: ["USD"], today: TODAY, timezone: TIMEZONE }, deps);
+
+    assert.deepEqual(rates, [{ currencyCode: "USD", rate: "150.1", effectiveOn: "2026-12-15" }], name);
+    assert.equal(requests, 1, `${name} must make exactly one request`);
+  }
+});
