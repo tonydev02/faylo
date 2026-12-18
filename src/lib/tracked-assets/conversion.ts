@@ -1,4 +1,4 @@
-import { addMoney } from "../dashboard/presentation.ts";
+import { addMoney } from "../money.ts";
 import { multiplyDecimalAndRoundToInteger } from "../transactions/fx-decimal.ts";
 
 // Pure Tracked Assets conversion (R1.2, #68). Reused by the Accounts table (#69) and the line (#70).
