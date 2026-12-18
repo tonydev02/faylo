@@ -4,6 +4,7 @@ import { AppShell } from "@/components/app-shell";
 import { Amount, AmountVisibilityRoot } from "@/components/dashboard/amount-visibility";
 import { MonthSelect } from "@/components/dashboard/month-select";
 import { TrackedAssetsCard } from "@/components/dashboard/tracked-assets-card";
+import { AccountShareBar } from "@/components/dashboard/account-share-bar";
 import { formatEffectiveBalance } from "@/lib/accounts/presentation";
 import { formatMoney } from "@/lib/accounts/money";
 import type { TrackedAccount } from "@/lib/accounts/repository";
@@ -21,9 +22,10 @@ import {
 } from "@/lib/dashboard/monthly-summary";
 import type { MonthlyCategorySpending, MonthlyDashboardTotal } from "@/lib/dashboard/repository";
 import { MonthlyTrendChart } from "@/components/dashboard/monthly-trend-chart";
-import { formatRecordingTime, formatSignedAmount } from "@/lib/transactions/presentation";
+import { formatRecordingTime, formatSignedAmount, formatTransactionDate } from "@/lib/transactions/presentation";
 import type { TransactionRecord } from "@/lib/transactions/repository";
 import type { TrackedAssetsView } from "@/lib/tracked-assets/conversion.ts";
+import { buildAccountTableGroups, type AccountTableGroup, type AccountTableRow } from "@/lib/tracked-assets/account-table.ts";
 import { BudgetProgressCard } from "@/components/dashboard/budget-progress-card";
 import { CARD, EMPTY_BOX, LINK_ACTION, TITLE, percentTone } from "@/components/dashboard/card-chrome";
 import { RecentActivityCard } from "@/components/dashboard/recent-activity-card";
@@ -337,27 +339,138 @@ function NativeAccountRows({ accounts, timezone }: { accounts: TrackedAccount[];
   );
 }
 
-function AccountsCard({ accounts, timezone }: { accounts: TrackedAccount[] | null; timezone: string }) {
-  if (accounts === null) return <section className={CARD}><p className="account-form-message" role="alert">Accounts are unavailable. Check the account balance projection migration.</p></section>;
+const ACCOUNT_ROW = "grid min-h-[60px] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 py-3 sm:min-h-[64px] sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] sm:gap-x-6";
+const GROUP_LABEL: Record<"bank" | "cash", string> = { bank: "Bank", cash: "Cash" };
+
+function jpyOrDash(value: string | null): ReactNode {
+  return value === null ? "—" : <Amount>{formatMoney(value, "JPY")}</Amount>;
+}
+
+function percentOrDash(percent: string | null): ReactNode {
+  return percent === null ? "—" : <Amount>{`${percent}%`}</Amount>;
+}
+
+function ValueCell({ jpyValue, sharePercent }: { jpyValue: string | null; sharePercent: string | null }) {
+  return (
+    <div className="min-w-0 text-right">
+      <p className="text-[15px] font-medium tabular-nums text-ink sm:text-[17px]">{jpyOrDash(jpyValue)}</p>
+      <p className="text-[12px] tabular-nums text-muted sm:hidden">{percentOrDash(sharePercent)}</p>
+    </div>
+  );
+}
+
+function ShareCell({ sharePercent }: { sharePercent: string | null }) {
+  return (
+    <div className="hidden min-w-0 items-center gap-3 sm:flex">
+      <AccountShareBar percent={sharePercent} />
+      <span className="w-14 shrink-0 text-right text-[13px] tabular-nums text-muted">{percentOrDash(sharePercent)}</span>
+    </div>
+  );
+}
+
+function AccountTableRowItem({ row }: { row: AccountTableRow }) {
+  const holdings = row.nativeBalance === null ? "—" : <Amount>{formatMoney(row.nativeBalance, row.currencyCode)}</Amount>;
+  return (
+    <li className={ACCOUNT_ROW}>
+      <div className="min-w-0">
+        <Link className="break-words text-[14px] font-medium leading-5 text-ink underline decoration-border underline-offset-4 hover:text-mint sm:text-[15px]" href={`/accounts/${row.id}`}>{row.name}</Link>
+        <p className="mt-0.5 text-[12px] leading-4 text-muted sm:hidden">{holdings}</p>
+      </div>
+      <p className="hidden text-right text-[15px] tabular-nums text-ink sm:block">{holdings}</p>
+      <ValueCell jpyValue={row.jpyValue} sharePercent={row.sharePercent} />
+      <ShareCell sharePercent={row.sharePercent} />
+    </li>
+  );
+}
+
+function AccountTableGroupItem({ group }: { group: AccountTableGroup }) {
+  const label = GROUP_LABEL[group.kind];
+  const count = `${group.accountCount} ${group.accountCount === 1 ? "account" : "accounts"}`;
+  return (
+    <details className="group border-t border-border">
+      <summary className="block cursor-pointer list-none rounded-[8px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint [&::-webkit-details-marker]:hidden">
+        <div className={ACCOUNT_ROW}>
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="text-[15px] font-medium text-ink group-hover:text-mint sm:text-[16px]">{label} · {count}</span>
+            <svg aria-hidden="true" className="size-4 shrink-0 text-muted transition-transform group-open:rotate-180" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24">
+              <path d="M6 9l6 6 6-6" />
+            </svg>
+          </div>
+          <p className="hidden text-right text-[15px] tabular-nums text-ink sm:block">{group.currencies.join(" / ")}</p>
+          <ValueCell jpyValue={group.jpyValue} sharePercent={group.sharePercent} />
+          <ShareCell sharePercent={group.sharePercent} />
+        </div>
+      </summary>
+      <ul className="grid gap-0 pb-1 pl-3">
+        {group.rows.map((row) => <AccountTableRowItem key={row.id} row={row} />)}
+      </ul>
+    </details>
+  );
+}
+
+// Rate details for the footer disclosure: each rate with its date (stale marked), and currencies left out for a missing rate.
+function RateDetails({ view }: { view: TrackedAssetsView }) {
+  if (view.rates.length === 0 && view.exclusions.length === 0) return null;
+  return (
+    <details className="text-[12px] leading-5 text-muted">
+      <summary className="inline-flex min-h-11 cursor-pointer items-center font-medium text-mint underline underline-offset-4">Rate details</summary>
+      <ul className="mt-1 grid gap-1">
+        {view.rates.map((rate) => (
+          <li key={rate.currencyCode}>
+            {rate.currencyCode} · 1 {rate.currencyCode} = <Amount>{`¥${rate.rate}`}</Amount> · {formatTransactionDate(rate.effectiveOn)}{rate.stale ? " · stale, more than 7 days old" : ""}
+          </li>
+        ))}
+        {view.exclusions.map((exclusion) => (
+          <li key={`missing-${exclusion.currencyCode}`}>{exclusion.currencyCode} · rate missing</li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+function AccountsCard({ accounts, timezone, trackedAssets }: { accounts: TrackedAccount[] | null; timezone: string; trackedAssets: TrackedAssetsView | null }) {
+  if (accounts === null || trackedAssets === null) return <section className={CARD}><p className="account-form-message" role="alert">Accounts are unavailable. Check the account balance projection migration.</p></section>;
   const active = accounts.filter((account) => account.status === "active");
   const investments = active.filter((account) => account.accountKind === "investment");
   const excludedNonInvestments = active.filter((account) => account.accountKind !== "investment" && !account.includeInAssets);
+  // Bank and Cash rows come only from the Tracked assets view, so totals and shares match its card exactly.
+  const groups = buildAccountTableGroups(trackedAssets);
   return (
     <section aria-labelledby="accounts-title" className={CARD}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <h2 className={TITLE} id="accounts-title">Accounts</h2>
-        <Link className={LINK_ACTION} href="/accounts">Manage accounts</Link>
+        <Link className={LINK_ACTION} href="/accounts/new">Add account</Link>
       </div>
-      {investments.length === 0 && excludedNonInvestments.length === 0 && (
+      {active.length === 0 ? (
         <div className={`mt-4 ${EMPTY_BOX}`}>
-          {active.length === 0
-            ? <>No accounts yet. <Link className="font-medium text-mint underline underline-offset-4" href="/accounts/new">Add an account</Link></>
-            : <>No investment or excluded accounts. <Link className="font-medium text-mint underline underline-offset-4" href="/accounts">Manage accounts</Link></>}
+          No accounts yet. <Link className="font-medium text-mint underline underline-offset-4" href="/accounts/new">Add an account</Link>
         </div>
+      ) : (
+        <>
+          {groups.length > 0 ? (
+            <div className="mt-3">
+              <div className="hidden sm:block" aria-hidden="true">
+                <div className={`${ACCOUNT_ROW} py-2 text-[12px] font-medium text-muted`}>
+                  <span>Account</span>
+                  <span className="text-right">Holdings</span>
+                  <span className="text-right">Value in JPY</span>
+                  <span className="text-right">Asset share</span>
+                </div>
+              </div>
+              {groups.map((group) => <AccountTableGroupItem group={group} key={group.kind} />)}
+            </div>
+          ) : (
+            <p className={`mt-4 ${EMPTY_BOX}`}>No bank or cash accounts are included in tracked assets.</p>
+          )}
+          <div className="mt-auto flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-border pt-3 text-[13px] text-muted">
+            <span>Tracked assets <span className="font-semibold tabular-nums text-ink">{trackedAssets.total.jpyValue === null ? "—" : <Amount>{formatMoney(trackedAssets.total.jpyValue, "JPY")}</Amount>}</span></span>
+            <RateDetails view={trackedAssets} />
+          </div>
+        </>
       )}
       {investments.length > 0 && (
-        <div className="mt-2">
-          <p className="text-[12px] font-medium text-ink">Investment account ledgers</p>
+        <div className="mt-5">
+          <p className="text-[12px] font-medium text-ink">Investments</p>
           <NativeAccountRows accounts={investments} timezone={timezone} />
           <p className="mt-2 text-[11px] leading-4 text-muted">Contributions, not market value.</p>
         </div>
@@ -416,7 +529,7 @@ export function DashboardView(props: DashboardViewProps) {
           <GridCell wide><RecentActivityCard recentFxToday={recentFxToday} recentTransactions={recentTransactions} /></GridCell>
           <GridCell><BudgetProgressCard categoryRows={categoryRows} monthStart={monthStart} /></GridCell>
 
-          <div className="h-full min-w-0 lg:col-span-12"><AccountsCard accounts={accounts} timezone={timezone} /></div>
+          <div className="h-full min-w-0 lg:col-span-12"><AccountsCard accounts={accounts} timezone={timezone} trackedAssets={trackedAssets} /></div>
         </div>
 
         <footer className="flex flex-col gap-2 border-t border-border pt-5 text-[11px] leading-5 text-muted sm:flex-row sm:items-center sm:justify-between">

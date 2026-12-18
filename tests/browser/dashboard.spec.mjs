@@ -229,6 +229,10 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   await expect(trackedAssets).toContainText("Excludes $2,500.00, ₫30,000,000 · rate missing");
   const accountsRegion = page.getByRole("region", { name: "Accounts" });
   await expect(accountsRegion).toContainText("Contributions, not market value.");
+  // Accounts table (#69): Bank and Cash groups are disclosures with their counts; the footer states the tracked total.
+  await expect(accountsRegion.getByText("Bank · 1 account", { exact: true })).toBeVisible();
+  await expect(accountsRegion.getByText("Cash · 2 accounts", { exact: true })).toBeVisible();
+  await expect(accountsRegion).toContainText("Tracked assets");
   const categoryPreview = page.getByRole("region", { name: "Spending by category" });
   await expect(categoryPreview.locator("ul > li")).toHaveCount(5);
   // The legend names each category; it is not a link (the mockup legend highlights, it does not navigate).
