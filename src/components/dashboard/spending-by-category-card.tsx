@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { formatMoney } from "@/lib/accounts/money";
 import { Amount } from "@/components/dashboard/amount-visibility";
-import { buildSpendingBreakdown, compactJpy, type SpendingBreakdown, type SpendingSlice } from "@/lib/dashboard/month-cards";
+import { buildSpendingBreakdown, type SpendingBreakdown, type SpendingSlice } from "@/lib/dashboard/month-cards";
+import { compactJpy } from "@/lib/dashboard/presentation";
 import type { MonthlyCategorySpending } from "@/lib/dashboard/repository";
 import { CARD, EMPTY_BOX, TITLE, monthTag } from "@/components/dashboard/card-chrome";
 

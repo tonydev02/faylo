@@ -1,3 +1,4 @@
+import { formatMoney } from "../accounts/money.ts";
 import { dateInTimezone } from "../transactions/presentation.ts";
 import { addMoney, subtractMoney, sumByCurrency, type CurrencyAmount } from "../money.ts";
 
@@ -92,4 +93,24 @@ export function calculateBudgetProgress(input: {
   const percentageHundredths = spent * BigInt(10_000) / limit;
   const percentageLabel = `${percentageHundredths / BigInt(100)}.${(percentageHundredths % BigInt(100)).toString().padStart(2, "0")}%`;
   return { status: "complete", spentJpy, limitJpy, remainingJpy, fillPercent, percentageLabel };
+}
+
+// Compact centre total: thousands below one million, millions from 999,500 up (never "1000k").
+export function compactJpy(amount: string): string {
+  const value = Number(amount);
+  if (value < 1000) return formatMoney(amount, "JPY");
+  const thousands = Math.round(value / 1000);
+  if (thousands < 1000) return `¥${thousands}k`;
+  return `¥${(value / 1_000_000).toFixed(1)}M`;
+}
+
+// Activity date as in the mockup: "Dec 15", with the year only when it is not the current year.
+export function activityDateLabel(occurredOn: string, today: string): string {
+  const sameYear = occurredOn.slice(0, 4) === today.slice(0, 4);
+  return new Intl.DateTimeFormat("en-US", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+    ...(sameYear ? {} : { year: "numeric" }),
+  }).format(new Date(`${occurredOn}T00:00:00Z`));
 }

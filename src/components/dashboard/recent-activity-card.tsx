@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Icon } from "@/components/shell/icons";
 import { formatMoney } from "@/lib/accounts/money";
 import { Amount } from "@/components/dashboard/amount-visibility";
-import { activityDateLabel } from "@/lib/dashboard/month-cards";
+import { activityDateLabel } from "@/lib/dashboard/presentation";
 import { formatSignedAmount, formatTransactionAmount } from "@/lib/transactions/presentation";
 import type { TransactionRecord } from "@/lib/transactions/repository";
 import { CARD, EMPTY_BOX, TITLE } from "@/components/dashboard/card-chrome";
