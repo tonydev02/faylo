@@ -5,6 +5,14 @@ import { useSyncExternalStore, type ReactNode } from "react";
 // Shared Dashboard amount visibility (R1.2, #68). Every Dashboard amount should render through <Amount>,
 // so hidden values are removed from the accessible text as well as the screen.
 // The choice is remembered per device in localStorage and shared across cards and open tabs.
+//
+// Adopting it (no client boundary needed in the caller):
+//   import { Amount } from "@/components/dashboard/amount-visibility";
+//   <Amount>{formatMoney(value, "JPY")}</Amount>
+// This module is a client component, so a server component (for example a card rendered from page.tsx)
+// can import and render <Amount> directly. Pass only a pre-formatted string as children; do not pass
+// other React nodes, because a hidden amount replaces the whole child with "••••".
+// Use the AmountVisibilityRoot wrapper once per page (DashboardView already has it).
 
 const STORAGE_KEY = "faylo.dashboard.hideAmounts";
 const listeners = new Set<() => void>();
