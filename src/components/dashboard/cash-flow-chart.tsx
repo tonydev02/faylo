@@ -2,10 +2,12 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { formatMoney } from "@/lib/accounts/money";
-import type { CashFlowDay, CashFlowSeriesValue } from "@/lib/dashboard/cash-flow";
+import { dayUnresolvedNote, runningIncompleteNote, type CashFlowDay, type CashFlowSeriesValue } from "@/lib/dashboard/cash-flow";
 
 // Daily running income and expenses for the Cash flow card. The SVG is decorative; the focusable group carries the
 // accessible name and keyboard inspection, and the card's details table is the text alternative.
+// A running total that leaves out an unresolved conversion is drawn dashed from its first unresolved day onward,
+// and each unresolved day is a ring at the break in the line.
 
 const DEFAULT_WIDTH = 560;
 const HEIGHT = 220;
@@ -32,10 +34,9 @@ function compactYen(value: number): string {
   return `¥${value}`;
 }
 
-function runningText(value: CashFlowSeriesValue): string {
-  const amount = formatMoney(value.runningJpy, "JPY");
-  if (value.dayUnresolvedCount === 0) return amount;
-  return `${amount} · ${value.dayUnresolvedCount} ${value.dayUnresolvedCount === 1 ? "conversion" : "conversions"} unresolved, not drawn`;
+function readoutLines(value: CashFlowSeriesValue): string[] {
+  return [formatMoney(value.runningJpy, "JPY"), runningIncompleteNote(value), dayUnresolvedNote(value)]
+    .filter((line): line is string => line !== null);
 }
 
 export type CashFlowChartProps = {
@@ -75,20 +76,20 @@ export function CashFlowChart({ days, todayIndex, monthName, shortMonth }: CashF
   const y = (value: number) => plotBottom - ((plotBottom - plotTop) * value) / ceiling;
   const defaultIndex = todayIndex ?? lastIndex;
 
-  // A day with an unresolved conversion breaks the line instead of being drawn at a guessed value.
-  const linePath = (kind: Kind) => {
-    let path = "";
-    let open = false;
-    days.forEach((day, index) => {
-      const value = day[kind];
-      if (value.dayUnresolvedCount > 0) {
-        open = false;
-        return;
-      }
-      path += `${open ? "L" : "M"}${x(index).toFixed(1)} ${y(Number(value.runningJpy)).toFixed(1)} `;
-      open = true;
-    });
-    return path.trim();
+  // Segment i-1 -> i is left out when day i has its own unresolved conversion (the break). It is dashed once the
+  // running total has been incomplete, so every later value stays visibly marked as not complete.
+  const segments = (kind: Kind) => {
+    let complete = "";
+    let incomplete = "";
+    for (let index = 1; index < days.length; index += 1) {
+      const target = days[index][kind];
+      if (target.dayUnresolvedCount > 0) continue;
+      const from = days[index - 1][kind];
+      const segment = `M${x(index - 1).toFixed(1)} ${y(Number(from.runningJpy)).toFixed(1)} L${x(index).toFixed(1)} ${y(Number(target.runningJpy)).toFixed(1)} `;
+      if (target.runningUnresolvedCount > 0) incomplete += segment;
+      else complete += segment;
+    }
+    return { complete: complete.trim(), incomplete: incomplete.trim() };
   };
 
   const lastKnownIndex = (kind: Kind) => {
@@ -135,6 +136,8 @@ export function CashFlowChart({ days, todayIndex, monthName, shortMonth }: CashF
   const inspectedLeft = active === null ? 0 : x(active);
   const lastIncome = lastKnownIndex("income");
   const lastExpense = lastKnownIndex("expense");
+  const expenseSegments = segments("expense");
+  const incomeSegments = segments("income");
 
   return (
     <div
@@ -169,12 +172,22 @@ export function CashFlowChart({ days, todayIndex, monthName, shortMonth }: CashF
           </g>
         )}
 
-        {(["expense", "income"] as const).flatMap((kind) => unresolvedIndexes(kind).map((index) => (
-          <circle cx={x(index)} cy={plotBottom} fill="none" key={`${kind}-flag-${index}`} r="3.5" stroke={FLAG_COLOR} strokeWidth="1.5" />
-        )))}
+        <path d={expenseSegments.complete} fill="none" stroke={EXPENSE_COLOR} strokeLinecap="round" strokeWidth="2.45" />
+        <path d={expenseSegments.incomplete} fill="none" opacity="0.7" stroke={EXPENSE_COLOR} strokeDasharray="5 4" strokeLinecap="round" strokeWidth="2.45" />
+        <path d={incomeSegments.complete} fill="none" stroke={INCOME_COLOR} strokeLinecap="round" strokeWidth="2.45" />
+        <path d={incomeSegments.incomplete} fill="none" opacity="0.7" stroke={INCOME_COLOR} strokeDasharray="5 4" strokeLinecap="round" strokeWidth="2.45" />
 
-        <path d={linePath("expense")} fill="none" stroke={EXPENSE_COLOR} strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.45" />
-        <path d={linePath("income")} fill="none" stroke={INCOME_COLOR} strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.45" />
+        {(["expense", "income"] as const).flatMap((kind) => unresolvedIndexes(kind).map((index) => (
+          <circle
+            cx={x(index)}
+            cy={y(Number(days[index][kind].runningJpy))}
+            fill="#171717"
+            key={`${kind}-flag-${index}`}
+            r="4.5"
+            stroke={FLAG_COLOR}
+            strokeWidth="1.8"
+          />
+        )))}
 
         {lastExpense !== null && <circle cx={x(lastExpense)} cy={y(Number(days[lastExpense].expense.runningJpy))} fill={EXPENSE_COLOR} r="4" stroke="#171717" strokeWidth="1.5" />}
         {lastIncome !== null && <circle cx={x(lastIncome)} cy={y(Number(days[lastIncome].income.runningJpy))} fill={INCOME_COLOR} r="4" stroke="#171717" strokeWidth="1.5" />}
@@ -204,12 +217,12 @@ export function CashFlowChart({ days, todayIndex, monthName, shortMonth }: CashF
       <div aria-live="polite">
         {inspected !== null && (
           <div
-            className="pointer-events-none absolute top-0 z-10 w-[220px] max-w-[70%] rounded-[10px] border border-[#414843] bg-[#101211] px-3 py-2 text-[12px] leading-5 text-ink shadow-[0_6px_20px_#0003]"
+            className="pointer-events-none absolute top-0 z-10 w-[240px] max-w-[70%] rounded-[10px] border border-[#414843] bg-[#101211] px-3 py-2 text-[12px] leading-5 text-ink shadow-[0_6px_20px_#0003]"
             style={{ left: inspectedRight ? inspectedLeft - 12 : inspectedLeft + 12, transform: inspectedRight ? "translateX(-100%)" : undefined }}
           >
             <p className="font-medium">{shortMonth} {inspected.day}{inspected.isToday ? " · today" : ""}</p>
-            <p><span className="text-mint">Income to date</span> {runningText(inspected.income)}</p>
-            <p><span className="text-[#dfb49f]">Expenses to date</span> {runningText(inspected.expense)}</p>
+            <p><span className="text-mint">Income to date</span> {readoutLines(inspected.income).join(" · ")}</p>
+            <p><span className="text-[#dfb49f]">Expenses to date</span> {readoutLines(inspected.expense).join(" · ")}</p>
           </div>
         )}
       </div>

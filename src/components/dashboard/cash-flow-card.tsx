@@ -1,7 +1,15 @@
 import Link from "next/link";
 import { CashFlowChart } from "@/components/dashboard/cash-flow-chart";
 import { formatMoney } from "@/lib/accounts/money";
-import { buildDailyCashFlow, type CashFlowSeriesValue, type CashFlowTotal, type DailyCashFlowRow } from "@/lib/dashboard/cash-flow";
+import {
+  buildDailyCashFlow,
+  dayUnresolvedNote,
+  rateMissingLabel,
+  runningIncompleteNote,
+  type CashFlowSeriesValue,
+  type CashFlowTotal,
+  type DailyCashFlowRow,
+} from "@/lib/dashboard/cash-flow";
 import { monthDateRange } from "@/lib/dashboard/monthly-summary";
 import { monthLabel } from "@/lib/dashboard/presentation";
 
@@ -19,11 +27,36 @@ function shortMonthName(monthStart: string): string {
 }
 
 function rateCountText(count: number): string {
-  return `${count} ${count === 1 ? "rate" : "rates"} missing · excluded`;
+  return `${rateMissingLabel(count)} · excluded`;
 }
 
-function tableCell(value: CashFlowSeriesValue): string {
-  return value.dayUnresolvedCount > 0 ? "Unresolved · not drawn" : formatMoney(value.runningJpy, "JPY");
+// The resolved running figure is always shown; incomplete totals and unresolved days carry a note beneath it.
+function TableCell({ value }: { value: CashFlowSeriesValue }) {
+  const incomplete = runningIncompleteNote(value);
+  const dayNote = dayUnresolvedNote(value);
+  return (
+    <>
+      <span className="block">{formatMoney(value.runningJpy, "JPY")}</span>
+      {incomplete && <span className="block text-[11px] leading-4 text-[#e2d2a3]">{incomplete}</span>}
+      {dayNote && <span className="block text-[11px] leading-4 text-[#e2d2a3]">{dayNote}</span>}
+    </>
+  );
+}
+
+// Key for the chart's unresolved ring and the dashed incomplete segments. Shown only when a conversion is missing.
+function ChartKey() {
+  return (
+    <div className="flex flex-wrap gap-x-5 gap-y-1 text-[12px] text-muted">
+      <span className="inline-flex items-center gap-2">
+        <svg aria-hidden="true" className="size-3.5 shrink-0" viewBox="0 0 14 14"><circle cx="7" cy="7" fill="#171717" r="5" stroke="#e2d2a3" strokeWidth="1.8" /></svg>
+        Rate missing
+      </span>
+      <span className="inline-flex items-center gap-2">
+        <svg aria-hidden="true" className="h-2 w-6 shrink-0" viewBox="0 0 24 8"><line stroke="#c6cbc8" strokeDasharray="5 4" strokeWidth="2.4" x1="0" x2="24" y1="4" y2="4" /></svg>
+        Running total incomplete
+      </span>
+    </div>
+  );
 }
 
 function MonthTotal({ color, divided, label, total }: { color: string; divided: boolean; label: string; total: CashFlowTotal }) {
@@ -84,6 +117,7 @@ export function CashFlowCard({
       <div className="min-w-0">
         <CashFlowChart days={series.days} monthName={monthName} shortMonth={shortMonth} todayIndex={todayIndex >= 0 ? todayIndex : null} />
       </div>
+      {series.income.unresolvedCount + series.expense.unresolvedCount > 0 && <ChartKey />}
       <details className="text-[12px] leading-5 text-muted">
         <summary className="inline-flex min-h-11 cursor-pointer items-center font-medium text-mint underline underline-offset-4">Read daily running totals</summary>
         <div className="mt-2 overflow-x-auto">
@@ -100,8 +134,8 @@ export function CashFlowCard({
               {series.days.map((day) => (
                 <tr className="border-b border-border/60" key={day.date}>
                   <th className="py-1.5 pr-3 text-left font-normal text-ink" scope="row">{shortMonth} {day.day}{day.isToday ? " · today" : ""}</th>
-                  <td className="py-1.5 pr-3 text-ink">{tableCell(day.income)}</td>
-                  <td className="py-1.5 text-ink">{tableCell(day.expense)}</td>
+                  <td className="py-1.5 pr-3 text-ink"><TableCell value={day.income} /></td>
+                  <td className="py-1.5 text-ink"><TableCell value={day.expense} /></td>
                 </tr>
               ))}
             </tbody>

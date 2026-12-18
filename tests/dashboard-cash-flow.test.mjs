@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildDailyCashFlow, cashFlowLastDay } from "../src/lib/dashboard/cash-flow.ts";
+import { buildDailyCashFlow, cashFlowLastDay, dayUnresolvedNote, runningIncompleteNote } from "../src/lib/dashboard/cash-flow.ts";
 
 function row(date, kind, values = {}) {
   return {
@@ -151,4 +151,50 @@ test("malformed row dates are rejected rather than placed on the chart", () => {
     today: "2026-12-18",
     rows: [row("2026-11-31x", "expense")],
   }), /calendar date/);
+});
+
+test("the running unresolved count accumulates per kind, so every later total stays labelled incomplete", () => {
+  const series = buildDailyCashFlow({
+    monthStart: "2026-11-01",
+    today: "2026-12-18",
+    rows: [
+      row("2026-11-05", "expense", { resolvedJpyTotal: "400", resolvedTransactionCount: 1, unresolvedTransactionCount: 1 }),
+      row("2026-11-07", "expense", { resolvedJpyTotal: null, resolvedTransactionCount: 0, unresolvedTransactionCount: 2 }),
+      row("2026-11-07", "income", { resolvedJpyTotal: "900" }),
+    ],
+  });
+  const at = (day) => series.days[day - 1];
+  assert.equal(at(4).expense.runningUnresolvedCount, 0, "before the first unresolved day the total is complete");
+  assert.equal(at(5).expense.runningUnresolvedCount, 1);
+  assert.equal(at(5).expense.dayUnresolvedCount, 1);
+  assert.equal(at(6).expense.runningUnresolvedCount, 1, "a later day with no unresolved conversion keeps the total incomplete");
+  assert.equal(at(6).expense.dayUnresolvedCount, 0);
+  assert.equal(at(7).expense.runningUnresolvedCount, 3, "unresolved conversions accumulate across days");
+  assert.equal(at(30).expense.runningUnresolvedCount, 3);
+  assert.equal(at(30).income.runningUnresolvedCount, 0, "unresolved conversions of one kind do not mark the other kind");
+  assert.equal(at(7).income.runningJpy, "900");
+});
+
+test("the running figure on an unresolved day is the resolved part only, and it is labelled", () => {
+  const series = buildDailyCashFlow({
+    monthStart: "2026-11-01",
+    today: "2026-12-18",
+    rows: [row("2026-11-05", "expense", { resolvedJpyTotal: "400", resolvedTransactionCount: 1, unresolvedTransactionCount: 1 })],
+  });
+  const day = series.days[4].expense;
+  assert.equal(day.runningJpy, "400");
+  assert.equal(runningIncompleteNote(day), "incomplete · 1 rate missing so far");
+  assert.equal(dayUnresolvedNote(day), "1 rate missing on this day");
+});
+
+test("labels are absent when every conversion up to the day has resolved", () => {
+  const series = buildDailyCashFlow({ monthStart: "2026-11-01", today: "2026-12-18", rows: [row("2026-11-02", "income")] });
+  assert.equal(runningIncompleteNote(series.days[5].income), null);
+  assert.equal(dayUnresolvedNote(series.days[5].income), null);
+});
+
+test("labels pluralise the count of missing rates", () => {
+  const value = { runningJpy: "0", dayUnresolvedCount: 2, runningUnresolvedCount: 3 };
+  assert.equal(runningIncompleteNote(value), "incomplete · 3 rates missing so far");
+  assert.equal(dayUnresolvedNote(value), "2 rates missing on this day");
 });

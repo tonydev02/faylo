@@ -237,8 +237,15 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   await expect(summary.getByText(/rates? missing/)).toHaveCount(0);
   const chart = page.getByRole("region", { name: "Cash flow" });
   await expect(chart.getByRole("group", { name: /Daily cash flow/ })).toBeVisible();
-  await expect(chart.locator("svg")).toContainText("Today");
-  assert.ok(await chart.locator("svg path").count() >= 2, "running income and expense lines are drawn");
+  const monthTotals = chart.locator("dl");
+  await expect(monthTotals.getByText("¥425,000", { exact: true })).toBeVisible();
+  await expect(monthTotals.getByText("¥563,460", { exact: true })).toBeVisible();
+  // The table is the text alternative to the chart: its last row is today's running totals, which equal the month.
+  await chart.getByText("Read daily running totals", { exact: true }).click();
+  const todayRow = chart.locator("tr", { hasText: "· today" });
+  await expect(todayRow).toHaveCount(1);
+  await expect(todayRow).toContainText("¥425,000");
+  await expect(todayRow).toContainText("¥563,460");
   const summaryBox = await summary.boundingBox();
   const spendingBox = await categoryPreview.boundingBox();
   const chartBox = await chart.boundingBox();

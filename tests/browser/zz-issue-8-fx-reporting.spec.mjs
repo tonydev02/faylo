@@ -402,9 +402,9 @@ test("Issue 8 historical FX reporting is authenticated, exact, auditable, and re
   const cashFlowRegion = page.getByRole("region", { name: "Cash flow" });
   await expect(cashFlowRegion.getByRole("group", { name: /Daily cash flow/ })).toBeVisible();
   await cashFlowRegion.getByText("Read daily running totals", { exact: true }).click();
-  await expect(cashFlowRegion).toContainText("Unresolved · not drawn");
+  await expect(cashFlowRegion).toContainText("rate missing on this day");
   await expect(cashFlowRegion).toContainText("rate missing · excluded");
-  await captureScreenshot(page, "issue-9-monthly-trends-desktop.png", "Cash flow");
+  await captureScreenshot(page, "issue-9-cash-flow-desktop.png", "Cash flow");
 
   const mobileContext = await browser.newContext({
     viewport: { width: 390, height: 844 },
@@ -434,8 +434,8 @@ test("Issue 8 historical FX reporting is authenticated, exact, auditable, and re
   await dailyTotalsSummary.press("Enter");
   const chartBounds = await mobileCashFlow.getByRole("group", { name: /Daily cash flow/ }).boundingBox();
   assert.ok(chartBounds && chartBounds.width <= 390, "the cash flow chart must fit the 390px viewport");
-  await expect(mobileCashFlow).toContainText("Unresolved · not drawn");
-  await captureScreenshot(mobile, "issue-9-monthly-trends-mobile.png", "Cash flow");
+  await expect(mobileCashFlow).toContainText("rate missing on this day");
+  await captureScreenshot(mobile, "issue-9-cash-flow-mobile.png", "Cash flow");
   const dimensions = await mobile.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, viewportWidth: window.innerWidth }));
   assert.ok(dimensions.scrollWidth <= dimensions.viewportWidth, `mobile dashboard overflows by ${dimensions.scrollWidth - dimensions.viewportWidth}px`);
   await captureScreenshot(mobile, "issue-8-incomplete-mobile.png", "Monthly summary");

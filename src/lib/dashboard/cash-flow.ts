@@ -18,10 +18,12 @@ export type DailyCashFlowRow = {
 };
 
 export type CashFlowSeriesValue = {
-  // Resolved running total through this day, inclusive.
+  // Resolved running total through this day, inclusive. It leaves out unresolved conversions.
   runningJpy: string;
-  // Unresolved conversions posted on this day. Non-zero means the running total is not complete on this day.
+  // Unresolved conversions posted on this day alone.
   dayUnresolvedCount: number;
+  // Unresolved conversions posted up to and including this day. Non-zero means runningJpy is incomplete.
+  runningUnresolvedCount: number;
 };
 
 export type CashFlowDay = {
@@ -108,17 +110,29 @@ export function buildDailyCashFlow(input: {
   const days: CashFlowDay[] = [];
   let runningIncome = BigInt(0);
   let runningExpense = BigInt(0);
+  let runningIncomeUnresolved = 0;
+  let runningExpenseUnresolved = 0;
   for (let day = 1; day <= lastDay; day += 1) {
     const date = `${monthKey}-${String(day).padStart(2, "0")}`;
     const dayTotals = perDay.get(date);
     runningIncome += dayTotals?.income.resolved ?? BigInt(0);
     runningExpense += dayTotals?.expense.resolved ?? BigInt(0);
+    runningIncomeUnresolved += dayTotals?.income.unresolved ?? 0;
+    runningExpenseUnresolved += dayTotals?.expense.unresolved ?? 0;
     days.push({
       day,
       date,
       isToday: date === today,
-      income: { runningJpy: runningIncome.toString(), dayUnresolvedCount: dayTotals?.income.unresolved ?? 0 },
-      expense: { runningJpy: runningExpense.toString(), dayUnresolvedCount: dayTotals?.expense.unresolved ?? 0 },
+      income: {
+        runningJpy: runningIncome.toString(),
+        dayUnresolvedCount: dayTotals?.income.unresolved ?? 0,
+        runningUnresolvedCount: runningIncomeUnresolved,
+      },
+      expense: {
+        runningJpy: runningExpense.toString(),
+        dayUnresolvedCount: dayTotals?.expense.unresolved ?? 0,
+        runningUnresolvedCount: runningExpenseUnresolved,
+      },
     });
   }
 
@@ -128,4 +142,20 @@ export function buildDailyCashFlow(input: {
     expense: { resolvedJpy: totals.expense.resolved.toString(), unresolvedCount: totals.expense.unresolved, transactionCount: totals.expense.transactions },
     isEmpty: totals.income.transactions === 0 && totals.expense.transactions === 0,
   };
+}
+
+export function rateMissingLabel(count: number): string {
+  return count === 1 ? "1 rate missing" : `${count} rates missing`;
+}
+
+// Shown next to a running total that leaves out unresolved conversions. Null when the total is complete so far.
+export function runningIncompleteNote(value: CashFlowSeriesValue): string | null {
+  if (value.runningUnresolvedCount === 0) return null;
+  return `incomplete · ${rateMissingLabel(value.runningUnresolvedCount)} so far`;
+}
+
+// Shown on a day that itself has an unresolved conversion. Null when every conversion that day resolved.
+export function dayUnresolvedNote(value: CashFlowSeriesValue): string | null {
+  if (value.dayUnresolvedCount === 0) return null;
+  return `${rateMissingLabel(value.dayUnresolvedCount)} on this day`;
 }
