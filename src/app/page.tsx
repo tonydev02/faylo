@@ -1,7 +1,7 @@
 import { DashboardView } from "@/components/dashboard/dashboard-view";
 import { monthEndDate } from "@/lib/dashboard/monthly-summary";
 import { monthStartForTimezone, parseMonthParameter } from "@/lib/dashboard/presentation";
-import { listMonthlyCategorySpending, listMonthlyDashboardTotals, listUnresolvedMonthlyCurrencies } from "@/lib/dashboard/repository";
+import { listMonthlyCategorySpending, listMonthlyDailyCashFlow, listMonthlyDashboardTotals, listUnresolvedMonthlyCurrencies } from "@/lib/dashboard/repository";
 import { requireOwner } from "@/lib/auth/server";
 import { dateInTimezone } from "@/lib/transactions/presentation";
 import { getUserTimezone, listTransactionSetup, listTransactions, type TransactionFilters } from "@/lib/transactions/repository";
@@ -20,8 +20,9 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
   const params = await searchParams;
   const requestedMonth = typeof params.month === "string" ? params.month : undefined;
   const monthStart = parseMonthParameter(requestedMonth, currentMonthStart);
-  const [totalsResult, categoryResult, setupResult, historyResult] = await Promise.all([
+  const [totalsResult, dailyResult, categoryResult, setupResult, historyResult] = await Promise.all([
     listMonthlyDashboardTotals(owner.id, monthStart, 6),
+    listMonthlyDailyCashFlow(owner.id, monthStart),
     listMonthlyCategorySpending(owner.id, monthStart),
     listTransactionSetup(owner.id),
     listTransactions(owner.id, RECENT_ACTIVITY_FILTERS, 1),
@@ -41,6 +42,7 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
     email={owner.email}
     monthStart={monthStart}
     monthlyTotals={totalsResult.ok ? totalsResult.value : null}
+    dailyCashFlow={dailyResult.ok ? dailyResult.value : null}
     unresolvedCurrencies={unresolvedCurrencies}
     recentFxToday={tokyoDateToday()}
     today={dateInTimezone(new Date(), timezone)}

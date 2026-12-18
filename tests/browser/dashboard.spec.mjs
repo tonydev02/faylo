@@ -235,11 +235,10 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   await expect(budgetProgress.locator("ul > li")).toHaveCount(5);
   const summary = page.getByRole("region", { name: "Monthly summary" });
   await expect(summary.getByText(/rates? missing/)).toHaveCount(0);
-  const chart = page.getByRole("region", { name: "Income and spending trends" });
-  await expect(chart.locator("svg")).toContainText("¥420,000");
-  await expect(chart.locator("svg")).toContainText("¥210,000");
-  await expect(chart.locator("svg")).toContainText("¥0");
-  assert.ok(await chart.locator("svg circle").count() > 0, "fully covered zero values remain zero markers");
+  const chart = page.getByRole("region", { name: "Cash flow" });
+  await expect(chart.getByRole("group", { name: /Daily cash flow/ })).toBeVisible();
+  await expect(chart.locator("svg")).toContainText("Today");
+  assert.ok(await chart.locator("svg path").count() >= 2, "running income and expense lines are drawn");
   const summaryBox = await summary.boundingBox();
   const spendingBox = await categoryPreview.boundingBox();
   const chartBox = await chart.boundingBox();
@@ -252,7 +251,7 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   const readingOrder = await page.evaluate(() => [
     '[aria-labelledby="tracked-assets-title"]',
     '[aria-labelledby="monthly-summary-title"]',
-    '[aria-labelledby="monthly-trends-title"]',
+    '[aria-labelledby="cash-flow-title"]',
     '[aria-labelledby="category-spending-title"]',
     '[aria-labelledby="recent-activity-title"]',
     '[aria-labelledby="budget-progress-title"]',

@@ -1,0 +1,114 @@
+import Link from "next/link";
+import { CashFlowChart } from "@/components/dashboard/cash-flow-chart";
+import { formatMoney } from "@/lib/accounts/money";
+import { buildDailyCashFlow, type CashFlowSeriesValue, type CashFlowTotal, type DailyCashFlowRow } from "@/lib/dashboard/cash-flow";
+import { monthDateRange } from "@/lib/dashboard/monthly-summary";
+import { monthLabel } from "@/lib/dashboard/presentation";
+
+// Cash flow card (R1.2, #66): running income and expenses for the selected month, from the stored JPY snapshots.
+// Month view only, no currency picker, no forecast. The details table is the text alternative to the chart.
+
+const CARD = "flex h-full min-w-0 flex-col rounded-[12px] border border-border bg-surface p-4 sm:p-6";
+const TITLE = "text-[19px] font-semibold leading-tight tracking-[-0.025em] text-ink";
+const EMPTY_BOX = "rounded-[10px] border border-dashed border-border px-4 py-5 text-[13px] leading-5 text-muted";
+const ACTION_LINK = "font-medium text-mint underline underline-offset-4";
+
+function shortMonthName(monthStart: string): string {
+  return new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" })
+    .format(new Date(`${monthStart}T00:00:00.000Z`));
+}
+
+function rateCountText(count: number): string {
+  return `${count} ${count === 1 ? "rate" : "rates"} missing · excluded`;
+}
+
+function tableCell(value: CashFlowSeriesValue): string {
+  return value.dayUnresolvedCount > 0 ? "Unresolved · not drawn" : formatMoney(value.runningJpy, "JPY");
+}
+
+function MonthTotal({ color, label, total }: { color: string; label: string; total: CashFlowTotal }) {
+  return (
+    <div className="min-w-0">
+      <dt className="flex items-center gap-2 text-[13px] text-[#c6cbc8]">
+        <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
+        {label}
+      </dt>
+      <dd className="mt-1 whitespace-nowrap text-[20px] font-medium tabular-nums text-ink sm:text-[24px]">{formatMoney(total.resolvedJpy, "JPY")}</dd>
+      {total.unresolvedCount > 0 && <dd className="mt-1 text-[12px] text-[#e2d2a3]">{rateCountText(total.unresolvedCount)}</dd>}
+    </div>
+  );
+}
+
+export function CashFlowCard({
+  dailyRows,
+  monthStart,
+  today,
+}: {
+  dailyRows: DailyCashFlowRow[] | null;
+  monthStart: string;
+  today: string;
+}) {
+  const heading = <h2 className={TITLE} id="cash-flow-title">Cash flow</h2>;
+  if (dailyRows === null) {
+    return (
+      <section aria-labelledby="cash-flow-title" className={CARD}>
+        {heading}
+        <p className="account-form-message mt-5" role="alert">Cash flow is unavailable. Try reloading the Dashboard.</p>
+      </section>
+    );
+  }
+
+  const series = buildDailyCashFlow({ monthStart, today, rows: dailyRows });
+  if (series.isEmpty) {
+    return (
+      <section aria-labelledby="cash-flow-title" className={CARD}>
+        {heading}
+        <div className={`mt-4 ${EMPTY_BOX}`}>
+          No posted income or spending this month. <Link className={ACTION_LINK} href="/transactions/new">Add transaction</Link>
+        </div>
+      </section>
+    );
+  }
+
+  const monthName = monthLabel(monthStart);
+  const shortMonth = shortMonthName(monthStart);
+  const todayIndex = series.days.findIndex((day) => day.isToday);
+
+  return (
+    <section aria-labelledby="cash-flow-title" className={`${CARD} gap-4`}>
+      {heading}
+      <dl className="grid grid-cols-2 gap-4">
+        <MonthTotal color="#80c7a2" label="Income" total={series.income} />
+        <MonthTotal color="#dfb49f" label="Expenses" total={series.expense} />
+      </dl>
+      <div className="min-w-0">
+        <CashFlowChart days={series.days} monthName={monthName} shortMonth={shortMonth} todayIndex={todayIndex >= 0 ? todayIndex : null} />
+      </div>
+      <details className="text-[12px] leading-5 text-muted">
+        <summary className="inline-flex min-h-11 cursor-pointer items-center font-medium text-mint underline underline-offset-4">Read daily running totals</summary>
+        <div className="mt-2 overflow-x-auto">
+          <table className="w-full min-w-[300px] text-left tabular-nums">
+            <caption className="sr-only">Running income and expenses in JPY by day, {monthName}</caption>
+            <thead>
+              <tr className="border-b border-border text-[11px] uppercase tracking-[0.08em]">
+                <th className="py-2 pr-3 font-medium" scope="col">Day</th>
+                <th className="py-2 pr-3 font-medium" scope="col">Income to date</th>
+                <th className="py-2 font-medium" scope="col">Expenses to date</th>
+              </tr>
+            </thead>
+            <tbody>
+              {series.days.map((day) => (
+                <tr className="border-b border-border/60" key={day.date}>
+                  <th className="py-1.5 pr-3 text-left font-normal text-ink" scope="row">{shortMonth} {day.day}{day.isToday ? " · today" : ""}</th>
+                  <td className="py-1.5 pr-3 text-ink">{tableCell(day.income)}</td>
+                  <td className="py-1.5 text-ink">{tableCell(day.expense)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
+      <p className="mt-auto border-t border-border pt-3 text-[12px] text-muted">{monthDateRange(monthStart, today)} · running totals in JPY</p>
+    </section>
+  );
+}
