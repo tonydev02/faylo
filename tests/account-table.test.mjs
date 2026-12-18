@@ -34,15 +34,15 @@ test("bank and cash groups list their accounts largest first, with group value a
   const [bank, cash] = buildAccountTableGroups(view);
   assert.deepEqual(
     { kind: bank.kind, accountCount: bank.accountCount, currencies: bank.currencies, jpyValue: bank.jpyValue, sharePercent: bank.sharePercent },
-    { kind: "bank", accountCount: 2, currencies: ["JPY", "USD"], jpyValue: "440000", sharePercent: "92.3" },
+    { kind: "bank", accountCount: 2, currencies: ["JPY", "USD"], jpyValue: "440000", sharePercent: "92.33" },
   );
   assert.deepEqual(bank.rows.map((row) => [row.name, row.jpyValue, row.sharePercent]), [
-    ["Checking", "425000", "89.2"],
-    ["Savings", "15000", "3.1"],
+    ["Checking", "425000", "89.18"],
+    ["Savings", "15000", "3.14"],
   ]);
   assert.deepEqual(
     { kind: cash.kind, currencies: cash.currencies, jpyValue: cash.jpyValue, sharePercent: cash.sharePercent },
-    { kind: "cash", currencies: ["VND"], jpyValue: "36520", sharePercent: "7.7" },
+    { kind: "cash", currencies: ["VND"], jpyValue: "36520", sharePercent: "7.66" },
   );
   assert.equal(cash.rows[0].nativeBalance, "4150000");
   // Group values are sums of the same whole-yen values shown on the total, so they add up to it.
@@ -63,7 +63,7 @@ test("a partly converted group sums its converted accounts, as the tracked asset
   assert.equal(cash.accountCount, 2);
   assert.equal(cash.excludedCount, 1);
   assert.equal(cash.jpyValue, "36520");
-  assert.equal(cash.sharePercent, "100.0");
+  assert.equal(cash.sharePercent, "100.00");
   assert.deepEqual(cash.currencies, ["EUR", "VND"]);
   assert.deepEqual(cash.rows.map((row) => row.name), ["Wallet", "Euro wallet"]);
   const euro = cash.rows[1];

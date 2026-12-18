@@ -1,4 +1,5 @@
 import { formatMoney } from "../accounts/money.ts";
+import { percentOf } from "../percent.ts";
 import { dateInTimezone } from "../transactions/presentation.ts";
 import { addMoney, subtractMoney, sumByCurrency, type CurrencyAmount } from "../money.ts";
 
@@ -90,8 +91,7 @@ export function calculateBudgetProgress(input: {
     return { status: "zero_limit", spentJpy, limitJpy, remainingJpy, fillPercent: spent > BigInt(0) ? 100 : 0, percentageLabel: null };
   }
   const fillPercent = Number(spent >= limit ? BigInt(100) : spent * BigInt(100) / limit);
-  const percentageHundredths = spent * BigInt(10_000) / limit;
-  const percentageLabel = `${percentageHundredths / BigInt(100)}.${(percentageHundredths % BigInt(100)).toString().padStart(2, "0")}%`;
+  const percentageLabel = `${percentOf(spent, limit) ?? "0.00"}%`;
   return { status: "complete", spentJpy, limitJpy, remainingJpy, fillPercent, percentageLabel };
 }
 

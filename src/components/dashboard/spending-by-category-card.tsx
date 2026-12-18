@@ -14,8 +14,8 @@ function sliceColor(index: number, slice: SpendingSlice): string {
   return slice.key === "other" ? OTHER_COLOR : SLICE_COLORS[index] ?? OTHER_COLOR;
 }
 
-function percentText(percent: number): string {
-  return `${percent.toFixed(1)}%`;
+function percentText(percent: string): string {
+  return `${percent}%`;
 }
 
 function Donut({ breakdown }: { breakdown: SpendingBreakdown }) {

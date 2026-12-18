@@ -43,7 +43,7 @@ test("spending donut shows the top 5 categories by resolved JPY and groups the r
   assert.equal(breakdown.slices.at(-1).categoryCount, 2);
 });
 
-test("largest category percentage uses the total resolved JPY spending, matching the mockup's Travel 32.8%", () => {
+test("largest category percentage uses the total resolved JPY spending, two decimals as in the mockup's Travel 32.8%", () => {
   const breakdown = buildSpendingBreakdown([
     row("b", "Travel", { resolvedJpyTotal: "185000" }),
     row("a", "Housing", { resolvedJpyTotal: "132000" }),
@@ -52,7 +52,7 @@ test("largest category percentage uses the total resolved JPY spending, matching
     row("d", "Transport", { resolvedJpyTotal: "38800" }),
   ]);
   assert.equal(breakdown.totalJpy, "563460");
-  assert.deepEqual(breakdown.largest, { label: "Travel", jpy: "185000", percent: 32.83, incomplete: false });
+  assert.deepEqual(breakdown.largest, { label: "Travel", jpy: "185000", percent: "32.83", incomplete: false });
   assert.equal(breakdown.incomplete, false);
 });
 
@@ -202,12 +202,12 @@ test("a budget with no converted spending is unknown and ranks after budgets wit
   assert.equal(ranking.items[2].progress.resolvedJpyTotal, null);
 });
 
-test("the one-decimal share truncates the hundredths from calculateBudgetProgress instead of rounding", () => {
+test("the two-decimal budget share truncates the hundredths from calculateBudgetProgress instead of rounding", () => {
   const share = (spent, limit) => budgetShareText(calculateBudgetProgress({
     limitJpy: limit, resolvedJpyTotal: spent, resolvedTransactionCount: 1, unresolvedTransactionCount: 0, includedTransactionCount: 1,
   }));
-  assert.equal(share("99960", "100000"), "99.9");
-  assert.equal(share("138000", "140000"), "98.5");
+  assert.equal(share("99960", "100000"), "99.96");
+  assert.equal(share("138000", "140000"), "98.57");
   assert.equal(share("0", "0"), null);
   assert.equal(budgetShareText(calculateBudgetProgress({ limitJpy: "5000", resolvedJpyTotal: null, resolvedTransactionCount: 0, unresolvedTransactionCount: 1, includedTransactionCount: 1 })), null);
 });

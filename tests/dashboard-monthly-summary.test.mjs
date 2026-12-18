@@ -19,12 +19,12 @@ test("a complete month gives net cash flow and income spent % from resolved JPY 
   assert.deepEqual(summary.income, { amount: "425000", complete: true });
   assert.deepEqual(summary.expense, { amount: "563460", complete: true });
   assert.deepEqual(summary.net, { amount: "-138460", complete: true });
-  assert.deepEqual(summary.incomeSpent, { kind: "percent", label: "132.6%", complete: true });
+  assert.deepEqual(summary.incomeSpent, { kind: "percent", label: "132.57%", complete: true });
 });
 
-test("income spent % rounds half up to one decimal", () => {
-  assert.deepEqual(summarizeMonthlyCashFlow(complete("3", 1), complete("1", 1)).incomeSpent, { kind: "percent", label: "33.3%", complete: true });
-  assert.deepEqual(summarizeMonthlyCashFlow(complete("3", 1), complete("2", 1)).incomeSpent, { kind: "percent", label: "66.7%", complete: true });
+test("income spent % shows two decimals, truncated (owner decision: no rounding)", () => {
+  assert.deepEqual(summarizeMonthlyCashFlow(complete("3", 1), complete("1", 1)).incomeSpent, { kind: "percent", label: "33.33%", complete: true });
+  assert.deepEqual(summarizeMonthlyCashFlow(complete("3", 1), complete("2", 1)).incomeSpent, { kind: "percent", label: "66.66%", complete: true });
 });
 
 test("income spent % is hidden only when income is complete and zero, including zero-yen income", () => {
@@ -47,7 +47,7 @@ test("a missing expense conversion keeps resolved subtotals, flags net and incom
   assert.equal(summary.missingRateCount, 2);
   assert.deepEqual(summary.expense, { amount: "1000", complete: false });
   assert.deepEqual(summary.net, { amount: "424000", complete: false });
-  assert.deepEqual(summary.incomeSpent, { kind: "percent", label: "0.2%", complete: false });
+  assert.deepEqual(summary.incomeSpent, { kind: "percent", label: "0.23%", complete: false });
 });
 
 test("a missing income conversion shows no income spent % until some income resolves", () => {

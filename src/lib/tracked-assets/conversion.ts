@@ -1,4 +1,5 @@
 import { addMoney } from "../money.ts";
+import { percentOf } from "../percent.ts";
 import { multiplyDecimalAndRoundToInteger } from "../transactions/fx-decimal.ts";
 import { CALENDAR_DATE_PATTERN, CURRENCY_CODE_PATTERN } from "../validation-patterns.ts";
 
@@ -50,7 +51,7 @@ export type TrackedAssetAccountView = {
   nativeBalance: string | null;
   // Whole-yen value, null when the rate or the balance is missing. Never shown as zero.
   jpyValue: string | null;
-  // One-decimal percent of the converted total, null when not converted.
+  // Two-decimal percent of the converted total (truncated), null when not converted.
   sharePercent: string | null;
   rate: TrackedAssetRate | null;
   status: TrackedAssetAccountStatus;
@@ -90,18 +91,6 @@ export function isRateStale(effectiveOn: string, today: string): boolean {
   return daysBetween(effectiveOn, today) > STALE_AFTER_DAYS;
 }
 
-// Percent of total with the given decimals, rounded half away from zero. Null when the total is zero.
-export function sharePercent(value: bigint, total: bigint, decimals = 1): string | null {
-  if (total === BigInt(0)) return null;
-  const negative = (value < BigInt(0)) !== (total < BigInt(0));
-  const numerator = (value < BigInt(0) ? -value : value) * BigInt(100) * BigInt(10) ** BigInt(decimals);
-  const denominator = total < BigInt(0) ? -total : total;
-  let scaled = numerator / denominator;
-  if ((numerator % denominator) * BigInt(2) >= denominator) scaled += BigInt(1);
-  const digits = scaled.toString().padStart(decimals + 1, "0");
-  const label = decimals === 0 ? digits : `${digits.slice(0, -decimals)}.${digits.slice(-decimals)}`;
-  return negative && scaled !== BigInt(0) ? `-${label}` : label;
-}
 
 function compareConverted(left: Converted, right: Converted): number {
   if (left.value !== right.value) return left.value > right.value ? -1 : 1;
@@ -159,7 +148,7 @@ export function convertTrackedAssets(input: {
         currencyCode: account.currencyCode,
         nativeBalance: account.balance,
         jpyValue: entry.value.toString(),
-        sharePercent: sharePercent(entry.value, total),
+        sharePercent: percentOf(entry.value, total),
         rate: entry.rate,
         status: "converted",
       };
@@ -217,7 +206,7 @@ export function convertTrackedAssets(input: {
     id: entry.account.id,
     name: entry.account.name,
     jpyValue: entry.value.toString(),
-    sharePercent: sharePercent(entry.value, total) ?? "0.0",
+    sharePercent: percentOf(entry.value, total) ?? "0.00",
   }));
   if (rest.length > 0) {
     const restValue = rest.reduce((sum, entry) => sum + entry.value, BigInt(0));
@@ -225,7 +214,7 @@ export function convertTrackedAssets(input: {
       kind: "other",
       accountCount: rest.length,
       jpyValue: restValue.toString(),
-      sharePercent: sharePercent(restValue, total) ?? "0.0",
+      sharePercent: percentOf(restValue, total) ?? "0.00",
     });
   }
 

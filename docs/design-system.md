@@ -46,6 +46,8 @@ The approved Faylo-Polished mockup is the visual target (a local review artifact
 - **Mobile (390px):** cards stack in the same order, the bottom navigation stays, and search becomes an icon.
 - **Review:** the Dashboard is compared with the mockup side by side at 1440×900 and 390×844.
 
+Numbers: every Dashboard percentage uses the one shared formatter, two decimals truncated toward zero (owner decision, 2026-12-18; see [Requirements](requirements.md)). Amounts use the existing JPY and currency formats.
+
 ## Taste skill
 
 Taste Skill is the public [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill) project. Its README documents this installation command from the development workspace:

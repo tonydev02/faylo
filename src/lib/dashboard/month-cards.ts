@@ -1,5 +1,6 @@
 import { categoryPath } from "../transactions/presentation.ts";
 import type { MonthlyCategorySpending } from "./repository.ts";
+import { percentOf } from "../percent.ts";
 import { calculateBudgetProgress, type BudgetProgress } from "./presentation.ts";
 
 // Display formatting moved to presentation.ts; re-exported for existing callers.
@@ -68,7 +69,7 @@ export type SpendingBreakdown = {
   totalJpy: string;
   incomplete: boolean;
   slices: SpendingSlice[];
-  largest: { label: string; jpy: string; percent: number; incomplete: boolean } | null;
+  largest: { label: string; jpy: string; percent: string; incomplete: boolean } | null;
 };
 
 export function buildSpendingBreakdown(rows: readonly MonthlyCategorySpending[]): SpendingBreakdown {
@@ -110,7 +111,7 @@ export function buildSpendingBreakdown(rows: readonly MonthlyCategorySpending[])
     ? {
         label: first.label,
         jpy: firstValue.toString(),
-        percent: Number(firstValue * BigInt(10_000) / total) / 100,
+        percent: percentOf(firstValue, total) ?? "0.00",
         incomplete: isIncomplete(first),
       }
     : null;
@@ -132,12 +133,11 @@ export type BudgetRanking = {
   unresolvedTransactionCount: number;
 };
 
-// One-decimal share used, truncated (not rounded) from the hundredths that calculateBudgetProgress reports:
-// 98.57% becomes "98.5", 99.96% becomes "99.9". Null when there is no definitive share.
+// Two-decimal share used, from the label calculateBudgetProgress reports (truncated, see percentOf). Null when there
+// is no definitive share.
 export function budgetShareText(progress: BudgetProgress): string | null {
   if (progress.status !== "complete" || progress.percentageLabel === null) return null;
-  const [whole, fraction = ""] = progress.percentageLabel.replace("%", "").split(".");
-  return `${whole}.${(fraction + "0").slice(0, 1)}`;
+  return progress.percentageLabel.replace("%", "");
 }
 
 // Share used as an exact fraction. A zero limit with spending is an unbounded share (1/0), above any finite share.

@@ -175,10 +175,10 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await previewInspector.getByRole("button", { name: "Add budget" }).click();
   await expect(previewInspector.getByLabel("Food monthly limit in JPY")).toHaveValue("2000");
   await page.goto("/");
-  // Dashboard Budget progress card: "¥X of ¥Y", one-decimal share and remaining yen.
+  // Dashboard Budget progress card: "¥X of ¥Y", two-decimal share and remaining yen.
   const budgetPreview = page.getByRole("region", { name: "Budget progress" });
   await expect(budgetPreview).toContainText("¥1,200 of ¥2,000");
-  await expect(budgetPreview).toContainText("60.0%");
+  await expect(budgetPreview).toContainText("60.00%");
   await expect(budgetPreview).toContainText("¥800 left");
   await expect(budgetPreview.getByRole("progressbar", { name: "Food budget progress" })).toHaveAttribute("aria-valuenow", "60");
 

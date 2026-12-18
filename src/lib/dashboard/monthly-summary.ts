@@ -1,3 +1,4 @@
+import { percentOf } from "../percent.ts";
 import { subtractMoney } from "./presentation.ts";
 import { CALENDAR_DATE_PATTERN, MONTH_START_PATTERN } from "../validation-patterns.ts";
 
@@ -41,12 +42,9 @@ function figureFor(totals: MonthlyKindJpyTotals): MonthlyFigure {
   return { amount: totals.resolvedJpyTotal ?? "0", complete: true };
 }
 
-// Income spent = expenses / income, rounded half up to one decimal place.
+// Income spent = expenses / income, two decimals truncated (see percentOf).
 function incomeSpentLabel(expense: string, income: string): string {
-  const expenseMinor = BigInt(expense);
-  const incomeMinor = BigInt(income);
-  const tenths = (expenseMinor * BigInt(1000) + incomeMinor / BigInt(2)) / incomeMinor;
-  return `${tenths / BigInt(10)}.${tenths % BigInt(10)}%`;
+  return `${percentOf(BigInt(expense), BigInt(income)) ?? "0.00"}%`;
 }
 
 export function summarizeMonthlyCashFlow(

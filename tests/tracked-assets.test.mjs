@@ -71,7 +71,7 @@ test("a currency with no rate is excluded, its amount is stated, and the account
   assert.equal(missing.nativeBalance, "4150000");
   assert.equal(missing.jpyValue, null);
   assert.equal(missing.sharePercent, null);
-  assert.deepEqual(view.allocation, [{ kind: "account", id: "jp", name: "Checking", jpyValue: "425000", sharePercent: "100.0" }]);
+  assert.deepEqual(view.allocation, [{ kind: "account", id: "jp", name: "Checking", jpyValue: "425000", sharePercent: "100.00" }]);
 });
 
 test("shares are computed over the converted total only, so a missing-rate account does not dilute them", () => {
@@ -85,8 +85,8 @@ test("shares are computed over the converted total only, so a missing-rate accou
     ],
   });
   assert.equal(view.total.jpyValue, "450000");
-  assert.equal(view.accounts.find((account) => account.id === "jp").sharePercent, "66.7");
-  assert.equal(view.accounts.find((account) => account.id === "us").sharePercent, "33.3");
+  assert.equal(view.accounts.find((account) => account.id === "jp").sharePercent, "66.66", "300000 of 450000 is 66.666%, truncated");
+  assert.equal(view.accounts.find((account) => account.id === "us").sharePercent, "33.33");
 });
 
 test("a rate exactly seven days old is fresh, eight days old is stale but still used", () => {
@@ -152,10 +152,10 @@ test("allocation shows the top three accounts by JPY value and folds the rest in
   });
   assert.equal(view.total.jpyValue, "1000");
   assert.deepEqual(view.allocation, [
-    { kind: "account", id: "a", name: "Alpha", jpyValue: "400", sharePercent: "40.0" },
-    { kind: "account", id: "c", name: "Charlie", jpyValue: "300", sharePercent: "30.0" },
-    { kind: "account", id: "b", name: "Bravo", jpyValue: "200", sharePercent: "20.0" },
-    { kind: "other", accountCount: 1, jpyValue: "100", sharePercent: "10.0" },
+    { kind: "account", id: "a", name: "Alpha", jpyValue: "400", sharePercent: "40.00" },
+    { kind: "account", id: "c", name: "Charlie", jpyValue: "300", sharePercent: "30.00" },
+    { kind: "account", id: "b", name: "Bravo", jpyValue: "200", sharePercent: "20.00" },
+    { kind: "other", accountCount: 1, jpyValue: "100", sharePercent: "10.00" },
   ]);
 });
 
@@ -195,9 +195,9 @@ test("the allocation bar is normalised over its own positive segments, so an ove
       bank({ id: "o", name: "Overdraft", balance: "-300" }),
     ],
   });
-  // The table keeps the shares over the converted total (300): 133.3% and 66.7%, and the overdraft is -100.0%.
-  assert.deepEqual(view.allocation.map((segment) => segment.sharePercent), ["133.3", "66.7"]);
-  assert.equal(view.accounts.find((account) => account.id === "o").sharePercent, "-100.0");
+  // The table keeps the shares over the converted total (300): 133.33% and 66.66%, and the overdraft is -100.00%.
+  assert.deepEqual(view.allocation.map((segment) => segment.sharePercent), ["133.33", "66.66"]);
+  assert.equal(view.accounts.find((account) => account.id === "o").sharePercent, "-100.00");
 
   const widths = allocationBarWidths(view.allocation);
   assert.equal(widths.length, 2);

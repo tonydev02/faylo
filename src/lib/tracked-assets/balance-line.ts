@@ -1,5 +1,6 @@
 import { multiplyDecimalAndRoundToInteger } from "../transactions/fx-decimal.ts";
-import { sharePercent, type TrackedAssetRateInput } from "./conversion.ts";
+import { percentOf } from "../percent.ts";
+import type { TrackedAssetRateInput } from "./conversion.ts";
 import { CALENDAR_DATE_PATTERN, CURRENCY_CODE_PATTERN } from "../validation-patterns.ts";
 
 // Tracked Assets line (R1.2, #70). Daily balances come from the owner-scoped RPC tracked_asset_daily_balances, one row
@@ -116,7 +117,7 @@ export function buildTrackedAssetLine(input: {
     endDate: input.today,
     points,
     added: added.map((entry) => ({ accountId: entry.accountId, date: entry.date, jpyValue: entry.value.toString() })),
-    change: { jpy: change.toString(), percent: sharePercent(change, startValue, 2) },
+    change: { jpy: change.toString(), percent: percentOf(change, startValue) },
   };
 }
 
