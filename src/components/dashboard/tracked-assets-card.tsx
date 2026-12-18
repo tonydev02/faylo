@@ -3,6 +3,8 @@ import { Amount, AmountVisibilityToggle } from "@/components/dashboard/amount-vi
 import { formatMoney } from "@/lib/accounts/money";
 import { allocationBarWidths, type AllocationSegment, type TrackedAssetsView } from "@/lib/tracked-assets/conversion.ts";
 import { formatTransactionDate } from "@/lib/transactions/presentation";
+import type { TrackedAssetLine } from "@/lib/tracked-assets/balance-line.ts";
+import { TrackedAssetsLine } from "@/components/dashboard/tracked-assets-line";
 
 const CARD = "flex h-full min-w-0 flex-col rounded-[12px] border border-border bg-surface p-4 sm:p-6";
 const TITLE = "text-[19px] font-semibold leading-tight tracking-[-0.025em] text-ink";
@@ -43,7 +45,8 @@ function RateNotes({ view }: { view: TrackedAssetsView }) {
   );
 }
 
-export function TrackedAssetsCard({ view }: { view: TrackedAssetsView | null }) {
+// lines: the 7D, 30D and 90D views (#70); null when the daily balance history is unavailable.
+export function TrackedAssetsCard({ view, lines }: { view: TrackedAssetsView | null; lines: TrackedAssetLine[] | null }) {
   // Bars are normalised over the segments shown; the table shares below stay over the converted total.
   const widths = view ? allocationBarWidths(view.allocation) : [];
   return (
@@ -73,6 +76,9 @@ export function TrackedAssetsCard({ view }: { view: TrackedAssetsView | null }) 
               {view.unavailableBalanceCount} included {view.unavailableBalanceCount === 1 ? "balance is" : "balances are"} unavailable; totals omit {view.unavailableBalanceCount === 1 ? "it" : "them"}.
             </p>
           )}
+          {lines === null
+            ? <p className="mt-5 text-[12px] leading-5 text-muted">Balance history is unavailable.</p>
+            : <TrackedAssetsLine lines={lines} />}
           {view.allocation.length > 0 && (
             <>
               <div aria-hidden="true" className="mt-5 flex h-2 overflow-hidden rounded-full bg-raised">
