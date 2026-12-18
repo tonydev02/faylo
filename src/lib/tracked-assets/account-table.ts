@@ -1,0 +1,77 @@
+import { sharePercent, type TrackedAssetAccountStatus, type TrackedAssetsView } from "./conversion.ts";
+
+// Bank and Cash groups for the Dashboard Accounts table (R1.2, #69). Every number is read from the Tracked Assets view
+// (#68) or derived with its sharePercent, so the table cannot drift from the Tracked assets card.
+
+export type AccountTableRow = {
+  id: string;
+  name: string;
+  kind: "bank" | "cash";
+  currencyCode: string;
+  nativeBalance: string | null;
+  // Whole-yen value and share of the converted total; null when the account is not converted.
+  jpyValue: string | null;
+  sharePercent: string | null;
+  status: TrackedAssetAccountStatus;
+};
+
+export type AccountTableGroup = {
+  kind: "bank" | "cash";
+  accountCount: number;
+  // Members left out of the group value because no rate or balance is available.
+  excludedCount: number;
+  // Distinct currencies held by the group's accounts, sorted.
+  currencies: string[];
+  // Sum of the converted members, as #68 computes it; null only when no member converted.
+  jpyValue: string | null;
+  sharePercent: string | null;
+  // Converted accounts largest first, then unconverted accounts by name.
+  rows: AccountTableRow[];
+};
+
+function compareRows(left: AccountTableRow, right: AccountTableRow): number {
+  if ((left.jpyValue === null) !== (right.jpyValue === null)) return left.jpyValue === null ? 1 : -1;
+  if (left.jpyValue !== null && right.jpyValue !== null && left.jpyValue !== right.jpyValue) {
+    return BigInt(left.jpyValue) > BigInt(right.jpyValue) ? -1 : 1;
+  }
+  if (left.name !== right.name) return left.name.localeCompare(right.name);
+  return left.id.localeCompare(right.id);
+}
+
+export function buildAccountTableGroups(view: TrackedAssetsView): AccountTableGroup[] {
+  const total = view.total.jpyValue;
+  return view.groups
+    .filter((group) => group.accountCount > 0)
+    .map((group) => {
+      const rows = view.accounts
+        .filter((account) => account.kind === group.kind)
+        .map((account): AccountTableRow => ({
+          id: account.id,
+          name: account.name,
+          kind: account.kind,
+          currencyCode: account.currencyCode,
+          nativeBalance: account.nativeBalance,
+          jpyValue: account.jpyValue,
+          sharePercent: account.sharePercent,
+          status: account.status,
+        }))
+        .sort(compareRows);
+      const jpyValue = group.jpyValue;
+      return {
+        kind: group.kind,
+        accountCount: group.accountCount,
+        excludedCount: group.accountCount - group.convertedCount,
+        currencies: [...new Set(rows.map((row) => row.currencyCode))].sort(),
+        jpyValue,
+        sharePercent: jpyValue !== null && total !== null ? sharePercent(BigInt(jpyValue), BigInt(total)) : null,
+        rows,
+      };
+    });
+}
+
+// Rate strings as stored, without trailing zeros after the decimal point ("150.00" -> "150", "1.50" -> "1.5").
+export function formatRateDecimal(rate: string): string {
+  if (!rate.includes(".")) return rate;
+  const trimmed = rate.replace(/0+$/, "");
+  return trimmed.endsWith(".") ? trimmed.slice(0, -1) : trimmed;
+}

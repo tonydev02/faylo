@@ -203,4 +203,6 @@ SELECT extensions.throws_ok(
   'a non-owner authenticated session is refused'
 );
 
+RESET ROLE;
+SELECT * FROM extensions.finish();
 ROLLBACK;
