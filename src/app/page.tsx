@@ -57,7 +57,6 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
   return <DashboardView
     accounts={setupResult.ok ? setupResult.value.accounts : null}
     trackedAssets={trackedAssets}
-    categories={setupResult.ok ? setupResult.value.categories : []}
     categoryRows={categoryResult.ok ? categoryResult.value : null}
     currentMonthStart={currentMonthStart}
     amountsHidden={amountsHidden}

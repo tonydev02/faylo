@@ -165,10 +165,10 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(summary.getByText("¥1,200", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Tracked assets" }).getByTestId("tracked-assets-total")).toHaveText("¥98,800");
   const categoryBudgets = page.getByRole("region", { name: "Spending by category" });
-  const manageCategories = categoryBudgets.getByRole("link", { name: "Manage categories" });
-  await expect(manageCategories).toHaveAttribute("href", `/categories?month=${economicDate.slice(0, 7)}`);
+  // The Spending card has no Manage categories link (mockup header); budgets are edited on Categories.
+  await expect(categoryBudgets.getByRole("link", { name: "Manage categories" })).toHaveCount(0);
   await expect(categoryBudgets.locator("input, select, button")).toHaveCount(0);
-  await manageCategories.click();
+  await page.goto(`/categories?month=${economicDate.slice(0, 7)}`);
   const previewCategoryList = page.getByRole("region", { name: "Category list" });
   const previewInspector = page.getByRole("complementary", { name: "Category inspector" });
   await previewCategoryList.locator(".category-list-row").filter({ hasText: "Food" }).click();
@@ -176,9 +176,12 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await previewInspector.getByRole("button", { name: "Add budget" }).click();
   await expect(previewInspector.getByLabel("Food monthly limit in JPY")).toHaveValue("2000");
   await page.goto("/");
-  const categoryPreview = page.getByRole("region", { name: "Spending by category" });
-  await expect(categoryPreview).toContainText(/¥1,200 of ¥2,000 · 60\.00%/);
-  await expect(categoryPreview.getByRole("progressbar", { name: "Food budget progress" })).toHaveAttribute("aria-valuenow", "60");
+  // Dashboard Budget progress card: "¥X of ¥Y", one-decimal share and remaining yen.
+  const budgetPreview = page.getByRole("region", { name: "Budget progress" });
+  await expect(budgetPreview).toContainText("¥1,200 of ¥2,000");
+  await expect(budgetPreview).toContainText("60.0%");
+  await expect(budgetPreview).toContainText("¥800 left");
+  await expect(budgetPreview.getByRole("progressbar", { name: "Food budget progress" })).toHaveAttribute("aria-valuenow", "60");
 
   const categoryMonth = economicDate.slice(0, 7);
   const previousMonthDate = new Date(`${categoryMonth}-01T00:00:00.000Z`);

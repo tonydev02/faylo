@@ -221,7 +221,8 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   // Fully tracked, JPY-only current month with no comparison: the Monthly summary has no Details to show.
   await expect(page.getByRole("region", { name: "Monthly summary" }).getByText("Details", { exact: true })).toHaveCount(0);
   const dashboardCategoryPreview = page.getByRole("region", { name: "Spending by category" });
-  await expect(dashboardCategoryPreview.getByRole("link", { name: "Manage categories" })).toHaveAttribute("href", `/categories?month=${currentMonth.slice(0, 7)}`);
+  // R1.2 mockup header: the Spending card shows the period tag and no Manage categories link (Categories stays in the nav).
+  await expect(dashboardCategoryPreview.getByRole("link", { name: "Manage categories" })).toHaveCount(0);
   await expect(dashboardCategoryPreview.locator("input, select, button")).toHaveCount(0);
   const trackedAssets = page.getByRole("region", { name: "Tracked assets" });
   // No rates are cached in this fixture: USD and VND are excluded from the total, with their amounts stated.
@@ -230,9 +231,11 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   await expect(accountsRegion).toContainText("Contributions, not market value.");
   const categoryPreview = page.getByRole("region", { name: "Spending by category" });
   await expect(categoryPreview.locator("ul > li")).toHaveCount(5);
-  await expect(categoryPreview.getByRole("link", { name: new RegExp(longCategoryName) })).toBeVisible();
+  // The legend names each category; it is not a link (the mockup legend highlights, it does not navigate).
+  await expect(categoryPreview.getByText(longCategoryName, { exact: true })).toBeVisible();
   const budgetProgress = page.getByRole("region", { name: "Budget progress" });
-  await expect(budgetProgress.locator("ul > li")).toHaveCount(5);
+  // Budget progress shows the three budgets with the highest share used; the other budgets stay on Categories.
+  await expect(budgetProgress.locator("ul > li")).toHaveCount(3);
   const summary = page.getByRole("region", { name: "Monthly summary" });
   await expect(summary.getByText(/rates? missing/)).toHaveCount(0);
   const chart = page.getByRole("region", { name: "Income and spending trends" });
@@ -349,6 +352,10 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   await captureReview(page, "dashboard-incomplete-fx-desktop");
   await mobile.goto("/");
   await expect(mobile.getByRole("region", { name: "Monthly summary" }).getByText("1 rate missing", { exact: true })).toBeVisible();
+  // Phones keep a short marker on the unresolved row (visible and announced) and hide the full JPY note.
+  const mobileRecent = mobile.getByRole("region", { name: "Recent activity" });
+  await expect(mobileRecent.getByText(/· rate missing$/)).toBeVisible();
+  await expect(mobileRecent.getByText("JPY conversion unavailable · no eligible historical rate", { exact: true })).toBeHidden();
   await capture(mobile, "dashboard-incomplete-fx-mobile.png");
   await captureReview(mobile, "dashboard-incomplete-fx-mobile");
 
