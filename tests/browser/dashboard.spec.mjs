@@ -75,43 +75,47 @@ async function openDailyRunningTotals(chart) {
   await expect(details).toHaveJSProperty("open", true);
 }
 
-// Every visible money value on the Dashboard sits inside its own clipping box and inside the viewport: no clipped amounts.
-// Visually hidden text (the sr-only chart tables, 1px boxes by design) is not displayed, so it is skipped.
+// Every visible money value on the Dashboard must fit: it sits inside its own box, inside the viewport and inside each
+// clipping ancestor. Visually hidden text (sr-only, such as the chart tables) is not displayed and is skipped. Ancestors
+// without a box (display: contents, as AmountVisibilityRoot renders) cannot clip and are skipped. Returns the count of
+// amounts checked so the caller can require that the check ran at all.
 async function assertDashboardAmountsFit(page, label) {
-  const problems = await page.evaluate(() => {
+  const { checked, problems } = await page.evaluate(() => {
     const money = /[¥₫$]\s?\d/;
-    const found = [];
+    const problems = [];
+    let checked = 0;
     const viewportWidth = document.documentElement.clientWidth;
-    const ancestorsOf = (element) => {
-      const list = [];
-      for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) list.push(ancestor);
-      return list;
-    };
+    const hasBox = (element) => getComputedStyle(element).display !== "contents" && element.getClientRects().length > 0;
     for (const element of document.querySelectorAll("main *")) {
       if (element.children.length > 0 || !money.test(element.textContent ?? "")) continue;
+      if (element.closest(".sr-only") !== null) continue;
       const rect = element.getBoundingClientRect();
-      if (rect.width === 0 || rect.height === 0) continue;
-      const ancestors = ancestorsOf(element);
-      if (rect.width <= 1 || ancestors.some((ancestor) => {
-        const box = ancestor.getBoundingClientRect();
-        return box.width <= 1 || box.height <= 1;
-      })) continue;
+      if (rect.width === 0 || rect.height === 0) continue; // not rendered, e.g. inside a closed disclosure
+      checked += 1;
       const text = element.textContent.trim();
       if (rect.left < -0.5 || rect.right > viewportWidth + 0.5) {
-        found.push(`"${text}" extends past the viewport`);
+        problems.push(`"${text}" extends past the viewport`);
         continue;
       }
-      const clipper = ancestors.find((ancestor) => {
+      if (element.clientWidth > 0 && element.scrollWidth > element.clientWidth + 1) {
+        problems.push(`"${text}" overflows its own box`);
+        continue;
+      }
+      for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
+        if (!hasBox(ancestor)) continue;
         const style = getComputedStyle(ancestor);
-        if (style.overflowX === "visible" && style.overflowY === "visible") return false;
+        if (style.overflowX === "visible" && style.overflowY === "visible") continue;
         const box = ancestor.getBoundingClientRect();
-        return rect.left < box.left - 0.5 || rect.right > box.right + 0.5;
-      });
-      if (clipper) found.push(`"${text}" is clipped by its ${clipper.tagName.toLowerCase()}`);
+        if (rect.left < box.left - 0.5 || rect.right > box.right + 0.5) {
+          problems.push(`"${text}" is clipped by its ${ancestor.tagName.toLowerCase()}`);
+          break;
+        }
+      }
     }
-    return found;
+    return { checked, problems };
   });
-  assert.deepEqual(problems, [], `${label}: amounts clipped or overflowing`);
+  assert.ok(checked > 0, `${label}: no visible amounts were checked`);
+  assert.deepEqual(problems, [], `${label}: amounts clipped or overflowing (${checked} checked)`);
 }
 
 async function createAccount(page, { name, kind, currency = "JPY", balance, openingDate }) {
@@ -442,6 +446,9 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   await page.goto("/");
   await expect(page.getByRole("region", { name: "Monthly summary" }).getByText("1 rate missing", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Monthly summary" }).getByText(/Net cash flow · incomplete/)).toBeVisible();
+  // Travel is budgeted, so its unresolved USD expense makes the Budget progress footnote incomplete.
+  const budgetFootnote = "Incomplete · a rate is missing for 1 transaction in budgeted categories.";
+  await expect(page.getByRole("region", { name: "Budget progress", exact: true }).getByText(budgetFootnote, { exact: true })).toBeVisible();
   await page.getByRole("region", { name: "Monthly summary" }).getByText("Details", { exact: true }).click();
   await expect(page.getByRole("region", { name: "Monthly summary" })).toContainText("in USD");
   await expect(page.getByText("JPY conversion unavailable · no eligible historical rate", { exact: true })).toBeVisible();
@@ -449,6 +456,7 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   await captureReview(page, "dashboard-incomplete-fx-desktop");
   await mobile.goto("/");
   await expect(mobile.getByRole("region", { name: "Monthly summary" }).getByText("1 rate missing", { exact: true })).toBeVisible();
+  await expect(mobile.getByRole("region", { name: "Budget progress", exact: true }).getByText("Incomplete · a rate is missing for 1 transaction in budgeted categories.", { exact: true })).toBeVisible();
   // Phones keep a short marker on the unresolved row (visible and announced) and hide the full JPY note.
   const mobileRecent = mobile.getByRole("region", { name: "Recent activity" });
   await expect(mobileRecent.getByText(/· rate missing$/)).toBeVisible();
