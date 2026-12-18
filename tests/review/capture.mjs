@@ -103,7 +103,8 @@ async function stopApp(child) {
   }
 }
 
-async function captureDashboard(browser, view, storageState) {
+// hidden: the per-device amount preference is set, so the captures show the hidden state.
+async function captureDashboard(browser, view, storageState, { hidden = false } = {}) {
   const context = await browser.newContext({
     viewport: { width: view.width, height: view.height },
     deviceScaleFactor: 1,
@@ -112,6 +113,7 @@ async function captureDashboard(browser, view, storageState) {
     storageState,
   });
   try {
+    if (hidden) await context.addCookies([{ name: "faylo_hide_amounts", value: "1", url: APP_ORIGIN }]);
     const page = await context.newPage();
     await page.goto(`${APP_ORIGIN}/`, { waitUntil: "load" });
     await page.getByRole("heading", { name: "Dashboard", exact: true }).waitFor();
@@ -121,11 +123,12 @@ async function captureDashboard(browser, view, storageState) {
     // The Next.js dev badge is development tooling, not product UI; hide it so the captures show the Dashboard.
     await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
     await page.evaluate(() => window.scrollTo(0, 0));
-    await page.screenshot({ path: path.join(captureDir, `app-dashboard-${view.label}-viewport.png`) });
-    await page.screenshot({ fullPage: true, path: path.join(captureDir, `app-dashboard-${view.label}-full.png`) });
+    const name = `app-dashboard${hidden ? "-hidden" : ""}-${view.label}`;
+    await page.screenshot({ path: path.join(captureDir, `${name}-viewport.png`) });
+    await page.screenshot({ fullPage: true, path: path.join(captureDir, `${name}-full.png`) });
     // The visible Dashboard text, kept beside the PNGs so figures can be compared between runs.
     const figures = await page.locator("main").innerText();
-    await writeFile(path.join(captureDir, `app-dashboard-${view.label}-figures.txt`), `${figures}\n`);
+    await writeFile(path.join(captureDir, `${name}-figures.txt`), `${figures}\n`);
   } finally {
     await context.close();
   }
@@ -208,6 +211,8 @@ async function main() {
         await captureDashboard(browser, view, storageState);
         if (mockupUrl) await captureMockup(browser, view, mockupUrl);
       }
+      // One hidden-amounts capture on the desktop view, for the month cards and the Tracked assets total.
+      await captureDashboard(browser, VIEWPORTS[0], storageState, { hidden: true });
     } finally {
       await browser.close();
     }

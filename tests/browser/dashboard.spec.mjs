@@ -265,6 +265,15 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   await expect(page.getByText("Large appliance and apartment maintenance payment", { exact: true })).toBeVisible();
   await capture(page, "dashboard-populated-desktop.png");
   await captureReview(page, "dashboard-populated-desktop");
+  // Hidden amounts (R1.2, #68): with the eye toggle hidden, the month cards show no amounts or percentages.
+  await page.getByRole("region", { name: "Tracked assets" }).getByRole("button", { name: "Hide amounts" }).click();
+  for (const name of ["Spending by category", "Budget progress", "Recent activity"]) {
+    const card = page.getByRole("region", { name, exact: true });
+    await expect(card.getByText("Amount hidden").first()).toBeAttached();
+    assert.doesNotMatch(await card.innerText(), /[¥₫$]\s?\d|\d%/, `${name} shows no amount while hidden`);
+  }
+  await page.getByRole("region", { name: "Tracked assets" }).getByRole("button", { name: "Show amounts" }).click();
+  await expect(page.getByRole("region", { name: "Budget progress", exact: true })).toContainText("¥");
   await mobile.goto("/");
   await expect(mobile.getByRole("heading", { name: "Monthly summary", exact: true })).toBeVisible();
   await expect(mobile.getByRole("heading", { name: "Tracked assets" })).toBeVisible();

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Icon } from "@/components/shell/icons";
 import { formatMoney } from "@/lib/accounts/money";
+import { Amount } from "@/components/dashboard/amount-visibility";
 import { activityDateLabel } from "@/lib/dashboard/month-cards";
 import { formatSignedAmount, formatTransactionAmount } from "@/lib/transactions/presentation";
 import type { TransactionRecord } from "@/lib/transactions/repository";
@@ -101,6 +102,9 @@ export function RecentActivityCard({
             const amounts = recentAmounts(record);
             const reportingFx = recentReportingFx(record, recentFxToday);
             const fxMarker = recentFxMarker(record, recentFxToday);
+            const fxState = recentFxState(record, recentFxToday);
+            // Account movements and resolved JPY references are money; the "Account movement" placeholder is not.
+            const hasMoney = record.kind === "transfer" || (record.amount !== null && record.currencyCode !== null);
             return (
               <li key={record.id}>
                 <Link className="flex min-h-[66px] items-center justify-between gap-3 rounded-xl py-3 transition-colors hover:bg-canvas/70" href={`/transactions/${record.id}`}>
@@ -109,11 +113,15 @@ export function RecentActivityCard({
                     <span className="min-w-0">
                       <span className="block break-words text-[14px] font-medium leading-5 text-ink">{recentTitle(record)}</span>
                       <span className="mt-0.5 block break-words text-[12px] leading-4 text-muted">{activityDateLabel(record.occurredOn, recentFxToday)} · {recentCategory(record)}{fxMarker && <span className="sm:hidden"> · {fxMarker}</span>}</span>
-                      {reportingFx && <span className="mt-1 hidden break-words text-[10px] leading-4 text-muted sm:block">{reportingFx}</span>}
+                      {reportingFx && (fxState === "resolved"
+                        ? <Amount className="mt-1 hidden break-words text-[10px] leading-4 text-muted sm:block">{reportingFx}</Amount>
+                        : <span className="mt-1 hidden break-words text-[10px] leading-4 text-muted sm:block">{reportingFx}</span>)}
                     </span>
                   </span>
                   <span className={record.kind === "income" ? "shrink-0 text-right text-[15px] font-semibold tabular-nums text-mint" : "shrink-0 text-right text-[15px] font-semibold tabular-nums text-ink"}>
-                    {amounts.map((amount, index) => <span className="block whitespace-nowrap" key={`${record.id}-${index}`}>{amount}</span>)}
+                    {amounts.map((amount, index) => hasMoney
+                      ? <Amount className="block whitespace-nowrap" key={`${record.id}-${index}`}>{amount}</Amount>
+                      : <span className="block whitespace-nowrap" key={`${record.id}-${index}`}>{amount}</span>)}
                   </span>
                 </Link>
               </li>
