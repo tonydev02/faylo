@@ -60,6 +60,7 @@ export function TrackedAssetsWindows({ title, lines, exclusions, total, notes, a
       </div>
       {total}
       <ChangeLine line={line} />
+      <p className="mt-1 text-[12px] leading-5 text-muted">Balances at today&apos;s rates</p>
       {notes}
       <TrackedAssetsLine exclusions={exclusions} line={line} />
       {allocation}
