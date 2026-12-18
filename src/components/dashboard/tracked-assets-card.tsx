@@ -112,10 +112,8 @@ export function TrackedAssetsCard({ view, lines }: { view: TrackedAssetsView | n
                 <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: segmentColor(index, segment) }} />
                 <span className="truncate">{segmentName(segment)}</span>
               </p>
-              <p className="mt-1 flex items-baseline justify-between gap-2 text-[15px] font-medium tabular-nums text-ink">
-                <Amount>{formatMoney(segment.jpyValue, "JPY")}</Amount>
-                <span className="text-[12px] font-normal text-muted"><Amount>{`${segment.sharePercent}%`}</Amount></span>
-              </p>
+              <p className="mt-1 text-[15px] font-medium tabular-nums text-ink"><Amount>{formatMoney(segment.jpyValue, "JPY")}</Amount></p>
+              <p className="text-[12px] font-normal tabular-nums text-muted"><Amount>{`${segment.sharePercent}%`}</Amount></p>
             </li>
           ))}
         </ul>
