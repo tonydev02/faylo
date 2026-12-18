@@ -36,25 +36,34 @@ SET LOCAL request.jwt.claim.sub = 'c1111111-1111-4111-8111-111111111111';
 SET LOCAL request.jwt.claims = '{"sub":"c1111111-1111-4111-8111-111111111111","role":"authenticated"}';
 SET LOCAL ROLE authenticated;
 
-SELECT extensions.is(public.claim_daily_fx_rate_refresh('USD', '2026-12-18'), true, 'first USD claim of the day is granted');
-SELECT extensions.is(public.claim_daily_fx_rate_refresh('USD', '2026-12-18'), false, 'second USD claim the same day is refused (at most one request per currency per day)');
-SELECT extensions.is(public.claim_daily_fx_rate_refresh('EUR', '2026-12-18'), true, 'a different currency has its own daily claim');
-SELECT extensions.is(public.claim_daily_fx_rate_refresh('USD', '2026-12-19'), true, 'the next owner-local day gets a new USD claim');
+SELECT extensions.is(public.claim_daily_fx_rate_refresh('USD', current_date), true, 'first USD claim of the day is granted');
+SELECT extensions.is(public.claim_daily_fx_rate_refresh('USD', current_date), false, 'second USD claim the same day is refused (at most one request per currency per day)');
+SELECT extensions.is(public.claim_daily_fx_rate_refresh('EUR', current_date), true, 'a different currency has its own daily claim');
+SELECT extensions.is(public.claim_daily_fx_rate_refresh('USD', current_date + 1), true, 'the next day (owner timezone ahead of UTC) gets a new USD claim');
+SELECT extensions.is(public.claim_daily_fx_rate_refresh('USD', current_date - 1), true, 'the previous day (owner timezone behind UTC) gets its own USD claim');
 SELECT extensions.throws_ok(
-  $$SELECT public.claim_daily_fx_rate_refresh('JPY', '2026-12-18')$$, '22023', NULL,
+  $$SELECT public.claim_daily_fx_rate_refresh('USD', current_date + 2)$$, '22023', NULL,
+  'a claim two days ahead is rejected'
+);
+SELECT extensions.throws_ok(
+  $$SELECT public.claim_daily_fx_rate_refresh('USD', current_date - 2)$$, '22023', NULL,
+  'a claim two days behind is rejected'
+);
+SELECT extensions.throws_ok(
+  $$SELECT public.claim_daily_fx_rate_refresh('JPY', current_date)$$, '22023', NULL,
   'JPY is never claimed for a provider refresh'
 );
 SELECT extensions.throws_ok(
-  $$SELECT public.claim_daily_fx_rate_refresh('usd', '2026-12-18')$$, '22023', NULL,
+  $$SELECT public.claim_daily_fx_rate_refresh('usd', current_date)$$, '22023', NULL,
   'lower-case currency codes are rejected'
 );
 SELECT extensions.throws_ok(
   $$SELECT public.claim_daily_fx_rate_refresh('USD', NULL)$$, '22023', NULL,
   'a claim needs a date'
 );
-SELECT extensions.is((SELECT count(*)::integer FROM public.fx_rate_refresh_claims), 3, 'owner sees their three claims');
+SELECT extensions.is((SELECT count(*)::integer FROM public.fx_rate_refresh_claims), 4, 'owner sees their four claims');
 SELECT extensions.throws_ok(
-  $$INSERT INTO public.fx_rate_refresh_claims (user_id, base_currency, claimed_on) VALUES ('c1111111-1111-4111-8111-111111111111', 'GBP', '2026-12-18')$$,
+  $$INSERT INTO public.fx_rate_refresh_claims (user_id, base_currency, claimed_on) VALUES ('c1111111-1111-4111-8111-111111111111', 'GBP', current_date)$$,
   '42501', NULL, 'clients cannot insert claims directly'
 );
 
@@ -145,7 +154,7 @@ SET LOCAL ROLE authenticated;
 SELECT extensions.is((SELECT count(*)::integer FROM public.fx_rate_cache), 0, 'other owner cannot read the owner rate cache');
 SELECT extensions.is((SELECT count(*)::integer FROM public.fx_rate_refresh_claims), 0, 'other owner cannot read the owner claims');
 SELECT extensions.is((SELECT count(*)::integer FROM public.get_latest_reporting_fx_rates(ARRAY['USD', 'EUR'])), 0, 'other owner gets no latest rate from the owner cache');
-SELECT extensions.is(public.claim_daily_fx_rate_refresh('USD', '2026-12-18'), true, 'the other owner has an independent daily USD claim');
+SELECT extensions.is(public.claim_daily_fx_rate_refresh('USD', current_date), true, 'the other owner has an independent daily USD claim');
 SELECT extensions.is(
   public.record_fx_rate_observations('USD', '2026-12-11', '2026-12-18', '2026-12-18T03:00:00Z', '[
     {"effective_on":"2026-12-18","rate":"150.0","providers":["ECB"]}
@@ -164,7 +173,7 @@ SET LOCAL request.jwt.claim.sub = 'd2222222-2222-4222-8222-222222222222';
 SET LOCAL request.jwt.claims = '{"sub":"d2222222-2222-4222-8222-222222222222","role":"authenticated"}';
 SET LOCAL ROLE authenticated;
 SELECT extensions.throws_ok(
-  $$SELECT public.claim_daily_fx_rate_refresh('USD', '2026-12-18')$$, '42501', NULL,
+  $$SELECT public.claim_daily_fx_rate_refresh('USD', current_date)$$, '42501', NULL,
   'a non-owner cannot claim a provider refresh'
 );
 SELECT extensions.throws_ok(
@@ -183,7 +192,7 @@ SELECT extensions.throws_ok(
   $$SELECT count(*) FROM public.fx_rate_cache$$, '42501', NULL, 'anonymous clients cannot read the rate cache'
 );
 SELECT extensions.throws_ok(
-  $$SELECT public.claim_daily_fx_rate_refresh('USD', '2026-12-18')$$, '42501', NULL,
+  $$SELECT public.claim_daily_fx_rate_refresh('USD', current_date)$$, '42501', NULL,
   'anonymous clients cannot claim a refresh'
 );
 

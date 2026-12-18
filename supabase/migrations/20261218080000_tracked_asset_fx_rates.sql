@@ -38,6 +38,11 @@ BEGIN
      OR p_base_currency = 'JPY' OR p_claim_on IS NULL THEN
     RAISE EXCEPTION 'a foreign currency and claim date are required' USING ERRCODE = '22023';
   END IF;
+  -- The owner's local date is at most one calendar day from the UTC date, so this window admits every timezone
+  -- without letting a client mint claims for arbitrary days.
+  IF p_claim_on < CURRENT_DATE - 1 OR p_claim_on > CURRENT_DATE + 1 THEN
+    RAISE EXCEPTION 'the claim date must be within one day of today' USING ERRCODE = '22023';
+  END IF;
   INSERT INTO public.fx_rate_refresh_claims (user_id, base_currency, claimed_on)
   VALUES (v_user_id, p_base_currency, p_claim_on)
   ON CONFLICT (user_id, provider_code, base_currency, claimed_on) DO NOTHING;
