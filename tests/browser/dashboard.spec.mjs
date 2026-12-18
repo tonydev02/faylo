@@ -272,8 +272,14 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
     await expect(card.getByText("Amount hidden").first()).toBeAttached();
     assert.doesNotMatch(await card.innerText(), /[¥₫$]\s?\d|\d%/, `${name} shows no amount while hidden`);
   }
+  // The budget bars keep their role but expose no share while hidden; the shown state keeps aria-valuenow.
+  const budgetBars = page.getByRole("region", { name: "Budget progress", exact: true }).getByRole("progressbar");
+  await expect(budgetBars.first()).toHaveAttribute("aria-valuetext", "Amount hidden");
+  await expect(budgetBars.first()).not.toHaveAttribute("aria-valuenow", /.*/);
   await page.getByRole("region", { name: "Tracked assets" }).getByRole("button", { name: "Show amounts" }).click();
   await expect(page.getByRole("region", { name: "Budget progress", exact: true })).toContainText("¥");
+  await expect(budgetBars.first()).toHaveAttribute("aria-valuenow", /^\d+$/);
+  await expect(budgetBars.first()).not.toHaveAttribute("aria-valuetext", /.*/);
   await mobile.goto("/");
   await expect(mobile.getByRole("heading", { name: "Monthly summary", exact: true })).toBeVisible();
   await expect(mobile.getByRole("heading", { name: "Tracked assets" })).toBeVisible();
