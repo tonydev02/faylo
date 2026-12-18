@@ -165,7 +165,7 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "No transactions yet" })).toBeVisible();
+  await expect(page.getByText(/No posted activity yet\./)).toBeVisible();
   await capture(page, "dashboard-empty-desktop.png");
   await captureReview(page, "dashboard-empty-desktop");
 
@@ -178,7 +178,7 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   });
   const mobile = await mobileContext.newPage();
   await mobile.goto("/");
-  await expect(mobile.getByRole("heading", { name: "No transactions yet" })).toBeVisible();
+  await expect(mobile.getByText(/No posted activity yet\./)).toBeVisible();
   await capture(mobile, "dashboard-empty-mobile.png");
   await captureReview(mobile, "dashboard-empty-mobile");
 
@@ -218,60 +218,67 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   }
 
   await page.goto("/");
-  const dashboardCategoryPreview = page.getByRole("region", { name: "Category budgets" });
+  // Fully tracked, JPY-only current month with no comparison: the Monthly summary has no Details to show.
+  await expect(page.getByRole("region", { name: "Monthly summary" }).getByText("Details", { exact: true })).toHaveCount(0);
+  const dashboardCategoryPreview = page.getByRole("region", { name: "Spending by category" });
   await expect(dashboardCategoryPreview.getByRole("link", { name: "Manage categories" })).toHaveAttribute("href", `/categories?month=${currentMonth.slice(0, 7)}`);
   await expect(dashboardCategoryPreview.locator("input, select, button")).toHaveCount(0);
-  await expect(page.getByText("Latest posted activity · all months", { exact: true })).toBeVisible();
-  const trackedAssets = page.getByRole("region", { name: "Current Tracked Assets" });
+  const trackedAssets = page.getByRole("region", { name: "Tracked assets" });
   await expect(trackedAssets).toContainText("USD");
   await expect(trackedAssets).toContainText("VND");
-  await expect(trackedAssets).toContainText("Ledger balances remain separate and are not investment market valuations.");
-  const categoryPreview = page.getByRole("region", { name: "Category budgets" });
+  const accountsRegion = page.getByRole("region", { name: "Accounts" });
+  await expect(accountsRegion).toContainText("Contributions, not market value.");
+  const categoryPreview = page.getByRole("region", { name: "Spending by category" });
   await expect(categoryPreview.locator("ul > li")).toHaveCount(5);
   await expect(categoryPreview.getByRole("link", { name: new RegExp(longCategoryName) })).toBeVisible();
+  const budgetProgress = page.getByRole("region", { name: "Budget progress" });
+  await expect(budgetProgress.locator("ul > li")).toHaveCount(5);
+  const summary = page.getByRole("region", { name: "Monthly summary" });
+  await expect(summary.getByText(/rates? missing/)).toHaveCount(0);
   const chart = page.getByRole("region", { name: "Income and spending trends" });
   await expect(chart.locator("svg")).toContainText("¥420,000");
   await expect(chart.locator("svg")).toContainText("¥210,000");
   await expect(chart.locator("svg")).toContainText("¥0");
   assert.ok(await chart.locator("svg circle").count() > 0, "fully covered zero values remain zero markers");
-  const spendingBox = await page.getByRole("region", { name: "Spending report" }).boundingBox();
-  const incomeBox = await page.getByRole("region", { name: "Income report" }).boundingBox();
+  const summaryBox = await summary.boundingBox();
+  const spendingBox = await categoryPreview.boundingBox();
   const chartBox = await chart.boundingBox();
   const assetsBox = await trackedAssets.boundingBox();
-  assert.ok(spendingBox && incomeBox && chartBox && assetsBox);
-  assert.ok(chartBox.y >= Math.max(spendingBox.y + spendingBox.height, incomeBox.y + incomeBox.height), "the trend follows the monthly figures");
-  assert.ok(chartBox.y - Math.max(spendingBox.y + spendingBox.height, incomeBox.y + incomeBox.height) <= 20, "the trend sits directly below the figures");
-  assert.ok(assetsBox.x > chartBox.x, "tracked balances remain in the right desktop column");
+  assert.ok(summaryBox && spendingBox && chartBox && assetsBox);
+  assert.ok(assetsBox.x < summaryBox.x, "tracked assets sit in the left desktop column beside the monthly summary");
+  assert.ok(Math.abs(assetsBox.y - summaryBox.y) <= 1, "tracked assets and monthly summary share the first row");
+  assert.ok(chartBox.y >= Math.max(assetsBox.y + assetsBox.height, summaryBox.y + summaryBox.height) - 1, "the cash flow card starts below the first row");
+  assert.ok(spendingBox.x > chartBox.x, "spending by category sits beside the cash flow card");
   const readingOrder = await page.evaluate(() => [
-    '[aria-label="Spending report"]',
-    '[aria-label="Income report"]',
-    '[aria-labelledby="monthly-trends-title"]',
     '[aria-labelledby="tracked-assets-title"]',
-    '[aria-labelledby="recent-activity-title"]',
+    '[aria-labelledby="monthly-summary-title"]',
+    '[aria-labelledby="monthly-trends-title"]',
     '[aria-labelledby="category-spending-title"]',
+    '[aria-labelledby="recent-activity-title"]',
+    '[aria-labelledby="budget-progress-title"]',
+    '[aria-labelledby="accounts-title"]',
   ].map((selector) => [...document.querySelectorAll("body *")].indexOf(document.querySelector(selector))));
   assert.deepEqual(readingOrder, [...readingOrder].sort((a, b) => a - b), "DOM order follows the visual reading order");
   await expect(page.getByText("Large appliance and apartment maintenance payment", { exact: true })).toBeVisible();
   await capture(page, "dashboard-populated-desktop.png");
   await captureReview(page, "dashboard-populated-desktop");
   await mobile.goto("/");
-  await expect(mobile.getByRole("heading", { name: "Spending", exact: true })).toBeVisible();
-  await expect(mobile.getByRole("heading", { name: "Current Tracked Assets" })).toBeVisible();
-  const mobileSpending = mobile.getByRole("region", { name: "Spending report" }).getByText("¥563,460", { exact: true });
-  const mobileIncome = mobile.getByRole("region", { name: "Income report" }).getByText("¥425,000", { exact: true });
-  await expect(mobileSpending).toBeVisible();
+  await expect(mobile.getByRole("heading", { name: "Monthly summary", exact: true })).toBeVisible();
+  await expect(mobile.getByRole("heading", { name: "Tracked assets" })).toBeVisible();
+  const mobileSummary = mobile.getByRole("region", { name: "Monthly summary" });
+  const mobileExpenses = mobileSummary.getByText("¥563,460", { exact: true });
+  const mobileIncome = mobileSummary.getByText("¥425,000", { exact: true });
+  await expect(mobileExpenses).toBeVisible();
   await expect(mobileIncome).toBeVisible();
-  const [mobileSpendingBox, mobileIncomeBox, mobileNavBox] = await Promise.all([
-    mobileSpending.boundingBox(),
-    mobileIncome.boundingBox(),
-    mobile.locator(".mobile-nav-shell").boundingBox(),
+  const [mobileSummaryBox, mobileAssetsBox] = await Promise.all([
+    mobileSummary.boundingBox(),
+    mobile.getByRole("region", { name: "Tracked assets" }).boundingBox(),
   ]);
-  assert.ok(mobileSpendingBox && mobileIncomeBox && mobileNavBox);
-  assert.ok(mobileSpendingBox.y + mobileSpendingBox.height < mobileNavBox.y, "spending is above the fixed navigation in the initial viewport");
-  assert.ok(mobileIncomeBox.y + mobileIncomeBox.height < mobileNavBox.y, "income is above the fixed navigation in the initial viewport");
-  await expect(mobile.getByText(longCategoryName, { exact: true })).toBeVisible();
+  assert.ok(mobileSummaryBox && mobileAssetsBox);
+  assert.ok(mobileAssetsBox.y + mobileAssetsBox.height <= mobileSummaryBox.y + 1, "on mobile the cards stack with tracked assets first");
+  await expect(mobile.getByText(longCategoryName, { exact: true }).first()).toBeVisible();
   await expect(mobile.getByText("Large appliance and apartment maintenance payment", { exact: true })).toBeVisible();
-  const mobileAssets = mobile.getByRole("region", { name: "Current Tracked Assets" });
+  const mobileAssets = mobile.getByRole("region", { name: "Tracked assets" });
   const largeBalance = mobileAssets.getByText("¥12,896,818", { exact: true });
   const longInvestmentLink = mobile.getByRole("link", { name: longInvestmentAccountName, exact: true });
   await expect(largeBalance).toBeVisible();
@@ -332,22 +339,25 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   assert.ok(travel);
   await postUnavailableFxExpense(request, token, { categoryId: travel.id, occurredOn: today });
   await page.goto("/");
-  await expect(page.getByRole("region", { name: "Spending report" }).getByText(/Incomplete reference · 1 included transaction has no resolved JPY conversion/)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Monthly summary" }).getByText("1 rate missing", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Monthly summary" }).getByText(/Net cash flow · incomplete/)).toBeVisible();
+  await page.getByRole("region", { name: "Monthly summary" }).getByText("Details", { exact: true }).click();
+  await expect(page.getByRole("region", { name: "Monthly summary" })).toContainText("in USD");
   await expect(page.getByText("JPY conversion unavailable · no eligible historical rate", { exact: true })).toBeVisible();
   await capture(page, "dashboard-incomplete-fx-desktop.png");
   await captureReview(page, "dashboard-incomplete-fx-desktop");
   await mobile.goto("/");
-  await expect(mobile.getByRole("region", { name: "Spending report" }).getByText(/Incomplete reference · 1 included transaction has no resolved JPY conversion/)).toBeVisible();
+  await expect(mobile.getByRole("region", { name: "Monthly summary" }).getByText("1 rate missing", { exact: true })).toBeVisible();
   await capture(mobile, "dashboard-incomplete-fx-mobile.png");
   await captureReview(mobile, "dashboard-incomplete-fx-mobile");
 
   await page.goto("/?month=2010-01");
-  await expect(page.getByText("Insufficient tracking history.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Monthly summary" }).getByText("Insufficient tracking history.", { exact: true })).toBeVisible();
   await capture(page, "dashboard-insufficient-history-desktop.png");
   await captureReview(page, "dashboard-insufficient-history-desktop");
   await mobile.goto("/?month=2010-01");
-  await expect(mobile.getByText("Insufficient tracking history.", { exact: true })).toBeVisible();
-  await expect(mobile.getByRole("region", { name: "Current Tracked Assets" })).toContainText("¥12,896,818");
+  await expect(mobile.getByRole("region", { name: "Monthly summary" }).getByText("Insufficient tracking history.", { exact: true })).toBeVisible();
+  await expect(mobile.getByRole("region", { name: "Tracked assets" })).toContainText("¥12,896,818");
   await capture(mobile, "dashboard-insufficient-history-mobile.png");
   await captureReview(mobile, "dashboard-insufficient-history-mobile");
 

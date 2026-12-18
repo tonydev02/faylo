@@ -66,20 +66,19 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expectAccountCreated(page);
 
   await page.goto("/");
-  const trackedAssets = page.getByRole("region", { name: "Current Tracked Assets" });
+  const trackedAssets = page.getByRole("region", { name: "Tracked assets" });
+  const accountsRegion = page.getByRole("region", { name: "Accounts" });
   await expect(trackedAssets.getByText("¥100,000", { exact: true })).toBeVisible();
-  await expect(trackedAssets.getByText("Investment account ledgers", { exact: true })).toBeVisible();
-  await expect(trackedAssets.getByText(/not investment market valuations/)).toBeVisible();
-  await expect(trackedAssets.getByText("¥50,000", { exact: true })).toBeVisible();
+  await expect(accountsRegion.getByText("Investment account ledgers", { exact: true })).toBeVisible();
+  await expect(accountsRegion.getByText(/Contributions, not market value/)).toBeVisible();
+  await expect(accountsRegion.getByText("¥50,000", { exact: true })).toBeVisible();
   await expect(trackedAssets.getByText("¥150,000", { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Income report" }).getByText("No income recorded this month.", { exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Spending report" })).toContainText(/No .*spending|No recorded spending/);
+  await expect(page.getByRole("region", { name: "Monthly summary" }).getByText("No posted income or spending this month.", { exact: true })).toBeVisible();
   await page.goto("/?month=2000-01");
   await expect(trackedAssets.getByText("¥100,000", { exact: true })).toBeVisible();
-  await expect(trackedAssets).toContainText("independent of the selected reporting month");
-  await expect(trackedAssets.getByText(/as of/).first()).toBeVisible();
-  await expect(page.getByText("Insufficient tracking history.", { exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Spending report" }).getByText("No recorded spending; tracking history is insufficient to confirm zero activity.", { exact: true })).toBeVisible();
+  await expect(trackedAssets).toContainText("Latest balances");
+  await expect(accountsRegion.getByText(/as of/).first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "Monthly summary" }).getByText("Insufficient tracking history.", { exact: true })).toBeVisible();
   await page.goto("/categories");
   const emptyCategoryList = page.getByRole("region", { name: "Category list" });
   await expect(emptyCategoryList.getByRole("heading", { name: "No categories yet" })).toBeVisible();
@@ -162,11 +161,10 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(page.getByText(/^Recorded at ·/)).toBeVisible();
 
   await page.goto("/");
-  const spending = page.getByRole("region", { name: "Spending report" });
-  await expect(spending.getByText("JPY · 1 event", { exact: true })).toBeVisible();
-  await expect(spending.getByRole("region", { name: "Spending in original currencies" }).getByText("¥1,200", { exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Current Tracked Assets" }).getByText("¥98,800", { exact: true })).toBeVisible();
-  const categoryBudgets = page.getByRole("region", { name: "Category budgets" });
+  const summary = page.getByRole("region", { name: "Monthly summary" });
+  await expect(summary.getByText("¥1,200", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Tracked assets" }).getByText("¥98,800", { exact: true })).toBeVisible();
+  const categoryBudgets = page.getByRole("region", { name: "Spending by category" });
   const manageCategories = categoryBudgets.getByRole("link", { name: "Manage categories" });
   await expect(manageCategories).toHaveAttribute("href", `/categories?month=${economicDate.slice(0, 7)}`);
   await expect(categoryBudgets.locator("input, select, button")).toHaveCount(0);
@@ -178,7 +176,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await previewInspector.getByRole("button", { name: "Add budget" }).click();
   await expect(previewInspector.getByLabel("Food monthly limit in JPY")).toHaveValue("2000");
   await page.goto("/");
-  const categoryPreview = page.getByRole("region", { name: "Category budgets" });
+  const categoryPreview = page.getByRole("region", { name: "Spending by category" });
   await expect(categoryPreview).toContainText(/¥1,200 of ¥2,000 · 60\.00%/);
   await expect(categoryPreview.getByRole("progressbar", { name: "Food budget progress" })).toHaveAttribute("aria-valuenow", "60");
 
@@ -469,8 +467,8 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(page.getByRole("complementary", { name: "Transaction inspector" }).getByText("−¥1,500", { exact: true })).toBeVisible();
 
   await page.goto("/");
-  await expect(page.getByRole("region", { name: "Spending report" }).getByRole("region", { name: "Spending in original currencies" }).getByText("¥1,500", { exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Current Tracked Assets" }).getByText("¥98,500", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Monthly summary" }).getByText("¥1,500", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Tracked assets" }).getByText("¥98,500", { exact: true })).toBeVisible();
 
   await page.goto(originalUrl);
   await expect(page.getByText("Voided · corrected", { exact: true }).first()).toBeVisible();
@@ -487,10 +485,10 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
 
   await page.goto("/");
   const recentActivity = page.getByRole("region", { name: "Recent activity" });
-  await expect(recentActivity.getByRole("heading", { name: "No transactions yet" })).toBeVisible();
+  await expect(recentActivity.getByText(/No posted activity yet\./)).toBeVisible();
   await expect(recentActivity.getByRole("link", { name: /Lunch/ })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Spending report" })).toContainText(/No .*spending|No recorded spending/);
-  await expect(page.getByRole("region", { name: "Current Tracked Assets" }).getByText("¥100,000", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Monthly summary" }).getByText("No posted income or spending this month.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Tracked assets" }).getByText("¥100,000", { exact: true })).toBeVisible();
 
   await page.goto("/transactions?create=income&q=Salary&kind=income&status=posted&page=2");
   await page.getByLabel("Amount", { exact: true }).fill("5000");
@@ -501,10 +499,9 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expectWorkspaceAction(page, "notice", "created", { q: "Salary", kind: "income", status: "posted", page: "2" });
 
   await page.goto("/");
-  const income = page.getByRole("region", { name: "Income report" });
-  await expect(income.getByText("JPY · 1 event", { exact: true })).toBeVisible();
-  await expect(income.getByRole("region", { name: "Income in original currencies" }).getByText("¥5,000", { exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Current Tracked Assets" }).getByText("¥105,000", { exact: true })).toBeVisible();
+  const income = page.getByRole("region", { name: "Monthly summary" });
+  await expect(income.getByText("¥5,000", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Tracked assets" }).getByText("¥105,000", { exact: true })).toBeVisible();
 
   await page.goto("/transactions?create=expense");
   await page.getByLabel("Amount", { exact: true }).fill("999");
@@ -617,10 +614,9 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(page.getByText("Credit-card expense · no account movement", { exact: true })).toBeVisible();
 
   await page.goto("/");
-  const cardSpending = page.getByRole("region", { name: "Spending report" });
-  await expect(cardSpending.getByText("JPY · 1 event", { exact: true })).toBeVisible();
-  await expect(cardSpending.getByRole("region", { name: "Spending in original currencies" }).getByText("¥10,000", { exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Current Tracked Assets" }).getByText("¥105,000", { exact: true })).toBeVisible();
+  const cardSpending = page.getByRole("region", { name: "Monthly summary" });
+  await expect(cardSpending.getByText("¥10,000", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Tracked assets" }).getByText("¥105,000", { exact: true })).toBeVisible();
 
   await page.goto(`/transactions/settlement?q=Travel&kind=card_settlement&status=posted&from=${futurePaymentDate}&to=${futurePaymentDate}&page=2`);
   await expect(page.getByRole("heading", { name: "Settle a credit card" })).toBeVisible();
@@ -637,8 +633,8 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(page.getByText("Paid from Browser cash account · one debit in JPY", { exact: true })).toBeVisible();
 
   await page.goto("/");
-  await expect(page.getByRole("region", { name: "Spending report" }).getByRole("region", { name: "Spending in original currencies" }).getByText("¥10,000", { exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Current Tracked Assets" }).getByText("¥105,000", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Monthly summary" }).getByText("¥10,000", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Tracked assets" }).getByText("¥105,000", { exact: true })).toBeVisible();
   await page.goto("/transactions");
   await page.getByLabel("Search", { exact: true }).fill("Travel card");
   await page.getByRole("button", { name: "Filters" }).click();
@@ -704,9 +700,9 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(page.getByText("Synthetic VND reconciliation", { exact: true })).toBeVisible();
 
   await page.goto("/");
-  await expect(page.getByRole("region", { name: "Income report" }).getByRole("region", { name: "Income in original currencies" }).getByText("¥5,000", { exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Spending report" }).getByRole("region", { name: "Spending in original currencies" }).getByText("¥10,000", { exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Current Tracked Assets" }).getByText("₫180,100", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Monthly summary" }).getByText("¥5,000", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Monthly summary" }).getByText("¥10,000", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Tracked assets" }).getByText("₫180,100", { exact: true })).toBeVisible();
 
   await page.goto("/transactions");
   await page.getByLabel("Search", { exact: true }).fill("Browser cash account");
@@ -747,9 +743,9 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(page).toHaveURL(/\/transactions\?selected=[0-9a-f-]+&notice=adjusted$/);
 
   await page.goto("/");
-  await expect(page.getByRole("region", { name: "Income report" }).getByRole("region", { name: "Income in original currencies" }).getByText("¥5,000", { exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Spending report" }).getByRole("region", { name: "Spending in original currencies" }).getByText("¥10,000", { exact: true })).toBeVisible();
-  const todayBalances = page.getByRole("region", { name: "Current Tracked Assets" });
+  await expect(page.getByRole("region", { name: "Monthly summary" }).getByText("¥5,000", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Monthly summary" }).getByText("¥10,000", { exact: true })).toBeVisible();
+  const todayBalances = page.getByRole("region", { name: "Tracked assets" });
   await expect(todayBalances.getByText("¥104,000", { exact: true })).toBeVisible();
   await expect(todayBalances.getByText("₫180,100", { exact: true })).toBeVisible();
 

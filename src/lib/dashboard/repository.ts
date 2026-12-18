@@ -1,6 +1,8 @@
 import "server-only";
 
 import { createSupabaseServerClient } from "@/lib/auth/server";
+import { unresolvedCurrencyCodes, type UnresolvedRow } from "@/lib/dashboard/monthly-summary";
+import { listTransactions } from "@/lib/transactions/repository";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MONTH_START_PATTERN = /^\d{4}-(0[1-9]|1[0-2])-01$/;
@@ -224,4 +226,32 @@ export async function removeCategoryBudget(
   } catch {
     return { ok: false, kind: "unavailable" };
   }
+}
+
+// Native currencies with an unresolved JPY conversion among the month's posted income and expenses (Details note only).
+// Pages through the transaction history for the month; the counts that drive the figures come from monthly_dashboard_totals.
+export async function listUnresolvedMonthlyCurrencies(
+  ownerId: string,
+  monthStart: string,
+  monthEnd: string,
+): Promise<DashboardServiceResult<string[]>> {
+  if (!UUID_PATTERN.test(ownerId) || !isMonthStart(monthStart)) return { ok: false, kind: "rejected" };
+  // Same economic cutoff as the totals: transactions whose occurred time is after now are pending and excluded.
+  const asOf = new Date().toISOString();
+  const rows: UnresolvedRow[] = [];
+  const maxPages = 20;
+  for (let page = 1; page <= maxPages; page += 1) {
+    const result = await listTransactions(ownerId, { search: "", kind: "all", status: "posted", occurredFrom: monthStart, occurredThrough: monthEnd }, page);
+    if (!result.ok) return { ok: false, kind: "unavailable" };
+    for (const record of result.value.rows) {
+      rows.push({
+        kind: record.kind,
+        currencyCode: record.currencyCode,
+        resolved: record.reportingFx?.status === "resolved",
+        occurredAt: record.occurredAt,
+      });
+    }
+    if (!result.value.hasMore) return { ok: true, value: unresolvedCurrencyCodes(rows, asOf) };
+  }
+  return { ok: false, kind: "unavailable" };
 }
