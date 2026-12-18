@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { addDays, buildTrackedAssetLine, markerDates, parseDailyBalanceRows } from "../src/lib/tracked-assets/balance-line.ts";
-import { convertTrackedAssets, sharePercent } from "../src/lib/tracked-assets/conversion.ts";
+import { convertTrackedAssets } from "../src/lib/tracked-assets/conversion.ts";
+import { percentOf } from "../src/lib/percent.ts";
 import { smoothLinePath } from "../src/lib/tracked-assets/chart-path.ts";
 
 const TODAY = "2026-12-18";
@@ -175,12 +176,12 @@ test("an account whose currency has no rate is left out of every day and gets no
   assert.deepEqual(line.change, { jpy: "200", percent: "20.00" });
 });
 
-test("the percent of the starting total has two decimals and rounds half away from zero", () => {
-  assert.equal(sharePercent(200n, 1000n, 2), "20.00");
-  assert.equal(sharePercent(-50n, 1000n, 2), "-5.00");
-  assert.equal(sharePercent(1n, 3n, 2), "33.33");
-  assert.equal(sharePercent(1n, 0n, 2), null);
-  assert.equal(sharePercent(200n, 1000n), "20.0", "the allocation keeps one decimal by default");
+test("the percent of the starting total has two decimals and truncates toward zero (owner decision)", () => {
+  assert.equal(percentOf(200n, 1000n), "20.00");
+  assert.equal(percentOf(-50n, 1000n), "-5.00");
+  assert.equal(percentOf(1n, 3n), "33.33");
+  assert.equal(percentOf(2n, 3n), "66.66", "66.666% truncates, it does not round to 66.67");
+  assert.equal(percentOf(1n, 0n), null);
 });
 
 test("parseDailyBalanceRows accepts exact decimal balances and rejects malformed rows", () => {
@@ -216,4 +217,19 @@ test("the line path is a smooth curve through each point with horizontal tangent
   const path = smoothLinePath([{ x: 0, y: 5 }, { x: 10, y: 1 }, { x: 20, y: 9 }, { x: 30, y: 2 }]);
   assert.equal(path.match(/M/g).length, 1);
   assert.equal(path.match(/C/g).length, 3);
+});
+
+test("an account whose current balance cannot be loaded is left out of the line as well as the total", () => {
+  const accounts = [
+    { id: BANK_A, name: "Everyday", accountKind: "bank", currencyCode: "JPY", balance: "1200", status: "active", includeInAssets: true },
+    { id: CASH_B, name: "Travel", accountKind: "cash", currencyCode: "USD", balance: null, status: "active", includeInAssets: true },
+  ];
+  const view = convertTrackedAssets({ today: TODAY, rates: RATES, accounts });
+  assert.equal(view.total.jpyValue, "1200");
+
+  const line = buildTrackedAssetLine({ rows: fixtureRows(), rates: RATES, today: TODAY, days: 7, excludedAccountIds: [CASH_B] });
+  assert.equal(line.points.at(-1).jpyValue, view.total.jpyValue, "the last point agrees with the card total");
+  assert.deepEqual(line.points.map((point) => point.jpyValue), ["1000", "1000", "1000", "1000", "1000", "1200", "1200", "1200"]);
+  assert.deepEqual(line.added, [], "the excluded account's joining day is not a marker");
+  assert.deepEqual(line.change, { jpy: "200", percent: "20.00" });
 });

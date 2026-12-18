@@ -1,5 +1,7 @@
 import { multiplyDecimalAndRoundToInteger } from "../transactions/fx-decimal.ts";
-import { sharePercent, type TrackedAssetRateInput } from "./conversion.ts";
+import { percentOf } from "../percent.ts";
+import type { TrackedAssetRateInput } from "./conversion.ts";
+import { CALENDAR_DATE_PATTERN, CURRENCY_CODE_PATTERN } from "../validation-patterns.ts";
 
 // Tracked Assets line (R1.2, #70). Daily balances come from the owner-scoped RPC tracked_asset_daily_balances, one row
 // per included account per owner-local day on or after its opening date, carrying the opening balance too. Every day
@@ -40,8 +42,6 @@ export const TRACKED_ASSET_LINE_WINDOWS = [7, 30, 90] as const;
 export const TRACKED_ASSET_LINE_HISTORY_DAYS = 90;
 
 const JPY = "JPY";
-const CURRENCY_PATTERN = /^[A-Z]{3}$/;
-const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const DECIMAL_PATTERN = /^-?(0|[1-9][0-9]*)(?:\.[0-9]+)?$/;
 
 export function addDays(date: string, days: number): string {
@@ -58,11 +58,15 @@ export function buildTrackedAssetLine(input: {
   rates: readonly TrackedAssetRateInput[];
   today: string;
   days: number;
+  // Accounts left out of the card total (balance unavailable or rate missing). The line leaves them out too, so its
+  // last point agrees with the total.
+  excludedAccountIds?: readonly string[];
 }): TrackedAssetLine {
+  const excluded = new Set(input.excludedAccountIds ?? []);
   // Only a valid, non-JPY foreign rate is used. JPY is always the identity rate, as in conversion.ts.
   const rateByCurrency = new Map<string, string>([[JPY, "1"]]);
   for (const rate of input.rates) {
-    if (!CURRENCY_PATTERN.test(rate.currencyCode) || rate.currencyCode === JPY) continue;
+    if (!CURRENCY_CODE_PATTERN.test(rate.currencyCode) || rate.currencyCode === JPY) continue;
     rateByCurrency.set(rate.currencyCode, rate.rate);
   }
 
@@ -72,7 +76,8 @@ export function buildTrackedAssetLine(input: {
   let firstDate: string | null = null;
 
   for (const entry of input.rows) {
-    const rate = CURRENCY_PATTERN.test(entry.currencyCode) ? rateByCurrency.get(entry.currencyCode) : undefined;
+    if (excluded.has(entry.accountId)) continue;
+    const rate = CURRENCY_CODE_PATTERN.test(entry.currencyCode) ? rateByCurrency.get(entry.currencyCode) : undefined;
     if (rate === undefined) continue;
     const inWindow = entry.balanceDate >= startDate && entry.balanceDate <= input.today;
     if (inWindow) {
@@ -112,12 +117,12 @@ export function buildTrackedAssetLine(input: {
     endDate: input.today,
     points,
     added: added.map((entry) => ({ accountId: entry.accountId, date: entry.date, jpyValue: entry.value.toString() })),
-    change: { jpy: change.toString(), percent: sharePercent(change, startValue, 2) },
+    change: { jpy: change.toString(), percent: percentOf(change, startValue) },
   };
 }
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const ISO_DATE = (value: unknown): value is string => typeof value === "string" && DATE_PATTERN.test(value)
+const ISO_DATE = (value: unknown): value is string => typeof value === "string" && CALENDAR_DATE_PATTERN.test(value)
   && !Number.isNaN(Date.parse(`${value}T00:00:00Z`));
 
 // Parses the RPC response. Any malformed row rejects the whole response (null), so a partial line is never drawn.
@@ -129,7 +134,7 @@ export function parseDailyBalanceRows(value: unknown): DailyBalanceRow[] | null 
     const record = item as Record<string, unknown>;
     if (typeof record.account_id !== "string" || !UUID_PATTERN.test(record.account_id)) return null;
     if (record.account_kind !== "bank" && record.account_kind !== "cash") return null;
-    if (typeof record.currency_code !== "string" || !CURRENCY_PATTERN.test(record.currency_code)) return null;
+    if (typeof record.currency_code !== "string" || !CURRENCY_CODE_PATTERN.test(record.currency_code)) return null;
     if (!ISO_DATE(record.opening_as_of) || !ISO_DATE(record.balance_date)) return null;
     if (typeof record.opening_balance !== "string" || !DECIMAL_PATTERN.test(record.opening_balance)) return null;
     if (typeof record.balance !== "string" || !DECIMAL_PATTERN.test(record.balance)) return null;

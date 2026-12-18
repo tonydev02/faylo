@@ -19,10 +19,10 @@ const HEIGHT = 120;
 const PAD_X = 6;
 const PAD_TOP = 18;
 const PAD_BOTTOM = 6;
-const UP_COLOR = "#80c7a2";
-const DOWN_COLOR = "#dfb49f";
-const MARKER_COLOR = "#e2d2a3";
-const INSPECT_COLOR = "#adbaaf";
+const UP_COLOR = "var(--color-mint)";
+const DOWN_COLOR = "var(--color-peach)";
+const MARKER_COLOR = "var(--color-amber)";
+const INSPECT_COLOR = "var(--color-haze)";
 
 const SHORT_DATE = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
@@ -134,11 +134,11 @@ export function TrackedAssetsLine({ line, exclusions }: { line: TrackedAssetLine
             </g>
           ))}
           <path d={path} fill="none" stroke={lineColor} strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" />
-          <circle cx={x(lastIndex)} cy={y(values[lastIndex])} fill={lineColor} r="3.5" stroke="#171717" strokeWidth="1.5" />
+          <circle cx={x(lastIndex)} cy={y(values[lastIndex])} fill={lineColor} r="3.5" stroke="var(--color-surface)" strokeWidth="1.5" />
           {visualIndex !== null && (
             <g>
               <line stroke={INSPECT_COLOR} strokeDasharray="3 4" x1={x(visualIndex)} x2={x(visualIndex)} y1={PAD_TOP} y2={HEIGHT - PAD_BOTTOM} />
-              <circle cx={x(visualIndex)} cy={y(values[visualIndex])} fill="#ffffff" r="3.5" stroke="#171717" strokeWidth="2" />
+              <circle cx={x(visualIndex)} cy={y(values[visualIndex])} fill="var(--color-white)" r="3.5" stroke="var(--color-surface)" strokeWidth="2" />
             </g>
           )}
         </svg>
@@ -156,7 +156,7 @@ export function TrackedAssetsLine({ line, exclusions }: { line: TrackedAssetLine
           <>
             <span className="text-ink">{formatTransactionDate(inspected.date)}</span>{" "}
             <Amount>{formatMoney(inspected.jpyValue, "JPY")}</Amount>
-            {markerSet.has(cursor ?? -1) && <span className="text-[#e2d2a3]"> · Account added</span>}
+            {markerSet.has(cursor ?? -1) && <span className="text-amber"> · Account added</span>}
           </>
         )}
       </p>

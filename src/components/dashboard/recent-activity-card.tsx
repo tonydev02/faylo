@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Icon } from "@/components/shell/icons";
 import { formatMoney } from "@/lib/accounts/money";
 import { Amount } from "@/components/dashboard/amount-visibility";
-import { activityDateLabel } from "@/lib/dashboard/month-cards";
+import { activityDateLabel } from "@/lib/dashboard/presentation";
 import { formatSignedAmount, formatTransactionAmount } from "@/lib/transactions/presentation";
 import type { TransactionRecord } from "@/lib/transactions/repository";
 import { CARD, EMPTY_BOX, TITLE } from "@/components/dashboard/card-chrome";
@@ -62,7 +62,7 @@ function recentFxMarker(record: TransactionRecord, today: string): string | null
 function ActivityTile({ record }: { record: TransactionRecord }) {
   if (record.kind === "income") {
     return (
-      <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-[11px] bg-[#1b3429] text-mint">
+      <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-[11px] bg-chip-mint text-mint">
         <svg className="size-[18px]" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.7" viewBox="0 0 24 24"><path d="M17 7 7 17M7 9v8h8" /></svg>
       </span>
     );
@@ -70,7 +70,7 @@ function ActivityTile({ record }: { record: TransactionRecord }) {
   // Transfers, adjustments and card settlements move money between tracked accounts; they are not spending.
   const isMove = record.kind === "transfer" || record.kind === "balance_adjustment" || record.kind === "card_settlement";
   return (
-    <span aria-hidden="true" className={`flex size-10 shrink-0 items-center justify-center rounded-[11px] ${isMove ? "bg-[#272a29] text-[#c4cbc8]" : "bg-[#222b27] text-[#bed8ca]"}`}>
+    <span aria-hidden="true" className={`flex size-10 shrink-0 items-center justify-center rounded-[11px] ${isMove ? "bg-chip-neutral text-chip-neutral-ink" : "bg-chip-sage text-chip-sage-ink"}`}>
       <Icon className="size-[18px]" name={isMove ? "transfer" : "categories"} />
     </span>
   );

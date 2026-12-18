@@ -1,4 +1,6 @@
+import { percentOf } from "../percent.ts";
 import { subtractMoney } from "./presentation.ts";
+import { CALENDAR_DATE_PATTERN, MONTH_START_PATTERN } from "../validation-patterns.ts";
 
 // Pure Monthly summary calculation over the JPY totals of posted income and expense transactions for one month.
 // The totals come from monthly_dashboard_totals (stored per-transaction JPY snapshots). Like Tracked assets, a
@@ -33,8 +35,6 @@ export type MonthlyCashFlowSummary = {
 
 export type UnresolvedRow = { kind: string; currencyCode: string | null; resolved: boolean; occurredAt: string };
 
-const MONTH_START = /^\d{4}-(0[1-9]|1[0-2])-01$/;
-const CALENDAR_DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 
 function figureFor(totals: MonthlyKindJpyTotals): MonthlyFigure {
@@ -42,12 +42,9 @@ function figureFor(totals: MonthlyKindJpyTotals): MonthlyFigure {
   return { amount: totals.resolvedJpyTotal ?? "0", complete: true };
 }
 
-// Income spent = expenses / income, rounded half up to one decimal place.
+// Income spent = expenses / income, two decimals truncated (see percentOf).
 function incomeSpentLabel(expense: string, income: string): string {
-  const expenseMinor = BigInt(expense);
-  const incomeMinor = BigInt(income);
-  const tenths = (expenseMinor * BigInt(1000) + incomeMinor / BigInt(2)) / incomeMinor;
-  return `${tenths / BigInt(10)}.${tenths % BigInt(10)}%`;
+  return `${percentOf(BigInt(expense), BigInt(income)) ?? "0.00"}%`;
 }
 
 export function summarizeMonthlyCashFlow(
@@ -58,10 +55,11 @@ export function summarizeMonthlyCashFlow(
   const expense = figureFor(expenseTotals);
   const missingRateCount = incomeTotals.unresolvedCount + expenseTotals.unresolvedCount;
   const bothComplete = income.complete && expense.complete;
-  const nothingResolved = incomeTotals.resolvedJpyTotal === null && expenseTotals.resolvedJpyTotal === null && missingRateCount > 0;
+  // Net needs both sides. A side with no resolved conversion is unknown, so net is unknown too, never the other side alone.
+  const sideUnknown = income.amount === null || expense.amount === null;
 
   const net: MonthlyFigure = {
-    amount: nothingResolved
+    amount: sideUnknown
       ? null
       : subtractMoney(incomeTotals.resolvedJpyTotal ?? "0", expenseTotals.resolvedJpyTotal ?? "0", "JPY"),
     complete: bothComplete,
@@ -70,8 +68,9 @@ export function summarizeMonthlyCashFlow(
   let incomeSpent: IncomeSpent;
   if (income.complete && income.amount === "0") {
     incomeSpent = { kind: "hidden" };
-  } else if (incomeTotals.resolvedJpyTotal === null || incomeTotals.resolvedJpyTotal === "0") {
-    // No usable income to divide by: income is unresolved, or only zero-value conversions resolved while some are missing.
+  } else if (incomeTotals.resolvedJpyTotal === null || incomeTotals.resolvedJpyTotal === "0" || expense.amount === null) {
+    // Unknown share: no usable income to divide by (income unresolved, or only zero-value conversions resolved while
+    // some are missing), or no expense has converted, so the expense side is unknown and never a 0.00% share.
     incomeSpent = { kind: "unavailable" };
   } else {
     incomeSpent = {
@@ -105,7 +104,7 @@ export function unresolvedCurrencyCodes(rows: readonly UnresolvedRow[], asOf: st
 }
 
 function parseMonthStart(monthStart: string): { year: number; monthIndex: number } {
-  if (!MONTH_START.test(monthStart)) throw new Error("Month start must be the first day of a calendar month.");
+  if (!MONTH_START_PATTERN.test(monthStart)) throw new Error("Month start must be the first day of a calendar month.");
   return { year: Number(monthStart.slice(0, 4)), monthIndex: Number(monthStart.slice(5, 7)) - 1 };
 }
 
@@ -121,7 +120,7 @@ export function monthEndDate(monthStart: string): string {
 
 export function monthDateRange(monthStart: string, today: string): string {
   const { monthIndex, year } = parseMonthStart(monthStart);
-  if (!CALENDAR_DATE.test(today)) throw new Error("Today must be a calendar date.");
+  if (!CALENDAR_DATE_PATTERN.test(today)) throw new Error("Today must be a calendar date.");
   const isCurrentMonth = today.slice(0, 7) === monthStart.slice(0, 7);
   const endDay = isCurrentMonth ? Number(today.slice(8, 10)) : lastDayOfMonth(year, monthIndex);
   return `${SHORT_MONTHS[monthIndex]} 1–${endDay}`;

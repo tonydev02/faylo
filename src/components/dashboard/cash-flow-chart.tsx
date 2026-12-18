@@ -8,14 +8,15 @@ import { dayUnresolvedNote, runningIncompleteNote, type CashFlowDay, type CashFl
 // Daily running income and expenses for the Cash flow card. The SVG is decorative; the focusable group carries the
 // accessible name and keyboard inspection, and the card's details table is the text alternative.
 // A running total that leaves out an unresolved conversion is drawn dashed from its first unresolved day onward,
-// and each unresolved day is a ring at the break in the line.
+// and each unresolved day is a ring at the break in the line. Before any conversion has resolved a total is unknown,
+// so nothing is drawn for it: the line starts at the first resolved amount, never at a zero.
 
 const DEFAULT_WIDTH = 560;
 const HEIGHT = 220;
 const MARGIN = { top: 24, right: 14, bottom: 30, left: 60 };
-const INCOME_COLOR = "#80c7a2";
-const EXPENSE_COLOR = "#dfb49f";
-const FLAG_COLOR = "#e2d2a3";
+const INCOME_COLOR = "var(--color-mint)";
+const EXPENSE_COLOR = "var(--color-peach)";
+const FLAG_COLOR = "var(--color-amber)";
 const TICK_DAYS = [1, 5, 10, 15, 20, 25, 30];
 
 type Kind = "income" | "expense";
@@ -40,7 +41,7 @@ function ReadoutValue({ value }: { value: CashFlowSeriesValue }) {
   const notes = [runningIncompleteNote(value), dayUnresolvedNote(value)].filter((note): note is string => note !== null);
   return (
     <>
-      <Amount>{formatMoney(value.runningJpy, "JPY")}</Amount>
+      {value.runningJpy === null ? <span aria-hidden="true">—</span> : <Amount>{formatMoney(value.runningJpy, "JPY")}</Amount>}
       {notes.map((note) => <span key={note}> · {note}</span>)}
     </>
   );
@@ -77,7 +78,7 @@ export function CashFlowChart({ days, todayIndex, monthName, shortMonth }: CashF
   const plotRight = Math.max(plotLeft + 40, width - MARGIN.right);
   const plotTop = MARGIN.top;
   const plotBottom = HEIGHT - MARGIN.bottom;
-  const largest = Math.max(0, ...days.flatMap((day) => [Number(day.income.runningJpy), Number(day.expense.runningJpy)]));
+  const largest = Math.max(0, ...days.flatMap((day) => [Number(day.income.runningJpy ?? 0), Number(day.expense.runningJpy ?? 0)]));
   const step = niceStep(largest / 4);
   const ceiling = step * 4;
   const x = (index: number) => (lastIndex === 0 ? plotLeft : plotLeft + ((plotRight - plotLeft) * index) / lastIndex);
@@ -91,8 +92,8 @@ export function CashFlowChart({ days, todayIndex, monthName, shortMonth }: CashF
     let incomplete = "";
     for (let index = 1; index < days.length; index += 1) {
       const target = days[index][kind];
-      if (target.dayUnresolvedCount > 0) continue;
       const from = days[index - 1][kind];
+      if (target.dayUnresolvedCount > 0 || target.runningJpy === null || from.runningJpy === null) continue;
       const segment = `M${x(index - 1).toFixed(1)} ${y(Number(from.runningJpy)).toFixed(1)} L${x(index).toFixed(1)} ${y(Number(target.runningJpy)).toFixed(1)} `;
       if (target.runningUnresolvedCount > 0) incomplete += segment;
       else complete += segment;
@@ -100,13 +101,17 @@ export function CashFlowChart({ days, todayIndex, monthName, shortMonth }: CashF
     return { complete: complete.trim(), incomplete: incomplete.trim() };
   };
 
+  // Days with a known running total: the end point is the last of these with no unresolved conversion of its own.
   const lastKnownIndex = (kind: Kind) => {
     for (let index = lastIndex; index >= 0; index -= 1) {
-      if (days[index][kind].dayUnresolvedCount === 0) return index;
+      if (days[index][kind].dayUnresolvedCount === 0 && days[index][kind].runningJpy !== null) return index;
     }
     return null;
   };
-  const unresolvedIndexes = (kind: Kind) => days.flatMap((day, index) => (day[kind].dayUnresolvedCount > 0 ? [index] : []));
+  // A ring marks an unresolved day only where the running total is known; before any resolution there is no point to ring.
+  const unresolvedIndexes = (kind: Kind) => days.flatMap((day, index) => (
+    day[kind].dayUnresolvedCount > 0 && day[kind].runningJpy !== null ? [index] : []
+  ));
 
   const tickIndexes = [
     ...TICK_DAYS.filter((day) => day <= days.length && days.length - day >= 3).map((day) => day - 1),
@@ -168,17 +173,17 @@ export function CashFlowChart({ days, todayIndex, monthName, shortMonth }: CashF
       <svg aria-hidden="true" className="block h-auto max-w-full overflow-visible" focusable="false" height={HEIGHT} viewBox={`0 0 ${width} ${HEIGHT}`} width={width}>
         {yTicks.map((value) => (
           <g key={value}>
-            <line stroke="#383a39" strokeDasharray="3 5" x1={plotLeft} x2={plotRight} y1={y(value)} y2={y(value)} />
-            <text fill="#a3aaa6" fontSize="12" textAnchor="end" x={plotLeft - 8} y={y(value) + 4}>{axisLabel(value)}</text>
+            <line stroke="var(--color-grid)" strokeDasharray="3 5" x1={plotLeft} x2={plotRight} y1={y(value)} y2={y(value)} />
+            <text fill="var(--color-muted)" fontSize="12" textAnchor="end" x={plotLeft - 8} y={y(value) + 4}>{axisLabel(value)}</text>
           </g>
         ))}
-        <line stroke="#4a4d4b" x1={plotLeft} x2={plotRight} y1={plotBottom} y2={plotBottom} />
-        <text fill="#a3aaa6" fontSize="12" textAnchor="end" x={plotLeft - 8} y={plotBottom + 4}>{axisLabel(0)}</text>
+        <line stroke="var(--color-axis)" x1={plotLeft} x2={plotRight} y1={plotBottom} y2={plotBottom} />
+        <text fill="var(--color-muted)" fontSize="12" textAnchor="end" x={plotLeft - 8} y={plotBottom + 4}>{axisLabel(0)}</text>
 
         {todayIndex !== null && (
           <g>
-            <line stroke="#8c948d" strokeDasharray="3 4" x1={x(todayIndex)} x2={x(todayIndex)} y1={plotTop - 6} y2={plotBottom} />
-            <text fill="#c6cbc8" fontSize="12" fontWeight="500" textAnchor={todayIndex === lastIndex ? "end" : "middle"} x={x(todayIndex)} y={plotTop - 10}>Today</text>
+            <line stroke="var(--color-ash)" strokeDasharray="3 4" x1={x(todayIndex)} x2={x(todayIndex)} y1={plotTop - 6} y2={plotBottom} />
+            <text fill="var(--color-mist)" fontSize="12" fontWeight="500" textAnchor={todayIndex === lastIndex ? "end" : "middle"} x={x(todayIndex)} y={plotTop - 10}>Today</text>
           </g>
         )}
 
@@ -191,7 +196,7 @@ export function CashFlowChart({ days, todayIndex, monthName, shortMonth }: CashF
           <circle
             cx={x(index)}
             cy={y(Number(days[index][kind].runningJpy))}
-            fill="#171717"
+            fill="var(--color-surface)"
             key={`${kind}-flag-${index}`}
             r="4.5"
             stroke={FLAG_COLOR}
@@ -199,20 +204,20 @@ export function CashFlowChart({ days, todayIndex, monthName, shortMonth }: CashF
           />
         )))}
 
-        {lastExpense !== null && <circle cx={x(lastExpense)} cy={y(Number(days[lastExpense].expense.runningJpy))} fill={EXPENSE_COLOR} r="4" stroke="#171717" strokeWidth="1.5" />}
-        {lastIncome !== null && <circle cx={x(lastIncome)} cy={y(Number(days[lastIncome].income.runningJpy))} fill={INCOME_COLOR} r="4" stroke="#171717" strokeWidth="1.5" />}
+        {lastExpense !== null && <circle cx={x(lastExpense)} cy={y(Number(days[lastExpense].expense.runningJpy))} fill={EXPENSE_COLOR} r="4" stroke="var(--color-surface)" strokeWidth="1.5" />}
+        {lastIncome !== null && <circle cx={x(lastIncome)} cy={y(Number(days[lastIncome].income.runningJpy))} fill={INCOME_COLOR} r="4" stroke="var(--color-surface)" strokeWidth="1.5" />}
 
         {active !== null && (
           <g>
-            <line stroke="#adbaaf" strokeDasharray="3 4" x1={x(active)} x2={x(active)} y1={plotTop} y2={plotBottom} />
-            {days[active].income.dayUnresolvedCount === 0 && <circle cx={x(active)} cy={y(Number(days[active].income.runningJpy))} fill="#ffffff" r="4" stroke="#171717" strokeWidth="2" />}
-            {days[active].expense.dayUnresolvedCount === 0 && <circle cx={x(active)} cy={y(Number(days[active].expense.runningJpy))} fill="#ffffff" r="4" stroke="#171717" strokeWidth="2" />}
+            <line stroke="var(--color-haze)" strokeDasharray="3 4" x1={x(active)} x2={x(active)} y1={plotTop} y2={plotBottom} />
+            {days[active].income.dayUnresolvedCount === 0 && days[active].income.runningJpy !== null && <circle cx={x(active)} cy={y(Number(days[active].income.runningJpy))} fill="var(--color-white)" r="4" stroke="var(--color-surface)" strokeWidth="2" />}
+            {days[active].expense.dayUnresolvedCount === 0 && days[active].expense.runningJpy !== null && <circle cx={x(active)} cy={y(Number(days[active].expense.runningJpy))} fill="var(--color-white)" r="4" stroke="var(--color-surface)" strokeWidth="2" />}
           </g>
         )}
 
         {tickIndexes.map((index, position) => (
           <text
-            fill="#a3aaa6"
+            fill="var(--color-muted)"
             fontSize="12"
             key={index}
             textAnchor={position === 0 ? "start" : index === lastIndex ? "end" : "middle"}
@@ -227,12 +232,12 @@ export function CashFlowChart({ days, todayIndex, monthName, shortMonth }: CashF
       <div aria-live="polite">
         {inspected !== null && (
           <div
-            className="pointer-events-none absolute top-0 z-10 w-[240px] max-w-[70%] rounded-[10px] border border-[#414843] bg-[#101211] px-3 py-2 text-[12px] leading-5 text-ink shadow-[0_6px_20px_#0003]"
+            className="pointer-events-none absolute top-0 z-10 w-[240px] max-w-[70%] rounded-[10px] border border-tooltip-border bg-tooltip px-3 py-2 text-[12px] leading-5 text-ink shadow-[0_6px_20px_#0003]"
             style={{ left: inspectedRight ? inspectedLeft - 12 : inspectedLeft + 12, transform: inspectedRight ? "translateX(-100%)" : undefined }}
           >
             <p className="font-medium">{shortMonth} {inspected.day}{inspected.isToday ? " · today" : ""}</p>
             <p><span className="text-mint">Income to date</span> <ReadoutValue value={inspected.income} /></p>
-            <p><span className="text-[#dfb49f]">Expenses to date</span> <ReadoutValue value={inspected.expense} /></p>
+            <p><span className="text-peach">Expenses to date</span> <ReadoutValue value={inspected.expense} /></p>
           </div>
         )}
       </div>

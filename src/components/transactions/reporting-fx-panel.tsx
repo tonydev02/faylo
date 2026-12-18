@@ -128,7 +128,7 @@ export function ReportingFxPanel({
           <input name="returnTo" type="hidden" value={returnTo} />
           <input name="returnScrollTop" type="hidden" value="0" />
           <input name="transactionId" type="hidden" value={transactionId} />
-          <button className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border bg-raised px-4 text-[13px] font-medium text-ink transition-colors hover:bg-[#282828]" type="submit">
+          <button className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border bg-raised px-4 text-[13px] font-medium text-ink transition-colors hover:bg-raised-hover" type="submit">
             Retry historical lookup
           </button>
         </form>
@@ -160,7 +160,7 @@ export function ReportingFxPanel({
             </div>
             {preview !== null && <p aria-live="polite" className="rounded-xl border border-border bg-canvas/70 p-3 text-[13px] text-muted sm:col-span-2">Preview · {amount} {currencyCode} × {rate} = <span className="font-semibold text-ink">{formatMoney(preview, "JPY")}</span> JPY, rounded per transaction</p>}
             {state.message && <p className="account-form-message sm:col-span-2" role="alert">{state.message}</p>}
-            <button className="inline-flex min-h-12 items-center justify-center rounded-xl bg-mint px-5 text-[13px] font-semibold text-canvas transition-colors hover:bg-[#a0d8b8] disabled:cursor-wait disabled:opacity-60 sm:col-span-2 sm:justify-self-start" disabled={pending} type="submit">
+            <button className="inline-flex min-h-12 items-center justify-center rounded-xl bg-mint px-5 text-[13px] font-semibold text-canvas transition-colors hover:bg-mint-hover disabled:cursor-wait disabled:opacity-60 sm:col-span-2 sm:justify-self-start" disabled={pending} type="submit">
               {pending ? "Saving FX revision…" : "Save manual reporting rate"}
             </button>
           </form>

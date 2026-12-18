@@ -1,5 +1,7 @@
-import { addMoney } from "../dashboard/presentation.ts";
+import { addMoney } from "../money.ts";
+import { percentOf } from "../percent.ts";
 import { multiplyDecimalAndRoundToInteger } from "../transactions/fx-decimal.ts";
+import { CALENDAR_DATE_PATTERN, CURRENCY_CODE_PATTERN } from "../validation-patterns.ts";
 
 // Pure Tracked Assets conversion (R1.2, #68). Reused by the Accounts table (#69) and the line (#70).
 // Balances and rates are exact decimal strings. Each account is rounded to whole yen (ties away from zero)
@@ -17,6 +19,13 @@ export type TrackedAssetAccount = {
   status: "active" | "archived";
   includeInAssets: boolean;
 };
+
+// The one rule for which accounts Tracked Assets counts: active bank or cash accounts marked for inclusion.
+// Investments show as contributions and never count. The SQL account filter in
+// supabase/migrations/20261218090000_tracked_asset_daily_balances.sql must stay in step with this predicate.
+export function isTrackedAssetAccount(account: Pick<TrackedAssetAccount, "status" | "includeInAssets" | "accountKind">): boolean {
+  return account.status === "active" && account.includeInAssets && account.accountKind !== "investment";
+}
 
 export type TrackedAssetRateInput = {
   currencyCode: string;
@@ -42,7 +51,7 @@ export type TrackedAssetAccountView = {
   nativeBalance: string | null;
   // Whole-yen value, null when the rate or the balance is missing. Never shown as zero.
   jpyValue: string | null;
-  // One-decimal percent of the converted total, null when not converted.
+  // Two-decimal percent of the converted total (truncated), null when not converted.
   sharePercent: string | null;
   rate: TrackedAssetRate | null;
   status: TrackedAssetAccountStatus;
@@ -69,8 +78,6 @@ type IncludedAccount = TrackedAssetAccount & { accountKind: "bank" | "cash" };
 type Converted = { account: IncludedAccount; value: bigint; rate: TrackedAssetRate };
 
 const JPY = "JPY";
-const CURRENCY_PATTERN = /^[A-Z]{3}$/;
-const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 export function daysBetween(earlier: string, later: string): number {
   const start = Date.parse(`${earlier}T00:00:00Z`);
@@ -84,18 +91,6 @@ export function isRateStale(effectiveOn: string, today: string): boolean {
   return daysBetween(effectiveOn, today) > STALE_AFTER_DAYS;
 }
 
-// Percent of total with the given decimals, rounded half away from zero. Null when the total is zero.
-export function sharePercent(value: bigint, total: bigint, decimals = 1): string | null {
-  if (total === BigInt(0)) return null;
-  const negative = (value < BigInt(0)) !== (total < BigInt(0));
-  const numerator = (value < BigInt(0) ? -value : value) * BigInt(100) * BigInt(10) ** BigInt(decimals);
-  const denominator = total < BigInt(0) ? -total : total;
-  let scaled = numerator / denominator;
-  if ((numerator % denominator) * BigInt(2) >= denominator) scaled += BigInt(1);
-  const digits = scaled.toString().padStart(decimals + 1, "0");
-  const label = decimals === 0 ? digits : `${digits.slice(0, -decimals)}.${digits.slice(-decimals)}`;
-  return negative && scaled !== BigInt(0) ? `-${label}` : label;
-}
 
 function compareConverted(left: Converted, right: Converted): number {
   if (left.value !== right.value) return left.value > right.value ? -1 : 1;
@@ -108,11 +103,11 @@ export function convertTrackedAssets(input: {
   rates: readonly TrackedAssetRateInput[];
   today: string;
 }): TrackedAssetsView {
-  if (!DATE_PATTERN.test(input.today)) throw new RangeError("Tracked Assets need an owner-local date.");
+  if (!CALENDAR_DATE_PATTERN.test(input.today)) throw new RangeError("Tracked Assets need an owner-local date.");
 
   const rateByCurrency = new Map<string, TrackedAssetRate>();
   for (const rate of input.rates) {
-    if (!CURRENCY_PATTERN.test(rate.currencyCode) || rate.currencyCode === JPY) continue;
+    if (!CURRENCY_CODE_PATTERN.test(rate.currencyCode) || rate.currencyCode === JPY) continue;
     rateByCurrency.set(rate.currencyCode, {
       currencyCode: rate.currencyCode,
       rate: rate.rate,
@@ -122,8 +117,7 @@ export function convertTrackedAssets(input: {
   }
 
   const included = input.accounts.filter(
-    (account): account is IncludedAccount =>
-      account.status === "active" && account.includeInAssets && account.accountKind !== "investment",
+    (account): account is IncludedAccount => isTrackedAssetAccount(account),
   );
 
   const converted: Converted[] = [];
@@ -154,7 +148,7 @@ export function convertTrackedAssets(input: {
         currencyCode: account.currencyCode,
         nativeBalance: account.balance,
         jpyValue: entry.value.toString(),
-        sharePercent: sharePercent(entry.value, total),
+        sharePercent: percentOf(entry.value, total),
         rate: entry.rate,
         status: "converted",
       };
@@ -198,10 +192,11 @@ export function convertTrackedAssets(input: {
     };
   });
 
-  const rateByUsed = new Map<string, TrackedAssetRate>();
+  // Foreign-currency rates that converted at least one included account, keyed by currency, for the rate footer.
+  const usedForeignRates = new Map<string, TrackedAssetRate>();
   // JPY accounts use an identity rate, which is not a foreign rate to show in the footer.
-  for (const entry of converted) if (entry.rate.currencyCode !== JPY) rateByUsed.set(entry.rate.currencyCode, entry.rate);
-  const rates = [...rateByUsed.values()].sort((left, right) => left.currencyCode.localeCompare(right.currencyCode));
+  for (const entry of converted) if (entry.rate.currencyCode !== JPY) usedForeignRates.set(entry.rate.currencyCode, entry.rate);
+  const rates = [...usedForeignRates.values()].sort((left, right) => left.currencyCode.localeCompare(right.currencyCode));
 
   const positive = converted.filter((entry) => entry.value > BigInt(0)).sort(compareConverted);
   const top = positive.slice(0, ALLOCATION_TOP_COUNT);
@@ -211,7 +206,7 @@ export function convertTrackedAssets(input: {
     id: entry.account.id,
     name: entry.account.name,
     jpyValue: entry.value.toString(),
-    sharePercent: sharePercent(entry.value, total) ?? "0.0",
+    sharePercent: percentOf(entry.value, total) ?? "0.00",
   }));
   if (rest.length > 0) {
     const restValue = rest.reduce((sum, entry) => sum + entry.value, BigInt(0));
@@ -219,7 +214,7 @@ export function convertTrackedAssets(input: {
       kind: "other",
       accountCount: rest.length,
       jpyValue: restValue.toString(),
-      sharePercent: sharePercent(restValue, total) ?? "0.0",
+      sharePercent: percentOf(restValue, total) ?? "0.00",
     });
   }
 

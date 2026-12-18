@@ -4,10 +4,9 @@ import { createSupabaseServerClient } from "@/lib/auth/server";
 import type { DailyCashFlowRow } from "@/lib/dashboard/cash-flow";
 import { unresolvedCurrencyCodes, type UnresolvedRow } from "@/lib/dashboard/monthly-summary";
 import { listTransactions } from "@/lib/transactions/repository";
+import { CALENDAR_DATE_PATTERN, MONTH_START_PATTERN } from "@/lib/validation-patterns";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const MONTH_START_PATTERN = /^\d{4}-(0[1-9]|1[0-2])-01$/;
-const CALENDAR_DATE_PATTERN = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const DECIMAL_PATTERN = /^(0|[1-9][0-9]*)(?:\.[0-9]+)?$/;
 const INTEGER_PATTERN = /^(0|[1-9][0-9]*)$/;
 const TRANSACTION_KINDS: Record<"income" | "expense", true> = { income: true, expense: true };

@@ -43,7 +43,7 @@ test("spending donut shows the top 5 categories by resolved JPY and groups the r
   assert.equal(breakdown.slices.at(-1).categoryCount, 2);
 });
 
-test("largest category percentage uses the total resolved JPY spending, matching the mockup's Travel 32.8%", () => {
+test("largest category percentage uses the total resolved JPY spending, two decimals as in the mockup's Travel 32.8%", () => {
   const breakdown = buildSpendingBreakdown([
     row("b", "Travel", { resolvedJpyTotal: "185000" }),
     row("a", "Housing", { resolvedJpyTotal: "132000" }),
@@ -52,7 +52,7 @@ test("largest category percentage uses the total resolved JPY spending, matching
     row("d", "Transport", { resolvedJpyTotal: "38800" }),
   ]);
   assert.equal(breakdown.totalJpy, "563460");
-  assert.deepEqual(breakdown.largest, { label: "Travel", jpy: "185000", percent: 32.83, incomplete: false });
+  assert.deepEqual(breakdown.largest, { label: "Travel", jpy: "185000", percent: "32.83", incomplete: false });
   assert.equal(breakdown.incomplete, false);
 });
 
@@ -105,18 +105,39 @@ test("budget progress shows the three budgets with the highest share used, with 
   assert.equal(ranking.incompleteCount, 0);
 });
 
-test("an incomplete budget is not ranked as definitive: complete budgets come first and it is counted for the footnote", () => {
+test("an incomplete budget ranks by its converted lower bound alongside complete budgets and is still marked incomplete", () => {
   const ranking = buildBudgetRanking([
     budgeted("h", "Housing", "100000", "900000", { resolvedTransactionCount: 2, unresolvedTransactionCount: 1, includedTransactionCount: 3 }),
     budgeted("g", "Groceries", "90000", "84320"),
     budgeted("t", "Transport", "70000", "38800"),
     budgeted("d", "Dining", "100000", "50000"),
   ]);
-  assert.deepEqual(ranking.items.map((item) => item.label), ["Groceries", "Transport", "Dining"]);
+  assert.deepEqual(ranking.items.map((item) => item.label), ["Housing", "Groceries", "Transport"]);
+  assert.equal(ranking.items[0].progress.status, "incomplete");
   assert.equal(ranking.incompleteCount, 1);
   assert.equal(ranking.unresolvedTransactionCount, 1);
   const incomplete = buildBudgetRanking([budgeted("h", "Housing", "100000", "900000", { resolvedTransactionCount: 2, unresolvedTransactionCount: 1, includedTransactionCount: 3 })]);
   assert.equal(incomplete.items[0].progress.status, "incomplete");
+});
+
+test("an incomplete budget at 120% of its limit on converted spending outranks a complete budget at 10%", () => {
+  const ranking = buildBudgetRanking([
+    budgeted("d", "Dining", "100000", "10000"),
+    budgeted("h", "Housing", "100000", "120000", { resolvedTransactionCount: 1, unresolvedTransactionCount: 1, includedTransactionCount: 2 }),
+  ]);
+  assert.deepEqual(ranking.items.map((item) => item.label), ["Housing", "Dining"]);
+  assert.equal(ranking.items[0].progress.status, "incomplete");
+  assert.equal(ranking.items[1].progress.status, "complete");
+  assert.equal(ranking.incompleteCount, 1);
+});
+
+test("an incomplete budget with no resolved spending is unknown and ranks after every known share", () => {
+  const ranking = buildBudgetRanking([
+    budgeted("u", "Unknown", "50000", null, { resolvedTransactionCount: 0, unresolvedTransactionCount: 1, includedTransactionCount: 1 }),
+    budgeted("d", "Dining", "100000", "10000"),
+    budgeted("t", "Transport", "70000", "38800"),
+  ]);
+  assert.deepEqual(ranking.items.map((item) => item.label), ["Transport", "Dining", "Unknown"]);
 });
 
 test("no budgets gives an empty ranking", () => {
@@ -176,17 +197,17 @@ test("a budget with no converted spending is unknown and ranks after budgets wit
     budgeted("h", "Housing", "100000", "900000", { resolvedTransactionCount: 2, unresolvedTransactionCount: 1, includedTransactionCount: 3 }),
     budgeted("u", "Unconverted", "100000", null, { resolvedTransactionCount: 0, unresolvedTransactionCount: 2, includedTransactionCount: 2 }),
   ]);
-  assert.deepEqual(ranking.items.map((item) => item.label), ["Groceries", "Housing", "Unconverted"]);
+  assert.deepEqual(ranking.items.map((item) => item.label), ["Housing", "Groceries", "Unconverted"]);
   assert.equal(ranking.items[2].progress.status, "incomplete");
   assert.equal(ranking.items[2].progress.resolvedJpyTotal, null);
 });
 
-test("the one-decimal share truncates the hundredths from calculateBudgetProgress instead of rounding", () => {
+test("the two-decimal budget share truncates the hundredths from calculateBudgetProgress instead of rounding", () => {
   const share = (spent, limit) => budgetShareText(calculateBudgetProgress({
     limitJpy: limit, resolvedJpyTotal: spent, resolvedTransactionCount: 1, unresolvedTransactionCount: 0, includedTransactionCount: 1,
   }));
-  assert.equal(share("99960", "100000"), "99.9");
-  assert.equal(share("138000", "140000"), "98.5");
+  assert.equal(share("99960", "100000"), "99.96");
+  assert.equal(share("138000", "140000"), "98.57");
   assert.equal(share("0", "0"), null);
   assert.equal(budgetShareText(calculateBudgetProgress({ limitJpy: "5000", resolvedJpyTotal: null, resolvedTransactionCount: 0, unresolvedTransactionCount: 1, includedTransactionCount: 1 })), null);
 });

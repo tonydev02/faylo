@@ -19,7 +19,7 @@ function signedPercent(percent: string): string {
 function ChangeLine({ line }: { line: TrackedAssetLine }) {
   if (line.change === null) return null;
   const { jpy, percent } = line.change;
-  const tone = jpy.startsWith("-") ? "text-[#dfb49f]" : jpy === "0" ? "text-muted" : "text-mint";
+  const tone = jpy.startsWith("-") ? "text-peach" : jpy === "0" ? "text-muted" : "text-mint";
   return (
     <p className={`mt-1 text-[15px] font-medium tabular-nums ${tone}`}>
       <Amount>{formatSignedAmount(jpy, "JPY")}</Amount>
@@ -48,7 +48,7 @@ export function TrackedAssetsWindows({ title, lines, exclusions, total, notes, a
           {WINDOW_DAYS.map((days) => (
             <button
               aria-pressed={line.days === days}
-              className={`h-8 min-w-10 rounded-[8px] px-2 text-[12px] font-medium ${line.days === days ? "bg-surface text-ink" : "text-muted hover:text-ink"}`}
+              className={`h-11 min-w-10 rounded-[8px] sm:h-8 px-2 text-[12px] font-medium ${line.days === days ? "bg-surface text-ink" : "text-muted hover:text-ink"}`}
               key={days}
               onClick={() => setWindowDays(days)}
               type="button"

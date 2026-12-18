@@ -10,8 +10,8 @@ import { allocationBarWidths, type AllocationSegment, type TrackedAssetsView } f
 const CARD = "flex h-full min-w-0 flex-col rounded-[12px] border border-border bg-surface p-4 sm:p-6";
 const TITLE = "text-[19px] font-semibold leading-tight tracking-[-0.025em] text-ink";
 // Allocation colours from the Faylo-Polished mockup.
-const SEGMENT_COLORS = ["#81c6a3", "#448669", "#dfb49f"];
-const OTHER_COLOR = "#909e98";
+const SEGMENT_COLORS = ["var(--color-mint-soft)", "var(--color-pine)", "var(--color-peach)"];
+const OTHER_COLOR = "var(--color-slate)";
 
 function segmentColor(index: number, segment: AllocationSegment): string {
   return segment.kind === "other" ? OTHER_COLOR : SEGMENT_COLORS[index] ?? OTHER_COLOR;
@@ -23,7 +23,7 @@ function segmentName(segment: AllocationSegment): string {
 
 function ExclusionLine({ view }: { view: TrackedAssetsView }) {
   return (
-    <p className="mt-2 text-[12px] leading-5 text-[#e2d2a3]">
+    <p className="mt-2 text-[12px] leading-5 text-amber">
       Excludes{" "}
       {view.exclusions.map((exclusion, index) => (
         <span key={exclusion.currencyCode}>
@@ -36,13 +36,16 @@ function ExclusionLine({ view }: { view: TrackedAssetsView }) {
   );
 }
 
-function RateNotes({ view }: { view: TrackedAssetsView }) {
-  const stale = view.rates.filter((rate) => rate.stale);
-  if (stale.length === 0) return null;
+// Longer explanations sit behind one Details control (design-system.md); the footer and Rate details carry the stale marker.
+function NoteDetails({ notes }: { notes: string[] }) {
+  if (notes.length === 0) return null;
   return (
-    <p className="mt-2 text-[12px] leading-5 text-[#e2d2a3]">
-      Stale rate: {stale.map((rate) => `${rate.currencyCode} from ${formatTransactionDate(rate.effectiveOn)}`).join(", ")}. Still used; more than 7 days old.
-    </p>
+    <details className="mt-2 text-[12px] leading-5 text-muted">
+      <summary className="inline-flex min-h-11 cursor-pointer items-center font-medium text-mint underline underline-offset-4">Details</summary>
+      <div className="mt-1 grid gap-1">
+        {notes.map((note) => <p key={note}>{note}</p>)}
+      </div>
+    </details>
   );
 }
 
@@ -84,15 +87,17 @@ export function TrackedAssetsCard({ view, lines }: { view: TrackedAssetsView | n
         <span className="text-[12px] font-medium text-muted">JPY</span>
       </p>
     );
+    const chartAvailable = hasTotal && lines !== null && lines.length > 0;
+    const detailNotes = [
+      ...(view.unavailableBalanceCount > 0
+        ? [`${view.unavailableBalanceCount} included ${view.unavailableBalanceCount === 1 ? "balance is" : "balances are"} unavailable; totals omit ${view.unavailableBalanceCount === 1 ? "it" : "them"}.`]
+        : []),
+      ...(chartAvailable ? [] : [hasTotal ? "Balance history is unavailable." : "Line not shown: no included balance has a rate yet."]),
+    ];
     const notes = (
       <>
         {view.isPartial && <ExclusionLine view={view} />}
-        <RateNotes view={view} />
-        {view.unavailableBalanceCount > 0 && (
-          <p className="mt-2 text-[12px] leading-5 text-muted">
-            {view.unavailableBalanceCount} included {view.unavailableBalanceCount === 1 ? "balance is" : "balances are"} unavailable; totals omit {view.unavailableBalanceCount === 1 ? "it" : "them"}.
-          </p>
-        )}
+        <NoteDetails notes={detailNotes} />
       </>
     );
     const allocation = view.allocation.length > 0 ? (
@@ -122,16 +127,13 @@ export function TrackedAssetsCard({ view, lines }: { view: TrackedAssetsView | n
       </>
     ) : null;
 
-    body = hasTotal && lines !== null && lines.length > 0
+    body = chartAvailable
       ? <TrackedAssetsWindows allocation={allocation} exclusions={view.exclusions} lines={lines} notes={notes} title={title} total={total} />
       : (
         <>
           <div className="flex items-start justify-between gap-3">{title}</div>
           {total}
           {notes}
-          <p className="mt-4 text-[12px] leading-5 text-muted">
-            {hasTotal ? "Balance history is unavailable." : "Line not shown: no included balance has a rate yet."}
-          </p>
           {allocation}
         </>
       );

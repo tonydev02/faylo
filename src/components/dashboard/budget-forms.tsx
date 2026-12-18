@@ -59,7 +59,7 @@ export function AddBudgetForm({
         <label className="account-field-label" htmlFor="new-budget-limit">Monthly limit · JPY</label>
         <input className="account-field-control" id="new-budget-limit" min="0" name="limitJpy" onChange={(event) => setLimitJpy(event.target.value)} placeholder="e.g. 30000" step="1" type="number" value={limitJpy} />
       </div>
-      <button className="inline-flex min-h-12 items-center justify-center rounded-xl bg-mint px-4 text-[13px] font-semibold text-canvas transition-colors hover:bg-[#a0d8b8] disabled:cursor-wait disabled:opacity-60" disabled={pending} name="intent" type="submit" value="save">{pending ? "Saving…" : "Add budget"}</button>
+      <button className="inline-flex min-h-12 items-center justify-center rounded-xl bg-mint px-4 text-[13px] font-semibold text-canvas transition-colors hover:bg-mint-hover disabled:cursor-wait disabled:opacity-60" disabled={pending} name="intent" type="submit" value="save">{pending ? "Saving…" : "Add budget"}</button>
       <div className="sm:col-span-3"><ActionMessage state={state} /></div>
     </form>
   );
@@ -90,7 +90,7 @@ export function BudgetEditor({
         <label className="account-field-label" htmlFor={inputId}>Monthly limit · JPY</label>
         <input aria-label={`${categoryName} monthly limit in JPY`} className="account-field-control" disabled={!editable || pending} id={inputId} min="0" name="limitJpy" onChange={(event) => setLimit(event.target.value)} step="1" type="number" value={limit} />
       </div>
-      <button className="inline-flex min-h-11 items-center justify-center rounded-xl bg-mint px-4 text-[12px] font-semibold text-canvas transition-colors hover:bg-[#a0d8b8] disabled:cursor-not-allowed disabled:opacity-50" disabled={!editable || pending} name="intent" type="submit" value="save">{pending ? "Saving…" : "Save"}</button>
+      <button className="inline-flex min-h-11 items-center justify-center rounded-xl bg-mint px-4 text-[12px] font-semibold text-canvas transition-colors hover:bg-mint-hover disabled:cursor-not-allowed disabled:opacity-50" disabled={!editable || pending} name="intent" type="submit" value="save">{pending ? "Saving…" : "Save"}</button>
       <button className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border px-4 text-[12px] font-medium text-muted transition-colors hover:bg-raised disabled:cursor-wait disabled:opacity-60" disabled={pending} formNoValidate name="intent" type="submit" value="remove">Remove</button>
       <div className="sm:col-span-3"><ActionMessage state={state} /></div>
     </form>

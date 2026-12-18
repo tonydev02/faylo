@@ -19,12 +19,12 @@ test("a complete month gives net cash flow and income spent % from resolved JPY 
   assert.deepEqual(summary.income, { amount: "425000", complete: true });
   assert.deepEqual(summary.expense, { amount: "563460", complete: true });
   assert.deepEqual(summary.net, { amount: "-138460", complete: true });
-  assert.deepEqual(summary.incomeSpent, { kind: "percent", label: "132.6%", complete: true });
+  assert.deepEqual(summary.incomeSpent, { kind: "percent", label: "132.57%", complete: true });
 });
 
-test("income spent % rounds half up to one decimal", () => {
-  assert.deepEqual(summarizeMonthlyCashFlow(complete("3", 1), complete("1", 1)).incomeSpent, { kind: "percent", label: "33.3%", complete: true });
-  assert.deepEqual(summarizeMonthlyCashFlow(complete("3", 1), complete("2", 1)).incomeSpent, { kind: "percent", label: "66.7%", complete: true });
+test("income spent % shows two decimals, truncated (owner decision: no rounding)", () => {
+  assert.deepEqual(summarizeMonthlyCashFlow(complete("3", 1), complete("1", 1)).incomeSpent, { kind: "percent", label: "33.33%", complete: true });
+  assert.deepEqual(summarizeMonthlyCashFlow(complete("3", 1), complete("2", 1)).incomeSpent, { kind: "percent", label: "66.66%", complete: true });
 });
 
 test("income spent % is hidden only when income is complete and zero, including zero-yen income", () => {
@@ -47,15 +47,14 @@ test("a missing expense conversion keeps resolved subtotals, flags net and incom
   assert.equal(summary.missingRateCount, 2);
   assert.deepEqual(summary.expense, { amount: "1000", complete: false });
   assert.deepEqual(summary.net, { amount: "424000", complete: false });
-  assert.deepEqual(summary.incomeSpent, { kind: "percent", label: "0.2%", complete: false });
+  assert.deepEqual(summary.incomeSpent, { kind: "percent", label: "0.23%", complete: false });
 });
 
 test("a missing income conversion shows no income spent % until some income resolves", () => {
   const nothingResolved = summarizeMonthlyCashFlow({ resolvedJpyTotal: null, includedCount: 1, unresolvedCount: 1 }, complete("1200", 1));
   assert.deepEqual(nothingResolved.income, { amount: null, complete: false });
   assert.equal(nothingResolved.incomeSpent.kind, "unavailable");
-  assert.equal(nothingResolved.net.amount, "-1200");
-  assert.equal(nothingResolved.net.complete, false);
+  assert.deepEqual(nothingResolved.net, { amount: null, complete: false }, "net is unknown when the income side is fully unknown, never the bare expense");
 
   const resolvedZero = summarizeMonthlyCashFlow({ resolvedJpyTotal: "0", includedCount: 2, unresolvedCount: 1 }, complete("1200", 1));
   assert.equal(resolvedZero.incomeSpent.kind, "unavailable");
@@ -137,4 +136,18 @@ test("month options run newest first for twelve months and always include the se
   assert.equal(options[11], "2026-01-01");
   assert.deepEqual(monthOptions("2026-12-01", "2010-01-01").slice(-1), ["2010-01-01"]);
   assert.equal(monthOptions("2026-12-01", "2010-01-01").length, 13);
+});
+
+test("net is unknown whenever either side is fully unknown, and a partial side keeps a partial net", () => {
+  const unknownExpense = summarizeMonthlyCashFlow(complete("425000", 1), { resolvedJpyTotal: null, includedCount: 1, unresolvedCount: 1 });
+  assert.deepEqual(unknownExpense.net, { amount: null, complete: false });
+
+  const partialExpense = summarizeMonthlyCashFlow(complete("425000", 1), { resolvedJpyTotal: "1000", includedCount: 2, unresolvedCount: 1 });
+  assert.deepEqual(partialExpense.net, { amount: "424000", complete: false });
+});
+
+test("income spent is unavailable when no expense has converted, never 0.00%", () => {
+  const summary = summarizeMonthlyCashFlow(complete("425000", 1), { resolvedJpyTotal: null, includedCount: 1, unresolvedCount: 1 });
+  assert.deepEqual(summary.expense, { amount: null, complete: false });
+  assert.deepEqual(summary.incomeSpent, { kind: "unavailable" }, "a fully unknown expense side is unknown, not a zero share");
 });

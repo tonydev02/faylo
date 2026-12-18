@@ -1,7 +1,8 @@
-import { sharePercent, type TrackedAssetAccountStatus, type TrackedAssetsView } from "./conversion.ts";
+import { percentOf } from "../percent.ts";
+import type { TrackedAssetAccountStatus, TrackedAssetsView } from "./conversion.ts";
 
 // Bank and Cash groups for the Dashboard Accounts table (R1.2, #69). Every number is read from the Tracked Assets view
-// (#68) or derived with its sharePercent, so the table cannot drift from the Tracked assets card.
+// (#68) or derived with percentOf, so the table cannot drift from the Tracked assets card.
 
 export type AccountTableRow = {
   id: string;
@@ -63,7 +64,7 @@ export function buildAccountTableGroups(view: TrackedAssetsView): AccountTableGr
         excludedCount: group.accountCount - group.convertedCount,
         currencies: [...new Set(rows.map((row) => row.currencyCode))].sort(),
         jpyValue,
-        sharePercent: jpyValue !== null && total !== null ? sharePercent(BigInt(jpyValue), BigInt(total)) : null,
+        sharePercent: jpyValue !== null && total !== null ? percentOf(BigInt(jpyValue), BigInt(total)) : null,
         rows,
       };
     });

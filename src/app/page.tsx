@@ -8,7 +8,7 @@ import { requireOwner } from "@/lib/auth/server";
 import { dateInTimezone } from "@/lib/transactions/presentation";
 import { getUserTimezone, listTransactionSetup, listTransactions, type TransactionFilters } from "@/lib/transactions/repository";
 import { tokyoDateToday } from "@/lib/transactions/fx-types";
-import { convertTrackedAssets } from "@/lib/tracked-assets/conversion.ts";
+import { convertTrackedAssets, isTrackedAssetAccount } from "@/lib/tracked-assets/conversion.ts";
 import { buildTrackedAssetLine, TRACKED_ASSET_LINE_WINDOWS } from "@/lib/tracked-assets/balance-line.ts";
 import { loadTrackedAssetDailyBalances } from "@/lib/tracked-assets/balance-history";
 import { loadTrackedAssetRates } from "@/lib/tracked-assets/rate-refresh";
@@ -34,7 +34,7 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
   const setupPromise = listTransactionSetup(owner.id);
   const trackedRatesPromise = setupPromise.then((setup) => setup.ok ? loadTrackedAssetRates({
     currencyCodes: setup.value.accounts
-      .filter((account) => account.status === "active" && account.includeInAssets && account.accountKind !== "investment")
+      .filter(isTrackedAssetAccount)
       .map((account) => account.currencyCode),
     today,
     timezone,
@@ -53,11 +53,14 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
 
   const trackedAccounts = setupResult.ok ? setupResult.value.accounts : null;
   const trackedAssets = trackedAccounts === null ? null : convertTrackedAssets({ accounts: trackedAccounts, rates: trackedRates, today });
+  // Accounts the card total leaves out are left out of the line too, so the line's last day agrees with the total.
+  const trackedExcludedIds = trackedAssets === null ? [] : trackedAssets.accounts.filter((account) => account.status !== "converted").map((account) => account.id);
   const trackedLines = trackedHistory === null ? null : TRACKED_ASSET_LINE_WINDOWS.map((days) => buildTrackedAssetLine({
     rows: trackedHistory,
     rates: trackedRates,
     today,
     days,
+    excludedAccountIds: trackedExcludedIds,
   }));
 
   // Names of unresolved currencies are only needed when the month has an unresolved conversion.

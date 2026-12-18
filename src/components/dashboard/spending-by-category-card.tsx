@@ -1,20 +1,21 @@
 import Link from "next/link";
 import { formatMoney } from "@/lib/accounts/money";
 import { Amount } from "@/components/dashboard/amount-visibility";
-import { buildSpendingBreakdown, compactJpy, type SpendingBreakdown, type SpendingSlice } from "@/lib/dashboard/month-cards";
+import { buildSpendingBreakdown, type SpendingBreakdown, type SpendingSlice } from "@/lib/dashboard/month-cards";
+import { compactJpy } from "@/lib/dashboard/presentation";
 import type { MonthlyCategorySpending } from "@/lib/dashboard/repository";
 import { CARD, EMPTY_BOX, TITLE, monthTag } from "@/components/dashboard/card-chrome";
 
-const SLICE_COLORS = ["#80c7a2", "#418469", "#dfb49f", "#b4c7bb", "#e2d2a3"];
-const OTHER_COLOR = "#68746e";
-const TRACK_COLOR = "#262826";
+const SLICE_COLORS = ["var(--color-mint)", "var(--color-moss)", "var(--color-peach)", "var(--color-sage)", "var(--color-amber)"];
+const OTHER_COLOR = "var(--color-stone)";
+const TRACK_COLOR = "var(--color-track)";
 
 function sliceColor(index: number, slice: SpendingSlice): string {
   return slice.key === "other" ? OTHER_COLOR : SLICE_COLORS[index] ?? OTHER_COLOR;
 }
 
-function percentText(percent: number): string {
-  return `${percent.toFixed(1)}%`;
+function percentText(percent: string): string {
+  return `${percent}%`;
 }
 
 function Donut({ breakdown }: { breakdown: SpendingBreakdown }) {
@@ -81,7 +82,7 @@ export function SpendingByCategoryCard({
                     <span aria-hidden="true" className="size-[9px] shrink-0 rounded-[3px]" style={{ backgroundColor: sliceColor(index, slice) }} />
                     <span className="min-w-0">
                       <span className="block break-words text-ink">{slice.label}</span>
-                      {slice.incomplete && <span className="block text-[11px] text-[#e6b6a1]">Incomplete · rate missing</span>}
+                      {slice.incomplete && <span className="block text-[11px] text-clay">Incomplete · rate missing</span>}
                       {slice.categoryCount > 1 && <span className="block text-[11px] text-muted">{slice.categoryCount} categories</span>}
                     </span>
                   </span>
