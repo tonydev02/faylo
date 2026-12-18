@@ -13,6 +13,12 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000). The app connects to Supabase for approved-owner authentication, accounts, and transaction history. Configure local credentials in `.env.local` and follow the [authentication guide](docs/authentication.md); apply migrations and run database checks as described in [database documentation](docs/database.md). Do not point local commands at the hosted Faylo project.
 
+## Reviewing on other devices (Tailscale)
+
+To open the dev server through a tailnet hostname, such as `your-machine.your-tailnet.ts.net`, on a phone or another laptop, set `FAYLO_ALLOWED_DEV_ORIGINS` in `.env.local` to that hostname, then restart `npm run dev`. Use the hostname only: no `https://`, port, or path. Separate several hostnames with commas; `*` and `**` wildcards work as described in the [Next.js allowedDevOrigins reference](https://nextjs.org/docs/app/api-reference/config/next-config-js/allowedDevOrigins). Without it, Next blocks the dev assets and hot-reload socket for that hostname, so the page renders but its controls do not respond. Leave the variable unset on localhost.
+
+This setting affects `next dev` only. Day-to-day review runs `next dev` with hot reload. Production builds (`npm run build && npm start`) are reserved for release validation and milestone acceptance testing.
+
 ## Checks
 
 ```bash
