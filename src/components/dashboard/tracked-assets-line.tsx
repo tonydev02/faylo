@@ -126,7 +126,7 @@ export function TrackedAssetsLine({ line, exclusions }: { line: TrackedAssetLine
         role="group"
         tabIndex={0}
       >
-        <svg aria-hidden="true" className="block h-auto max-w-full overflow-visible" focusable="false" height={HEIGHT} viewBox={`0 0 ${width} ${HEIGHT}`} width={width}>
+        <svg aria-hidden="true" className="block h-auto w-full max-w-full overflow-visible" focusable="false" height={HEIGHT} viewBox={`0 0 ${width} ${HEIGHT}`} width="100%">
           {markerIndexes.map((index) => (
             <g key={`added-${index}`}>
               <line stroke={MARKER_COLOR} strokeDasharray="3 4" x1={x(index)} x2={x(index)} y1={PAD_TOP - 6} y2={HEIGHT - PAD_BOTTOM} />
@@ -161,6 +161,7 @@ export function TrackedAssetsLine({ line, exclusions }: { line: TrackedAssetLine
         )}
       </p>
 
+      <div className="sr-only">
       <table className="sr-only">
         <caption>Tracked assets by day, {windowName}, at today&apos;s rates{excludedCodes ? `, excludes ${excludedCodes} (rate missing)` : ""}</caption>
         <thead>
@@ -180,6 +181,7 @@ export function TrackedAssetsLine({ line, exclusions }: { line: TrackedAssetLine
           ))}
         </tbody>
       </table>
+      </div>
     </div>
   );
 }
