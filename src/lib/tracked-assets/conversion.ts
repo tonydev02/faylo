@@ -19,6 +19,13 @@ export type TrackedAssetAccount = {
   includeInAssets: boolean;
 };
 
+// The one rule for which accounts Tracked Assets counts: active bank or cash accounts marked for inclusion.
+// Investments show as contributions and never count. The SQL account filter in
+// supabase/migrations/20261218090000_tracked_asset_daily_balances.sql must stay in step with this predicate.
+export function isTrackedAssetAccount(account: Pick<TrackedAssetAccount, "status" | "includeInAssets" | "accountKind">): boolean {
+  return account.status === "active" && account.includeInAssets && account.accountKind !== "investment";
+}
+
 export type TrackedAssetRateInput = {
   currencyCode: string;
   // JPY per one unit of the currency, as an exact positive decimal string.
@@ -121,8 +128,7 @@ export function convertTrackedAssets(input: {
   }
 
   const included = input.accounts.filter(
-    (account): account is IncludedAccount =>
-      account.status === "active" && account.includeInAssets && account.accountKind !== "investment",
+    (account): account is IncludedAccount => isTrackedAssetAccount(account),
   );
 
   const converted: Converted[] = [];

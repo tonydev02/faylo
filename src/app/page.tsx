@@ -8,7 +8,7 @@ import { requireOwner } from "@/lib/auth/server";
 import { dateInTimezone } from "@/lib/transactions/presentation";
 import { getUserTimezone, listTransactionSetup, listTransactions, type TransactionFilters } from "@/lib/transactions/repository";
 import { tokyoDateToday } from "@/lib/transactions/fx-types";
-import { convertTrackedAssets } from "@/lib/tracked-assets/conversion.ts";
+import { convertTrackedAssets, isTrackedAssetAccount } from "@/lib/tracked-assets/conversion.ts";
 import { buildTrackedAssetLine, TRACKED_ASSET_LINE_WINDOWS } from "@/lib/tracked-assets/balance-line.ts";
 import { loadTrackedAssetDailyBalances } from "@/lib/tracked-assets/balance-history";
 import { loadTrackedAssetRates } from "@/lib/tracked-assets/rate-refresh";
@@ -34,7 +34,7 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
   const setupPromise = listTransactionSetup(owner.id);
   const trackedRatesPromise = setupPromise.then((setup) => setup.ok ? loadTrackedAssetRates({
     currencyCodes: setup.value.accounts
-      .filter((account) => account.status === "active" && account.includeInAssets && account.accountKind !== "investment")
+      .filter(isTrackedAssetAccount)
       .map((account) => account.currencyCode),
     today,
     timezone,
