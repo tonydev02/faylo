@@ -238,11 +238,17 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   await expect(budgetProgress.locator("ul > li")).toHaveCount(3);
   const summary = page.getByRole("region", { name: "Monthly summary" });
   await expect(summary.getByText(/rates? missing/)).toHaveCount(0);
-  const chart = page.getByRole("region", { name: "Income and spending trends" });
-  await expect(chart.locator("svg")).toContainText("¥420,000");
-  await expect(chart.locator("svg")).toContainText("¥210,000");
-  await expect(chart.locator("svg")).toContainText("¥0");
-  assert.ok(await chart.locator("svg circle").count() > 0, "fully covered zero values remain zero markers");
+  const chart = page.getByRole("region", { name: "Cash flow" });
+  await expect(chart.getByRole("group", { name: /Daily cash flow/ })).toBeVisible();
+  const monthTotals = chart.locator("dl");
+  await expect(monthTotals.getByText("¥425,000", { exact: true })).toBeVisible();
+  await expect(monthTotals.getByText("¥563,460", { exact: true })).toBeVisible();
+  // The table is the text alternative to the chart: its last row is today's running totals, which equal the month.
+  await chart.getByText("Read daily running totals", { exact: true }).click();
+  const todayRow = chart.locator("tr", { hasText: "· today" });
+  await expect(todayRow).toHaveCount(1);
+  await expect(todayRow).toContainText("¥425,000");
+  await expect(todayRow).toContainText("¥563,460");
   const summaryBox = await summary.boundingBox();
   const spendingBox = await categoryPreview.boundingBox();
   const chartBox = await chart.boundingBox();
@@ -255,7 +261,7 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   const readingOrder = await page.evaluate(() => [
     '[aria-labelledby="tracked-assets-title"]',
     '[aria-labelledby="monthly-summary-title"]',
-    '[aria-labelledby="monthly-trends-title"]',
+    '[aria-labelledby="cash-flow-title"]',
     '[aria-labelledby="category-spending-title"]',
     '[aria-labelledby="recent-activity-title"]',
     '[aria-labelledby="budget-progress-title"]',
@@ -267,11 +273,22 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   await captureReview(page, "dashboard-populated-desktop");
   // Hidden amounts (R1.2, #68): with the eye toggle hidden, the month cards show no amounts or percentages.
   await page.getByRole("region", { name: "Tracked assets" }).getByRole("button", { name: "Hide amounts" }).click();
-  for (const name of ["Spending by category", "Budget progress", "Recent activity"]) {
+  for (const name of ["Spending by category", "Budget progress", "Recent activity", "Cash flow"]) {
     const card = page.getByRole("region", { name, exact: true });
     await expect(card.getByText("Amount hidden").first()).toBeAttached();
     assert.doesNotMatch(await card.innerText(), /[¥₫$]\s?\d|\d%/, `${name} shows no amount while hidden`);
   }
+  // Cash flow: the month totals, the axis labels, the open daily table and the keyboard readout hold no amounts either.
+  const cashFlow = page.getByRole("region", { name: "Cash flow", exact: true });
+  const cashFlowGroup = cashFlow.getByRole("group", { name: /Daily cash flow/ });
+  await expect(cashFlow.locator("dl")).not.toContainText("¥");
+  await cashFlow.getByText("Read daily running totals", { exact: true }).click();
+  await expect(cashFlow.locator("tbody tr").first()).toContainText("Amount hidden");
+  await cashFlowGroup.focus();
+  await expect(cashFlow.locator("[aria-live=polite]")).toContainText("to date");
+  assert.doesNotMatch(await cashFlow.innerText(), /[¥₫$]\s?\d|\d%/, "Cash flow shows no amount while hidden, including the readout");
+  assert.doesNotMatch(await cashFlow.locator("tbody").innerText(), /[¥₫$]\s?\d/, "the daily table holds no amounts while hidden");
+  await cashFlowGroup.blur();
   // The budget bars keep their role but expose no share while hidden; the shown state keeps aria-valuenow.
   const budgetBars = page.getByRole("region", { name: "Budget progress", exact: true }).getByRole("progressbar");
   await expect(budgetBars.first()).toHaveAttribute("aria-valuetext", "Amount hidden");
