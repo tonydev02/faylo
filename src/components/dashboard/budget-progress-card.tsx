@@ -41,7 +41,7 @@ function BudgetLine({ item }: { item: BudgetRankItem }) {
     );
   }
   if (progress.status !== "complete") return null;
-  // The share shown and the bar colour both come from the same truncated one-decimal value.
+  // The share shown and the bar colour both come from the same truncated two-decimal value.
   const share = budgetShareText(progress) ?? "0.00";
   const percent = Number(share);
   const overBy = progress.remainingJpy.startsWith("-") ? progress.remainingJpy.slice(1) : null;

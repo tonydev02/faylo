@@ -2,7 +2,7 @@ import { percentOf } from "../percent.ts";
 import type { TrackedAssetAccountStatus, TrackedAssetsView } from "./conversion.ts";
 
 // Bank and Cash groups for the Dashboard Accounts table (R1.2, #69). Every number is read from the Tracked Assets view
-// (#68) or derived with its sharePercent, so the table cannot drift from the Tracked assets card.
+// (#68) or derived with percentOf, so the table cannot drift from the Tracked assets card.
 
 export type AccountTableRow = {
   id: string;
