@@ -18,9 +18,11 @@ export type AccountTableRow = {
 export type AccountTableGroup = {
   kind: "bank" | "cash";
   accountCount: number;
+  // Members left out of the group value because no rate or balance is available.
+  excludedCount: number;
   // Distinct currencies held by the group's accounts, sorted.
   currencies: string[];
-  // Null unless every account in the group converted: a partial sum would look like the whole group.
+  // Sum of the converted members, as #68 computes it; null only when no member converted.
   jpyValue: string | null;
   sharePercent: string | null;
   // Converted accounts largest first, then unconverted accounts by name.
@@ -54,15 +56,22 @@ export function buildAccountTableGroups(view: TrackedAssetsView): AccountTableGr
           status: account.status,
         }))
         .sort(compareRows);
-      const complete = group.convertedCount === group.accountCount;
-      const jpyValue = complete ? group.jpyValue : null;
+      const jpyValue = group.jpyValue;
       return {
         kind: group.kind,
         accountCount: group.accountCount,
+        excludedCount: group.accountCount - group.convertedCount,
         currencies: [...new Set(rows.map((row) => row.currencyCode))].sort(),
         jpyValue,
         sharePercent: jpyValue !== null && total !== null ? sharePercent(BigInt(jpyValue), BigInt(total)) : null,
         rows,
       };
     });
+}
+
+// Rate strings as stored, without trailing zeros after the decimal point ("150.00" -> "150", "1.50" -> "1.5").
+export function formatRateDecimal(rate: string): string {
+  if (!rate.includes(".")) return rate;
+  const trimmed = rate.replace(/0+$/, "");
+  return trimmed.endsWith(".") ? trimmed.slice(0, -1) : trimmed;
 }

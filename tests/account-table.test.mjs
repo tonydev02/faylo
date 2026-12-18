@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { convertTrackedAssets } from "../src/lib/tracked-assets/conversion.ts";
-import { buildAccountTableGroups } from "../src/lib/tracked-assets/account-table.ts";
+import { buildAccountTableGroups, formatRateDecimal } from "../src/lib/tracked-assets/account-table.ts";
 
 const TODAY = "2026-12-18";
 const RATES = [
@@ -49,7 +49,7 @@ test("bank and cash groups list their accounts largest first, with group value a
   assert.equal(BigInt(bank.jpyValue) + BigInt(cash.jpyValue), BigInt(view.total.jpyValue));
 });
 
-test("a group with an unconverted account shows no group value or share, and the unconverted row sorts last", () => {
+test("a partly converted group sums its converted accounts, as the tracked assets view does, and counts the excluded ones", () => {
   const view = convertTrackedAssets({
     today: TODAY,
     rates: RATES,
@@ -61,8 +61,9 @@ test("a group with an unconverted account shows no group value or share, and the
 
   const [cash] = buildAccountTableGroups(view);
   assert.equal(cash.accountCount, 2);
-  assert.equal(cash.jpyValue, null);
-  assert.equal(cash.sharePercent, null);
+  assert.equal(cash.excludedCount, 1);
+  assert.equal(cash.jpyValue, "36520");
+  assert.equal(cash.sharePercent, "100.0");
   assert.deepEqual(cash.currencies, ["EUR", "VND"]);
   assert.deepEqual(cash.rows.map((row) => row.name), ["Wallet", "Euro wallet"]);
   const euro = cash.rows[1];
@@ -104,7 +105,8 @@ test("an account with an unavailable balance is listed without a value and after
   ]);
   assert.equal(bank.rows[1].nativeBalance, null);
   assert.equal(bank.rows[1].jpyValue, null);
-  assert.equal(bank.jpyValue, null);
+  assert.equal(bank.excludedCount, 1);
+  assert.equal(bank.jpyValue, "425000");
 });
 
 test("a kind with no included accounts produces no group", () => {
@@ -116,4 +118,12 @@ test("a kind with no included accounts produces no group", () => {
 
   const groups = buildAccountTableGroups(view);
   assert.deepEqual(groups.map((group) => group.kind), ["bank"]);
+});
+
+test("rate strings drop trailing zeros but keep whole numbers and small rates intact", () => {
+  assert.equal(formatRateDecimal("150"), "150");
+  assert.equal(formatRateDecimal("150.00"), "150");
+  assert.equal(formatRateDecimal("1.50"), "1.5");
+  assert.equal(formatRateDecimal("0.0088"), "0.0088");
+  assert.equal(formatRateDecimal("100.10"), "100.1");
 });

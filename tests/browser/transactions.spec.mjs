@@ -69,8 +69,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   const trackedAssets = page.getByRole("region", { name: "Tracked assets" });
   const accountsRegion = page.getByRole("region", { name: "Accounts" });
   await expect(trackedAssets.getByTestId("tracked-assets-total")).toHaveText("¥100,000");
-  await expect(accountsRegion.getByText("Investments", { exact: true })).toBeVisible();
-  await expect(accountsRegion.getByText(/Contributions, not market value/)).toBeVisible();
+  await expect(accountsRegion.getByText("Investments · contributions, not market value", { exact: true })).toBeVisible();
   await expect(accountsRegion.getByText("¥50,000", { exact: true })).toBeVisible();
   await expect(trackedAssets.getByText("¥150,000", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Monthly summary" }).getByText("No posted income or spending this month.", { exact: true })).toBeVisible();

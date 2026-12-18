@@ -25,7 +25,7 @@ import { MonthlyTrendChart } from "@/components/dashboard/monthly-trend-chart";
 import { formatRecordingTime, formatSignedAmount, formatTransactionDate } from "@/lib/transactions/presentation";
 import type { TransactionRecord } from "@/lib/transactions/repository";
 import type { TrackedAssetsView } from "@/lib/tracked-assets/conversion.ts";
-import { buildAccountTableGroups, type AccountTableGroup, type AccountTableRow } from "@/lib/tracked-assets/account-table.ts";
+import { buildAccountTableGroups, formatRateDecimal, type AccountTableGroup, type AccountTableRow } from "@/lib/tracked-assets/account-table.ts";
 import { BudgetProgressCard } from "@/components/dashboard/budget-progress-card";
 import { CARD, EMPTY_BOX, LINK_ACTION, TITLE, percentTone } from "@/components/dashboard/card-chrome";
 import { RecentActivityCard } from "@/components/dashboard/recent-activity-card";
@@ -339,85 +339,112 @@ function NativeAccountRows({ accounts, timezone }: { accounts: TrackedAccount[];
   );
 }
 
-const ACCOUNT_ROW = "grid min-h-[60px] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 py-3 sm:min-h-[64px] sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] sm:gap-x-6";
+const ACCOUNT_GRID = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] sm:gap-x-6";
+const ACCOUNT_ROW = `${ACCOUNT_GRID} min-h-[60px] py-3 sm:min-h-[64px]`;
 const GROUP_LABEL: Record<"bank" | "cash", string> = { bank: "Bank", cash: "Cash" };
 
-function jpyOrDash(value: string | null): ReactNode {
-  return value === null ? "—" : <Amount>{formatMoney(value, "JPY")}</Amount>;
-}
-
-function percentOrDash(percent: string | null): ReactNode {
-  return percent === null ? "—" : <Amount>{`${percent}%`}</Amount>;
-}
-
-function ValueCell({ jpyValue, sharePercent }: { jpyValue: string | null; sharePercent: string | null }) {
+// A dash for a value that is not available. The reason is read by screen readers only.
+function Unavailable({ reason }: { reason: string }) {
   return (
-    <div className="min-w-0 text-right">
-      <p className="text-[15px] font-medium tabular-nums text-ink sm:text-[17px]">{jpyOrDash(jpyValue)}</p>
-      <p className="text-[12px] tabular-nums text-muted sm:hidden">{percentOrDash(sharePercent)}</p>
-    </div>
+    <>
+      <span aria-hidden="true">—</span>
+      <span className="sr-only">{reason}</span>
+    </>
   );
 }
 
-function ShareCell({ sharePercent }: { sharePercent: string | null }) {
+function reasonFor(status: AccountTableRow["status"]): string {
+  if (status === "rate-missing") return "rate missing";
+  if (status === "balance-unavailable") return "balance unavailable";
+  return "unavailable";
+}
+
+function ValueCell({ jpyValue, reason }: { jpyValue: string | null; reason: string }) {
   return (
-    <div className="hidden min-w-0 items-center gap-3 sm:flex">
+    <span className="block min-w-0 text-right">
+      <span className="sr-only">Value in JPY: </span>
+      <span className="block text-[15px] font-medium tabular-nums text-ink sm:text-[17px]">
+        {jpyValue === null ? <Unavailable reason={reason} /> : <Amount>{formatMoney(jpyValue, "JPY")}</Amount>}
+      </span>
+    </span>
+  );
+}
+
+function HoldingsCell({ children }: { children: ReactNode }) {
+  return (
+    <span className="hidden text-right text-[15px] tabular-nums text-ink sm:block">
+      <span className="sr-only">Holdings: </span>
+      {children}
+    </span>
+  );
+}
+
+function ShareCell({ sharePercent, reason }: { sharePercent: string | null; reason: string }) {
+  return (
+    <span className="hidden min-w-0 items-center gap-3 sm:flex">
+      <span className="sr-only">Asset share: </span>
       <AccountShareBar percent={sharePercent} />
-      <span className="w-14 shrink-0 text-right text-[13px] tabular-nums text-muted">{percentOrDash(sharePercent)}</span>
-    </div>
+      <span className="w-14 shrink-0 text-right text-[13px] tabular-nums text-muted">
+        {sharePercent === null ? <Unavailable reason={reason} /> : <Amount>{`${sharePercent}%`}</Amount>}
+      </span>
+    </span>
   );
 }
 
 function AccountTableRowItem({ row }: { row: AccountTableRow }) {
-  const holdings = row.nativeBalance === null ? "—" : <Amount>{formatMoney(row.nativeBalance, row.currencyCode)}</Amount>;
+  const reason = reasonFor(row.status);
+  const holdings = row.nativeBalance === null
+    ? <Unavailable reason="balance unavailable" />
+    : <Amount>{formatMoney(row.nativeBalance, row.currencyCode)}</Amount>;
   return (
     <li className={ACCOUNT_ROW}>
-      <div className="min-w-0">
+      <span className="block min-w-0">
         <Link className="break-words text-[14px] font-medium leading-5 text-ink underline decoration-border underline-offset-4 hover:text-mint sm:text-[15px]" href={`/accounts/${row.id}`}>{row.name}</Link>
-        <p className="mt-0.5 text-[12px] leading-4 text-muted sm:hidden">{holdings}</p>
-      </div>
-      <p className="hidden text-right text-[15px] tabular-nums text-ink sm:block">{holdings}</p>
-      <ValueCell jpyValue={row.jpyValue} sharePercent={row.sharePercent} />
-      <ShareCell sharePercent={row.sharePercent} />
+        <span className="mt-0.5 block text-[12px] leading-4 text-muted sm:hidden">{holdings}</span>
+      </span>
+      <HoldingsCell>{holdings}</HoldingsCell>
+      <ValueCell jpyValue={row.jpyValue} reason={reason} />
+      <ShareCell sharePercent={row.sharePercent} reason={reason} />
     </li>
   );
 }
 
 function AccountTableGroupItem({ group }: { group: AccountTableGroup }) {
-  const label = GROUP_LABEL[group.kind];
   const count = `${group.accountCount} ${group.accountCount === 1 ? "account" : "accounts"}`;
+  const excluded = group.excludedCount > 0 ? ` · ${group.excludedCount} excluded` : "";
+  const reason = group.rows.every((row) => row.status === "rate-missing") ? "rate missing" : "unavailable";
   return (
     <details className="group border-t border-border">
-      <summary className="block cursor-pointer list-none rounded-[8px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint [&::-webkit-details-marker]:hidden">
-        <div className={ACCOUNT_ROW}>
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="text-[15px] font-medium text-ink group-hover:text-mint sm:text-[16px]">{label} · {count}</span>
+      <summary className="block cursor-pointer list-none rounded-[8px] text-ink hover:text-mint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint [&::-webkit-details-marker]:hidden">
+        <span className={ACCOUNT_ROW}>
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="text-[15px] font-medium sm:text-[16px]">{`${GROUP_LABEL[group.kind]} · ${count}${excluded}`}</span>
             <svg aria-hidden="true" className="size-4 shrink-0 text-muted transition-transform group-open:rotate-180" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24">
               <path d="M6 9l6 6 6-6" />
             </svg>
-          </div>
-          <p className="hidden text-right text-[15px] tabular-nums text-ink sm:block">{group.currencies.join(" / ")}</p>
-          <ValueCell jpyValue={group.jpyValue} sharePercent={group.sharePercent} />
-          <ShareCell sharePercent={group.sharePercent} />
-        </div>
+          </span>
+          <HoldingsCell>{group.currencies.join(" / ")}</HoldingsCell>
+          <ValueCell jpyValue={group.jpyValue} reason={reason} />
+          <ShareCell sharePercent={group.sharePercent} reason={reason} />
+        </span>
       </summary>
-      <ul className="grid gap-0 pb-1 pl-3">
+      <ul className="pb-1 pl-3">
         {group.rows.map((row) => <AccountTableRowItem key={row.id} row={row} />)}
       </ul>
     </details>
   );
 }
 
-// Rate details for the footer disclosure: each rate with its date (stale marked), and currencies left out for a missing rate.
+// Rate details under the grand row: each rate with its date (stale marked), and currencies left out for a missing rate.
 function RateDetails({ view }: { view: TrackedAssetsView }) {
   if (view.rates.length === 0 && view.exclusions.length === 0) return null;
   return (
-    <details className="text-[12px] leading-5 text-muted">
+    <details className="mt-2 text-[12px] leading-5 text-muted">
       <summary className="inline-flex min-h-11 cursor-pointer items-center font-medium text-mint underline underline-offset-4">Rate details</summary>
       <ul className="mt-1 grid gap-1">
         {view.rates.map((rate) => (
           <li key={rate.currencyCode}>
-            {rate.currencyCode} · 1 {rate.currencyCode} = <Amount>{`¥${rate.rate}`}</Amount> · {formatTransactionDate(rate.effectiveOn)}{rate.stale ? " · stale, more than 7 days old" : ""}
+            {rate.currencyCode} · 1 {rate.currencyCode} = <Amount>{`¥${formatRateDecimal(rate.rate)}`}</Amount> · {formatTransactionDate(rate.effectiveOn)}{rate.stale ? " · stale, more than 7 days old" : ""}
           </li>
         ))}
         {view.exclusions.map((exclusion) => (
@@ -449,30 +476,37 @@ function AccountsCard({ accounts, timezone, trackedAssets }: { accounts: Tracked
         <>
           {groups.length > 0 ? (
             <div className="mt-3">
-              <div className="hidden sm:block" aria-hidden="true">
-                <div className={`${ACCOUNT_ROW} py-2 text-[12px] font-medium text-muted`}>
-                  <span>Account</span>
-                  <span className="text-right">Holdings</span>
-                  <span className="text-right">Value in JPY</span>
-                  <span className="text-right">Asset share</span>
-                </div>
+              <div className={`${ACCOUNT_GRID} py-2 text-[12px] font-medium text-muted`}>
+                <span>Account</span>
+                <span className="hidden text-right sm:block">Holdings</span>
+                <span className="text-right">Value in JPY</span>
+                <span className="hidden text-right sm:block">Asset share</span>
               </div>
               {groups.map((group) => <AccountTableGroupItem group={group} key={group.kind} />)}
+              <div className="mt-auto border-t border-border pt-3">
+                <div className={`${ACCOUNT_GRID} py-1`}>
+                  <span className="text-[14px] font-medium text-ink">Tracked assets</span>
+                  <span className="hidden sm:block" />
+                  <span className="block text-right text-[20px] font-semibold tabular-nums text-ink">
+                    <span className="sr-only">Value in JPY: </span>
+                    {trackedAssets.total.jpyValue === null
+                      ? <Unavailable reason="unavailable" />
+                      : <Amount>{formatMoney(trackedAssets.total.jpyValue, "JPY")}</Amount>}
+                  </span>
+                  <span className="hidden sm:block" />
+                </div>
+                <RateDetails view={trackedAssets} />
+              </div>
             </div>
           ) : (
             <p className={`mt-4 ${EMPTY_BOX}`}>No bank or cash accounts are included in tracked assets.</p>
           )}
-          <div className="mt-auto flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-border pt-3 text-[13px] text-muted">
-            <span>Tracked assets <span className="font-semibold tabular-nums text-ink">{trackedAssets.total.jpyValue === null ? "—" : <Amount>{formatMoney(trackedAssets.total.jpyValue, "JPY")}</Amount>}</span></span>
-            <RateDetails view={trackedAssets} />
-          </div>
         </>
       )}
       {investments.length > 0 && (
         <div className="mt-5">
-          <p className="text-[12px] font-medium text-ink">Investments</p>
+          <p className="text-[12px] font-medium text-ink">Investments · contributions, not market value</p>
           <NativeAccountRows accounts={investments} timezone={timezone} />
-          <p className="mt-2 text-[11px] leading-4 text-muted">Contributions, not market value.</p>
         </div>
       )}
       {excludedNonInvestments.length > 0 && (
