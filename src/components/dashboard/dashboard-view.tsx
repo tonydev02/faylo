@@ -259,6 +259,8 @@ function MonthlySummaryCard({
   const currencies = unresolvedCurrencies === null ? null : currencyList(unresolvedCurrencies);
   const comparison = comparisonLines(totals, monthStart, currentMonthStart);
   const native = originalCurrencyLines(incomeRows, expenseRows);
+  // Details only when it has something to say; a fully tracked JPY-only month shows none.
+  const hasDetails = missing > 0 || coverage !== "fully_tracked" || native.length > 0 || comparison.length > 0;
 
   return (
     <section aria-labelledby="monthly-summary-title" className={`${CARD} gap-4`}>
@@ -307,7 +309,7 @@ function MonthlySummaryCard({
               />
             )}
           </dl>
-          <details className="text-[12px] leading-5 text-muted">
+          {hasDetails && <details className="text-[12px] leading-5 text-muted">
             <summary className="inline-flex min-h-11 cursor-pointer items-center font-medium text-mint underline underline-offset-4">Details</summary>
             <div className="mt-2 grid gap-2">
               {missing > 0 && (
@@ -321,7 +323,7 @@ function MonthlySummaryCard({
               {native.map((line) => <p key={line}>{line}</p>)}
               {comparison.map((line) => <p className="text-ink" key={line}>{line}</p>)}
             </div>
-          </details>
+          </details>}
         </>
       )}
       <div className="mt-auto flex items-center justify-between gap-3 border-t border-border pt-3 text-[13px] text-muted">

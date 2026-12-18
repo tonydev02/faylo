@@ -218,6 +218,8 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   }
 
   await page.goto("/");
+  // Fully tracked, JPY-only current month with no comparison: the Monthly summary has no Details to show.
+  await expect(page.getByRole("region", { name: "Monthly summary" }).getByText("Details", { exact: true })).toHaveCount(0);
   const dashboardCategoryPreview = page.getByRole("region", { name: "Spending by category" });
   await expect(dashboardCategoryPreview.getByRole("link", { name: "Manage categories" })).toHaveAttribute("href", `/categories?month=${currentMonth.slice(0, 7)}`);
   await expect(dashboardCategoryPreview.locator("input, select, button")).toHaveCount(0);

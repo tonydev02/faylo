@@ -89,15 +89,26 @@ test("a month without included transactions is empty and reports complete zero t
 });
 
 test("unresolved currencies are named once each, sorted, and only for income and expense rows", () => {
+  const asOf = "2026-12-18T03:00:00.000Z";
+  const past = "2026-12-10T03:00:00.000Z";
   assert.deepEqual(unresolvedCurrencyCodes([
-    { kind: "expense", currencyCode: "USD", resolved: false },
-    { kind: "expense", currencyCode: "VND", resolved: true },
-    { kind: "income", currencyCode: "VND", resolved: false },
-    { kind: "expense", currencyCode: "USD", resolved: false },
-    { kind: "transfer", currencyCode: "EUR", resolved: false },
-    { kind: "expense", currencyCode: null, resolved: false },
-  ]), ["USD", "VND"]);
-  assert.deepEqual(unresolvedCurrencyCodes([{ kind: "expense", currencyCode: "JPY", resolved: true }]), []);
+    { kind: "expense", currencyCode: "USD", resolved: false, occurredAt: past },
+    { kind: "expense", currencyCode: "VND", resolved: true, occurredAt: past },
+    { kind: "income", currencyCode: "VND", resolved: false, occurredAt: past },
+    { kind: "expense", currencyCode: "USD", resolved: false, occurredAt: past },
+    { kind: "transfer", currencyCode: "EUR", resolved: false, occurredAt: past },
+    { kind: "expense", currencyCode: null, resolved: false, occurredAt: past },
+  ], asOf), ["USD", "VND"]);
+  assert.deepEqual(unresolvedCurrencyCodes([{ kind: "expense", currencyCode: "JPY", resolved: true, occurredAt: past }], asOf), []);
+});
+
+test("pending future-dated foreign transactions are not named, matching the totals' economic cutoff", () => {
+  const asOf = "2026-12-18T03:00:00.000Z";
+  assert.deepEqual(unresolvedCurrencyCodes([
+    { kind: "expense", currencyCode: "EUR", resolved: false, occurredAt: "2026-12-18T03:00:01.000Z" },
+    { kind: "expense", currencyCode: "GBP", resolved: false, occurredAt: "2026-12-31T00:00:00.000Z" },
+    { kind: "expense", currencyCode: "USD", resolved: false, occurredAt: "2026-12-18T03:00:00.000Z" },
+  ], asOf), ["USD"], "a row at exactly the cutoff counts; later rows do not");
 });
 
 test("month range runs from day 1 to today for the current month and to month end for past months", () => {

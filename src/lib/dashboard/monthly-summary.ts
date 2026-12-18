@@ -31,7 +31,7 @@ export type MonthlyCashFlowSummary = {
   missingRateCount: number;
 };
 
-export type UnresolvedRow = { kind: string; currencyCode: string | null; resolved: boolean };
+export type UnresolvedRow = { kind: string; currencyCode: string | null; resolved: boolean; occurredAt: string };
 
 const MONTH_START = /^\d{4}-(0[1-9]|1[0-2])-01$/;
 const CALENDAR_DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
@@ -92,9 +92,13 @@ export function summarizeMonthlyCashFlow(
 }
 
 // Native currencies of income and expense transactions whose JPY conversion is unresolved, for the Details note.
-export function unresolvedCurrencyCodes(rows: readonly UnresolvedRow[]): string[] {
+// Rows after asOf are pending future-dated transactions; the monthly totals exclude them, so they are not named either.
+export function unresolvedCurrencyCodes(rows: readonly UnresolvedRow[], asOf: string): string[] {
+  const cutoff = Date.parse(asOf);
+  if (Number.isNaN(cutoff)) throw new Error("asOf must be a timestamp.");
   const codes = new Set<string>();
   for (const row of rows) {
+    if (Date.parse(row.occurredAt) > cutoff) continue;
     if ((row.kind === "income" || row.kind === "expense") && !row.resolved && row.currencyCode !== null) codes.add(row.currencyCode);
   }
   return [...codes].sort();
