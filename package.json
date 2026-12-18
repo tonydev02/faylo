@@ -18,6 +18,7 @@
     "test:stack:reset": "node tests/isolated-stack.mjs reset",
     "test:stack:status": "node tests/isolated-stack.mjs status",
     "test:stack:stop": "node tests/isolated-stack.mjs stop",
+    "review:capture": "node tests/review/capture.mjs",
     "test:browser": "node tests/browser/run.mjs",
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit"
