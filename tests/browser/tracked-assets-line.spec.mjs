@@ -43,9 +43,13 @@ test("the Tracked assets line shows its windows, marks an account added inside t
   await page.keyboard.press("ArrowLeft");
   const readout = card.locator('[aria-live="polite"]').filter({ hasText: "¥" });
   await expect(readout).toContainText("¥12,345");
+  // The line starts on the day the account joined, so Home inspects that day rather than a zero day before it.
   await page.keyboard.press("Home");
-  await expect(readout).toContainText("¥0", { timeout: 5000 });
+  await expect(readout).toContainText("¥12,345");
+  await expect(readout).not.toContainText("¥0");
+  // The readout and the live region only carry a day while it is being inspected.
   await page.keyboard.press("Escape");
+  await expect(readout).toHaveCount(0);
 
   // The eye toggle hides the change figure, the axis labels, the readout and the table values.
   await card.getByRole("button", { name: "Hide amounts" }).click();
