@@ -1,6 +1,6 @@
 # Faylo — Product Requirements v0.2
 
-**Status:** Planning baseline (decisions accepted 2026-11-08). Implement changes only through scoped, reviewed GitHub issues.
+**Status:** Planning baseline (decisions accepted 2026-11-08), amended for R1.2 by #61 (settled 2026-12-18). Implement changes only through scoped, reviewed GitHub issues.
 
 ## 1. Product goal
 
@@ -34,17 +34,21 @@ A DAAK-inspired, minimalist and mobile-first personal finance web application fo
 - Payment methods, including **credit cards that are not balance-tracked accounts**.
 - Transfer between own tracked accounts, including cross-currency transfers with actual sent/received amounts.
 - Account balances derived from opening balances, movements, and reconciliation adjustments.
-- Historical JPY reference reporting for posted income/expenses; preserve original native amount/currency, exact dated rate/source, and manual override audit. Account balances remain native currency.
+- Historical JPY reference reporting for posted income/expenses; preserve original native amount/currency, exact dated rate/source, and manual override audit. Account balances remain native currency in the ledger; the Tracked Assets view adds a JPY value per account and group, and a total (R1.2, #61).
 - Responsive, fast, low-friction manual entry and transaction history.
 
 ### M2 — Financial overview
 
 - Per-month exact-category budgets in JPY. Initial budgets cover only directly assigned transactions; parent-category rollups require a later explicit design that prevents double-counting descendants.
 - Monthly income/spending and historical comparisons classify periods as fully tracked, partial account coverage, or insufficient history. A complete zero-activity month is distinct from incomplete history; direct month comparisons require matching coverage and completed periods.
-- Issue #9 includes a responsive, accessible JPY income/spending trend from stored per-transaction reporting snapshots. Original-currency summaries remain authoritative; incomplete FX totals are not charted as complete values or treated as zero. Exact monthly values and coverage appear in a text alternative; the current month is labeled month-to-date and shown separately from completed-month bars.
-- Scheduled one-time and recurring items for future bills and expected income (forecasts are **not** posted transactions).
-- Manual investment-account total valuations; track investments via total account values, not individual holdings.
-- The Issue #9 dashboard labels **Current Tracked Assets** and shows the latest available account balances independently of the selected reporting month, with account-level as-of timestamps. Included active bank/cash balances remain grouped by native currency; investment ledger balances stay separate and are not market valuations. Historical account balances are not reconstructed. Cross-currency aggregation or estimated net worth requires an explicitly approved conversion design.
+- The completed-month JPY income/spending trend from Issue #9 is **deferred** with the analytics page (R1.2, #61); it is not on the Dashboard. When it ships, it uses stored per-transaction reporting snapshots. Original-currency summaries remain authoritative; incomplete FX totals are not charted as complete values or treated as zero. Exact monthly values and coverage appear in a text alternative; the current month is labeled month-to-date and shown separately from completed-month bars.
+- Scheduled one-time and recurring items for future bills and expected income (forecasts are **not** posted transactions). The forecast view is **deferred** (R1.2, #61).
+- Manual investment-account total valuations; track investments via total account values, not individual holdings. **Deferred** (R1.2, #61): until valuations ship, investments show as contributions, not market value, and stay out of the Tracked Assets total.
+- **Tracked Assets** (R1.2, #61; replaces the Issue #9 "Current Tracked Assets" rule): the total covers active bank and cash accounts marked for inclusion. Each account's Value in JPY, the Bank and Cash group values, the asset shares and the allocation bar use the same conversion, at the latest daily rate. Rates refresh at most once per currency per day from Frankfurter. A rate whose effective date is more than 7 calendar days before today (owner's timezone) is still used and marked "stale"; only a missing rate excludes an amount. If a rate is missing, the total and group values cover the convertible accounts and state the exclusion (for example "Excludes ₫X · rate missing"). The affected account shows its native amount with "—" for Value in JPY and share, and shares are computed over the converted total only. Unconverted amounts are never shown as zero. The total is never labelled "Net worth". Other cross-currency aggregation and estimated net worth still require an explicitly approved conversion design.
+- **Tracked Assets line** (7D/30D/90D, R1.2, #61): past daily balances are reconstructed from account history, with every day converted at today's rate and labelled "at today's rates". An account is left out before its opening date, and the line shows an "Account added" marker where it joins. The change figure leaves out the converted opening balance of an account that joins inside the window, so a same-day funding transfer from another tracked account nets to zero. An account left out of the total for an unavailable balance is left out of the line too. Selecting a reporting month does not change this total or its line.
+- Account-level as-of timestamps remain. Native balances stay in the Accounts card. Investment ledger balances stay separate, are labelled as contributions, and are not market valuations.
+- **Dashboard cards** (R1.2, #61), in order: **Tracked Assets**: total, an eye toggle that hides every Dashboard amount (remembered per device), the line, and an allocation bar split by account (top 3 + Other). **Monthly summary**: net cash flow, income, expenses, income spent %, and a "N rate missing" marker. **Cash flow**: daily running income against expenses for the selected month, no currency picker. **Spending by category**: donut, top 5 + Other, with a "Largest category · %" footer. **Recent activity**: 5 rows with category icon, title, "date · category", amount, and "View all". **Budget progress**: top 3 by % used, "X of Y · N left", one footnote when a rate is missing. **Accounts**: Bank and Cash rows that expand to their accounts, with Holdings (native), Value in JPY and Asset share, and a Tracked Assets footer with Rate details; Investments sit in a separate "contributions, not market value" section that stays out of the total. Monthly summary, Cash flow, Spending by category and Budget progress use the stored per-transaction JPY snapshots, not today's rate. The month picker controls only those four cards. Tracked Assets, its line, Recent activity and Accounts always show the current state. A card with nothing to show keeps its place and shows one short line with an action.
+- **Percentages** (R1.2, #61; owner decision 2026-12-18): every percentage on the Dashboard (budget % used, income spent, largest category share, asset shares and the Tracked Assets line change) shows two decimals, truncated toward zero and never rounded. 98.5714% shows 98.57%; 99.996% shows 99.99%, never 100.00%. One shared formatter (`src/lib/percent.ts`) produces every value.
 - Show balance/valuation as-of timestamps and identify stale valuations.
 
 ### M3 — Telegram expense entry
@@ -70,10 +74,10 @@ A DAAK-inspired, minimalist and mobile-first personal finance web application fo
 2. **Cash/debit purchase**: records an expense and decreases its linked bank/cash account.
 3. **Credit-card purchase**: records an expense with payment method `credit_card` but does **not** decrease a bank/cash account and does **not** create a liability balance (intentional v1 simplification).
 4. **Credit-card bill payment**: a `card_settlement` event reduces a bank/cash balance, but is excluded from income/expense and budget totals. This prevents double-counting expenses. It does not create a tracked card balance.
-5. **Net worth caveat**: while credit-card bills remain unpaid, tracked assets are higher than true net worth. Label the financial overview **Tracked Assets**; only display **Estimated Net Worth** with a caveat that outstanding card obligations and any other untracked liabilities are excluded. Do **not** imply it is precise.
+5. **Net worth caveat**: while credit-card bills remain unpaid, tracked assets are higher than true net worth. Label the financial overview **Tracked Assets**; only display **Estimated Net Worth** with a caveat that outstanding card obligations and any other untracked liabilities are excluded. Do **not** imply it is precise. R1.2 (#61) labels the dashboard total **Tracked Assets** only and never as net worth; Estimated Net Worth is not built in R1.2.
 6. **Own-account transfers**: not income or expenses; both accounts' balances change. For FX transfers, retain actual currency amounts on each side, not a fictitious equal-value amount.
-7. **Investment contribution/withdrawal**: movement between a cash account and a tracked investment account, not spending or salary income. Next manual valuation supersedes the prior investment valuation as the authoritative market-value snapshot.
-8. **FX reporting**: store original amounts unchanged. Resolve foreign income/expense with the latest Frankfurter v2 observation on or before the economic date, no more than seven calendar days old; preserve its actual effective date. Use exact decimal arithmetic and round each transaction to whole JPY, ties away from zero, before summing. Manual overrides require a dated explanation and append-only history. Future-effective events stay pending in Asia/Tokyo; unavailable or transiently unresolved conversion never becomes zero or blocks native-currency storage. JPY totals use the same posted/economic-date cutoff as native reporting, and incomplete subtotals count every included non-resolved conversion. Balances and investment values remain native-currency only.
+7. **Investment contribution/withdrawal**: movement between a cash account and a tracked investment account, not spending or salary income. Next manual valuation supersedes the prior investment valuation as the authoritative market-value snapshot. Valuation snapshots are deferred (R1.2, #61); until then investments are shown as contributions, not market value.
+8. **FX reporting**: store original amounts unchanged. Resolve foreign income/expense with the latest Frankfurter v2 observation on or before the economic date, no more than seven calendar days old; preserve its actual effective date. Use exact decimal arithmetic and round each transaction to whole JPY, ties away from zero, before summing. Manual overrides require a dated explanation and append-only history. Future-effective events stay pending in Asia/Tokyo; unavailable or transiently unresolved conversion never becomes zero or blocks native-currency storage. JPY totals use the same posted/economic-date cutoff as native reporting, and incomplete subtotals count every included non-resolved conversion. Ledger balances and investment values remain native-currency only. The Tracked Assets view in M2 is the exception: it converts active bank/cash balances at the latest daily rate, per account, per group and in total, with the stale and missing-rate rules stated there.
 9. **Future bills**: schedules/forecasts should never affect real balances or spending until recorded as an actual transaction; prevent accidentally recording them twice.
 10. **Reconciliation**: balance corrections must be recorded as explicit audited adjustments, not silently rewrite opening balances or past transactions.
 
@@ -92,17 +96,19 @@ A DAAK-inspired, minimalist and mobile-first personal finance web application fo
 - An opening cash account of ¥100,000 plus a cash expense of ¥1,200 displays ¥98,800; spending for the month rises ¥1,200.
 - A credit-card purchase of ¥10,000 increases expense reports by ¥10,000 but leaves tracked bank balances unchanged; its later ¥10,000 bank settlement decreases bank cash by ¥10,000 and **does not** increase expense reports again.
 - A ¥30,000 transfer from Bank A to Bank B changes both balances but not income, expenses, or tracked total assets.
-- A ¥50,000 transfer from a bank to an investment account does not count as an expense; a later manual investment valuation reflects the broker's current total without double-counting the contribution.
+- A ¥50,000 transfer from a bank to an investment account does not count as an expense; a later manual investment valuation reflects the broker's current total without double-counting the contribution. The valuation step is deferred (R1.2, #61).
 - A USD transaction retains USD as the source amount while reporting its JPY equivalent at the saved dated rate (or saved manual override).
 - A future-effective foreign-currency event remains pending and cannot change today's JPY subtotal or unresolved-conversion count.
 - A missing eligible historical rate preserves the native event, shows no false ¥0, and labels any resolved JPY subtotal incomplete with the count of included unresolved conversions.
-- Selecting a historical reporting month does not imply historical account valuation; Current Tracked Assets remains the latest available account state.
-- The trend chart uses stored JPY snapshots, identifies incomplete FX and month-to-date data, excludes the open month from completed-month bars, and does not compare incompatible account coverage or incomplete reporting.
+- Selecting a historical reporting month does not change Tracked Assets or its line; the month picker scopes only the monthly cards.
+- The completed-month trend chart, deferred with the analytics page (#61), must use stored JPY snapshots, identifies incomplete FX and month-to-date data, excludes the open month from completed-month bars, and does not compare incompatible account coverage or incomplete reporting.
 - A Telegram message cannot generate a posted transaction until the owner confirms it; replaying the same webhook/confirmation cannot duplicate the posting.
+- Tracked Assets (R1.2, #61): a currency whose rate is missing is excluded from the total with its exclusion stated, never shown as zero; a rate older than 7 days is still used and marked stale.
 
 ## 8. Deferred design choices (not blockers for this planning baseline)
 
-- Ongoing FX provider update cadence and any provider beyond Frankfurter v2; current account-balance conversion to JPY and investment valuation in JPY.
+- **R1.2 deferrals (#61):** manual investment-account valuations; quantity-held assets such as Bitcoin and gold; the forecast view; the analytics page and completed-month trend chart. Each needs its own scoped issue before it ships.
+- Any FX provider beyond Frankfurter v2, and investment valuation in JPY. The Tracked Assets rate cadence (at most once per currency per day) is decided in M2.
 - Decide whether cards need optional spending labels/statement reminders in addition to basic payment-method designation.
 - Decide how account balances are initialized for cash invested in assets that cannot be represented as a tradable account (physical gold, etc.).
 - Specify how CSV export, backups, retention and account recovery will be provided.
@@ -110,7 +116,7 @@ A DAAK-inspired, minimalist and mobile-first personal finance web application fo
 
 ## 9. Explicit exclusions for version 1
 
-No historical transaction reconstruction; no tracked credit-card liabilities, statement reconciliation or debt amortization; no individual securities, cost-basis calculation or tax reporting; no bank account scraping; no automated trading; no separate AI orchestration infrastructure; no other users or shared households.
+No historical transaction reconstruction before an account's opening date (the Tracked Assets line starts at each opening date); no tracked credit-card liabilities, statement reconciliation or debt amortization; no individual securities, cost-basis calculation or tax reporting; no bank account scraping; no automated trading; no separate AI orchestration infrastructure; no other users or shared households.
 
 ## 10. Approved product identity
 

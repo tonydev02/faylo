@@ -10,7 +10,12 @@ import { formatMoney } from "../../src/lib/accounts/money.ts";
 const SUPABASE_URL = process.env.LOCAL_SUPABASE_URL ?? "";
 const PUBLISHABLE_KEY = process.env.LOCAL_SUPABASE_PUBLISHABLE_KEY ?? "";
 const OWNER_ID = process.env.FAYLO_BROWSER_TEST_OWNER_ID ?? TEST_OWNER_ID;
-const DB_CONTAINER = process.env.FAYLO_DB_CONTAINER ?? "supabase_db_faylo";
+// Set by the browser runner from the guarded project; there is deliberately no default container name.
+function dbContainer() {
+  const container = process.env.FAYLO_DB_CONTAINER;
+  if (!container) throw new Error("FAYLO_DB_CONTAINER is unset; run browser tests with `npm run test:browser`.");
+  return container;
+}
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
 function tokyoToday() {
@@ -116,7 +121,7 @@ function timestampEpochMicros(value) {
 
 function psqlQuery(sql) {
   const result = spawnSync("docker", [
-    "exec", DB_CONTAINER, "psql", "-X", "-A", "-t", "-U", "postgres", "-d", "postgres", "-c", sql,
+    "exec", dbContainer(), "psql", "-X", "-A", "-t", "-U", "postgres", "-d", "postgres", "-c", sql,
   ], { encoding: "utf8" });
   if (result.error) throw result.error;
   assert.equal(result.status, 0, `PostgreSQL query failed: ${result.stderr || result.stdout}`);
@@ -125,7 +130,7 @@ function psqlQuery(sql) {
 
 function startPsqlSession(applicationName, ownerId) {
   const child = spawn("docker", [
-    "exec", "-i", "-e", `PGAPPNAME=${applicationName}`, DB_CONTAINER,
+    "exec", "-i", "-e", `PGAPPNAME=${applicationName}`, dbContainer(),
     "psql", "-X", "-q", "-A", "-t", "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=verbose", "-U", "postgres", "-d", "postgres",
   ], { stdio: ["pipe", "pipe", "pipe"] });
   let stdout = "";
@@ -385,21 +390,21 @@ test("Issue 8 historical FX reporting is authenticated, exact, auditable, and re
   const monthlyIncome = monthlyTotals.find((row) => row.transaction_kind === "income" && row.resolved_total_jpy !== null);
   assert.ok(monthlyIncome, "synthetic resolved income must contribute a monthly JPY subtotal");
   const expectedJpyTotal = formatMoney(String(monthlyIncome.resolved_total_jpy), "JPY");
-  const spending = page.getByRole("region", { name: "Spending report" });
-  const incompleteLabel = /^Incomplete reference · \d+ included transactions? (?:has|have) no resolved JPY conversion\. Unknown conversions are not treated as zero\.$/;
-  await expect(spending.getByText(incompleteLabel)).toBeVisible();
-  await expect(page.getByRole("region", { name: "Income report" }).getByText(expectedJpyTotal, { exact: true })).toBeVisible();
-  await expect(spending.getByText("Month to date · full-month comparison is not available.", { exact: true })).toBeVisible();
+  const summary = page.getByRole("region", { name: "Monthly summary" });
+  const incompleteLabel = /^Incomplete · \d+ included transactions? (?:has|have) no resolved JPY conversion(?: in [A-Z]{3}(?:, [A-Z]{3})*)?\. Figures use resolved amounts only; unknown conversions are not treated as zero\.$/;
+  await expect(summary.getByText(/^\d+ rates? missing$/)).toBeVisible();
+  await expect(summary.getByText(expectedJpyTotal, { exact: true })).toBeVisible();
+  await summary.getByText("Details", { exact: true }).click();
+  await expect(summary.getByText(incompleteLabel)).toBeVisible();
+  await expect(summary.getByText(/^[A-Z][a-z]{2} 1–\d+$/)).toBeVisible();
   await expect(page.getByText("JPY conversion unavailable · no eligible historical rate", { exact: true })).toBeVisible();
   await captureScreenshot(page, "issue-8-incomplete-desktop.png");
-  const trendRegion = page.getByRole("region", { name: "Income and spending trends" });
-  await expect(trendRegion.getByRole("img", { name: /Monthly income and spending in Japanese yen/ })).toBeVisible();
-  await trendRegion.getByText("Read exact monthly values and coverage", { exact: true }).click();
-  await expect(trendRegion).toContainText("¥1,500 · all included JPY snapshots resolved");
-  await expect(trendRegion).toContainText("unresolved conversion");
-  await expect(trendRegion).toContainText("month to date");
-  await expect(trendRegion).toContainText("Same account coverage as the previous completed month; values are comparable.");
-  await captureScreenshot(page, "issue-9-monthly-trends-desktop.png", "Income and spending trends");
+  const cashFlowRegion = page.getByRole("region", { name: "Cash flow" });
+  await expect(cashFlowRegion.getByRole("group", { name: /Daily cash flow/ })).toBeVisible();
+  await cashFlowRegion.getByText("Read daily running totals", { exact: true }).click();
+  await expect(cashFlowRegion).toContainText("rate missing on this day");
+  await expect(cashFlowRegion).toContainText("rate missing · excluded");
+  await captureScreenshot(page, "issue-9-cash-flow-desktop.png", "Cash flow");
 
   const mobileContext = await browser.newContext({
     viewport: { width: 390, height: 844 },
@@ -419,20 +424,21 @@ test("Issue 8 historical FX reporting is authenticated, exact, auditable, and re
   await captureScreenshot(mobile, "issue-8-pending-mobile.png", "Reporting conversion");
 
   await mobile.goto("/");
-  await expect(mobile.getByRole("region", { name: "Spending report" }).getByText(incompleteLabel)).toBeVisible();
-  await expect(mobile.getByRole("region", { name: "Spending report" }).getByText("Month to date · full-month comparison is not available.", { exact: true })).toBeVisible();
-  const mobileTrend = mobile.getByRole("region", { name: "Income and spending trends" });
-  await expect(mobileTrend.getByRole("img", { name: /Monthly income and spending in Japanese yen/ })).toBeVisible();
-  const exactValuesSummary = mobileTrend.getByText("Read exact monthly values and coverage", { exact: true });
-  await exactValuesSummary.focus();
-  await exactValuesSummary.press("Enter");
-  const chartBounds = await mobileTrend.locator("svg[role='img']").boundingBox();
-  assert.ok(chartBounds && chartBounds.width <= 390, "the trend chart must fit the 390px viewport");
-  await expect(mobileTrend).toContainText("¥1,500 · all included JPY snapshots resolved");
-  await captureScreenshot(mobile, "issue-9-monthly-trends-mobile.png", "Income and spending trends");
+  await mobile.getByRole("region", { name: "Monthly summary" }).getByText("Details", { exact: true }).click();
+  await expect(mobile.getByRole("region", { name: "Monthly summary" }).getByText(incompleteLabel)).toBeVisible();
+  await expect(mobile.getByRole("region", { name: "Monthly summary" }).getByText(/^[A-Z][a-z]{2} 1–\d+$/)).toBeVisible();
+  const mobileCashFlow = mobile.getByRole("region", { name: "Cash flow" });
+  await expect(mobileCashFlow.getByRole("group", { name: /Daily cash flow/ })).toBeVisible();
+  const dailyTotalsSummary = mobileCashFlow.getByText("Read daily running totals", { exact: true });
+  await dailyTotalsSummary.focus();
+  await dailyTotalsSummary.press("Enter");
+  const chartBounds = await mobileCashFlow.getByRole("group", { name: /Daily cash flow/ }).boundingBox();
+  assert.ok(chartBounds && chartBounds.width <= 390, "the cash flow chart must fit the 390px viewport");
+  await expect(mobileCashFlow).toContainText("rate missing on this day");
+  await captureScreenshot(mobile, "issue-9-cash-flow-mobile.png", "Cash flow");
   const dimensions = await mobile.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, viewportWidth: window.innerWidth }));
   assert.ok(dimensions.scrollWidth <= dimensions.viewportWidth, `mobile dashboard overflows by ${dimensions.scrollWidth - dimensions.viewportWidth}px`);
-  await captureScreenshot(mobile, "issue-8-incomplete-mobile.png", "Spending report");
+  await captureScreenshot(mobile, "issue-8-incomplete-mobile.png", "Monthly summary");
 
   await apiJson(request, "/rest/v1/category_budgets", token, [{
     user_id: OWNER_ID,

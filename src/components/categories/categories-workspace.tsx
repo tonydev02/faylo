@@ -12,8 +12,6 @@ import type { TransactionCategory } from "@/lib/transactions/repository";
 type CategorySummary = MonthlyCategorySpending & { nativeTotals: CurrencyAmount[] };
 type CategoriesWorkspaceProps = {
   email: string | null;
-  ownerId: string;
-  accounts: Parameters<typeof AppShell>[0]["accountShortcuts"];
   categories: TransactionCategory[] | null;
   categoryRows: MonthlyCategorySpending[] | null;
   monthlyTotals: MonthlyDashboardTotal[] | null;
@@ -397,7 +395,7 @@ function CategoriesList({
   selectedId,
   creating,
   notice,
-}: Omit<CategoriesWorkspaceProps, "email" | "ownerId" | "accounts"> & { spendingById: Map<string, CategorySummary> }) {
+}: Omit<CategoriesWorkspaceProps, "email"> & { spendingById: Map<string, CategorySummary> }) {
   const spending = [...spendingById.values()];
   const categoryById = new Map((categories ?? []).map((category) => [category.id, category]));
   const activeInspector = Boolean(selectedId || creating);
@@ -438,7 +436,7 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
   const inspector = <CategoryInspector category={category} categories={props.categories} categoryRows={props.categoryRows} creating={props.creating} monthStart={props.monthStart} notice={props.notice} selectionRequested={Boolean(props.selectedId)} spendingById={spendingById} />;
   const list = <CategoriesList {...props} spendingById={spendingById} />;
   return (
-    <AppShell activeSection="categories" accountShortcuts={props.accounts} ownerId={props.ownerId}>
+    <AppShell activeSection="categories">
       <MasterDetailFrame inspector={inspector} inspectorLabel="Category inspector" inspectorOpen={Boolean(props.selectedId || props.creating)} list={list} listLabel="Category list" />
     </AppShell>
   );

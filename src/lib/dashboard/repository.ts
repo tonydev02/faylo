@@ -1,9 +1,12 @@
 import "server-only";
 
 import { createSupabaseServerClient } from "@/lib/auth/server";
+import type { DailyCashFlowRow } from "@/lib/dashboard/cash-flow";
+import { unresolvedCurrencyCodes, type UnresolvedRow } from "@/lib/dashboard/monthly-summary";
+import { listTransactions } from "@/lib/transactions/repository";
+import { CALENDAR_DATE_PATTERN, MONTH_START_PATTERN } from "@/lib/validation-patterns";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const MONTH_START_PATTERN = /^\d{4}-(0[1-9]|1[0-2])-01$/;
 const DECIMAL_PATTERN = /^(0|[1-9][0-9]*)(?:\.[0-9]+)?$/;
 const INTEGER_PATTERN = /^(0|[1-9][0-9]*)$/;
 const TRANSACTION_KINDS: Record<"income" | "expense", true> = { income: true, expense: true };
@@ -178,6 +181,45 @@ export async function listMonthlyCategorySpending(
   }
 }
 
+function parseDailyCashFlow(value: unknown, monthStart: string): DailyCashFlowRow | null {
+  if (!isObject(value)) return null;
+  const row = value;
+  if (typeof row.occurred_on !== "string" || !CALENDAR_DATE_PATTERN.test(row.occurred_on)
+    || !row.occurred_on.startsWith(`${monthStart.slice(0, 7)}-`)
+    || typeof row.transaction_kind !== "string" || !Object.hasOwn(TRANSACTION_KINDS, row.transaction_kind)
+    || (row.resolved_total_jpy !== null && (typeof row.resolved_total_jpy !== "string" || !INTEGER_PATTERN.test(row.resolved_total_jpy)))) return null;
+
+  const transactionCount = safeCount(row.transaction_count);
+  const resolvedTransactionCount = safeCount(row.resolved_transaction_count);
+  const unresolvedTransactionCount = safeCount(row.unresolved_transaction_count);
+  if (transactionCount === null || resolvedTransactionCount === null || unresolvedTransactionCount === null) return null;
+  return {
+    date: row.occurred_on,
+    kind: row.transaction_kind as "income" | "expense",
+    transactionCount,
+    resolvedJpyTotal: row.resolved_total_jpy as string | null,
+    resolvedTransactionCount,
+    unresolvedTransactionCount,
+  };
+}
+
+export async function listMonthlyDailyCashFlow(
+  ownerId: string,
+  monthStart: string,
+): Promise<DashboardServiceResult<DailyCashFlowRow[]>> {
+  if (!UUID_PATTERN.test(ownerId) || !isMonthStart(monthStart)) return { ok: false, kind: "rejected" };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc("monthly_daily_cash_flow", { p_month_start: monthStart });
+    if (error || !Array.isArray(data)) return { ok: false, kind: "unavailable" };
+    const rows = data.map((item) => parseDailyCashFlow(item, monthStart));
+    if (rows.some((row) => row === null)) return { ok: false, kind: "unavailable" };
+    return { ok: true, value: rows as DailyCashFlowRow[] };
+  } catch {
+    return { ok: false, kind: "unavailable" };
+  }
+}
+
 export async function saveCategoryBudget(
   ownerId: string,
   categoryId: string,
@@ -224,4 +266,32 @@ export async function removeCategoryBudget(
   } catch {
     return { ok: false, kind: "unavailable" };
   }
+}
+
+// Native currencies with an unresolved JPY conversion among the month's posted income and expenses (Details note only).
+// Pages through the transaction history for the month; the counts that drive the figures come from monthly_dashboard_totals.
+export async function listUnresolvedMonthlyCurrencies(
+  ownerId: string,
+  monthStart: string,
+  monthEnd: string,
+): Promise<DashboardServiceResult<string[]>> {
+  if (!UUID_PATTERN.test(ownerId) || !isMonthStart(monthStart)) return { ok: false, kind: "rejected" };
+  // Same economic cutoff as the totals: transactions whose occurred time is after now are pending and excluded.
+  const asOf = new Date().toISOString();
+  const rows: UnresolvedRow[] = [];
+  const maxPages = 20;
+  for (let page = 1; page <= maxPages; page += 1) {
+    const result = await listTransactions(ownerId, { search: "", kind: "all", status: "posted", occurredFrom: monthStart, occurredThrough: monthEnd }, page);
+    if (!result.ok) return { ok: false, kind: "unavailable" };
+    for (const record of result.value.rows) {
+      rows.push({
+        kind: record.kind,
+        currencyCode: record.currencyCode,
+        resolved: record.reportingFx?.status === "resolved",
+        occurredAt: record.occurredAt,
+      });
+    }
+    if (!result.value.hasMore) return { ok: true, value: unresolvedCurrencyCodes(rows, asOf) };
+  }
+  return { ok: false, kind: "unavailable" };
 }

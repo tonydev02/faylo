@@ -1,7 +1,7 @@
+import { MONTH_START_PATTERN } from "../validation-patterns.ts";
 export type BudgetActionState = { kind?: "success" | "error"; message?: string };
 
 const WHOLE_YEN_PATTERN = /^(0|[1-9][0-9]*)$/;
-const MONTH_START_PATTERN = /^\d{4}-(0[1-9]|1[0-2])-01$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function parseBudgetFormInput(input: {

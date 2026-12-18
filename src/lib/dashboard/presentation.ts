@@ -1,10 +1,13 @@
-import { currencyFractionDigits } from "../accounts/money.ts";
+import { formatMoney } from "../accounts/money.ts";
+import { percentOf } from "../percent.ts";
 import { dateInTimezone } from "../transactions/presentation.ts";
+import { addMoney, subtractMoney, sumByCurrency, type CurrencyAmount } from "../money.ts";
 
-const DECIMAL_AMOUNT = /^(-?)(0|[1-9][0-9]*)(?:\.([0-9]+))?$/;
+// Money arithmetic lives in ../money.ts; re-exported here for existing Dashboard callers.
+export { addMoney, subtractMoney, sumByCurrency, type CurrencyAmount };
+
 const INTEGER_AMOUNT = /^(0|[1-9][0-9]*)$/;
 
-export type CurrencyAmount = { currencyCode: string; amount: string };
 export type BudgetProgress =
   | { status: "unbudgeted" }
   | { status: "incomplete"; resolvedJpyTotal: string | null; unresolvedCount: number }
@@ -16,57 +19,6 @@ export type BudgetProgress =
       fillPercent: number;
       percentageLabel: string | null;
     };
-
-function amountToMinorUnits(amount: string, currencyCode: string): bigint {
-  const fractionDigits = currencyFractionDigits(currencyCode);
-  const match = DECIMAL_AMOUNT.exec(amount);
-  if (fractionDigits === null || !match) throw new Error("Cannot aggregate an invalid currency amount.");
-
-  const [, sign, whole, fraction = ""] = match;
-  const retainedFraction = fraction.slice(0, fractionDigits);
-  if (/[1-9]/.test(fraction.slice(fractionDigits))) throw new Error("Amount exceeds its currency precision.");
-  const scale = BigInt(10) ** BigInt(fractionDigits);
-  const minor = BigInt(whole) * scale + BigInt(retainedFraction.padEnd(fractionDigits, "0") || "0");
-  return sign === "-" && minor !== BigInt(0) ? -minor : minor;
-}
-
-function minorUnitsToAmount(minor: bigint, currencyCode: string): string {
-  const fractionDigits = currencyFractionDigits(currencyCode);
-  if (fractionDigits === null) throw new Error("Cannot format an invalid currency amount.");
-  const negative = minor < BigInt(0);
-  const absolute = negative ? -minor : minor;
-  const scale = BigInt(10) ** BigInt(fractionDigits);
-  const whole = absolute / scale;
-  const fraction = absolute % scale;
-  const decimal = fractionDigits === 0 ? "" : `.${fraction.toString().padStart(fractionDigits, "0")}`;
-  return `${negative ? "-" : ""}${whole}${decimal}`;
-}
-
-export function addMoney(left: string, right: string, currencyCode: string): string {
-  return minorUnitsToAmount(
-    amountToMinorUnits(left, currencyCode) + amountToMinorUnits(right, currencyCode),
-    currencyCode,
-  );
-}
-
-export function subtractMoney(left: string, right: string, currencyCode: string): string {
-  return minorUnitsToAmount(
-    amountToMinorUnits(left, currencyCode) - amountToMinorUnits(right, currencyCode),
-    currencyCode,
-  );
-}
-
-export function sumByCurrency(amounts: readonly CurrencyAmount[]): CurrencyAmount[] {
-  const totals = new Map<string, bigint>();
-  for (const entry of amounts) {
-    if (!/^[A-Z]{3}$/.test(entry.currencyCode)) throw new Error("Cannot aggregate an invalid currency code.");
-    const total = (totals.get(entry.currencyCode) ?? BigInt(0)) + amountToMinorUnits(entry.amount, entry.currencyCode);
-    totals.set(entry.currencyCode, total);
-  }
-  return [...totals]
-    .sort(([left], [right]) => left.localeCompare(right))
-    .map(([currencyCode, minor]) => ({ currencyCode, amount: minorUnitsToAmount(minor, currencyCode) }));
-}
 
 export function monthStartForTimezone(now = new Date(), timezone = "Asia/Tokyo"): string {
   return `${dateInTimezone(now, timezone).slice(0, 7)}-01`;
@@ -139,7 +91,26 @@ export function calculateBudgetProgress(input: {
     return { status: "zero_limit", spentJpy, limitJpy, remainingJpy, fillPercent: spent > BigInt(0) ? 100 : 0, percentageLabel: null };
   }
   const fillPercent = Number(spent >= limit ? BigInt(100) : spent * BigInt(100) / limit);
-  const percentageHundredths = spent * BigInt(10_000) / limit;
-  const percentageLabel = `${percentageHundredths / BigInt(100)}.${(percentageHundredths % BigInt(100)).toString().padStart(2, "0")}%`;
+  const percentageLabel = `${percentOf(spent, limit) ?? "0.00"}%`;
   return { status: "complete", spentJpy, limitJpy, remainingJpy, fillPercent, percentageLabel };
+}
+
+// Compact centre total: thousands below one million, millions from 999,500 up (never "1000k").
+export function compactJpy(amount: string): string {
+  const value = Number(amount);
+  if (value < 1000) return formatMoney(amount, "JPY");
+  const thousands = Math.round(value / 1000);
+  if (thousands < 1000) return `¥${thousands}k`;
+  return `¥${(value / 1_000_000).toFixed(1)}M`;
+}
+
+// Activity date as in the mockup: "Dec 15", with the year only when it is not the current year.
+export function activityDateLabel(occurredOn: string, today: string): string {
+  const sameYear = occurredOn.slice(0, 4) === today.slice(0, 4);
+  return new Intl.DateTimeFormat("en-US", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+    ...(sameYear ? {} : { year: "numeric" }),
+  }).format(new Date(`${occurredOn}T00:00:00Z`));
 }

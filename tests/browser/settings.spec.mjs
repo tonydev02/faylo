@@ -94,6 +94,7 @@ test("Settings supports direct access, context dialog, protected drafts, and pay
   await capture(page, "settings-dialog-desktop.png");
   await page.getByRole("button", { name: "Close Settings" }).click();
   await expect(page).toHaveURL(/\/categories\?month=2026-10$/);
+  await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   await expect(page).toHaveURL(/\/settings$/);
   await expect(page.locator("dialog")).toBeVisible();
@@ -104,6 +105,7 @@ test("Settings supports direct access, context dialog, protected drafts, and pay
   await expect(page).toHaveURL(/\/categories$/);
   await expect(page.locator("dialog")).toHaveCount(0);
   await page.goto("/categories?month=2026-10");
+  await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   await expect(page.locator("dialog")).toBeVisible();
   await page.getByRole("button", { name: "Close Settings" }).click();
@@ -172,9 +174,9 @@ test("Settings supports direct access, context dialog, protected drafts, and pay
   });
   const mobile = await mobileContext.newPage();
   await mobile.goto("/transactions");
-  await expect(mobile.getByRole("link", { name: "Open Settings" })).toBeVisible();
   await captureHeader(mobile, "application-header-mobile.png");
-  await mobile.getByRole("link", { name: "Open Settings" }).click();
+  await mobile.getByRole("button", { name: "Account menu" }).click();
+  await mobile.getByRole("link", { name: "Settings", exact: true }).click();
   await expect(mobile).toHaveURL(/settings$/);
   const mobileDialog = mobile.getByRole("dialog");
   await expect(mobileDialog).toBeVisible();
@@ -258,6 +260,7 @@ test("Settings supports direct access, context dialog, protected drafts, and pay
   const selectedAccountUrl = new URL(page.url());
   const expectedAccountScroll = selectedAccountUrl.searchParams.get("listScroll") ?? "0";
   const openSelectedSettings = async () => {
+    await page.getByRole("button", { name: "Account menu" }).click();
     await page.getByRole("link", { name: "Settings", exact: true }).click();
     await expect(page.locator("dialog")).toBeVisible();
   };

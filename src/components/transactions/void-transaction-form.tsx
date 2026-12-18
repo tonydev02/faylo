@@ -20,7 +20,7 @@ export function VoidTransactionForm({ transactionId, returnTo = "/transactions" 
         <input className="account-checkbox mt-0.5" name="confirmVoid" required type="checkbox" value="on" />
         <span>I understand this keeps the original event in history but removes it from current balance and income/spending calculations.</span>
       </label>
-      <button className="inline-flex min-h-12 w-full items-center justify-center rounded-2xl border border-[#633f3f] bg-[#251919] px-4 text-[14px] font-semibold text-[#f2c5c5] transition-colors hover:bg-[#382222] disabled:cursor-wait disabled:opacity-60 sm:w-auto" disabled={pending} type="submit">{pending ? "Voiding transaction…" : "Void transaction"}</button>
+      <button className="inline-flex min-h-12 w-full items-center justify-center rounded-2xl border border-danger-line bg-danger-surface px-4 text-[14px] font-semibold text-danger-ink transition-colors hover:bg-danger-hover disabled:cursor-wait disabled:opacity-60 sm:w-auto" disabled={pending} type="submit">{pending ? "Voiding transaction…" : "Void transaction"}</button>
     </form>
   );
 }

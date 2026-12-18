@@ -48,7 +48,7 @@ function PaymentMethodCreateForm({ accounts }: { accounts: TrackedAccount[] }) {
         : activeAccounts.length === 0
           ? <p className="text-[12px] leading-5 text-muted">Create an active bank or cash account before adding a funded payment method.</p>
           : <p className="text-[12px] leading-5 text-muted">The linked account determines the original transaction currency and receives or funds the account entry.</p>}
-      <button className="inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-border bg-raised px-4 text-[13px] font-semibold text-ink transition-colors hover:bg-[#282828] disabled:opacity-60 sm:w-auto" disabled={pending || (!creditCard && activeAccounts.length === 0)} type="submit">{pending ? "Saving method…" : "Add payment method"}</button>
+      <button className="inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-border bg-raised px-4 text-[13px] font-semibold text-ink transition-colors hover:bg-raised-hover disabled:opacity-60 sm:w-auto" disabled={pending || (!creditCard && activeAccounts.length === 0)} type="submit">{pending ? "Saving method…" : "Add payment method"}</button>
     </form>
   );
 }
@@ -72,7 +72,7 @@ function PaymentMethodRow({ method, accountName }: { method: TransactionPaymentM
             <input name="methodId" type="hidden" value={method.id} />
             <label className="sr-only" htmlFor={`rename-method-${method.id}`}>Rename {method.name}</label>
             <input className="account-field-control min-h-11" defaultValue={method.name} id={`rename-method-${method.id}`} maxLength={120} name="name" required />
-            <button className="min-h-11 shrink-0 rounded-xl border border-border bg-raised px-4 text-[12px] font-medium text-ink hover:bg-[#282828] disabled:opacity-60" disabled={renamePending} type="submit">{renamePending ? "Saving…" : "Rename"}</button>
+            <button className="min-h-11 shrink-0 rounded-xl border border-border bg-raised px-4 text-[12px] font-medium text-ink hover:bg-raised-hover disabled:opacity-60" disabled={renamePending} type="submit">{renamePending ? "Saving…" : "Rename"}</button>
           </form>
           <form action={archiveAction} className="flex flex-col gap-2 sm:flex-row sm:items-center lg:justify-end" data-draft-guard="true" data-draft-key={`archive:${method.id}`}>
             {archiveState.message && <p className="account-form-message sm:basis-full" role="alert">{archiveState.message}</p>}
@@ -81,7 +81,7 @@ function PaymentMethodRow({ method, accountName }: { method: TransactionPaymentM
               <input className="account-checkbox" name="confirmArchive" required type="checkbox" value="on" />
               Archive
             </label>
-            <button className="min-h-11 shrink-0 rounded-xl border border-[#633f3f] bg-[#251919] px-4 text-[12px] font-medium text-[#f2c5c5] hover:bg-[#382222] disabled:opacity-60" disabled={archivePending} type="submit">{archivePending ? "Archiving…" : "Archive"}</button>
+            <button className="min-h-11 shrink-0 rounded-xl border border-danger-line bg-danger-surface px-4 text-[12px] font-medium text-danger-ink hover:bg-danger-hover disabled:opacity-60" disabled={archivePending} type="submit">{archivePending ? "Archiving…" : "Archive"}</button>
           </form>
         </div>
       )}

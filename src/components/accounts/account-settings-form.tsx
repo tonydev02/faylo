@@ -56,7 +56,7 @@ export function AccountSettingsForm({
       </label>
       {errors?.includeInAssets && <p className="account-field-error" id="include-assets-error">{errors.includeInAssets}</p>}
 
-      <button className="inline-flex min-h-12 w-full items-center justify-center rounded-2xl border border-border bg-raised px-4 text-[14px] font-medium text-ink transition-colors hover:bg-[#282828] disabled:cursor-wait disabled:opacity-60 sm:w-auto" disabled={pending} type="submit">
+      <button className="inline-flex min-h-12 w-full items-center justify-center rounded-2xl border border-border bg-raised px-4 text-[14px] font-medium text-ink transition-colors hover:bg-raised-hover disabled:cursor-wait disabled:opacity-60 sm:w-auto" disabled={pending} type="submit">
         {pending ? "Saving changes…" : "Save account changes"}
       </button>
     </form>
@@ -75,7 +75,7 @@ export function ArchiveAccountForm({ accountId, accountName }: { accountId: stri
         <input className="account-checkbox mt-1" name="confirmArchive" required type="checkbox" value="on" />
         <span>I understand {accountName} will become read-only and cannot receive new account activity.</span>
       </label>
-      <button className="inline-flex min-h-12 w-full items-center justify-center rounded-2xl border border-[#633f3f] bg-[#251919] px-4 text-[14px] font-medium text-[#f2c5c5] transition-colors hover:bg-[#382222] disabled:cursor-wait disabled:opacity-60 sm:w-auto" disabled={pending} type="submit">
+      <button className="inline-flex min-h-12 w-full items-center justify-center rounded-2xl border border-danger-line bg-danger-surface px-4 text-[14px] font-medium text-danger-ink transition-colors hover:bg-danger-hover disabled:cursor-wait disabled:opacity-60 sm:w-auto" disabled={pending} type="submit">
         {pending ? "Archiving account…" : "Archive account"}
       </button>
     </form>
@@ -103,7 +103,7 @@ export function DeleteAccountForm({ accountId, accountName }: { accountId: strin
           required
         />
       </div>
-      <button className="inline-flex min-h-12 w-full items-center justify-center rounded-2xl border border-[#633f3f] bg-[#251919] px-4 text-[14px] font-medium text-[#f2c5c5] transition-colors hover:bg-[#382222] disabled:cursor-wait disabled:opacity-60 sm:w-auto" disabled={pending} type="submit">
+      <button className="inline-flex min-h-12 w-full items-center justify-center rounded-2xl border border-danger-line bg-danger-surface px-4 text-[14px] font-medium text-danger-ink transition-colors hover:bg-danger-hover disabled:cursor-wait disabled:opacity-60 sm:w-auto" disabled={pending} type="submit">
         {pending ? "Deleting account…" : "Delete account permanently"}
       </button>
     </form>

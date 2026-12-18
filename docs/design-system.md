@@ -1,6 +1,6 @@
 # Faylo — Design System Direction v0.2.1
 
-**Status:** Approved product-owner clarification (2026-11-08). This document clarifies, and supersedes, the earlier "dark forest green everywhere" interpretation. Financial/business requirements remain unchanged.
+**Status:** Approved product-owner clarification (2026-11-08). This document clarifies, and supersedes, the earlier "dark forest green everywhere" interpretation. Financial/business requirements remain unchanged. Amended for R1.2 (#61): the Host Grotesk typeface, the text rule, and the Dashboard and shell layout below.
 
 ## Visual identity
 
@@ -25,9 +25,28 @@
 - Selected navigation may use muted forest-green background and mint icon/text, but inactive navigation must stay neutral.
 - Reserve vivid green for key actions and indicators. Do not paint every border, card, caption, badge, or decorative circle green.
 - Don't invent financial data just to make the dashboard look full. Keep all placeholders explicitly labeled until implemented.
+- Text: no explanatory subtitles on cards. Each card gets at most one short footer; longer explanations sit behind a Details control (R1.2, #61).
 - Accessibility: focus states, color contrast, disabled appearance, semantic positive/negative values, phone navigation and reduced-motion should remain usable.
-- Retain existing responsive shell and core layout where practical; the revision is a design-system/color hierarchy correction, not a complete redesign.
+- Retain the responsive shell and core layout where practical. R1.2 (#61) is the exception for the Dashboard and shell, which follow the approved Faylo-Polished mockup; other pages keep their layouts and take only the new font and colours until each has its own mockup.
 - Review screenshots at 390px phone and 1440px desktop before merging. The black background / neutral cards hierarchy must be obvious at both sizes.
+
+### Palette tokens (R1.2, #61)
+Every colour in `src/components` and `src/lib` is a named token from `src/app/globals.css` (`@theme inline`), so there are no inline hex values outside the theme. Tokens: `mint-hover` `#A0D8B8`, `mint-soft` `#81C6A3`, `forest-hover` `#205C45`, `amber` `#E2D2A3` (rate missing, flags), `peach` `#DFB49F` (expenses), `clay` `#E6B6A1` (negative and incomplete text), `rose` `#DF8580` (over budget), `apricot` `#DFAA71` (near budget), `mist` `#C6CBC8`, `fog` `#D5D9D6`, `sage` `#B4C7BB`, `moss` `#418469`, `pine` `#448669`, `slate` `#909E98`, `stone` `#68746E`, `haze` `#ADBAAF`, `ash` `#8C948D`, `track` `#262826`, `meter` `#303230`, `meter-alt` `#333632`, `grid` `#383A39`, `axis` `#4A4D4B`, `tooltip` `#101211`, `tooltip-border` `#414843`, `chip-neutral` `#272A29`, `chip-neutral-ink` `#C4CBC8`, `chip-sage` `#222B27`, `chip-sage-ink` `#BED8CA`, `chip-mint` `#1B3429`, `raised-hover` `#282828`, `white` `#FFFFFF`, and `danger-line` `#633F3F`, `danger-surface` `#251919`, `danger-hover` `#382222`, `danger-ink` `#F2C5C5` for destructive actions. Use the token name (`text-amber`, `bg-surface`) in classes, and `var(--color-*)` in SVG attributes and JS style values.
+
+## Typography
+
+- **Font:** Host Grotesk, loaded at build time through `next/font` and served from Faylo's own server (R1.2, #61).
+
+## Dashboard and shell (R1.2)
+
+The approved Faylo-Polished mockup is the visual target (a local review artifact, not committed). Card order and month-picker scope are defined in [Requirements](requirements.md) section 3.
+
+- **Header:** search box that goes to transaction search (Ctrl/⌘K focuses it), one Add transaction button, and an avatar menu with Settings and Sign out. No breadcrumb or page title row.
+- **Sidebar:** icons only for Dashboard, Accounts, Transactions and Categories, with the expand toggle at the bottom. No account shortcuts and no Settings icon.
+- **Mobile (390px):** cards stack in the same order, the bottom navigation stays, and search becomes an icon.
+- **Review:** the Dashboard is compared with the mockup side by side at 1440×900 and 390×844.
+
+Numbers: every Dashboard percentage uses the one shared formatter, two decimals truncated toward zero (owner decision, 2026-12-18; see [Requirements](requirements.md)). Amounts use the existing JPY and currency formats.
 
 ## Taste skill
 

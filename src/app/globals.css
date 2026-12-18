@@ -10,7 +10,43 @@
   --color-ink: #f1f3f2;
   --color-muted: #a3aaa6;
   --color-border: #292929;
-  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  /* R1.2 (#61) dashboard palette: named tokens for every colour the Dashboard and its shared components use. */
+  --color-mint-hover: #a0d8b8;
+  --color-mint-soft: #81c6a3;
+  --color-forest-hover: #205c45;
+  --color-amber: #e2d2a3;
+  --color-peach: #dfb49f;
+  --color-clay: #e6b6a1;
+  --color-rose: #df8580;
+  --color-apricot: #dfaa71;
+  --color-mist: #c6cbc8;
+  --color-fog: #d5d9d6;
+  --color-sage: #b4c7bb;
+  --color-moss: #418469;
+  --color-pine: #448669;
+  --color-slate: #909e98;
+  --color-stone: #68746e;
+  --color-haze: #adbaaf;
+  --color-ash: #8c948d;
+  --color-track: #262826;
+  --color-meter: #303230;
+  --color-meter-alt: #333632;
+  --color-grid: #383a39;
+  --color-axis: #4a4d4b;
+  --color-tooltip: #101211;
+  --color-tooltip-border: #414843;
+  --color-chip-neutral: #272a29;
+  --color-chip-neutral-ink: #c4cbc8;
+  --color-chip-sage: #222b27;
+  --color-chip-sage-ink: #bed8ca;
+  --color-chip-mint: #1b3429;
+  --color-raised-hover: #282828;
+  --color-white: #ffffff;
+  --color-danger-line: #633f3f;
+  --color-danger-surface: #251919;
+  --color-danger-hover: #382222;
+  --color-danger-ink: #f2c5c5;
+  --font-sans: var(--font-host-grotesk), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
 :root {
@@ -114,91 +150,81 @@ button:disabled {
   transform: translateY(0);
 }
 
-.account-shortcut-group {
-  color: #a3aaa6;
+.app-sidebar {
+  width: 88px;
+  transition: width 150ms ease;
 }
 
-.account-shortcut-heading {
+.app-sidebar[data-expanded="true"] {
+  width: 204px;
+}
+
+.app-sidebar-brand {
   display: flex;
-  min-height: 36px;
+  height: 68px;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  border-radius: 8px;
-  padding: 0 8px;
+  padding: 0 20px;
+}
+
+.app-sidebar-nav {
+  padding: 16px 20px 0;
+}
+
+.app-sidebar-footer {
+  padding: 12px 20px max(14px, env(safe-area-inset-bottom));
+}
+
+.app-sidebar[data-expanded="true"] .app-sidebar-brand,
+.app-sidebar[data-expanded="true"] .app-sidebar-nav,
+.app-sidebar[data-expanded="true"] .app-sidebar-footer {
+  padding-inline: 14px;
+}
+
+.sidebar-link {
+  position: relative;
+  display: flex;
+  height: 46px;
+  align-items: center;
+  gap: 13px;
+  border-radius: 9px;
+  padding-left: 13px;
   color: #a3aaa6;
-  cursor: pointer;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 500;
-  list-style: none;
-}
-
-.account-shortcut-heading::-webkit-details-marker {
-  display: none;
-}
-
-.account-shortcut-heading::after {
-  width: 6px;
-  height: 6px;
-  margin-left: auto;
-  border-right: 1px solid currentColor;
-  border-bottom: 1px solid currentColor;
-  content: "";
-  transform: rotate(45deg) translateY(-2px);
-  transition: transform 160ms ease;
-}
-
-.account-shortcut-group:not([open]) .account-shortcut-heading::after {
-  transform: rotate(-45deg);
-}
-
-.account-shortcut {
-  display: block;
-  min-height: 48px;
-  border-radius: 8px;
-  padding: 6px 8px;
-  color: #a3aaa6;
-  font-size: 13px;
+  white-space: nowrap;
   text-decoration: none;
   transition: background-color 160ms ease, color 160ms ease;
 }
 
-.account-shortcut-content {
-  display: grid;
-  min-width: 0;
-  gap: 3px;
+.sidebar-link:hover {
+  background: #1b1c1d;
+  color: #f1f3f2;
 }
 
-.account-shortcut-name {
-  display: -webkit-box;
+.sidebar-link[aria-current="page"] {
+  background: #174a39;
+  color: #f1f3f2;
+}
+
+.sidebar-link[aria-current="page"] svg {
+  color: #80c7a2;
+}
+
+.sidebar-link svg {
+  flex: none;
+}
+
+.app-sidebar[data-expanded="true"] .sidebar-link {
+  padding-left: 14px;
+}
+
+.app-sidebar:not([data-expanded="true"]) .sidebar-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
   overflow: hidden;
-  overflow-wrap: anywhere;
-  color: inherit;
-  font-size: 13px;
-  line-height: 1rem;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-}
-
-.account-shortcut-balance {
-  display: block;
-  color: #f1f3f2;
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 500;
-  line-height: 1rem;
-  overflow-wrap: anywhere;
-}
-
-.account-shortcut:hover {
-  background: #202020;
-  color: #f1f3f2;
-}
-
-.account-shortcut:focus-visible,
-.account-shortcut-heading:focus-visible {
-  outline: 2px solid #80c7a2;
-  outline-offset: 2px;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 .mobile-nav-shell {

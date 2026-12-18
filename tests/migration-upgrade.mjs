@@ -1,12 +1,17 @@
 import { spawnSync } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { requireDisposableTarget, resolveWorkdir, SUPABASE_CLI, supabaseCliArgs } from "./target-guard.mjs";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const cli = ["--yes", "supabase@2.122.1"];
+const cli = SUPABASE_CLI;
+const workdir = resolveWorkdir();
+
+// This script resets the local database, so refuse any target that is not disposable before resetting anything.
+await requireDisposableTarget({ workdir });
 
 function runSupabase(args) {
-  const result = spawnSync("npx", [...cli, ...args], {
+  const result = spawnSync("npx", supabaseCliArgs([...cli, ...args], workdir), {
     cwd: repoRoot,
     stdio: "inherit",
   });
@@ -24,10 +29,10 @@ try {
     "db", "reset", "--local", "--version", "20261116000100", "--no-seed", "--yes",
   ]);
   runSupabase([
-    "db", "query", "--local", "--file", "tests/fx_migration_upgrade_setup.sql",
+    "db", "query", "--local", "--file", resolve(repoRoot, "tests/fx_migration_upgrade_setup.sql"),
   ]);
   runSupabase(["migration", "up", "--local"]);
-  runSupabase(["test", "db", "--local", "tests/fx_migration_upgrade_test.sql"]);
+  runSupabase(["test", "db", "--local", resolve(repoRoot, "tests/fx_migration_upgrade_test.sql")]);
 } catch (error) {
   failure = error;
 }
