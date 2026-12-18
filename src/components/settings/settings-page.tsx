@@ -50,5 +50,5 @@ export async function SettingsPage({ presentation, searchParams }: { presentatio
     return <SettingsDialog resetDraftKey={draftResetKey}><SettingsContent {...content} /></SettingsDialog>;
   }
 
-  return <SettingsWorkspace {...content} ownerId={owner.id} resetDraftKey={draftResetKey} />;
+  return <SettingsWorkspace {...content} resetDraftKey={draftResetKey} />;
 }

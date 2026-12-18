@@ -71,9 +71,9 @@ export function SettingsContent({ accounts, email, paymentMethods, notice, timez
   );
 }
 
-export function SettingsWorkspace({ accounts, email, ownerId, paymentMethods, notice, timezone, resetDraftKey }: SettingsContentProps & { ownerId: string; resetDraftKey: string | null }) {
+export function SettingsWorkspace({ accounts, email, paymentMethods, notice, timezone, resetDraftKey }: SettingsContentProps & { resetDraftKey: string | null }) {
   return (
-    <AppShell activeSection="settings" accountShortcuts={accounts} ownerId={ownerId}>
+    <AppShell activeSection="settings">
       <SettingsDraftGuard resetDraftKey={resetDraftKey}>
         <SettingsContent accounts={accounts} email={email} notice={notice} paymentMethods={paymentMethods} timezone={timezone} />
       </SettingsDraftGuard>
