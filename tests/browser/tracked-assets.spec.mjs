@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { expect, test } from "@playwright/test";
 
-// The Tracked assets eye toggle (R1.2, #68): the preference is a per-device cookie read by the server, so hidden
-// amounts are not in the HTML. The toggle states its action and hidden values are hidden from screen readers too.
+// The Tracked assets eye toggle (R1.2, #68): the preference is a per-device cookie read by the server, so the first
+// paint hides amounts. This is a privacy screen, not confidentiality. The toggle states its action and hidden values
+// are hidden from screen readers too.
 const COOKIE = "faylo_hide_amounts";
 
-test("the Tracked assets eye toggle hides amounts from the server HTML and screen readers, and persists per device", async ({ page }) => {
+test("the Tracked assets eye toggle hides amounts on first paint and from screen readers, and persists per device", async ({ page, browser }) => {
   await page.goto("/accounts/new");
   await page.getByLabel("Account name").fill("Eye toggle cash account");
   await page.getByLabel("Account type").selectOption("cash");
@@ -30,12 +31,22 @@ test("the Tracked assets eye toggle hides amounts from the server HTML and scree
   assert.equal(preference?.sameSite, "Lax");
   assert.ok((preference?.expires ?? 0) > Date.now() / 1000 + 300 * 24 * 60 * 60, "the preference lasts most of a year");
 
-  // The server renders the hidden state: the response HTML does not contain the real value.
-  const response = await page.request.get("/");
-  const html = await response.text();
-  assert.equal(html.includes("¥12,345"), false, "hidden amounts are not in the server HTML");
-  assert.ok(html.includes("Amount hidden"), "the hidden placeholder is in the server HTML");
-  assert.ok(html.includes('aria-label="Show amounts"'), "the toggle in the server HTML states its action");
+  // First paint, before any client JavaScript runs: with scripts disabled, the server-rendered page shows no amount
+  // text and exposes the hidden label to assistive technology.
+  const noScript = await browser.newContext({ javaScriptEnabled: false });
+  try {
+    await noScript.addCookies(await page.context().cookies());
+    const firstPaint = await noScript.newPage();
+    await firstPaint.goto("/");
+    const firstPaintCard = firstPaint.getByRole("region", { name: "Tracked assets" });
+    await expect(firstPaintCard.getByRole("button", { name: "Show amounts" })).toBeAttached();
+    await expect(firstPaintCard.getByText("Amount hidden", { exact: true }).first()).toBeAttached();
+    const firstPaintText = await firstPaintCard.innerText();
+    assert.doesNotMatch(firstPaintText, /[¥₫$]\s?\d/, "no amount is visible on first paint");
+    assert.equal((await firstPaint.locator("body").innerText()).includes("¥12,345"), false, "no value of this account is visible on first paint");
+  } finally {
+    await noScript.close();
+  }
 
   // The choice survives a reload on the same device.
   await page.reload();

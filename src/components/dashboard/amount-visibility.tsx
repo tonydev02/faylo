@@ -3,9 +3,10 @@
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from "react";
 import { AMOUNT_VISIBILITY_COOKIE, amountVisibilityCookie, amountsHiddenFromCookie } from "@/lib/dashboard/amount-visibility-cookie";
 
-// Shared Dashboard amount visibility (R1.2, #68). The preference is a per-device cookie that the server reads,
-// so hidden amounts are not rendered into the HTML at all. Every Dashboard amount should render through <Amount>,
-// which also removes hidden values from the accessible text.
+// Shared Dashboard amount visibility (R1.2, #68). The preference is a per-device cookie that the server reads, so the
+// first paint already hides amounts: no flash of real values. This is a privacy screen against shoulder-surfing, not
+// confidentiality; values may still be present in the RSC page data. Every Dashboard amount should render through
+// <Amount>, which hides values from the visible text and from assistive technology.
 //
 // Adopting it (no client boundary needed in the caller):
 //   import { Amount } from "@/components/dashboard/amount-visibility";

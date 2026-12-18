@@ -27,7 +27,7 @@ import type { TransactionCategory, TransactionRecord } from "@/lib/transactions/
 import type { TrackedAssetsView } from "@/lib/tracked-assets/conversion.ts";
 
 export type DashboardViewProps = {
-  // The per-device amount preference, read from its cookie on the server so hidden amounts are never rendered.
+  // The per-device amount preference, read from its cookie on the server so the first paint is already hidden.
   amountsHidden: boolean;
   email: string | null;
   monthStart: string;
