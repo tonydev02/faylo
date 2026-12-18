@@ -63,6 +63,14 @@ When a `pending_future` event reaches its Tokyo economic date, opening its trans
 
 The FX cache and snapshot history are owner-scoped under forced RLS. Authenticated users can read only their own records; writes and revision logic go through owner-checked RPCs. JPY reporting is presentation/reporting data only: account balances, transfers, and investment values remain in their native currencies.
 
+### Tracked Assets FX (R1.2, #68)
+
+The Dashboard's Tracked Assets total uses one latest daily rate per foreign currency. It is separate from the transaction snapshot resolver. On each Dashboard load the app reads the newest cached rate per currency (`get_latest_reporting_fx_rates`). A cache entry fetched on the owner's local day is used as is. Otherwise `claim_daily_fx_rate_refresh` takes that day's claim for the currency. The claim is owner-scoped under RLS and must be within one day of the database date. Only a successful claim sends one Frankfurter request, with a single attempt and no retry, and `record_fx_rate_observations` stores its seven-day window.
+
+The refresh shares a 1.5-second budget and runs alongside the other Dashboard queries. A failed, timed-out or unclaimed refresh falls back to the last cached rate, and the card shows that rate's date. A rate more than seven calendar days before today in the owner's timezone is still used and marked stale. Only a missing rate excludes an amount. This differs from the transaction snapshot rule, which rejects a quote more than seven days old.
+
+Browser runs and review captures set `FAYLO_FX_PROVIDER_REFRESH=disabled`, so they read cached rates only and never call Frankfurter.
+
 ## Account balance projection
 
 `public.account_balances_as_of(p_as_of)` is an authenticated, invoker-rights read function. It checks the approved owner and queries with that session’s RLS. It returns active and archived accounts, `opening_balance` as exact decimal text, and computed `balance` as nullable exact decimal text; callers do not provide a user ID. Its default as-of instant is the database statement time.
