@@ -8,7 +8,7 @@ import { AUTH_STATE_PATH } from "./constants.mjs";
 const SUPABASE_URL = process.env.LOCAL_SUPABASE_URL ?? "";
 const PUBLISHABLE_KEY = process.env.LOCAL_SUPABASE_PUBLISHABLE_KEY ?? "";
 const OWNER_ID = process.env.FAYLO_BROWSER_TEST_OWNER_ID ?? "";
-const SCREENSHOTS = path.resolve(process.cwd(), "test-results/issue-92");
+const SCREENSHOTS = path.resolve(process.cwd(), "artifacts/issue-92");
 
 function tokyoToday() {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -159,8 +159,11 @@ function filterBadge(page) {
   return page.locator(".transaction-filter-count");
 }
 
+// Full-viewport capture (1440×900 or 390×844). The Next.js dev indicator is hidden for the capture only.
 async function capture(page, name) {
   await mkdir(SCREENSHOTS, { recursive: true });
+  await page.addStyleTag({ content: "nextjs-portal{display:none !important}" });
+  await page.evaluate(() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); });
   await page.screenshot({ path: path.join(SCREENSHOTS, `${name}.png`) });
 }
 
@@ -338,6 +341,9 @@ test("Issue 92 switch, chips and Clear all are keyboard reachable and operable, 
   assert.notEqual(focusOutline, "none", "focused switch must show a visible ring on its track");
   await page.keyboard.press("Space");
   await expect(toggle).toBeChecked();
+  // Sheet order is Clear, then Apply filters, so Tab reaches Clear before Apply.
+  await page.keyboard.press("Tab");
+  await expect(dialog.getByRole("button", { name: "Clear", exact: true })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(dialog.getByRole("button", { name: "Apply filters" })).toBeFocused();
   await page.keyboard.press("Enter");
@@ -389,6 +395,13 @@ test("Issue 92 on a 390px phone Filters opens as a full-width bottom sheet with 
   const toggle = dialog.getByRole("switch", { name: "Missing JPY conversion" });
   const toggleBox = await toggle.locator("xpath=ancestor::label[1]").boundingBox();
   assert.ok(toggleBox && toggleBox.height >= 44, "switch row must be a 44px target on phone");
+  // Sheet actions: Clear on the left, Apply filters on the right, equal widths, each at least 44px tall.
+  const clearBox = await dialog.getByRole("button", { name: "Clear", exact: true }).boundingBox();
+  const applyBox = await dialog.getByRole("button", { name: "Apply filters" }).boundingBox();
+  assert.ok(clearBox && applyBox, "Clear and Apply filters must have layout boxes");
+  assert.ok(clearBox.x + clearBox.width <= applyBox.x, "Clear must sit to the left of Apply filters");
+  assert.ok(Math.abs(clearBox.width - applyBox.width) <= 1, `Clear and Apply filters must be equal width, got ${clearBox.width} and ${applyBox.width}`);
+  assert.ok(clearBox.height >= 44 && applyBox.height >= 44, `sheet actions must be 44px tall, got ${clearBox.height} and ${applyBox.height}`);
   await capture(page, "phone-01-filters");
 
   // A tap on the scrim above the sheet closes it.
