@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { transactionFilterHref } from "@/lib/transactions/workspace-url";
 
 export type TransactionToolbarFilters = {
   search: string;
@@ -138,14 +139,10 @@ export function TransactionFilterToolbar({
                 <button
                   aria-label="Remove Missing JPY conversion filter"
                   className="grid size-11 place-items-center rounded-full text-amber hover:bg-amber/15 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint"
-                  onClick={(event) => {
-                    const form = event.currentTarget.form;
-                    const checkbox = form?.elements.namedItem("missingJpy");
-                    if (form && checkbox instanceof HTMLInputElement) {
-                      restoreFiltersFocusRef.current = true;
-                      checkbox.checked = false;
-                      form.requestSubmit();
-                    }
+                  onClick={() => {
+                    restoreFiltersFocusRef.current = true;
+                    setOpen(false);
+                    router.push(transactionFilterHref({ ...filters, missingJpyConversion: false }, { create: createMode ?? undefined }), { scroll: false });
                   }}
                   type="button"
                 >
