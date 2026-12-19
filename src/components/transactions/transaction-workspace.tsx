@@ -1,17 +1,17 @@
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import { AppShell, Icon } from "@/components/app-shell";
 import { MasterDetailFrame } from "@/components/master-detail-frame";
 import { AccountMovementForm } from "@/components/transactions/account-movement-form";
 import { CardSettlementForm } from "@/components/transactions/card-settlement-form";
-import { ReportingFxPanel } from "@/components/transactions/reporting-fx-panel";
+import { ReportingConversionLoading, ReportingConversionSection } from "@/components/transactions/reporting-conversion-section";
 import { TransactionFilterToolbar } from "@/components/transactions/transaction-filter-toolbar";
 import { TransactionForm } from "@/components/transactions/transaction-form";
 import { VoidTransactionForm } from "@/components/transactions/void-transaction-form";
 import { supportedCurrencies, formatMoney } from "@/lib/accounts/money";
 import { dateInTimezone, formatRecordingTime, formatSignedAmount, formatTransactionAmount, formatTransactionDate } from "@/lib/transactions/presentation";
-import { resolveTransactionReportingFx } from "@/lib/transactions/fx-service";
 import { tokyoDateToday } from "@/lib/transactions/fx-types";
 import { getUserTimezone, listTransactionSetup, listTransactions, type TransactionFilters, type TransactionHistory, type TransactionRecord, type TransactionSetup } from "@/lib/transactions/repository";
 import { isValidTransactionDate, validateTransactionId, type TransactionEventKind, type TransactionStatus } from "@/lib/transactions/validation";
@@ -84,7 +84,7 @@ function parseSuccess(query: SearchParams): string | null {
   const notice = scalar(query, "notice");
   if (["created", "settled", "transferred", "adjusted", "corrected", "voided"].includes(notice)) return notice;
   const fx = scalar(query, "fx");
-  return fx === "updated" || fx === "retry" ? `fx-${fx}` : null;
+  return fx === "updated" || fx === "retry" || fx === "suggested" || fx === "changed" ? `fx-${fx}` : null;
 }
 
 function transactionTitle(record: TransactionRecord): string {
@@ -134,7 +134,9 @@ function successMessage(success: string | null): string | null {
     case "corrected": return "Correction saved. The original remains in history as a voided event.";
     case "voided": return "Transaction voided. Its audit details remain in history.";
     case "fx-updated": return "Manual reporting rate saved as a new immutable FX revision. The native transaction is unchanged.";
-    case "fx-retry": return "Historical lookup retried. The native amount remains unchanged.";
+    case "fx-retry": return "Historical lookup retried. Nothing was saved; the native amount remains unchanged.";
+    case "fx-suggested": return "Suggested rate saved as an automatic Frankfurter reporting rate. The native transaction is unchanged.";
+    case "fx-changed": return "Frankfurter's rate changed before you confirmed, so nothing was saved. Review the new suggested rate below.";
     default: return null;
   }
 }
@@ -248,6 +250,7 @@ function TransactionList({
 
 function TransactionInspector({
   record,
+  ownerId,
   filters,
   page,
   timezone,
@@ -255,6 +258,7 @@ function TransactionInspector({
   success,
 }: {
   record: TransactionRecord | null;
+  ownerId: string;
   filters: TransactionFilters;
   page: number;
   timezone: string | null;
@@ -320,7 +324,11 @@ function TransactionInspector({
       {record.fundingStatus === "credit_card" && <p className="transaction-semantic-note transaction-settlement-note">Credit-card expense · no account movement</p>}
       {record.fundingStatus === "unassigned" && <p className="transaction-semantic-note transaction-settlement-note">Unassigned · no account movement until reconciled.</p>}
 
-      {canShowFx && record.amount !== null && record.currencyCode !== null && <ReportingFxPanel amount={record.amount} currencyCode={record.currencyCode} history={record.reportingFxHistory} idempotencyKey={randomUUID()} occurredOn={record.occurredOn} returnTo={transactionHref(filters, page)} snapshot={record.reportingFx} timezone={timezone} today={today} transactionId={record.id} transactionStatus={record.status} />}
+      {canShowFx && record.amount !== null && record.currencyCode !== null && (
+        <Suspense fallback={<ReportingConversionLoading />}>
+          <ReportingConversionSection amount={record.amount} currencyCode={record.currencyCode} history={record.reportingFxHistory} lookupRequested={success === "fx-retry"} occurredOn={record.occurredOn} ownerId={ownerId} returnTo={transactionHref(filters, page)} snapshot={record.reportingFx} timezone={timezone} today={today} transactionId={record.id} transactionStatus={record.status} />
+        </Suspense>
+      )}
 
       {(record.correctionReason || record.correctedFromTransactionId || record.correctedByTransactionId) && (
         <section className="transaction-inspector-section transaction-audit-section">
@@ -480,7 +488,6 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
   const needsSetup = createMode !== null || editing;
   const needsTimezone = needsSetup || selectedId !== null;
 
-  if (selectedId && !editing) await resolveTransactionReportingFx(owner.id, selectedId);
   const [requestedHistoryResult, selectedResult, setupResult, timezone] = await Promise.all([
     invalidFilters ? Promise.resolve(null) : listTransactions(owner.id, filters, page),
     selectedId ? listTransactions(owner.id, EMPTY_FILTERS, 1, selectedId) : Promise.resolve(null),
@@ -508,7 +515,7 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
       : selectedId && selectedResult && !selectedResult.ok
       ? <div className="transaction-inspector-unavailable"><p>Transaction details</p><h2 tabIndex={-1} data-inspector-heading>Transaction unavailable</h2><span>Faylo could not load this transaction.</span><Link aria-label="Back to transactions" className="transaction-inspector-unavailable-link" href={transactionHref(filters, effectivePage)} scroll={false}>Back to transactions</Link></div>
       : selectedId
-        ? <TransactionInspector record={selectedRecord} filters={filters} page={effectivePage} timezone={timezone} today={today} success={success} />
+        ? <TransactionInspector record={selectedRecord} filters={filters} ownerId={owner.id} page={effectivePage} timezone={timezone} today={today} success={success} />
         : <div className="transaction-inspector-empty"><div className="transaction-inspector-empty-mark"><Icon className="size-5" name="activity" /></div><p>Transaction details</p><h2 tabIndex={-1} data-inspector-heading>Select a transaction</h2><span>Choose a row to review its account impact and history.</span></div>;
 
   return (

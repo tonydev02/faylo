@@ -2147,7 +2147,24 @@ button:disabled {
 }
 
 .reporting-conversion-actions {
-  @apply flex flex-wrap gap-2;
+  @apply flex flex-wrap items-center gap-2;
+}
+
+.reporting-conversion-kicker {
+  @apply text-[11px] text-muted;
+}
+
+.reporting-conversion-lead {
+  @apply break-words text-[13px] font-medium leading-[1.45] text-ink;
+}
+
+.reporting-conversion-quiet {
+  @apply text-[12px] text-muted;
+}
+
+/* Primary action of an offer: "Use this rate", "Try again", "Enter rate". */
+.reporting-conversion-button.is-primary {
+  @apply border-transparent bg-mint font-semibold text-canvas hover:bg-mint-hover;
 }
 
 .reporting-conversion-button {

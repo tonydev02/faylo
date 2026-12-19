@@ -11,7 +11,7 @@ const RETURN_KEYS = ["q", "kind", "status", "from", "to", "page", "missingJpy"] 
 const TRANSACTION_KINDS = new Set(["expense", "income", "card_settlement", "transfer", "balance_adjustment"]);
 const TRANSACTION_STATUSES = new Set(["posted", "voided"]);
 const TRANSACTION_NOTICES = new Set(["created", "settled", "transferred", "adjusted", "corrected", "voided"]);
-const FX_NOTICES = new Set(["updated", "retry"]);
+const FX_NOTICES = new Set(["updated", "retry", "suggested", "changed"]);
 
 export function transactionWorkspaceHref(
   query: Record<string, string | string[] | undefined>,
