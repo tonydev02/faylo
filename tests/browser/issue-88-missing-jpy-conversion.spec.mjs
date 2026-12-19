@@ -434,3 +434,98 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
   await expect(page.getByRole("heading", { name: "No matching transactions" })).toHaveCount(0);
   await capture(page, "transactions-missing-rate-load-failure-desktop.png");
 });
+
+async function ownerAccessToken() {
+  const authState = JSON.parse(await readFile(path.resolve(process.cwd(), AUTH_STATE_PATH), "utf8"));
+  const cookie = authState.cookies.find((item) => item.value.startsWith("base64-"));
+  assert.ok(cookie, "the local synthetic owner session must exist");
+  const session = JSON.parse(Buffer.from(cookie.value.slice("base64-".length), "base64url").toString("utf8"));
+  assert.equal(session.user.id, OWNER_ID);
+  return session.access_token;
+}
+
+test("Issue 88 removing the Missing JPY chip applies only that removal and ignores unapplied edits", async ({ page, request }) => {
+  assert.ok(new URL(SUPABASE_URL).hostname === "127.0.0.1" || new URL(SUPABASE_URL).hostname === "localhost" || new URL(SUPABASE_URL).hostname === "[::1]", "browser fixtures must use local Supabase only");
+  assert.ok(PUBLISHABLE_KEY.length > 0, "local Supabase publishable key is required");
+
+  const token = await ownerAccessToken();
+  const today = tokyoToday();
+  const currentMonth = `${today.slice(0, 7)}-01`;
+  const chipMonth = shiftMonthStart(currentMonth, -4);
+  const chipMonthPrefix = chipMonth.slice(0, 7);
+  const chipEnd = monthEnd(chipMonth);
+
+  await apiJson(request, "/rest/v1/accounts", token, [{
+    user_id: OWNER_ID,
+    name: `Issue 88 chip filter account ${OWNER_ID.slice(0, 8)}`,
+    account_kind: "cash",
+    currency_code: "JPY",
+    opening_balance: "0",
+    opening_as_of: shiftMonthStart(currentMonth, -6),
+  }]);
+  const categories = await apiJson(request, "/rest/v1/categories", token, [
+    { user_id: OWNER_ID, kind: "income", name: "Issue 88 chip filter income" },
+    { user_id: OWNER_ID, kind: "expense", name: "Issue 88 chip filter expense" },
+  ]);
+  const incomeCategoryId = categories.find((row) => row.kind === "income")?.id;
+  const expenseCategoryId = categories.find((row) => row.kind === "expense")?.id;
+  assert.ok(incomeCategoryId && expenseCategoryId, "synthetic chip-filter categories must exist");
+
+  // 51 expenses make page two non-empty; each is missing a JPY conversion. The income row is also missing one
+  // but is excluded by the applied Type filter.
+  for (let index = 1; index <= 51; index += 1) {
+    await postSyntheticTransaction(request, token, {
+      categoryId: expenseCategoryId,
+      kind: "expense",
+      amount: "1.00",
+      currency: "USD",
+      occurredOn: `${chipMonthPrefix}-05`,
+      merchant: `Issue 88 chip filter expense ${String(index).padStart(2, "0")}`,
+    });
+  }
+  await postSyntheticTransaction(request, token, {
+    categoryId: incomeCategoryId,
+    kind: "income",
+    amount: "30000",
+    currency: "VND",
+    occurredOn: `${chipMonthPrefix}-06`,
+    merchant: "Issue 88 chip filter unrelated income",
+  });
+
+  // Applied filters: Type expense, Status posted, the chip month, Missing JPY, and page two.
+  await page.goto(`/transactions?kind=expense&status=posted&from=${chipMonth}&to=${chipEnd}&missingJpy=1&page=2`);
+  await expect(page.locator(".transaction-list-title-row p")).toHaveText("51 transactions");
+  await expect(page.locator(".transaction-page-indicator")).toHaveText("Page 2");
+
+  // Unapplied edits in the popover (From, Type, Status) and the search field, closed without Apply.
+  await page.getByRole("button", { name: /Filters/ }).click();
+  const filterDialog = page.getByRole("dialog", { name: "Transaction filters" });
+  await filterDialog.getByLabel("From").fill(`${chipMonthPrefix}-06`);
+  await filterDialog.getByLabel("Type").selectOption("income");
+  await filterDialog.getByLabel("Status").selectOption("voided");
+  await filterDialog.getByRole("button", { name: "Close filters" }).click();
+  await expect(filterDialog).toBeHidden();
+  await page.locator("#transaction-search").fill("Issue 88 chip filter unrelated");
+
+  await page.getByRole("button", { name: "Remove Missing JPY conversion filter" }).click();
+
+  // Only the Missing JPY filter is removed: the URL keeps the applied filters, drops page two and the unapplied edits.
+  await expect(page).toHaveURL((url) => url.pathname === "/transactions" && !url.searchParams.has("missingJpy"));
+  const url = new URL(page.url());
+  assert.deepEqual(Object.fromEntries(url.searchParams), {
+    kind: "expense",
+    status: "posted",
+    from: chipMonth,
+    to: chipEnd,
+  });
+
+  // The list reflects the applied filters on page one.
+  await expect(page.locator(".transaction-list-title-row p")).toHaveText("51 transactions");
+  await expect(page.locator(".transaction-page-indicator")).toHaveText("Page 1");
+  await expect(page.locator(".transaction-list-row")).toHaveCount(50);
+  await expect(page.locator(".transaction-list-row").filter({ hasText: "Issue 88 chip filter unrelated income" })).toHaveCount(0);
+  await expect(page.locator("#transaction-search")).toHaveValue("");
+
+  // Focus returns to the Filters button after the chip disappears.
+  await expect(page.getByRole("button", { name: /Filters/ })).toBeFocused();
+});
