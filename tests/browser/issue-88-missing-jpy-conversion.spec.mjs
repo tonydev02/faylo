@@ -281,8 +281,8 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
 
   await page.getByRole("button", { name: /Filters/ }).click();
   const filterDialog = page.getByRole("dialog", { name: "Transaction filters" });
-  const missingCheckbox = filterDialog.getByRole("checkbox", { name: "Missing JPY conversion" });
-  await missingCheckbox.check();
+  const missingSwitch = filterDialog.getByRole("switch", { name: "Missing JPY conversion" });
+  await missingSwitch.check();
   await filterDialog.getByRole("button", { name: "Apply filters" }).click();
   await expect(page).toHaveURL((url) => url.pathname === "/transactions" && url.searchParams.get("missingJpy") === "1" && url.searchParams.get("from") === reportMonth && url.searchParams.get("to") === reportEnd);
   activeUrl = filteredUrl(page.url());
@@ -324,7 +324,7 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
   filteredUrl(mobile.url());
   assert.ok(new URL(mobile.url()).searchParams.has("selected"), "opening a result preserves the active missing-conversion context");
   await expect(mobile.getByRole("region", { name: "Reporting conversion" })).toBeVisible();
-  await mobile.getByRole("link", { name: "Close transaction inspector" }).click();
+  await mobile.getByRole("link", { name: "Back to transactions" }).click();
   await expect(mobile).toHaveURL((url) => url.pathname === "/transactions" && url.searchParams.get("missingJpy") === "1" && !url.searchParams.has("selected"));
   filteredUrl(mobile.url());
   await expect(mobile.locator(".transaction-list-title-row p")).toHaveText("3 transactions");
@@ -347,12 +347,12 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
   await expect(reportingPanel.getByRole("button", { name: "Retry historical lookup" })).toBeVisible();
   await capture(page, "transaction-missing-rate-detail-desktop.png");
   await reportingPanel.getByText("Edit reporting rate", { exact: true }).click();
-  await reportingPanel.getByLabel("JPY per 1 USD").fill("150.00");
+  await reportingPanel.getByLabel("Rate · JPY per $1").fill("150.00");
   await reportingPanel.getByLabel("Rate effective date").fill(unavailableDate);
-  await reportingPanel.getByLabel("Why are you overriding the reporting rate?").fill("Synthetic Issue 88 browser override; not an executed rate.");
-  await reportingPanel.getByRole("button", { name: "Save manual reporting rate" }).click();
+  await reportingPanel.getByLabel("Explanation · required").fill("Synthetic Issue 88 browser override; not an executed rate.");
+  await reportingPanel.getByRole("button", { name: "Save rate" }).click();
   await expect(page).toHaveURL(new RegExp(`missingJpy=1.*selected=${unavailableId}.*fx=updated`));
-  await expect(reportingPanel.getByText("Manual reporting override", { exact: true }).filter({ visible: true })).toBeVisible();
+  await expect(reportingPanel.getByText("Manual override", { exact: true }).filter({ visible: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Issue 88 unavailable expense" })).toBeVisible();
   await expect(page.locator(".transaction-list-title-row p")).toHaveText("2 transactions");
   await expect(page.locator(".transaction-list-row").filter({ hasText: "Issue 88 unavailable expense" })).toHaveCount(0);
@@ -411,12 +411,12 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
   const pageTwoPanel = page.getByRole("region", { name: "Reporting conversion" });
   await expect(pageTwoPanel.getByText("Unavailable · no eligible historical rate", { exact: true }).filter({ visible: true })).toBeVisible();
   await pageTwoPanel.getByText("Edit reporting rate", { exact: true }).click();
-  await pageTwoPanel.getByLabel("JPY per 1 USD").fill("150.00");
+  await pageTwoPanel.getByLabel("Rate · JPY per $1").fill("150.00");
   await pageTwoPanel.getByLabel("Rate effective date").fill(pageTwoDate);
-  await pageTwoPanel.getByLabel("Why are you overriding the reporting rate?").fill("Synthetic Issue 88 page-two override; not an executed rate.");
-  await pageTwoPanel.getByRole("button", { name: "Save manual reporting rate" }).click();
+  await pageTwoPanel.getByLabel("Explanation · required").fill("Synthetic Issue 88 page-two override; not an executed rate.");
+  await pageTwoPanel.getByRole("button", { name: "Save rate" }).click();
   await expect(page).toHaveURL((url) => url.pathname === "/transactions" && url.searchParams.get("missingJpy") === "1" && url.searchParams.get("selected") === pageTwoSelectedId && url.searchParams.get("fx") === "updated" && url.searchParams.get("page") === "2");
-  await expect(pageTwoPanel.getByText("Manual reporting override", { exact: true }).filter({ visible: true })).toBeVisible();
+  await expect(pageTwoPanel.getByText("Manual override", { exact: true }).filter({ visible: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: pageTwoMerchant })).toBeVisible();
   await expect(page.locator(".transaction-list-title-row p")).toHaveText("50 transactions");
   await expect(page.locator(".transaction-list-row")).toHaveCount(50);
@@ -435,42 +435,46 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
   await capture(page, "transactions-missing-rate-load-failure-desktop.png");
 });
 
-test("Issue 88 missing-JPY checkbox is a compact checkbox row in the Filters popover", async ({ page }) => {
+test("Issue 88 missing-JPY control is a 44px switch row in the Filters popover", async ({ page }) => {
   await page.goto("/transactions");
   await page.getByRole("button", { name: /Filters/ }).click();
   const filterDialog = page.getByRole("dialog", { name: "Transaction filters" });
-  const checkbox = filterDialog.getByRole("checkbox", { name: "Missing JPY conversion" });
+  // Issue 92 replaces the checkbox with a full-width switch row (label left, switch right).
+  const toggle = filterDialog.getByRole("switch", { name: "Missing JPY conversion" });
   const labelText = filterDialog.getByText("Missing JPY conversion", { exact: true });
   const row = filterDialog.locator("label").filter({ hasText: "Missing JPY conversion" });
-  await expect(checkbox).toBeVisible();
+  await expect(toggle).toBeVisible();
 
-  const box = await checkbox.boundingBox();
   const text = await labelText.boundingBox();
   const rowBox = await row.boundingBox();
-  assert.ok(box && text && rowBox, "checkbox, label text and row must have layout boxes");
+  const switchBox = await toggle.boundingBox();
+  assert.ok(text && rowBox && switchBox, "label text, row and switch must have layout boxes");
 
-  // A normal checkbox is 16px square and sits directly left of its label.
-  assert.ok(Math.abs(box.width - 16) <= 1, `checkbox width should be about 16px, got ${box.width}`);
-  assert.ok(Math.abs(box.height - 16) <= 1, `checkbox height should be about 16px, got ${box.height}`);
-  const gap = text.x - (box.x + box.width);
-  assert.ok(gap >= 0 && gap <= 12, `label should sit directly right of the checkbox, gap was ${gap}px`);
-  const checkboxCentre = box.y + box.height / 2;
-  const textCentre = text.y + text.height / 2;
-  assert.ok(Math.abs(checkboxCentre - textCentre) <= 2, `checkbox and label should share a vertical centre (${checkboxCentre} vs ${textCentre})`);
-
-  // The whole label row is the tap target and must be at least 44px tall; the label starts near the row's left edge.
+  // The whole row is the tap target and must be at least 44px tall; the label starts near the row's left edge.
   assert.ok(rowBox.height >= 44, `missing-JPY row should be at least 44px tall, got ${rowBox.height}`);
   assert.ok(text.x - rowBox.x < 40, `label should not be pushed far right, offset ${text.x - rowBox.x}px`);
+  assert.ok(switchBox.x > text.x + text.width, "switch should sit to the right of its label");
 
-  // Keyboard focus must show a visible indicator on the checkbox.
+  // Size guards: a giant native checkbox or a wrong track would break these. The hit box is 44×44; the visible track is 44×26.
+  assert.ok(Math.abs(switchBox.width - 44) <= 1 && Math.abs(switchBox.height - 44) <= 1, `switch hit box should be 44×44, got ${switchBox.width}×${switchBox.height}`);
+  const trackBox = await toggle.evaluate((element) => {
+    const track = element.parentElement?.querySelector(".transaction-switch-track");
+    const box = track?.getBoundingClientRect();
+    return box ? { width: box.width, height: box.height } : null;
+  });
+  assert.ok(trackBox, "the switch must render a visible track");
+  assert.ok(Math.abs(trackBox.width - 44) <= 1 && Math.abs(trackBox.height - 26) <= 1, `switch track should be 44×26, got ${trackBox.width}×${trackBox.height}`);
+
+  // Keyboard focus must show a visible indicator on the switch track.
   await filterDialog.getByRole("button", { name: "Apply filters" }).focus();
   await page.keyboard.press("Shift+Tab");
-  await expect(checkbox).toBeFocused();
-  const outline = await checkbox.evaluate((element) => {
-    const style = window.getComputedStyle(element);
+  await expect(toggle).toBeFocused();
+  const outline = await toggle.evaluate((element) => {
+    const track = element.parentElement?.querySelector(".transaction-switch-track");
+    const style = window.getComputedStyle(track ?? element);
     return { style: style.outlineStyle, width: Number.parseFloat(style.outlineWidth) };
   });
-  assert.notEqual(outline.style, "none", "focused checkbox must have a visible outline");
+  assert.notEqual(outline.style, "none", "focused switch must have a visible outline");
   assert.ok(outline.width >= 1, `focus outline must be at least 1px, got ${outline.width}`);
 });
 

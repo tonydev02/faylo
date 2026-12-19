@@ -1160,15 +1160,15 @@ button:disabled {
   height: 40px;
   align-items: center;
   gap: 9px;
-  border: 1px solid #303433;
+  border: 1px solid var(--color-meter);
   border-radius: 10px;
-  background: #101111;
+  background: var(--color-canvas);
   padding: 0 11px;
 }
 
 .transaction-search-field:focus-within {
-  border-color: #517862;
-  box-shadow: 0 0 0 1px #31533e;
+  border-color: var(--color-moss);
+  box-shadow: 0 0 0 1px var(--color-moss);
 }
 
 .transaction-search-field input {
@@ -1177,19 +1177,19 @@ button:disabled {
   border: 0;
   outline: 0;
   background: transparent;
-  color: #f1f3f2;
+  color: var(--color-ink);
   font-size: 12px;
 }
 
 .transaction-search-field input::placeholder {
-  color: #89938d;
+  color: var(--color-ash);
 }
 
 .transaction-search-hint {
-  border: 1px solid #363a38;
+  border: 1px solid var(--color-meter-alt);
   border-radius: 5px;
   padding: 1px 5px;
-  color: #89928d;
+  color: var(--color-ash);
   font-size: 9px;
 }
 
@@ -1199,11 +1199,11 @@ button:disabled {
   align-items: center;
   justify-content: center;
   gap: 7px;
-  border: 1px solid #303433;
+  border: 1px solid var(--color-meter);
   border-radius: 10px;
-  background: #1a1c1b;
+  background: var(--color-surface);
   padding: 0 11px;
-  color: #c2c9c5;
+  color: var(--color-mist);
   font-size: 12px;
   font-weight: 550;
   transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
@@ -1211,19 +1211,20 @@ button:disabled {
 
 .transaction-filter-button:hover,
 .transaction-filter-button.is-active {
-  border-color: #456a54;
-  background: #1a2c22;
-  color: #b4e1c4;
+  border-color: var(--color-moss);
+  background: var(--color-chip-mint);
+  color: var(--color-sage);
 }
 
 .transaction-filter-count {
   display: inline-grid;
-  width: 17px;
+  min-width: 17px;
   height: 17px;
   place-items: center;
-  border-radius: 50%;
-  background: #315c48;
-  color: #e2f3e8;
+  border-radius: 999px;
+  background: var(--color-forest);
+  padding: 0 4px;
+  color: var(--color-ink);
   font-size: 10px;
   font-variant-numeric: tabular-nums;
 }
@@ -1236,14 +1237,18 @@ button:disabled {
   display: grid;
   width: min(340px, calc(100vw - 32px));
   gap: 14px;
-  border: 1px solid #343b36;
+  border: 1px solid var(--color-tooltip-border);
   border-radius: 14px;
-  background: #191b1a;
+  background: var(--color-surface);
   padding: 15px;
   box-shadow: 0 18px 44px rgb(0 0 0 / 38%);
 }
 
 .transaction-filter-popover[hidden] {
+  display: none;
+}
+
+.transaction-filter-grip {
   display: none;
 }
 
@@ -1259,8 +1264,15 @@ button:disabled {
   height: 32px;
   place-items: center;
   border-radius: 8px;
-  color: #a3aaa6;
+  color: var(--color-muted);
   font-size: 20px;
+}
+
+.transaction-filter-close:focus-visible,
+.transaction-filter-apply:focus-visible,
+.transaction-filter-clear:focus-visible {
+  outline: 2px solid var(--color-mint);
+  outline-offset: 2px;
 }
 
 .transaction-filter-fields {
@@ -1269,25 +1281,10 @@ button:disabled {
   gap: 11px;
 }
 
-.transaction-filter-fields .transaction-missing-jpy-toggle {
-  display: flex;
-  grid-column: 1 / -1;
-  min-height: 44px;
-  align-items: center;
-  gap: 9px;
-  margin: 0;
-}
-
-.transaction-active-filters {
-  display: flex;
-  grid-column: 1 / -1;
-  align-items: center;
-}
-
 .transaction-filter-fields label {
   display: block;
   margin-bottom: 6px;
-  color: #a3aaa6;
+  color: var(--color-muted);
   font-size: 11px;
   font-weight: 550;
 }
@@ -1296,52 +1293,249 @@ button:disabled {
 .transaction-filter-fields input:not([type="checkbox"]) {
   width: 100%;
   min-height: 40px;
-  border: 1px solid #393f3b;
+  border: 1px solid var(--color-meter-alt);
   border-radius: 8px;
-  background: #101111;
+  background: var(--color-canvas);
   padding: 0 9px;
-  color: #f1f3f2;
+  color: var(--color-ink);
   font-size: 12px;
 }
 
-.transaction-filter-actions {
+/* Missing JPY conversion: full-width switch row, label left, 44px switch right. */
+.transaction-filter-fields .transaction-switch-row {
   display: flex;
+  grid-column: 1 / -1;
+  min-height: 44px;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  border-top: 1px solid var(--color-border);
+  color: var(--color-ink);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.transaction-switch {
+  position: relative;
+  display: block;
+  width: 44px;
+  height: 44px;
+  flex: none;
+}
+
+.transaction-switch-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.transaction-switch-track {
+  position: absolute;
+  top: 9px;
+  left: 0;
+  width: 44px;
+  height: 26px;
+  border: 1px solid var(--color-stone);
+  border-radius: 999px;
+  background: var(--color-meter);
+  pointer-events: none;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.transaction-switch-track::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--color-fog);
+  transition: transform 160ms ease;
+}
+
+.transaction-switch-input:checked ~ .transaction-switch-track {
+  border-color: var(--color-moss);
+  background: var(--color-moss);
+}
+
+.transaction-switch-input:checked ~ .transaction-switch-track::after {
+  background: var(--color-white);
+  transform: translateX(18px);
+}
+
+.transaction-switch-input:focus-visible ~ .transaction-switch-track {
+  outline: 2px solid var(--color-mint);
+  outline-offset: 2px;
+}
+
+.transaction-filter-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
-  border-top: 1px solid #303433;
+  border-top: 1px solid var(--color-meter);
   padding-top: 12px;
 }
 
 .transaction-filter-apply,
 .transaction-filter-clear {
-  min-height: 38px;
+  min-height: 44px;
+  width: 100%;
   border-radius: 9px;
   padding: 0 12px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
 }
 
 .transaction-filter-apply {
-  background: #80c7a2;
-  color: #0b0b0c;
+  background: var(--color-mint);
+  color: var(--color-canvas);
 }
 
 .transaction-filter-apply:hover {
-  background: #a0d8b8;
+  background: var(--color-mint-hover);
 }
 
 .transaction-filter-clear {
-  color: #a3aaa6;
+  color: var(--color-muted);
 }
 
 .transaction-filter-clear:hover:not(:disabled) {
-  background: #252827;
-  color: #f1f3f2;
+  background: var(--color-raised-hover);
+  color: var(--color-ink);
 }
 
 .transaction-filter-clear:disabled {
   opacity: 0.45;
+}
+
+/* Active filter chips: one per applied filter, 32px pill inside a 44px target, then Clear all. */
+.transaction-active-filters {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 4px;
+}
+
+.transaction-filter-chip {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--color-ink);
+}
+
+.transaction-filter-chip:focus-visible {
+  outline: none;
+}
+
+.transaction-filter-chip-visual {
+  display: inline-flex;
+  height: 32px;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  background: var(--color-chip-sage);
+  padding: 0 8px 0 12px;
+  color: var(--color-chip-sage-ink);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.transaction-filter-chip:hover .transaction-filter-chip-visual {
+  background: var(--color-chip-mint);
+}
+
+.transaction-filter-chip:focus-visible .transaction-filter-chip-visual {
+  outline: 2px solid var(--color-mint);
+  outline-offset: 2px;
+}
+
+.transaction-filter-chip-icon {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.transaction-filter-clear-all {
+  min-height: 44px;
+  margin-left: 4px;
+  border: 0;
+  background: transparent;
+  padding: 0 4px;
+  color: var(--color-muted);
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.transaction-filter-clear-all:hover {
+  color: var(--color-ink);
+}
+
+.transaction-filter-clear-all:focus-visible {
+  outline: 2px solid var(--color-mint);
+  outline-offset: 2px;
+}
+
+.transaction-filter-scrim {
+  display: none;
+}
+
+.transaction-filter-scrim[hidden] {
+  display: none;
+}
+
+/* Phone: Filters is a full-width bottom sheet over a scrim. */
+@media (max-width: 767px) {
+  .transaction-list-header {
+    z-index: auto;
+  }
+
+  .transaction-filter-popover {
+    position: fixed;
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 40;
+    width: auto;
+    max-height: 84dvh;
+    overflow-y: auto;
+    gap: 14px;
+    border-width: 1px 0 0;
+    border-radius: 16px 16px 0 0;
+    padding: 8px 16px calc(16px + env(safe-area-inset-bottom));
+    box-shadow: 0 -18px 44px rgb(0 0 0 / 38%);
+  }
+
+  .transaction-filter-grip {
+    display: block;
+    width: 40px;
+    height: 4px;
+    margin: 0 auto;
+    border-radius: 2px;
+    background: var(--color-stone);
+  }
+
+  .transaction-filter-scrim:not([hidden]) {
+    position: fixed;
+    inset: 0;
+    z-index: 35;
+    display: block;
+    background: var(--color-canvas);
+    opacity: 0.72;
+  }
 }
 
 .transaction-list-scroll {
@@ -1782,13 +1976,6 @@ button:disabled {
   color: #9ed9b5;
 }
 
-.transaction-inspector-fx-summary {
-  margin: 8px 0 0;
-  color: #89928d;
-  font-size: 10px;
-  line-height: 1.4;
-}
-
 .transaction-transfer-amounts {
   display: grid;
   gap: 8px;
@@ -1914,23 +2101,208 @@ button:disabled {
   font-size: 10px !important;
 }
 
-.transaction-inspector-fx {
-  border: 0;
-  padding: 14px 0 0;
+/* Reporting conversion (transaction inspector, issue #93): a plain inspector section, no card. Tokens only. */
+.reporting-conversion {
+  @apply flex flex-col gap-2.5 border-b border-border py-3.5;
 }
 
-.transaction-inspector-fx > section {
-  border-radius: 12px;
-  padding: 14px;
+.reporting-conversion-head {
+  @apply flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1;
 }
 
-.transaction-inspector-fx > section > div:first-child h2 {
+.reporting-conversion-title {
+  @apply text-[10px] font-semibold uppercase tracking-[0.06em] text-muted;
+}
+
+.reporting-conversion-status {
+  @apply min-w-0 whitespace-nowrap text-[11px] text-muted;
+}
+
+.reporting-conversion-amount {
+  @apply break-words text-[20px] font-semibold leading-tight tracking-[-0.03em] text-ink tabular-nums;
+}
+
+.reporting-conversion-line {
+  @apply break-words text-[12px] leading-[1.55] text-fog;
+}
+
+.reporting-conversion-line span {
+  @apply font-medium text-ink;
+}
+
+.reporting-conversion-meta {
+  @apply break-words text-[11px] leading-[1.5] text-muted;
+}
+
+.reporting-conversion-note {
+  @apply break-words text-[11px] leading-[1.55] text-fog;
+}
+
+.reporting-conversion-note span {
+  @apply font-medium text-ink;
+}
+
+.reporting-conversion-body {
+  @apply break-words text-[12px] leading-[1.55] text-fog;
+}
+
+.reporting-conversion-actions {
+  @apply flex flex-wrap gap-2;
+}
+
+.reporting-conversion-button {
+  @apply inline-flex min-h-11 items-center justify-center rounded-[10px] border border-stone bg-raised px-4 text-[13px] font-semibold text-ink transition-colors hover:bg-raised-hover disabled:cursor-wait disabled:opacity-60;
+}
+
+/* Secondary weight: the override save is the rarest action, so it does not carry primary emphasis. */
+.reporting-conversion-button.is-secondary {
+  @apply font-medium;
+}
+
+/* Text-style control (Edit rate, Cancel) that opens or closes the override form. */
+.reporting-conversion-edit {
+  @apply inline-flex min-h-11 w-fit items-center justify-start text-[12px] font-medium text-muted underline underline-offset-4 transition-colors hover:text-ink;
+}
+
+.reporting-conversion-form-actions {
+  @apply flex flex-wrap items-center gap-x-4 gap-y-1;
+}
+
+.reporting-conversion-disclosure {
+  @apply border-t border-border;
+}
+
+.reporting-conversion-disclosure > summary {
+  @apply flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-[13px] font-medium text-ink;
+}
+
+.reporting-conversion-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.reporting-conversion-disclosure > .reporting-conversion-body {
+  @apply pb-3;
+}
+
+.reporting-conversion-chevron {
+  @apply size-4 flex-none text-muted transition-transform;
+}
+
+.reporting-conversion-disclosure[open] > summary .reporting-conversion-chevron {
+  transform: rotate(180deg);
+}
+
+.reporting-conversion-history {
+  @apply m-0 grid list-none gap-0 p-0 pb-2;
+}
+
+.reporting-conversion-history li {
+  @apply grid gap-1 border-t border-border py-3 first:border-t-0;
+}
+
+.reporting-conversion-revision-head {
+  @apply flex flex-wrap items-baseline justify-between gap-2;
+}
+
+.reporting-conversion-revision-title {
+  @apply text-[12px] font-medium text-ink;
+}
+
+.reporting-conversion-amount-small {
+  @apply text-[12px] text-muted tabular-nums;
+}
+
+.reporting-conversion-form {
+  @apply grid grid-cols-2 gap-2.5 pt-1 pb-3;
+}
+
+.reporting-conversion-form-wide {
+  @apply col-span-2;
+}
+
+.reporting-conversion-form .account-field-label {
+  @apply mb-1 text-[11px] font-medium text-muted;
+}
+
+.reporting-conversion-form .account-field-control {
+  @apply min-h-11 rounded-[10px] px-2.5 text-[13px];
+}
+
+.reporting-conversion-form textarea.account-field-control {
+  @apply min-h-14 resize-y py-2;
+}
+
+.reporting-conversion-form .account-field-error,
+.reporting-conversion-form .account-form-message {
+  @apply text-[11px] leading-[1.5];
+}
+
+.reporting-conversion-preview {
+  @apply text-[12px] leading-[1.4] text-fog;
+}
+
+.reporting-conversion-preview span {
+  @apply font-semibold text-ink;
+}
+
+/* Phone: the transaction inspector is a full-screen view with a Back control (the close link stays for keyboard use). */
+.transaction-inspector-back {
+  display: none;
+  min-height: 44px;
+  align-items: center;
+  gap: 6px;
+  margin-left: -4px;
+  color: inherit;
   font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
 }
 
-.transaction-inspector-fx > section > p:nth-of-type(1) {
-  margin-top: 12px;
-  font-size: 24px;
+.transaction-inspector-back svg {
+  width: 18px;
+  height: 18px;
+}
+
+@media (max-width: 1023px) {
+  .transaction-inspector-back {
+    display: inline-flex;
+  }
+
+  /* Phone: the open transaction detail shows Back only; the close X is hidden at this width (the create form keeps its X). */
+  .transaction-inspector-scroll:has(> .transaction-inspector-back) .transaction-inspector-close {
+    display: none;
+  }
+
+  /* Phone: an open transaction detail is a full-screen view; the app header and bottom navigation step aside.
+     The frame is fixed to the viewport and the page's own padding and minimum height are removed, so nothing scrolls behind it. */
+  :root:has(.master-detail-frame.is-inspector-open .transaction-inspector-back) .app-header,
+  :root:has(.master-detail-frame.is-inspector-open .transaction-inspector-back) .mobile-nav-shell {
+    display: none;
+  }
+
+  :root:has(.master-detail-frame.is-inspector-open .transaction-inspector-back) main#main-content {
+    min-height: 0;
+    padding: 0;
+  }
+
+  :root:has(.master-detail-frame.is-inspector-open .transaction-inspector-back) .master-detail-frame.is-inspector-open {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    width: 100%;
+    height: 100dvh;
+    margin: 0;
+  }
+}
+
+@media (max-width: 479px) {
+  .reporting-conversion-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .reporting-conversion-form-wide {
+    grid-column: auto;
+  }
 }
 
 .transaction-inspector-actions {
