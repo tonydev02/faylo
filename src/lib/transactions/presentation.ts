@@ -1,4 +1,5 @@
 import { formatMoney } from "../accounts/money.ts";
+import type { ReportingFxSource } from "./fx-types";
 import type { TransactionEventKind } from "./validation";
 
 export function formatSignedAmount(amount: string, currencyCode: string): string {
@@ -67,4 +68,16 @@ export function currentMonthLabel(now = new Date(), timezone = "Asia/Tokyo"): st
 
 export function categoryPath(categoryName: string, parentName: string | null): string {
   return parentName ? `${parentName} / ${categoryName}` : categoryName;
+}
+
+export function reportingSourceLabel(sourceKind: ReportingFxSource): string {
+  if (sourceKind === "manual") return "Manual reporting override";
+  if (sourceKind === "identity") return "JPY identity conversion";
+  if (sourceKind === "frankfurter_blended") return "Frankfurter";
+  return "No applied rate";
+}
+
+// Inspector rate line parts: "1 VND = 0.0062 JPY" and "Oct 30, 2026". The source label is rendered separately.
+export function formatReportingRate(currencyCode: string, rateToJpy: string, rateEffectiveOn: string): { rate: string; effectiveDate: string } {
+  return { rate: `1 ${currencyCode} = ${rateToJpy} JPY`, effectiveDate: formatTransactionDate(rateEffectiveOn) };
 }

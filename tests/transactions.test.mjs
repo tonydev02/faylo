@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatSignedAmount, formatTransactionAmount, formatTransactionDate, dateInTimezone } from "../src/lib/transactions/presentation.ts";
+import { formatRecordingTime, formatReportingRate, formatSignedAmount, formatTransactionAmount, formatTransactionDate, dateInTimezone, reportingSourceLabel } from "../src/lib/transactions/presentation.ts";
 import { safeTransactionReturnTo, transactionActionHref, transactionFilterHref } from "../src/lib/transactions/workspace-url.ts";
 import {
   validateAccountTransferInput,
@@ -256,4 +256,21 @@ test("transaction filter hrefs carry only applied values, omit all-valued filter
   const withoutMissingJpy = transactionFilterHref({ ...applied, missingJpyConversion: false });
   assert.equal(withoutMissingJpy, "/transactions?q=Lunch&kind=expense&status=posted&from=2026-12-01&to=2026-12-31");
   assert.equal(new URL(withoutMissingJpy, "https://faylo.invalid").searchParams.has("missingJpy"), false);
+});
+
+test("recorded and fetched times render in the owner's time zone with a readable date and time", () => {
+  const instant = "2026-12-19T00:41:00.000Z";
+  const normalise = (value) => value.replace(/\s+/g, " ");
+  assert.equal(normalise(formatRecordingTime(instant, "Asia/Tokyo")), "Dec 19, 2026, 9:41 AM");
+  assert.equal(normalise(formatRecordingTime(instant, "America/New_York")), "Dec 18, 2026, 7:41 PM");
+  assert.equal(normalise(formatRecordingTime(instant, "Europe/London")), "Dec 19, 2026, 12:41 AM");
+  assert.equal(normalise(formatRecordingTime(instant, "Not/AZone")), "Dec 19, 2026, 9:41 AM", "an invalid stored zone falls back to Asia/Tokyo");
+  assert.doesNotMatch(formatRecordingTime(instant, "Asia/Tokyo"), /T\d{2}:\d{2}|Z$/, "no raw ISO timestamp in the display value");
+});
+
+test("reporting rate reads as the rate and its effective date, with the source label kept separate", () => {
+  assert.deepEqual(formatReportingRate("VND", "0.0062", "2026-10-30"), { rate: "1 VND = 0.0062 JPY", effectiveDate: "Oct 30, 2026" });
+  assert.deepEqual(formatReportingRate("USD", "151.25", "2026-12-01"), { rate: "1 USD = 151.25 JPY", effectiveDate: "Dec 1, 2026" });
+  assert.equal(reportingSourceLabel("frankfurter_blended"), "Frankfurter");
+  assert.equal(reportingSourceLabel("manual"), "Manual reporting override");
 });
