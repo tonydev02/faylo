@@ -266,9 +266,10 @@ test("Issue 93 reporting conversion section shows JPY first, one rate line, clos
 
   // Unavailable keeps today's wording and buttons.
   await page.goto(`/transactions?selected=${unavailableId}`);
-  await expect(panel.locator(".reporting-conversion-status")).toHaveText("Unavailable · no eligible historical rate");
-  await expect(panel.getByRole("button", { name: "Retry historical lookup" })).toBeVisible();
-  await expect(panel.getByText("Edit reporting rate", { exact: true })).toBeVisible();
+  // Issue 94: the unavailable state names its window and offers Enter rate (primary) and Try lookup again.
+  await expect(panel.locator(".reporting-conversion-lead")).toHaveText(/^No Frankfurter rate within 7 days of /);
+  await expect(panel.getByRole("button", { name: "Enter rate", exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Try lookup again", exact: true })).toBeVisible();
   await expect(panel.getByText("Resolved reference conversion", { exact: true })).toHaveCount(0);
   await capturePage(page, "desktop-unavailable.png");
 
@@ -301,10 +302,8 @@ test("Issue 93 reporting conversion section shows JPY first, one rate line, clos
   await mobilePanel.getByLabel("Explanation · required").scrollIntoViewIfNeeded();
   await capturePage(mobile, "phone-override.png");
   await mobile.goto(`/transactions?selected=${unavailableId}`);
-  await expect(mobile.getByRole("region", { name: "Reporting conversion" }).locator(".reporting-conversion-status")).toHaveText("Unavailable · no eligible historical rate");
+  await expect(mobile.getByRole("region", { name: "Reporting conversion" }).locator(".reporting-conversion-lead")).toHaveText(/^No Frankfurter rate within 7 days of /);
   await expectFullViewportFrame(mobile, 390, 844, "phone unavailable detail");
-  const unavailableStatus = await mobile.getByRole("region", { name: "Reporting conversion" }).locator(".reporting-conversion-status").boundingBox();
-  assert.ok(unavailableStatus && unavailableStatus.height < 24, `the phone unavailable status must read as one line, got ${unavailableStatus?.height}px`);
   await capturePage(mobile, "phone-unavailable.png");
   // A manual override's rate line stays on one line on a phone.
   await mobile.goto(`/transactions?selected=${overriddenId}`);

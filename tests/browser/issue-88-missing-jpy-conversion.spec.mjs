@@ -343,10 +343,11 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
   await expect(page).toHaveURL((url) => url.pathname === "/transactions" && url.searchParams.get("missingJpy") === "1" && url.searchParams.has("selected"));
   filteredUrl(page.url());
   const reportingPanel = page.getByRole("region", { name: "Reporting conversion" });
-  await expect(reportingPanel.getByText("Unavailable · no eligible historical rate", { exact: true }).filter({ visible: true })).toBeVisible();
-  await expect(reportingPanel.getByRole("button", { name: "Retry historical lookup" })).toBeVisible();
+  // Issue 94: a stored unavailable conversion shows its window and the Enter rate / Try lookup again actions.
+  await expect(reportingPanel.locator(".reporting-conversion-lead").filter({ hasText: /^No Frankfurter rate within 7 days of / })).toBeVisible();
+  await expect(reportingPanel.getByRole("button", { name: "Try lookup again", exact: true })).toBeVisible();
   await capture(page, "transaction-missing-rate-detail-desktop.png");
-  await reportingPanel.getByText("Edit reporting rate", { exact: true }).click();
+  await reportingPanel.getByRole("button", { name: "Enter rate", exact: true }).click();
   await reportingPanel.getByLabel("Rate · JPY per $1").fill("150.00");
   await reportingPanel.getByLabel("Rate effective date").fill(unavailableDate);
   await reportingPanel.getByLabel("Explanation · required").fill("Synthetic Issue 88 browser override; not an executed rate.");
@@ -409,8 +410,8 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
   pageTwoSelectedId = new URL(page.url()).searchParams.get("selected") ?? "";
   assert.ok(pageTwoSelectedId, "the sole page-two record remains selected in the inspector");
   const pageTwoPanel = page.getByRole("region", { name: "Reporting conversion" });
-  await expect(pageTwoPanel.getByText("Unavailable · no eligible historical rate", { exact: true }).filter({ visible: true })).toBeVisible();
-  await pageTwoPanel.getByText("Edit reporting rate", { exact: true }).click();
+  await expect(pageTwoPanel.locator(".reporting-conversion-lead").filter({ hasText: /^No Frankfurter rate within 7 days of / })).toBeVisible();
+  await pageTwoPanel.getByRole("button", { name: "Enter rate", exact: true }).click();
   await pageTwoPanel.getByLabel("Rate · JPY per $1").fill("150.00");
   await pageTwoPanel.getByLabel("Rate effective date").fill(pageTwoDate);
   await pageTwoPanel.getByLabel("Explanation · required").fill("Synthetic Issue 88 page-two override; not an executed rate.");
