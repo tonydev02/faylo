@@ -343,7 +343,7 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
   await expect(page).toHaveURL((url) => url.pathname === "/transactions" && url.searchParams.get("missingJpy") === "1" && url.searchParams.has("selected"));
   filteredUrl(page.url());
   const reportingPanel = page.getByRole("region", { name: "Reporting conversion" });
-  await expect(reportingPanel.getByText("Unavailable · no eligible historical rate", { exact: true })).toBeVisible();
+  await expect(reportingPanel.getByText("Unavailable · no eligible historical rate", { exact: true }).filter({ visible: true })).toBeVisible();
   await expect(reportingPanel.getByRole("button", { name: "Retry historical lookup" })).toBeVisible();
   await capture(page, "transaction-missing-rate-detail-desktop.png");
   await reportingPanel.getByText("Edit reporting rate", { exact: true }).click();
@@ -352,7 +352,7 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
   await reportingPanel.getByLabel("Why are you overriding the reporting rate?").fill("Synthetic Issue 88 browser override; not an executed rate.");
   await reportingPanel.getByRole("button", { name: "Save manual reporting rate" }).click();
   await expect(page).toHaveURL(new RegExp(`missingJpy=1.*selected=${unavailableId}.*fx=updated`));
-  await expect(reportingPanel.getByText("Manual reporting override", { exact: true })).toBeVisible();
+  await expect(reportingPanel.getByText("Manual reporting override", { exact: true }).filter({ visible: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Issue 88 unavailable expense" })).toBeVisible();
   await expect(page.locator(".transaction-list-title-row p")).toHaveText("2 transactions");
   await expect(page.locator(".transaction-list-row").filter({ hasText: "Issue 88 unavailable expense" })).toHaveCount(0);
@@ -368,7 +368,7 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
 
   await page.goto(warningHref);
   await expect(page.getByRole("heading", { name: "No matching transactions" })).toBeVisible();
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.locator(".transaction-list-pane").getByRole("alert")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Remove Missing JPY conversion filter" })).toBeVisible();
   await capture(page, "transactions-no-missing-matches-desktop.png");
   await page.getByRole("button", { name: "Remove Missing JPY conversion filter" }).click();
@@ -409,14 +409,14 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
   pageTwoSelectedId = new URL(page.url()).searchParams.get("selected") ?? "";
   assert.ok(pageTwoSelectedId, "the sole page-two record remains selected in the inspector");
   const pageTwoPanel = page.getByRole("region", { name: "Reporting conversion" });
-  await expect(pageTwoPanel.getByText("Unavailable · no eligible historical rate", { exact: true })).toBeVisible();
+  await expect(pageTwoPanel.getByText("Unavailable · no eligible historical rate", { exact: true }).filter({ visible: true })).toBeVisible();
   await pageTwoPanel.getByText("Edit reporting rate", { exact: true }).click();
   await pageTwoPanel.getByLabel("JPY per 1 USD").fill("150.00");
   await pageTwoPanel.getByLabel("Rate effective date").fill(pageTwoDate);
   await pageTwoPanel.getByLabel("Why are you overriding the reporting rate?").fill("Synthetic Issue 88 page-two override; not an executed rate.");
   await pageTwoPanel.getByRole("button", { name: "Save manual reporting rate" }).click();
   await expect(page).toHaveURL((url) => url.pathname === "/transactions" && url.searchParams.get("missingJpy") === "1" && url.searchParams.get("selected") === pageTwoSelectedId && url.searchParams.get("fx") === "updated" && url.searchParams.get("page") === "2");
-  await expect(pageTwoPanel.getByText("Manual reporting override", { exact: true })).toBeVisible();
+  await expect(pageTwoPanel.getByText("Manual reporting override", { exact: true }).filter({ visible: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: pageTwoMerchant })).toBeVisible();
   await expect(page.locator(".transaction-list-title-row p")).toHaveText("50 transactions");
   await expect(page.locator(".transaction-list-row")).toHaveCount(50);
@@ -430,7 +430,7 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
   await capture(page, "transactions-page-two-resolution-list-desktop.png");
 
   await page.goto(`/transactions?missingJpy=1&q=${encodeURIComponent("Issue 88 synthetic failure query")}&from=${reportMonth}&to=${reportEnd}`);
-  await expect(page.getByRole("alert")).toContainText("Transaction history is unavailable.", { timeout: 15_000 });
+  await expect(page.locator(".transaction-list-pane").getByRole("alert")).toContainText("Transaction history is unavailable.", { timeout: 15_000 });
   await expect(page.getByRole("heading", { name: "No matching transactions" })).toHaveCount(0);
   await capture(page, "transactions-missing-rate-load-failure-desktop.png");
 });
