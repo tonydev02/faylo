@@ -807,8 +807,8 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await mobile.getByRole("button", { name: "Confirm and post adjustment" }).click();
   await expect(mobile).toHaveURL(/\/transactions\?selected=[0-9a-f-]+&notice=adjusted$/);
   await expect(mobile.getByRole("complementary", { name: "Transaction inspector" }).getByText("−¥250", { exact: true })).toBeVisible();
-  const transactionCloseBox = await mobile.getByRole("link", { name: "Close transaction inspector" }).boundingBox();
-  assert.ok(transactionCloseBox && transactionCloseBox.width >= 44 && transactionCloseBox.height >= 44, "mobile transaction inspector close target must be at least 44×44px");
+  const transactionCloseBox = await mobile.getByRole("link", { name: "Back to transactions" }).boundingBox();
+  assert.ok(transactionCloseBox && transactionCloseBox.width >= 44 && transactionCloseBox.height >= 44, "mobile transaction inspector Back target must be at least 44×44px");
   await mobileContext.close();
 
   for (let index = 0; index < 40; index += 1) {

@@ -294,15 +294,15 @@ test("Issue 8 historical FX reporting is authenticated, exact, auditable, and re
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(`/transactions/${resolvedId}`);
   await expect(page.getByRole("heading", { name: "Synthetic resolved income" })).toBeVisible();
-  await expect(page.getByText("JPY equivalent · the original USD amount remains primary.", { exact: true })).toBeVisible();
+  await expect(page.getByText("JPY equivalent · the original USD amount remains primary.", { exact: true })).toHaveCount(0);
   const reportingPanel = page.getByRole("region", { name: "Reporting conversion" });
   await expect(reportingPanel.getByText("¥1,504", { exact: true }).first()).toBeVisible();
-  await page.getByText("Edit reporting rate", { exact: true }).click();
-  await page.getByLabel("JPY per 1 USD").fill("151.25");
+  await page.getByText("Edit rate", { exact: true }).click();
+  await page.getByLabel("Rate · JPY per $1").fill("151.25");
   await page.getByLabel("Rate effective date").fill(today);
-  await page.getByLabel("Why are you overriding the reporting rate?").fill("Synthetic browser override; not a real transfer or settlement rate.");
+  await page.getByLabel("Explanation · required").fill("Synthetic browser override; not a real transfer or settlement rate.");
   await expect(page.getByText(/Preview · 10\.01 USD × 151\.25 = ¥1,514 JPY/)).toBeVisible();
-  await page.getByRole("button", { name: "Save manual reporting rate" }).click();
+  await page.getByRole("button", { name: "Save rate" }).click();
   await expect(page).toHaveURL(new RegExp(`/transactions\\?selected=${resolvedId}&fx=updated$`));
   await expect(page.getByRole("status")).toContainText("Manual reporting rate saved as a new immutable FX revision.");
   await expect(reportingPanel.getByText("¥1,514", { exact: true }).first()).toBeVisible();
@@ -346,8 +346,8 @@ test("Issue 8 historical FX reporting is authenticated, exact, auditable, and re
   assert.equal((await listFxRevisions(request, token, resolvedId)).length, 4, "automatic resolution must not append over a manual revision");
 
   await page.goto(`/transactions/${resolvedId}`);
-  await expect(page.getByText("Manual reporting override", { exact: true })).toBeVisible();
-  await page.getByText("Revision history · 4 revisions", { exact: true }).click();
+  await expect(page.getByText("Manual override", { exact: true })).toBeVisible();
+  await page.getByText("Revision history (4)", { exact: true }).click();
   await expect(page.getByText(/Explanation: Synthetic browser override; not a real transfer or settlement rate\./)).toBeVisible();
   await expect(page.getByText(/Explanation: Synthetic concurrent manual revision A\./)).toBeVisible();
   await expect(page.getByText(/Explanation: Synthetic concurrent manual revision B\./)).toBeVisible();
@@ -415,8 +415,8 @@ test("Issue 8 historical FX reporting is authenticated, exact, auditable, and re
   });
   const mobile = await mobileContext.newPage();
   await mobile.goto(`/transactions/${resolvedId}`);
-  await expect(mobile.getByText("Resolved reference conversion", { exact: true })).toBeVisible();
-  await mobile.getByText(/Revision history · 4 revisions/).click();
+  await expect(mobile.locator(".reporting-conversion-amount").first()).toBeVisible();
+  await mobile.getByText(/Revision history \(4\)/).click();
   await captureScreenshot(mobile, "issue-8-resolved-mobile.png", "Reporting conversion");
 
   await mobile.goto(`/transactions/${pendingId}`);
