@@ -1272,7 +1272,7 @@ button:disabled {
 .transaction-filter-fields .transaction-missing-jpy-toggle {
   display: flex;
   grid-column: 1 / -1;
-  min-height: 40px;
+  min-height: 44px;
   align-items: center;
   gap: 9px;
   margin: 0;
@@ -1293,7 +1293,7 @@ button:disabled {
 }
 
 .transaction-filter-fields select,
-.transaction-filter-fields input {
+.transaction-filter-fields input:not([type="checkbox"]) {
   width: 100%;
   min-height: 40px;
   border: 1px solid #393f3b;

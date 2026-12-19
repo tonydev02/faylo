@@ -434,3 +434,42 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
   await expect(page.getByRole("heading", { name: "No matching transactions" })).toHaveCount(0);
   await capture(page, "transactions-missing-rate-load-failure-desktop.png");
 });
+
+test("Issue 88 missing-JPY checkbox is a compact checkbox row in the Filters popover", async ({ page }) => {
+  await page.goto("/transactions");
+  await page.getByRole("button", { name: /Filters/ }).click();
+  const filterDialog = page.getByRole("dialog", { name: "Transaction filters" });
+  const checkbox = filterDialog.getByRole("checkbox", { name: "Missing JPY conversion" });
+  const labelText = filterDialog.getByText("Missing JPY conversion", { exact: true });
+  const row = filterDialog.locator("label").filter({ hasText: "Missing JPY conversion" });
+  await expect(checkbox).toBeVisible();
+
+  const box = await checkbox.boundingBox();
+  const text = await labelText.boundingBox();
+  const rowBox = await row.boundingBox();
+  assert.ok(box && text && rowBox, "checkbox, label text and row must have layout boxes");
+
+  // A normal checkbox is 16px square and sits directly left of its label.
+  assert.ok(Math.abs(box.width - 16) <= 1, `checkbox width should be about 16px, got ${box.width}`);
+  assert.ok(Math.abs(box.height - 16) <= 1, `checkbox height should be about 16px, got ${box.height}`);
+  const gap = text.x - (box.x + box.width);
+  assert.ok(gap >= 0 && gap <= 12, `label should sit directly right of the checkbox, gap was ${gap}px`);
+  const checkboxCentre = box.y + box.height / 2;
+  const textCentre = text.y + text.height / 2;
+  assert.ok(Math.abs(checkboxCentre - textCentre) <= 2, `checkbox and label should share a vertical centre (${checkboxCentre} vs ${textCentre})`);
+
+  // The whole label row is the tap target and must be at least 44px tall; the label starts near the row's left edge.
+  assert.ok(rowBox.height >= 44, `missing-JPY row should be at least 44px tall, got ${rowBox.height}`);
+  assert.ok(text.x - rowBox.x < 40, `label should not be pushed far right, offset ${text.x - rowBox.x}px`);
+
+  // Keyboard focus must show a visible indicator on the checkbox.
+  await filterDialog.getByRole("button", { name: "Apply filters" }).focus();
+  await page.keyboard.press("Shift+Tab");
+  await expect(checkbox).toBeFocused();
+  const outline = await checkbox.evaluate((element) => {
+    const style = window.getComputedStyle(element);
+    return { style: style.outlineStyle, width: Number.parseFloat(style.outlineWidth) };
+  });
+  assert.notEqual(outline.style, "none", "focused checkbox must have a visible outline");
+  assert.ok(outline.width >= 1, `focus outline must be at least 1px, got ${outline.width}`);
+});
