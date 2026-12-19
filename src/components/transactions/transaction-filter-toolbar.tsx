@@ -40,6 +40,13 @@ export function TransactionFilterToolbar({
     event.preventDefault();
     const submitter = (event.nativeEvent as SubmitEvent).submitter;
     const values = submitter ? new FormData(event.currentTarget, submitter) : new FormData(event.currentTarget);
+    if (values.get("removeMissingJpy") === "1") {
+      // The chip removes only its own applied filter; unapplied popover edits are ignored.
+      restoreFiltersFocusRef.current = true;
+      router.push(transactionFilterHref({ ...filters, missingJpyConversion: false }, { create: createMode ?? undefined }), { scroll: false });
+      setOpen(false);
+      return;
+    }
     const next = new URLSearchParams();
     const clear = values.get("clear") === "1";
     const search = clear ? "" : String(values.get("q") ?? "").trim();
@@ -139,12 +146,9 @@ export function TransactionFilterToolbar({
                 <button
                   aria-label="Remove Missing JPY conversion filter"
                   className="grid size-11 place-items-center rounded-full text-amber hover:bg-amber/15 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint"
-                  onClick={() => {
-                    restoreFiltersFocusRef.current = true;
-                    setOpen(false);
-                    router.push(transactionFilterHref({ ...filters, missingJpyConversion: false }, { create: createMode ?? undefined }), { scroll: false });
-                  }}
-                  type="button"
+                  name="removeMissingJpy"
+                  type="submit"
+                  value="1"
                 >
                   <span aria-hidden="true">×</span>
                 </button>

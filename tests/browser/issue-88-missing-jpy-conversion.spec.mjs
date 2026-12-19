@@ -568,3 +568,73 @@ test("Issue 88 removing the Missing JPY chip applies only that removal and ignor
   // Focus returns to the Filters button after the chip disappears.
   await expect(page.getByRole("button", { name: /Filters/ })).toBeFocused();
 });
+
+function recordDialogs(page) {
+  const messages = [];
+  const listener = (dialog) => {
+    messages.push(dialog.message());
+    void dialog.dismiss();
+  };
+  page.on("dialog", listener);
+  return { messages, stop: () => page.off("dialog", listener) };
+}
+
+test("Issue 88 removing the Missing JPY chip from a dirty correction form asks before discarding edits", async ({ page, request }) => {
+  const token = await ownerAccessToken();
+  const currentMonth = `${tokyoToday().slice(0, 7)}-01`;
+  const categories = await apiJson(request, "/rest/v1/categories", token, [
+    { user_id: OWNER_ID, kind: "expense", name: `Issue 88 guard expense ${OWNER_ID.slice(0, 8)}` },
+  ]);
+  const expenseCategoryId = categories.find((row) => row.kind === "expense")?.id;
+  assert.ok(expenseCategoryId, "synthetic guard category must exist");
+  const transactionId = await postSyntheticTransaction(request, token, {
+    categoryId: expenseCategoryId,
+    kind: "expense",
+    amount: "12.00",
+    currency: "USD",
+    occurredOn: currentMonth,
+    merchant: "Issue 88 guard edit merchant",
+  });
+
+  await page.goto(`/transactions?missingJpy=1&selected=${transactionId}&edit=1`);
+  await expect(page.getByRole("heading", { name: "Correct transaction" })).toBeVisible();
+  const merchant = page.locator("#transaction-merchant");
+  await expect(merchant).toHaveValue("Issue 88 guard edit merchant");
+  await merchant.fill("Issue 88 guard edited merchant");
+  const listUrl = page.url();
+
+  const dialogs = recordDialogs(page);
+  await page.getByRole("button", { name: "Remove Missing JPY conversion filter" }).click();
+  await expect.poll(() => dialogs.messages.length).toBe(1);
+  dialogs.stop();
+  assert.equal(dialogs.messages[0], "Discard your unsaved changes and continue?");
+
+  // Dismissing the prompt keeps the URL, the chip and the unsaved correction.
+  await expect(page).toHaveURL(listUrl);
+  await expect(page.getByRole("button", { name: "Remove Missing JPY conversion filter" })).toBeVisible();
+  await expect(merchant).toHaveValue("Issue 88 guard edited merchant");
+});
+
+test("Issue 88 removing the Missing JPY chip from a create draft keeps the leave-page guard for the draft", async ({ page }) => {
+  await page.goto("/transactions?missingJpy=1&create=expense");
+  const merchant = page.locator("#transaction-merchant");
+  await merchant.fill("Issue 88 guard create merchant");
+
+  // Applying the chip removal keeps the create draft without asking, as Apply does.
+  const chipDialogs = recordDialogs(page);
+  await page.getByRole("button", { name: "Remove Missing JPY conversion filter" }).click();
+  await expect(page).toHaveURL((url) => url.pathname === "/transactions" && !url.searchParams.has("missingJpy") && url.searchParams.get("create") === "expense");
+  await expect(merchant).toHaveValue("Issue 88 guard create merchant");
+  chipDialogs.stop();
+  assert.deepEqual(chipDialogs.messages, []);
+
+  // Leaving through the dashboard link still asks before discarding the draft.
+  const leaveDialogs = recordDialogs(page);
+  const listUrl = page.url();
+  await page.getByRole("link", { name: "Faylo dashboard" }).click();
+  await expect.poll(() => leaveDialogs.messages.length).toBe(1);
+  leaveDialogs.stop();
+  assert.equal(leaveDialogs.messages[0], "Discard your unsaved changes and continue?");
+  await expect(page).toHaveURL(listUrl);
+  await expect(merchant).toHaveValue("Issue 88 guard create merchant");
+});
