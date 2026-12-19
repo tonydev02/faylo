@@ -1,0 +1,432 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile } from "node:fs/promises";
+import path from "node:path";
+import { expect, test } from "@playwright/test";
+import { AUTH_STATE_PATH } from "./constants.mjs";
+
+const SUPABASE_URL = process.env.LOCAL_SUPABASE_URL ?? "";
+const PUBLISHABLE_KEY = process.env.LOCAL_SUPABASE_PUBLISHABLE_KEY ?? "";
+const OWNER_ID = process.env.FAYLO_BROWSER_TEST_OWNER_ID ?? "";
+const ARTIFACTS = path.resolve(process.cwd(), "test-results/issue-88");
+
+function tokyoToday() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Tokyo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const get = (type) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
+function shiftDate(value, days) {
+  const date = new Date(`${value}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+function shiftMonthStart(value, months) {
+  const date = new Date(`${value.slice(0, 7)}-01T00:00:00.000Z`);
+  date.setUTCMonth(date.getUTCMonth() + months);
+  return date.toISOString().slice(0, 10);
+}
+
+function monthEnd(start) {
+  const date = new Date(`${start.slice(0, 7)}-01T00:00:00.000Z`);
+  date.setUTCMonth(date.getUTCMonth() + 1);
+  date.setUTCDate(0);
+  return date.toISOString().slice(0, 10);
+}
+
+function tokyoMidnight(date) {
+  return new Date(Date.parse(`${date}T00:00:00.000Z`) - 9 * 60 * 60 * 1000).toISOString();
+}
+
+async function apiJson(request, pathName, token, body = undefined) {
+  const response = await request.fetch(`${SUPABASE_URL}${pathName}`, {
+    method: body === undefined ? "GET" : "POST",
+    headers: {
+      apikey: PUBLISHABLE_KEY,
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+      ...(body === undefined ? {} : { Prefer: "return=representation" }),
+    },
+    ...(body === undefined ? {} : { data: body }),
+  });
+  const text = await response.text();
+  let value;
+  try {
+    value = text.length > 0 ? JSON.parse(text) : null;
+  } catch {
+    value = text;
+  }
+  if (!response.ok()) throw new Error(`${pathName} failed (${response.status()}): ${JSON.stringify(value)}`);
+  return value;
+}
+
+async function capture(page, filename) {
+  await mkdir(ARTIFACTS, { recursive: true });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: path.join(ARTIFACTS, filename) });
+}
+
+async function postSyntheticTransaction(request, token, { categoryId, kind, amount, currency, occurredOn, merchant, occurredAt = null }) {
+  return apiJson(request, "/rest/v1/rpc/post_transaction", token, {
+    p_idempotency_key: randomUUID(),
+    p_transaction_kind: kind,
+    p_occurred_on: occurredOn,
+    p_amount: amount,
+    p_currency_code: currency,
+    p_category_id: categoryId,
+    p_payment_method_id: null,
+    p_entries: [],
+    p_source: "manual",
+    p_merchant: merchant,
+    p_note: "Synthetic Issue 88 browser fixture; not real financial data.",
+    p_adjustment_reason: null,
+    p_occurred_at: occurredAt,
+  });
+}
+
+async function addSnapshot(request, token, transactionId, status) {
+  return apiJson(request, "/rest/v1/rpc/record_transaction_reporting_fx_snapshot", token, {
+    p_transaction_id: transactionId,
+    p_idempotency_key: randomUUID(),
+    p_status: status,
+    p_rate_to_jpy: null,
+    p_source_kind: "unresolved",
+    p_provider_code: status === "unavailable" ? "frankfurter" : null,
+    p_rate_effective_on: null,
+    p_fetched_at: status === "unavailable" ? new Date().toISOString() : null,
+    p_provider_metadata: { fixture: `issue_88_${status}` },
+    p_resolution_reason: `Synthetic Issue 88 ${status} fixture; no live provider is used.`,
+    p_cache_rates: [],
+    p_cache_requested_from: null,
+    p_cache_requested_through: null,
+  });
+}
+
+async function overrideRate(request, token, transactionId, occurredOn, note) {
+  return apiJson(request, "/rest/v1/rpc/override_transaction_reporting_fx", token, {
+    p_transaction_id: transactionId,
+    p_idempotency_key: randomUUID(),
+    p_rate_to_jpy: "150.00",
+    p_rate_effective_on: occurredOn,
+    p_override_note: note,
+  });
+}
+
+function filteredUrl(value) {
+  const url = new URL(value);
+  assert.equal(url.pathname, "/transactions");
+  assert.equal(url.searchParams.get("missingJpy"), "1");
+  return url;
+}
+
+test("Issue 88 links the selected month to owner-scoped missing-conversion history and repair", async ({ page, browser, request }) => {
+  assert.ok(new URL(SUPABASE_URL).hostname === "127.0.0.1" || new URL(SUPABASE_URL).hostname === "localhost" || new URL(SUPABASE_URL).hostname === "[::1]", "browser fixtures must use local Supabase only");
+  assert.ok(PUBLISHABLE_KEY.length > 0, "local Supabase publishable key is required");
+
+  const authState = JSON.parse(await readFile(path.resolve(process.cwd(), AUTH_STATE_PATH), "utf8"));
+  const cookie = authState.cookies.find((item) => item.value.startsWith("base64-"));
+  assert.ok(cookie, "the local synthetic owner session must exist");
+  const session = JSON.parse(Buffer.from(cookie.value.slice("base64-".length), "base64url").toString("utf8"));
+  assert.equal(session.user.id, OWNER_ID);
+  const token = session.access_token;
+  const today = tokyoToday();
+  const currentMonth = `${today.slice(0, 7)}-01`;
+  const reportMonth = shiftMonthStart(currentMonth, -1);
+  const reportEnd = monthEnd(reportMonth);
+  const futureDate = shiftDate(today, 1);
+  const futureMonth = `${futureDate.slice(0, 7)}-01`;
+
+  await apiJson(request, "/rest/v1/accounts", token, [{
+    user_id: OWNER_ID,
+    name: `Issue 88 synthetic account ${OWNER_ID.slice(0, 8)}`,
+    account_kind: "cash",
+    currency_code: "JPY",
+    opening_balance: "0",
+    opening_as_of: shiftMonthStart(currentMonth, -6),
+  }]);
+  const categories = await apiJson(request, "/rest/v1/categories", token, [
+    { user_id: OWNER_ID, kind: "income", name: "Issue 88 synthetic income" },
+    { user_id: OWNER_ID, kind: "expense", name: "Issue 88 synthetic expense" },
+  ]);
+  const incomeCategoryId = categories.find((row) => row.kind === "income")?.id;
+  const expenseCategoryId = categories.find((row) => row.kind === "expense")?.id;
+  assert.ok(incomeCategoryId && expenseCategoryId, "synthetic transaction categories must exist");
+
+  const noSnapshotDate = `${reportMonth.slice(0, 7)}-05`;
+  const unavailableDate = `${reportMonth.slice(0, 7)}-10`;
+  const unresolvedDate = `${reportMonth.slice(0, 7)}-15`;
+  const noSnapshotId = await postSyntheticTransaction(request, token, {
+    categoryId: expenseCategoryId,
+    kind: "expense",
+    amount: "8.12",
+    currency: "USD",
+    occurredOn: noSnapshotDate,
+    merchant: "Issue 88 no-snapshot expense",
+  });
+  const unavailableId = await postSyntheticTransaction(request, token, {
+    categoryId: expenseCategoryId,
+    kind: "expense",
+    amount: "20.00",
+    currency: "USD",
+    occurredOn: unavailableDate,
+    merchant: "Issue 88 unavailable expense",
+  });
+  await addSnapshot(request, token, unavailableId, "unavailable");
+  const unresolvedIncomeId = await postSyntheticTransaction(request, token, {
+    categoryId: incomeCategoryId,
+    kind: "income",
+    amount: "30000",
+    currency: "VND",
+    occurredOn: unresolvedDate,
+    merchant: "Issue 88 unresolved income",
+  });
+  await addSnapshot(request, token, unresolvedIncomeId, "unresolved");
+
+  const resolvedId = await postSyntheticTransaction(request, token, {
+    categoryId: expenseCategoryId,
+    kind: "expense",
+    amount: "5.00",
+    currency: "USD",
+    occurredOn: `${reportMonth.slice(0, 7)}-18`,
+    merchant: "Issue 88 resolved control",
+  });
+  await overrideRate(request, token, resolvedId, `${reportMonth.slice(0, 7)}-18`, "Synthetic resolved-control rate.");
+  const voidedId = await postSyntheticTransaction(request, token, {
+    categoryId: expenseCategoryId,
+    kind: "expense",
+    amount: "6.00",
+    currency: "USD",
+    occurredOn: `${reportMonth.slice(0, 7)}-20`,
+    merchant: "Issue 88 voided control",
+  });
+  await apiJson(request, "/rest/v1/rpc/void_transaction", token, {
+    p_transaction_id: voidedId,
+    p_reason: "Synthetic Issue 88 control; excluded from reports.",
+  });
+  const adjacentId = await postSyntheticTransaction(request, token, {
+    categoryId: expenseCategoryId,
+    kind: "expense",
+    amount: "7.00",
+    currency: "USD",
+    occurredOn: `${shiftMonthStart(reportMonth, -1).slice(0, 7)}-20`,
+    merchant: "Issue 88 adjacent-month control",
+  });
+  assert.ok(noSnapshotId && resolvedId && voidedId && adjacentId);
+
+  const futureId = await postSyntheticTransaction(request, token, {
+    categoryId: expenseCategoryId,
+    kind: "expense",
+    amount: "9.00",
+    currency: "USD",
+    occurredOn: futureDate,
+    occurredAt: tokyoMidnight(futureDate),
+    merchant: "Issue 88 future-effective control",
+  });
+  await addSnapshot(request, token, futureId, "pending_future");
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const dashboardPath = `/?month=${reportMonth.slice(0, 7)}`;
+  await page.goto(dashboardPath);
+  const summary = page.getByRole("region", { name: "Monthly summary" });
+  const warning = summary.getByRole("link", { name: /3 rates missing.*matching Transactions/i });
+  await expect(warning).toBeVisible();
+  const warningHref = await warning.getAttribute("href");
+  assert.ok(warningHref);
+  const destination = filteredUrl(new URL(warningHref, page.url()).toString());
+  assert.equal(destination.searchParams.get("from"), reportMonth, "Dashboard link uses the selected month start");
+  assert.equal(destination.searchParams.get("to"), reportEnd, "Dashboard link uses the full selected month end");
+  await warning.focus();
+  await expect(warning).toBeFocused();
+  await capture(page, "dashboard-missing-rate-desktop.png");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL((url) => url.pathname === "/transactions" && url.searchParams.get("missingJpy") === "1");
+  let activeUrl = filteredUrl(page.url());
+  assert.equal(activeUrl.searchParams.get("from"), reportMonth);
+  assert.equal(activeUrl.searchParams.get("to"), reportEnd);
+  await expect(page.locator(".transaction-list-title-row p")).toHaveText("3 transactions");
+  await expect(page.getByRole("button", { name: "Remove Missing JPY conversion filter" })).toBeVisible();
+  const historyRows = page.locator(".transaction-list-row");
+  await expect(historyRows).toHaveCount(3);
+  const noSnapshotRow = historyRows.filter({ hasText: "Issue 88 no-snapshot expense" });
+  const unavailableRow = historyRows.filter({ hasText: "Issue 88 unavailable expense" });
+  const unresolvedIncomeRow = historyRows.filter({ hasText: "Issue 88 unresolved income" });
+  await expect(noSnapshotRow).toContainText("$8.12");
+  await expect(noSnapshotRow).toContainText("JPY conversion unresolved");
+  await expect(unavailableRow).toContainText("$20.00");
+  await expect(unavailableRow).toContainText("JPY conversion unavailable");
+  await expect(unresolvedIncomeRow).toContainText("₫30,000");
+  await expect(unresolvedIncomeRow).toContainText("JPY conversion unresolved");
+  await expect(historyRows.filter({ hasText: "Issue 88 resolved control" })).toHaveCount(0);
+  await expect(historyRows.filter({ hasText: "Issue 88 voided control" })).toHaveCount(0);
+  await expect(historyRows.filter({ hasText: "Issue 88 adjacent-month control" })).toHaveCount(0);
+  await capture(page, "transactions-missing-rate-desktop.png");
+
+  await page.reload();
+  await expect(page.locator(".transaction-list-title-row p")).toHaveText("3 transactions");
+  const removeFilterButton = page.getByRole("button", { name: "Remove Missing JPY conversion filter" });
+  await expect(removeFilterButton).toBeVisible();
+  await removeFilterButton.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL((url) => url.pathname === "/transactions" && !url.searchParams.has("missingJpy"));
+  await expect(page.getByRole("button", { name: /Filters/ })).toBeFocused();
+  assert.equal(new URL(page.url()).searchParams.get("from"), reportMonth);
+  assert.equal(new URL(page.url()).searchParams.get("to"), reportEnd);
+  await expect(page.locator(".transaction-list-row").filter({ hasText: "Issue 88 resolved control" })).toBeVisible();
+
+  await page.getByRole("button", { name: /Filters/ }).click();
+  const filterDialog = page.getByRole("dialog", { name: "Transaction filters" });
+  const missingCheckbox = filterDialog.getByRole("checkbox", { name: "Missing JPY conversion" });
+  await missingCheckbox.check();
+  await filterDialog.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page).toHaveURL((url) => url.pathname === "/transactions" && url.searchParams.get("missingJpy") === "1" && url.searchParams.get("from") === reportMonth && url.searchParams.get("to") === reportEnd);
+  activeUrl = filteredUrl(page.url());
+  assert.equal(activeUrl.searchParams.get("page"), null, "applying a filter starts on page one");
+  await expect(page.locator(".transaction-list-title-row p")).toHaveText("3 transactions");
+  await page.locator("#transaction-search").fill("Issue 88 unresolved income");
+  await page.locator("#transaction-search").press("Enter");
+  await expect(page.locator(".transaction-list-title-row p")).toHaveText("1 transaction");
+  await expect(page.locator(".transaction-list-row")).toContainText("Issue 88 unresolved income");
+  await page.locator("#transaction-search").fill("");
+  await page.locator("#transaction-search").press("Enter");
+  await expect(page.locator(".transaction-list-title-row p")).toHaveText("3 transactions");
+
+  const mobileContext = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 1,
+    isMobile: true,
+    hasTouch: true,
+    storageState: path.resolve(process.cwd(), AUTH_STATE_PATH),
+  });
+  const mobile = await mobileContext.newPage();
+  await mobile.goto(dashboardPath);
+  const mobileWarning = mobile.getByRole("region", { name: "Monthly summary" }).getByRole("link", { name: /3 rates missing.*matching Transactions/i });
+  await expect(mobileWarning).toBeVisible();
+  const warningTarget = await mobileWarning.boundingBox();
+  assert.ok(warningTarget && warningTarget.width >= 44 && warningTarget.height >= 44, "the Dashboard warning must have a 44px mobile tap target");
+  await capture(mobile, "dashboard-missing-rate-mobile.png");
+  await mobileWarning.click();
+  await expect(mobile.locator(".transaction-list-title-row p")).toHaveText("3 transactions");
+  const mobileRemoveFilter = mobile.getByRole("button", { name: "Remove Missing JPY conversion filter" });
+  await expect(mobileRemoveFilter).toBeVisible();
+  const removeTarget = await mobileRemoveFilter.boundingBox();
+  assert.ok(removeTarget && removeTarget.width >= 44 && removeTarget.height >= 44, "the active-filter removal must have a 44px mobile tap target");
+  const mobileDimensions = await mobile.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, viewportWidth: window.innerWidth }));
+  assert.ok(mobileDimensions.scrollWidth <= mobileDimensions.viewportWidth, `mobile missing-conversion results overflow by ${mobileDimensions.scrollWidth - mobileDimensions.viewportWidth}px`);
+  await capture(mobile, "transactions-missing-rate-mobile.png");
+  await mobile.locator(".transaction-list-row").filter({ hasText: "Issue 88 unavailable expense" }).click();
+  await expect(mobile).toHaveURL((url) => url.pathname === "/transactions" && url.searchParams.has("selected"));
+  filteredUrl(mobile.url());
+  assert.ok(new URL(mobile.url()).searchParams.has("selected"), "opening a result preserves the active missing-conversion context");
+  await expect(mobile.getByRole("region", { name: "Reporting conversion" })).toBeVisible();
+  await mobile.getByRole("link", { name: "Close transaction inspector" }).click();
+  filteredUrl(mobile.url());
+  await expect(mobile.locator(".transaction-list-title-row p")).toHaveText("3 transactions");
+  await mobile.locator(".transaction-list-row").filter({ hasText: "Issue 88 unavailable expense" }).click();
+  await mobile.goBack();
+  await expect(mobile).toHaveURL((url) => url.pathname === "/transactions" && url.searchParams.get("missingJpy") === "1" && !url.searchParams.has("selected"));
+  filteredUrl(mobile.url());
+  await expect(mobile.locator(".transaction-list-title-row p")).toHaveText("3 transactions");
+  await mobileRemoveFilter.click();
+  await expect(mobile).toHaveURL((url) => url.pathname === "/transactions" && !url.searchParams.has("missingJpy"));
+  await mobileContext.close();
+
+  await page.locator(".transaction-list-row").filter({ hasText: "Issue 88 unavailable expense" }).click();
+  filteredUrl(page.url());
+  const reportingPanel = page.getByRole("region", { name: "Reporting conversion" });
+  await expect(reportingPanel.getByText("Unavailable · no eligible historical rate", { exact: true })).toBeVisible();
+  await expect(reportingPanel.getByRole("button", { name: "Retry historical lookup" })).toBeVisible();
+  await capture(page, "transaction-missing-rate-detail-desktop.png");
+  await reportingPanel.getByText("Edit reporting rate", { exact: true }).click();
+  await reportingPanel.getByLabel("JPY per 1 USD").fill("150.00");
+  await reportingPanel.getByLabel("Rate effective date").fill(unavailableDate);
+  await reportingPanel.getByLabel("Why are you overriding the reporting rate?").fill("Synthetic Issue 88 browser override; not an executed rate.");
+  await reportingPanel.getByRole("button", { name: "Save manual reporting rate" }).click();
+  await expect(page).toHaveURL(new RegExp(`missingJpy=1.*selected=${unavailableId}.*fx=updated`));
+  await expect(reportingPanel.getByText("Manual reporting override", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Issue 88 unavailable expense" })).toBeVisible();
+  await expect(page.locator(".transaction-list-title-row p")).toHaveText("2 transactions");
+  await expect(page.locator(".transaction-list-row").filter({ hasText: "Issue 88 unavailable expense" })).toHaveCount(0);
+  await capture(page, "transaction-resolved-detail-desktop.png");
+
+  await page.goto(dashboardPath);
+  const updatedSummary = page.getByRole("region", { name: "Monthly summary" });
+  await expect(updatedSummary.getByRole("link", { name: /2 rates missing.*matching Transactions/i })).toBeVisible();
+  await overrideRate(request, token, noSnapshotId, noSnapshotDate, "Synthetic Issue 88 no-snapshot repair.");
+  await overrideRate(request, token, unresolvedIncomeId, unresolvedDate, "Synthetic Issue 88 unresolved repair.");
+  await page.goto(dashboardPath);
+  await expect(page.getByRole("region", { name: "Monthly summary" }).getByRole("link", { name: /rates? missing.*matching Transactions/i })).toHaveCount(0);
+
+  await page.goto(warningHref);
+  await expect(page.getByRole("heading", { name: "No matching transactions" })).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Remove Missing JPY conversion filter" })).toBeVisible();
+  await capture(page, "transactions-no-missing-matches-desktop.png");
+  await page.getByRole("button", { name: "Remove Missing JPY conversion filter" }).click();
+  await expect(page).toHaveURL((url) => url.pathname === "/transactions" && !url.searchParams.has("missingJpy"));
+  await expect(page.getByRole("heading", { name: "No matching transactions" })).toHaveCount(0);
+
+  await page.goto(`/?month=${currentMonth.slice(0, 7)}`);
+  const currentSummary = page.getByRole("region", { name: "Monthly summary" });
+  await expect(currentSummary.getByText("No posted income or spending this month.", { exact: true })).toBeVisible();
+  await expect(currentSummary.getByRole("link", { name: /rates? missing.*matching Transactions/i })).toHaveCount(0);
+  await page.goto(`/transactions?missingJpy=1&from=${futureMonth}&to=${monthEnd(futureMonth)}`);
+  await expect(page.getByRole("heading", { name: "No matching transactions" })).toBeVisible();
+  await expect(page.locator(".transaction-list-row").filter({ hasText: "Issue 88 future-effective control" })).toHaveCount(0);
+
+  const pageTwoDate = `${reportMonth.slice(0, 7)}-22`;
+  let pageTwoSelectedId = "";
+  let pageTwoMerchant = "";
+  for (let index = 1; index <= 51; index += 1) {
+    const merchant = `Issue 88 pagination fixture ${String(index).padStart(2, "0")}`;
+    const transactionId = await postSyntheticTransaction(request, token, {
+      categoryId: expenseCategoryId,
+      kind: "expense",
+      amount: "1.00",
+      currency: "USD",
+      occurredOn: pageTwoDate,
+      merchant,
+    });
+    await addSnapshot(request, token, transactionId, "unavailable");
+  }
+  await page.goto(`/transactions?missingJpy=1&from=${reportMonth}&to=${reportEnd}&page=2`);
+  await expect(page.locator(".transaction-list-title-row p")).toHaveText("51 transactions");
+  await expect(page.locator(".transaction-page-indicator")).toHaveText("Page 2");
+  const pageTwoRows = page.locator(".transaction-list-row").filter({ hasText: "Issue 88 pagination fixture" });
+  await expect(pageTwoRows).toHaveCount(1);
+  pageTwoMerchant = (await pageTwoRows.locator(".transaction-row-title").innerText()).trim();
+  await pageTwoRows.click();
+  await expect(page).toHaveURL((url) => url.pathname === "/transactions" && url.searchParams.has("selected"));
+  pageTwoSelectedId = new URL(page.url()).searchParams.get("selected") ?? "";
+  assert.ok(pageTwoSelectedId, "the sole page-two record remains selected in the inspector");
+  const pageTwoPanel = page.getByRole("region", { name: "Reporting conversion" });
+  await expect(pageTwoPanel.getByText("Unavailable · no eligible historical rate", { exact: true })).toBeVisible();
+  await pageTwoPanel.getByText("Edit reporting rate", { exact: true }).click();
+  await pageTwoPanel.getByLabel("JPY per 1 USD").fill("150.00");
+  await pageTwoPanel.getByLabel("Rate effective date").fill(pageTwoDate);
+  await pageTwoPanel.getByLabel("Why are you overriding the reporting rate?").fill("Synthetic Issue 88 page-two override; not an executed rate.");
+  await pageTwoPanel.getByRole("button", { name: "Save manual reporting rate" }).click();
+  await expect(page).toHaveURL((url) => url.pathname === "/transactions" && url.searchParams.get("missingJpy") === "1" && url.searchParams.get("selected") === pageTwoSelectedId && url.searchParams.get("fx") === "updated" && url.searchParams.get("page") === "2");
+  await expect(pageTwoPanel.getByText("Manual reporting override", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: pageTwoMerchant })).toBeVisible();
+  await expect(page.locator(".transaction-list-title-row p")).toHaveText("50 transactions");
+  await expect(page.locator(".transaction-list-row")).toHaveCount(50);
+  await expect(page.getByRole("heading", { name: "No matching transactions" })).toHaveCount(0);
+  await capture(page, "transactions-page-two-resolution-fallback-desktop.png");
+  await page.getByRole("link", { name: "Close transaction inspector" }).click();
+  await expect(page).toHaveURL((url) => url.pathname === "/transactions" && url.searchParams.get("missingJpy") === "1" && !url.searchParams.has("page") && !url.searchParams.has("selected"));
+  await expect(page.locator(".transaction-list-title-row p")).toHaveText("50 transactions");
+  await expect(page.locator(".transaction-list-row")).toHaveCount(50);
+  await expect(page.getByRole("heading", { name: "No matching transactions" })).toHaveCount(0);
+  await capture(page, "transactions-page-two-resolution-list-desktop.png");
+
+  await page.goto(`/transactions?missingJpy=1&q=${encodeURIComponent("Issue 88 synthetic failure query")}&from=${reportMonth}&to=${reportEnd}`);
+  await expect(page.getByRole("alert")).toContainText("Transaction history is unavailable.");
+  await expect(page.getByRole("heading", { name: "No matching transactions" })).toHaveCount(0);
+  await capture(page, "transactions-missing-rate-load-failure-desktop.png");
+});

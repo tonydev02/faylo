@@ -4,8 +4,12 @@ import { requireDisposableTarget, resolveWorkdir, SUPABASE_CLI, supabaseCliArgs 
 
 const workdir = resolveWorkdir();
 await requireDisposableTarget({ workdir });
+const testPaths = process.argv.slice(2);
+if (testPaths.some((testPath) => !testPath.startsWith("supabase/tests/") || !testPath.endsWith(".sql") || testPath.includes(".."))) {
+  throw new Error("Database test paths must name SQL files inside supabase/tests.");
+}
 
-const result = spawnSync("npx", supabaseCliArgs([...SUPABASE_CLI, "test", "db", "--local"], workdir), {
+const result = spawnSync("npx", supabaseCliArgs([...SUPABASE_CLI, "test", "db", "--local", ...testPaths], workdir), {
   cwd: process.cwd(),
   stdio: "inherit",
 });

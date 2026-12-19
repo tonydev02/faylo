@@ -35,6 +35,7 @@ export default defineConfig({
         env: {
           LOCAL_SUPABASE_URL: localSupabaseUrl,
           FAYLO_BROWSER_PROXY_URL: transactionErrorProxyUrl,
+          FAYLO_BROWSER_MISSING_FILTER_ERROR: process.env.FAYLO_BROWSER_MISSING_FILTER_ERROR ?? "",
         },
       },
       {

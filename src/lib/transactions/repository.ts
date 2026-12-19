@@ -104,6 +104,7 @@ export type TransactionFilters = {
   status: TransactionStatus | "all";
   occurredFrom: string;
   occurredThrough: string;
+  missingJpyConversion: boolean;
 };
 
 export type TransactionHistory = {
@@ -336,6 +337,7 @@ export async function listTransactions(
       p_occurred_from: filters.occurredFrom || null,
       p_occurred_through: filters.occurredThrough || null,
       p_transaction_id: transactionId,
+      p_missing_jpy_conversion: filters.missingJpyConversion,
       p_limit: pageSize + 1,
       p_offset: offset,
     });

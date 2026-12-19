@@ -1269,6 +1269,21 @@ button:disabled {
   gap: 11px;
 }
 
+.transaction-filter-fields .transaction-missing-jpy-toggle {
+  display: flex;
+  grid-column: 1 / -1;
+  min-height: 40px;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+}
+
+.transaction-active-filters {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+}
+
 .transaction-filter-fields label {
   display: block;
   margin-bottom: 6px;

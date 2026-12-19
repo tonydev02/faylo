@@ -200,7 +200,7 @@ test("signed adjustment and transfer legs present without numeric conversion", (
 });
 
 test("transaction action returns preserve only safe workspace filters and pagination", () => {
-  const source = "/transactions?q=Lunch&kind=expense&status=posted&from=2026-12-01&to=2026-12-31&page=2";
+  const source = "/transactions?q=Lunch&kind=expense&status=posted&from=2026-12-01&to=2026-12-31&page=2&missingJpy=1";
   assert.equal(safeTransactionReturnTo(source), source);
   assert.equal(
     transactionActionHref(source, id, { notice: "corrected" }, "248"),
@@ -220,6 +220,7 @@ test("transaction action return validation rejects external, non-workspace, dupl
     "/transactions" + String.fromCharCode(92) + "evil.example",
     "/transactions?next=https%3A%2F%2Fevil.example",
     "/transactions?page=20001",
+    "/transactions?missingJpy=0",
     "/transactions?q=too-long".padEnd(143, "x"),
     "/transactions?kind=expense&kind=income",
   ]) {
