@@ -275,6 +275,10 @@ function TransactionInspector({
 
   return (
     <div className="transaction-inspector-scroll">
+      <Link aria-label="Back to transactions" className="transaction-inspector-back" data-confirm-discard="true" href={closeHref} scroll={false}>
+        <svg aria-hidden="true" fill="none" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" /></svg>
+        Back
+      </Link>
       <header className="transaction-inspector-header">
         <div className="transaction-inspector-heading">
           <p>{eventLabel(record)}<span aria-hidden="true"> · </span>{formatTransactionDate(record.occurredOn)}</p>
@@ -301,7 +305,6 @@ function TransactionInspector({
         ) : record.amount !== null && record.currencyCode !== null ? (
           <p className={record.kind === "income" ? "transaction-inspector-amount is-income" : "transaction-inspector-amount"}>{formatTransactionAmount(record.amount, record.currencyCode, record.kind)}</p>
         ) : <p className="transaction-inspector-amount">Amount unavailable</p>}
-        {canShowFx && reportingFxText(record, today) && <p className="transaction-inspector-fx-summary">{reportingFxText(record, today)}</p>}
       </div>
 
       <dl className="transaction-inspector-facts">
@@ -317,7 +320,7 @@ function TransactionInspector({
       {record.fundingStatus === "credit_card" && <p className="transaction-semantic-note transaction-settlement-note">Credit-card expense · no account movement</p>}
       {record.fundingStatus === "unassigned" && <p className="transaction-semantic-note transaction-settlement-note">Unassigned · no account movement until reconciled.</p>}
 
-      {canShowFx && record.amount !== null && record.currencyCode !== null && <div className="transaction-inspector-section transaction-inspector-fx"><ReportingFxPanel amount={record.amount} currencyCode={record.currencyCode} history={record.reportingFxHistory} idempotencyKey={randomUUID()} occurredOn={record.occurredOn} returnTo={transactionHref(filters, page)} snapshot={record.reportingFx} today={today} transactionId={record.id} transactionStatus={record.status} /></div>}
+      {canShowFx && record.amount !== null && record.currencyCode !== null && <ReportingFxPanel amount={record.amount} currencyCode={record.currencyCode} history={record.reportingFxHistory} idempotencyKey={randomUUID()} occurredOn={record.occurredOn} returnTo={transactionHref(filters, page)} snapshot={record.reportingFx} timezone={timezone ?? "Asia/Tokyo"} today={today} transactionId={record.id} transactionStatus={record.status} />}
 
       {(record.correctionReason || record.correctedFromTransactionId || record.correctedByTransactionId) && (
         <section className="transaction-inspector-section transaction-audit-section">

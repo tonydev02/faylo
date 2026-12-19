@@ -1782,13 +1782,6 @@ button:disabled {
   color: #9ed9b5;
 }
 
-.transaction-inspector-fx-summary {
-  margin: 8px 0 0;
-  color: #89928d;
-  font-size: 10px;
-  line-height: 1.4;
-}
-
 .transaction-transfer-amounts {
   display: grid;
   gap: 8px;
@@ -1914,23 +1907,187 @@ button:disabled {
   font-size: 10px !important;
 }
 
-.transaction-inspector-fx {
-  border: 0;
-  padding: 14px 0 0;
+/* Reporting conversion (transaction inspector, issue #93): a plain inspector section, no card. Tokens only. */
+.reporting-conversion {
+  @apply flex flex-col gap-2.5 border-b border-border py-3.5;
 }
 
-.transaction-inspector-fx > section {
-  border-radius: 12px;
-  padding: 14px;
+.reporting-conversion-head {
+  @apply flex items-baseline justify-between gap-3;
 }
 
-.transaction-inspector-fx > section > div:first-child h2 {
+.reporting-conversion-title {
+  @apply text-[10px] font-semibold uppercase tracking-[0.06em] text-muted;
+}
+
+.reporting-conversion-status {
+  @apply min-w-0 text-right text-[11px] text-muted;
+}
+
+.reporting-conversion-amount {
+  @apply break-words text-[20px] font-semibold leading-tight tracking-[-0.03em] text-ink tabular-nums;
+}
+
+.reporting-conversion-line {
+  @apply break-words text-[12px] leading-[1.55] text-fog;
+}
+
+.reporting-conversion-line span {
+  @apply font-medium text-ink;
+}
+
+.reporting-conversion-meta {
+  @apply break-words text-[11px] leading-[1.5] text-muted;
+}
+
+.reporting-conversion-note {
+  @apply break-words text-[11px] leading-[1.55] text-fog;
+}
+
+.reporting-conversion-note span {
+  @apply font-medium text-ink;
+}
+
+.reporting-conversion-body {
+  @apply break-words text-[12px] leading-[1.55] text-fog;
+}
+
+.reporting-conversion-actions {
+  @apply flex flex-wrap gap-2;
+}
+
+.reporting-conversion-button {
+  @apply inline-flex min-h-11 items-center justify-center rounded-[10px] border border-stone bg-raised px-4 text-[13px] font-semibold text-ink transition-colors hover:bg-raised-hover disabled:cursor-wait disabled:opacity-60;
+}
+
+.reporting-conversion-disclosure {
+  @apply border-t border-border;
+}
+
+.reporting-conversion-disclosure > summary {
+  @apply flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-[13px] font-medium text-ink;
+}
+
+.reporting-conversion-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.reporting-conversion-disclosure > .reporting-conversion-body {
+  @apply pb-3;
+}
+
+.reporting-conversion-chevron {
+  @apply size-4 flex-none text-muted transition-transform;
+}
+
+.reporting-conversion-disclosure[open] > summary .reporting-conversion-chevron {
+  transform: rotate(180deg);
+}
+
+.reporting-conversion-history {
+  @apply m-0 grid list-none gap-0 p-0 pb-2;
+}
+
+.reporting-conversion-history li {
+  @apply grid gap-1 border-t border-border py-3 first:border-t-0;
+}
+
+.reporting-conversion-revision-head {
+  @apply flex flex-wrap items-baseline justify-between gap-2;
+}
+
+.reporting-conversion-revision-title {
+  @apply text-[12px] font-medium text-ink;
+}
+
+.reporting-conversion-amount-small {
+  @apply text-[12px] text-muted tabular-nums;
+}
+
+.reporting-conversion-override {
+  @apply border-t-0;
+}
+
+.reporting-conversion-override > summary {
+  @apply justify-start py-0 text-[12px] font-medium text-muted underline underline-offset-4;
+}
+
+.reporting-conversion-form {
+  @apply grid grid-cols-2 gap-2.5 pt-1 pb-3;
+}
+
+.reporting-conversion-form-wide {
+  @apply col-span-2;
+}
+
+.reporting-conversion-form .account-field-label {
+  @apply mb-1 text-[11px] font-medium text-muted;
+}
+
+.reporting-conversion-form .account-field-control {
+  @apply min-h-11 rounded-[10px] px-2.5 text-[13px];
+}
+
+.reporting-conversion-form textarea.account-field-control {
+  @apply min-h-14 resize-y py-2;
+}
+
+.reporting-conversion-form .account-field-error,
+.reporting-conversion-form .account-form-message {
+  @apply text-[11px] leading-[1.5];
+}
+
+.reporting-conversion-preview {
+  @apply text-[12px] leading-[1.4] text-fog;
+}
+
+.reporting-conversion-preview span {
+  @apply font-semibold text-ink;
+}
+
+/* Phone: the transaction inspector is a full-screen view with a Back control (the close link stays for keyboard use). */
+.transaction-inspector-back {
+  display: none;
+  min-height: 44px;
+  align-items: center;
+  gap: 6px;
+  margin-left: -4px;
+  color: inherit;
   font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
 }
 
-.transaction-inspector-fx > section > p:nth-of-type(1) {
-  margin-top: 12px;
-  font-size: 24px;
+.transaction-inspector-back svg {
+  width: 18px;
+  height: 18px;
+}
+
+@media (max-width: 1023px) {
+  .transaction-inspector-back {
+    display: inline-flex;
+  }
+
+  /* Phone: an open transaction detail is a full-screen view; the app header and bottom navigation step aside. */
+  :root:has(.master-detail-frame.is-inspector-open .transaction-inspector-back) .app-header,
+  :root:has(.master-detail-frame.is-inspector-open .transaction-inspector-back) .mobile-nav-shell {
+    display: none;
+  }
+
+  :root:has(.master-detail-frame.is-inspector-open .transaction-inspector-back) .master-detail-frame.is-inspector-open {
+    height: 100dvh;
+    margin: -28px -16px 0;
+  }
+}
+
+@media (max-width: 479px) {
+  .reporting-conversion-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .reporting-conversion-form-wide {
+    grid-column: auto;
+  }
 }
 
 .transaction-inspector-actions {
