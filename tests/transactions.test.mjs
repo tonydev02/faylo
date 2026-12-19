@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatRecordingTime, formatReportingRate, formatSignedAmount, formatTransactionAmount, formatTransactionDate, dateInTimezone, reportingSourceLabel } from "../src/lib/transactions/presentation.ts";
+import { formatRecordingTime, formatReportingRate, formatSignedAmount, formatTransactionAmount, formatTransactionDate, dateInTimezone, rateSourceLabel, reportingSourceLabel } from "../src/lib/transactions/presentation.ts";
 import { safeTransactionReturnTo, transactionActionHref, transactionFilterHref } from "../src/lib/transactions/workspace-url.ts";
 import {
   validateAccountTransferInput,
@@ -268,9 +268,21 @@ test("recorded and fetched times render in the owner's time zone with a readable
   assert.doesNotMatch(formatRecordingTime(instant, "Asia/Tokyo"), /T\d{2}:\d{2}|Z$/, "no raw ISO timestamp in the display value");
 });
 
+test("a missing owner time zone shows Unavailable instead of formatting in a guessed zone", () => {
+  const instant = "2026-12-19T00:41:00.000Z";
+  assert.equal(formatRecordingTime(instant, null), "Unavailable");
+  assert.equal(formatRecordingTime(instant, undefined), "Unavailable");
+});
+
 test("reporting rate reads as the rate and its effective date, with the source label kept separate", () => {
   assert.deepEqual(formatReportingRate("VND", "0.0062", "2026-10-30"), { rate: "1 VND = 0.0062 JPY", effectiveDate: "Oct 30, 2026" });
   assert.deepEqual(formatReportingRate("USD", "151.25", "2026-12-01"), { rate: "1 USD = 151.25 JPY", effectiveDate: "Dec 1, 2026" });
   assert.equal(reportingSourceLabel("frankfurter_blended"), "Frankfurter");
   assert.equal(reportingSourceLabel("manual"), "Manual reporting override");
+});
+
+test("the rate line uses a short source label so the phone rate line does not wrap", () => {
+  assert.equal(rateSourceLabel("manual"), "Manual override");
+  assert.equal(rateSourceLabel("frankfurter_blended"), "Frankfurter");
+  assert.equal(rateSourceLabel("identity"), "JPY identity conversion");
 });
