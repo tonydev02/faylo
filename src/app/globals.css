@@ -1160,15 +1160,15 @@ button:disabled {
   height: 40px;
   align-items: center;
   gap: 9px;
-  border: 1px solid #303433;
+  border: 1px solid var(--color-meter);
   border-radius: 10px;
-  background: #101111;
+  background: var(--color-canvas);
   padding: 0 11px;
 }
 
 .transaction-search-field:focus-within {
-  border-color: #517862;
-  box-shadow: 0 0 0 1px #31533e;
+  border-color: var(--color-moss);
+  box-shadow: 0 0 0 1px var(--color-moss);
 }
 
 .transaction-search-field input {
@@ -1177,19 +1177,19 @@ button:disabled {
   border: 0;
   outline: 0;
   background: transparent;
-  color: #f1f3f2;
+  color: var(--color-ink);
   font-size: 12px;
 }
 
 .transaction-search-field input::placeholder {
-  color: #89938d;
+  color: var(--color-ash);
 }
 
 .transaction-search-hint {
-  border: 1px solid #363a38;
+  border: 1px solid var(--color-meter-alt);
   border-radius: 5px;
   padding: 1px 5px;
-  color: #89928d;
+  color: var(--color-ash);
   font-size: 9px;
 }
 
@@ -1199,11 +1199,11 @@ button:disabled {
   align-items: center;
   justify-content: center;
   gap: 7px;
-  border: 1px solid #303433;
+  border: 1px solid var(--color-meter);
   border-radius: 10px;
-  background: #1a1c1b;
+  background: var(--color-surface);
   padding: 0 11px;
-  color: #c2c9c5;
+  color: var(--color-mist);
   font-size: 12px;
   font-weight: 550;
   transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
@@ -1211,19 +1211,20 @@ button:disabled {
 
 .transaction-filter-button:hover,
 .transaction-filter-button.is-active {
-  border-color: #456a54;
-  background: #1a2c22;
-  color: #b4e1c4;
+  border-color: var(--color-moss);
+  background: var(--color-chip-mint);
+  color: var(--color-sage);
 }
 
 .transaction-filter-count {
   display: inline-grid;
-  width: 17px;
+  min-width: 17px;
   height: 17px;
   place-items: center;
-  border-radius: 50%;
-  background: #315c48;
-  color: #e2f3e8;
+  border-radius: 999px;
+  background: var(--color-forest);
+  padding: 0 4px;
+  color: var(--color-ink);
   font-size: 10px;
   font-variant-numeric: tabular-nums;
 }
@@ -1236,14 +1237,18 @@ button:disabled {
   display: grid;
   width: min(340px, calc(100vw - 32px));
   gap: 14px;
-  border: 1px solid #343b36;
+  border: 1px solid var(--color-tooltip-border);
   border-radius: 14px;
-  background: #191b1a;
+  background: var(--color-surface);
   padding: 15px;
   box-shadow: 0 18px 44px rgb(0 0 0 / 38%);
 }
 
 .transaction-filter-popover[hidden] {
+  display: none;
+}
+
+.transaction-filter-grip {
   display: none;
 }
 
@@ -1259,8 +1264,15 @@ button:disabled {
   height: 32px;
   place-items: center;
   border-radius: 8px;
-  color: #a3aaa6;
+  color: var(--color-muted);
   font-size: 20px;
+}
+
+.transaction-filter-close:focus-visible,
+.transaction-filter-apply:focus-visible,
+.transaction-filter-clear:focus-visible {
+  outline: 2px solid var(--color-mint);
+  outline-offset: 2px;
 }
 
 .transaction-filter-fields {
@@ -1269,25 +1281,10 @@ button:disabled {
   gap: 11px;
 }
 
-.transaction-filter-fields .transaction-missing-jpy-toggle {
-  display: flex;
-  grid-column: 1 / -1;
-  min-height: 44px;
-  align-items: center;
-  gap: 9px;
-  margin: 0;
-}
-
-.transaction-active-filters {
-  display: flex;
-  grid-column: 1 / -1;
-  align-items: center;
-}
-
 .transaction-filter-fields label {
   display: block;
   margin-bottom: 6px;
-  color: #a3aaa6;
+  color: var(--color-muted);
   font-size: 11px;
   font-weight: 550;
 }
@@ -1296,12 +1293,86 @@ button:disabled {
 .transaction-filter-fields input:not([type="checkbox"]) {
   width: 100%;
   min-height: 40px;
-  border: 1px solid #393f3b;
+  border: 1px solid var(--color-meter-alt);
   border-radius: 8px;
-  background: #101111;
+  background: var(--color-canvas);
   padding: 0 9px;
-  color: #f1f3f2;
+  color: var(--color-ink);
   font-size: 12px;
+}
+
+/* Missing JPY conversion: full-width switch row, label left, 44px switch right. */
+.transaction-filter-fields .transaction-switch-row {
+  display: flex;
+  grid-column: 1 / -1;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  border-top: 1px solid var(--color-border);
+  color: var(--color-ink);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.transaction-switch {
+  position: relative;
+  display: block;
+  width: 44px;
+  height: 44px;
+  flex: none;
+}
+
+.transaction-switch-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.transaction-switch-track {
+  position: absolute;
+  top: 9px;
+  left: 0;
+  width: 44px;
+  height: 26px;
+  border: 1px solid var(--color-stone);
+  border-radius: 999px;
+  background: var(--color-meter);
+  pointer-events: none;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.transaction-switch-track::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--color-fog);
+  transition: transform 160ms ease;
+}
+
+.transaction-switch-input:checked ~ .transaction-switch-track {
+  border-color: var(--color-moss);
+  background: var(--color-moss);
+}
+
+.transaction-switch-input:checked ~ .transaction-switch-track::after {
+  background: var(--color-white);
+  transform: translateX(18px);
+}
+
+.transaction-switch-input:focus-visible ~ .transaction-switch-track {
+  outline: 2px solid var(--color-mint);
+  outline-offset: 2px;
 }
 
 .transaction-filter-actions {
@@ -1309,7 +1380,7 @@ button:disabled {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  border-top: 1px solid #303433;
+  border-top: 1px solid var(--color-meter);
   padding-top: 12px;
 }
 
@@ -1323,25 +1394,148 @@ button:disabled {
 }
 
 .transaction-filter-apply {
-  background: #80c7a2;
-  color: #0b0b0c;
+  background: var(--color-mint);
+  color: var(--color-canvas);
 }
 
 .transaction-filter-apply:hover {
-  background: #a0d8b8;
+  background: var(--color-mint-hover);
 }
 
 .transaction-filter-clear {
-  color: #a3aaa6;
+  color: var(--color-muted);
 }
 
 .transaction-filter-clear:hover:not(:disabled) {
-  background: #252827;
-  color: #f1f3f2;
+  background: var(--color-raised-hover);
+  color: var(--color-ink);
 }
 
 .transaction-filter-clear:disabled {
   opacity: 0.45;
+}
+
+/* Active filter chips: one per applied filter, 32px pill inside a 44px target, then Clear all. */
+.transaction-active-filters {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 4px;
+}
+
+.transaction-filter-chip {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--color-ink);
+}
+
+.transaction-filter-chip:focus-visible {
+  outline: none;
+}
+
+.transaction-filter-chip-visual {
+  display: inline-flex;
+  height: 32px;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  background: var(--color-chip-sage);
+  padding: 0 8px 0 12px;
+  color: var(--color-chip-sage-ink);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.transaction-filter-chip:hover .transaction-filter-chip-visual {
+  background: var(--color-chip-mint);
+}
+
+.transaction-filter-chip:focus-visible .transaction-filter-chip-visual {
+  outline: 2px solid var(--color-mint);
+  outline-offset: 2px;
+}
+
+.transaction-filter-chip-icon {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.transaction-filter-clear-all {
+  min-height: 44px;
+  margin-left: 4px;
+  border: 0;
+  background: transparent;
+  padding: 0 4px;
+  color: var(--color-muted);
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.transaction-filter-clear-all:hover {
+  color: var(--color-ink);
+}
+
+.transaction-filter-clear-all:focus-visible {
+  outline: 2px solid var(--color-mint);
+  outline-offset: 2px;
+}
+
+.transaction-filter-scrim {
+  display: none;
+}
+
+.transaction-filter-scrim[hidden] {
+  display: none;
+}
+
+/* Phone: Filters is a full-width bottom sheet over a scrim. */
+@media (max-width: 767px) {
+  .transaction-list-header {
+    z-index: auto;
+  }
+
+  .transaction-filter-popover {
+    position: fixed;
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 40;
+    width: auto;
+    max-height: 84dvh;
+    overflow-y: auto;
+    gap: 14px;
+    border-width: 1px 0 0;
+    border-radius: 16px 16px 0 0;
+    padding: 8px 16px calc(16px + env(safe-area-inset-bottom));
+    box-shadow: 0 -18px 44px rgb(0 0 0 / 38%);
+  }
+
+  .transaction-filter-grip {
+    display: block;
+    width: 40px;
+    height: 4px;
+    margin: 0 auto;
+    border-radius: 2px;
+    background: var(--color-stone);
+  }
+
+  .transaction-filter-scrim:not([hidden]) {
+    position: fixed;
+    inset: 0;
+    z-index: 35;
+    display: block;
+    background: var(--color-canvas);
+    opacity: 0.72;
+  }
 }
 
 .transaction-list-scroll {
