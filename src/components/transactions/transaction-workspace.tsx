@@ -23,6 +23,7 @@ const EMPTY_FILTERS: TransactionFilters = {
   status: "all",
   occurredFrom: "",
   occurredThrough: "",
+  missingJpyConversion: false,
 };
 
 const CREATE_MODES = ["expense", "income", "transfer", "settlement", "adjustment"] as const;
@@ -52,6 +53,7 @@ function transactionHref(
   if (filters.status !== "all") query.set("status", filters.status);
   if (filters.occurredFrom) query.set("from", filters.occurredFrom);
   if (filters.occurredThrough) query.set("to", filters.occurredThrough);
+  if (filters.missingJpyConversion) query.set("missingJpy", "1");
   if (page > 1) query.set("page", String(page));
   if (state.selected) query.set("selected", state.selected);
   if (state.create) query.set("create", state.create);
@@ -70,6 +72,7 @@ function parseFilters(query: SearchParams): TransactionFilters {
     status: requestedStatus === "posted" || requestedStatus === "voided" ? requestedStatus as TransactionStatus : "all",
     occurredFrom: scalar(query, "from"),
     occurredThrough: scalar(query, "to"),
+    missingJpyConversion: scalar(query, "missingJpy") === "1",
   };
 }
 
@@ -163,7 +166,7 @@ function TransactionList({
   today: string;
   invalidFilters: boolean;
 }) {
-  const hasActiveFilters = Boolean(filters.search || filters.kind !== "all" || filters.status !== "all" || filters.occurredFrom || filters.occurredThrough);
+  const hasActiveFilters = Boolean(filters.search || filters.kind !== "all" || filters.status !== "all" || filters.occurredFrom || filters.occurredThrough || filters.missingJpyConversion);
   return (
     <div className="transaction-list-pane">
       <header className="transaction-list-header">
@@ -174,7 +177,7 @@ function TransactionList({
           </div>
           {history && (history.hasPrevious || history.hasMore) && <span className="transaction-page-indicator">Page {history.page}</span>}
         </div>
-        <TransactionFilterToolbar createMode={createMode} filters={filters} key={`${selectedId ?? ""}|${createMode ?? ""}|${page}|${filters.search}|${filters.kind}|${filters.status}|${filters.occurredFrom}|${filters.occurredThrough}`} />
+        <TransactionFilterToolbar createMode={createMode} filters={filters} key={`${selectedId ?? ""}|${createMode ?? ""}`} />
       </header>
 
       {invalidFilters && <p className="transaction-list-alert" role="alert">Search or date range is invalid. Use real calendar dates and keep the start date on or before the end date.</p>}
@@ -475,26 +478,34 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
   const needsTimezone = needsSetup || selectedId !== null;
 
   if (selectedId && !editing) await resolveTransactionReportingFx(owner.id, selectedId);
-  const [historyResult, selectedResult, setupResult, timezone] = await Promise.all([
+  const [requestedHistoryResult, selectedResult, setupResult, timezone] = await Promise.all([
     invalidFilters ? Promise.resolve(null) : listTransactions(owner.id, filters, page),
     selectedId ? listTransactions(owner.id, EMPTY_FILTERS, 1, selectedId) : Promise.resolve(null),
     needsSetup ? listTransactionSetup(owner.id) : Promise.resolve(null),
     needsTimezone ? getUserTimezone(owner.id) : Promise.resolve(null),
   ]);
   if (selectedId && selectedResult?.ok && selectedResult.value.rows.length === 0) notFound();
+  const pageFallback = filters.missingJpyConversion
+    && page > 1
+    && requestedHistoryResult?.ok === true
+    && requestedHistoryResult.value.rows.length === 0;
+  const effectivePage = pageFallback ? 1 : page;
+  const historyResult = pageFallback
+    ? await listTransactions(owner.id, filters, effectivePage)
+    : requestedHistoryResult;
   const history = historyResult?.ok ? historyResult.value : null;
   const selectedRecord = selectedResult?.ok ? selectedResult.value.rows[0] ?? null : null;
   const setup = setupResult?.ok ? setupResult.value : null;
   const isCreating = createMode !== null;
   const inspectorOpen = Boolean(selectedId || isCreating);
-  const addHref = transactionHref(filters, page, { create: "expense" });
-  const list = <TransactionList filters={filters} history={history} selectedId={selectedId} createMode={createMode} page={page} today={today} invalidFilters={invalidFilters} />;
+  const addHref = transactionHref(filters, effectivePage, { create: "expense" });
+  const list = <TransactionList filters={filters} history={history} selectedId={selectedId} createMode={createMode} page={effectivePage} today={today} invalidFilters={invalidFilters} />;
   const inspector = isCreating || editing
     ? <TransactionCreateInspector mode={isCreating ? createMode : null} selectedRecord={selectedRecord} setup={setup} filters={filters} page={page} timezone={timezone ?? "Asia/Tokyo"} />
       : selectedId && selectedResult && !selectedResult.ok
-      ? <div className="transaction-inspector-unavailable"><p>Transaction details</p><h2 tabIndex={-1} data-inspector-heading>Transaction unavailable</h2><span>Faylo could not load this transaction.</span><Link aria-label="Back to transactions" className="transaction-inspector-unavailable-link" href={transactionHref(filters, page)} scroll={false}>Back to transactions</Link></div>
+      ? <div className="transaction-inspector-unavailable"><p>Transaction details</p><h2 tabIndex={-1} data-inspector-heading>Transaction unavailable</h2><span>Faylo could not load this transaction.</span><Link aria-label="Back to transactions" className="transaction-inspector-unavailable-link" href={transactionHref(filters, effectivePage)} scroll={false}>Back to transactions</Link></div>
       : selectedId
-        ? <TransactionInspector record={selectedRecord} filters={filters} page={page} timezone={timezone} today={today} success={success} />
+        ? <TransactionInspector record={selectedRecord} filters={filters} page={effectivePage} timezone={timezone} today={today} success={success} />
         : <div className="transaction-inspector-empty"><div className="transaction-inspector-empty-mark"><Icon className="size-5" name="activity" /></div><p>Transaction details</p><h2 tabIndex={-1} data-inspector-heading>Select a transaction</h2><span>Choose a row to review its account impact and history.</span></div>;
 
   return (

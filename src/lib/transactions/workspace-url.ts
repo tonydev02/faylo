@@ -7,7 +7,7 @@ export type TransactionWorkspaceState = {
 };
 
 const RETURN_ORIGIN = "https://faylo.invalid";
-const RETURN_KEYS = ["q", "kind", "status", "from", "to", "page"] as const;
+const RETURN_KEYS = ["q", "kind", "status", "from", "to", "page", "missingJpy"] as const;
 const TRANSACTION_KINDS = new Set(["expense", "income", "card_settlement", "transfer", "balance_adjustment"]);
 const TRANSACTION_STATUSES = new Set(["posted", "voided"]);
 const TRANSACTION_NOTICES = new Set(["created", "settled", "transferred", "adjusted", "corrected", "voided"]);
@@ -30,6 +30,27 @@ export function transactionWorkspaceHref(
   return `/transactions${params.size ? `?${params.toString()}` : ""}`;
 }
 
+export type TransactionFilterValues = {
+  search: string;
+  kind: string;
+  status: string;
+  occurredFrom: string;
+  occurredThrough: string;
+  missingJpyConversion: boolean;
+};
+
+// Listing URL for applied filter values only. Omits page, so the result is page one.
+export function transactionFilterHref(filters: TransactionFilterValues, state: Pick<TransactionWorkspaceState, "create"> = {}): string {
+  return transactionWorkspaceHref({
+    q: filters.search,
+    kind: filters.kind === "all" ? undefined : filters.kind,
+    status: filters.status === "all" ? undefined : filters.status,
+    from: filters.occurredFrom,
+    to: filters.occurredThrough,
+    missingJpy: filters.missingJpyConversion ? "1" : undefined,
+  }, state);
+}
+
 export function safeTransactionReturnTo(value: unknown): string {
   if (typeof value !== "string" || value.length > 2048 || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) {
     return "/transactions";
@@ -50,6 +71,7 @@ export function safeTransactionReturnTo(value: unknown): string {
     const from = url.searchParams.get("from");
     const to = url.searchParams.get("to");
     const page = url.searchParams.get("page");
+    const missingJpy = url.searchParams.get("missingJpy");
 
     if (search !== null) {
       if (search.length > 120) return "/transactions";
@@ -68,6 +90,10 @@ export function safeTransactionReturnTo(value: unknown): string {
         if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return "/transactions";
         query[key] = date;
       }
+    }
+    if (missingJpy !== null) {
+      if (missingJpy !== "1") return "/transactions";
+      query.missingJpy = "1";
     }
     if (page !== null) {
       const numericPage = Number(page);

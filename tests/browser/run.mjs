@@ -42,9 +42,15 @@ for (const testArguments of testRuns) {
     // Browser tests must not depend on live exchange rates: the Dashboard uses cached rates only.
     FAYLO_FX_PROVIDER_REFRESH: "disabled",
   };
-  const needsTransactionFailureProxy = testArguments.some((argument) => argument.endsWith("issue-40-transaction-error.spec.mjs"));
+  const needsTransactionFailureProxy = testArguments.some((argument) => argument.endsWith("issue-40-transaction-error.spec.mjs")
+    || argument.endsWith("issue-88-missing-jpy-conversion.spec.mjs"));
   if (needsTransactionFailureProxy) env.FAYLO_BROWSER_PROXY_URL = "http://127.0.0.1:55321";
   else delete env.FAYLO_BROWSER_PROXY_URL;
+  if (testArguments.some((argument) => argument.endsWith("issue-88-missing-jpy-conversion.spec.mjs"))) {
+    env.FAYLO_BROWSER_MISSING_FILTER_ERROR = "1";
+  } else {
+    delete env.FAYLO_BROWSER_MISSING_FILTER_ERROR;
+  }
   const result = run("npx", ["playwright", "test", ...testArguments], { env, stdio: "inherit" });
   if (result.status !== 0) process.exitCode = result.status ?? 1;
 }

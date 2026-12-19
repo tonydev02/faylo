@@ -281,7 +281,7 @@ export async function listUnresolvedMonthlyCurrencies(
   const rows: UnresolvedRow[] = [];
   const maxPages = 20;
   for (let page = 1; page <= maxPages; page += 1) {
-    const result = await listTransactions(ownerId, { search: "", kind: "all", status: "posted", occurredFrom: monthStart, occurredThrough: monthEnd }, page);
+    const result = await listTransactions(ownerId, { search: "", kind: "all", status: "posted", occurredFrom: monthStart, occurredThrough: monthEnd, missingJpyConversion: false }, page);
     if (!result.ok) return { ok: false, kind: "unavailable" };
     for (const record of result.value.rows) {
       rows.push({

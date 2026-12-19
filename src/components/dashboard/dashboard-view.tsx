@@ -16,6 +16,7 @@ import {
 } from "@/lib/dashboard/presentation";
 import {
   monthDateRange,
+  monthEndDate,
   monthOptions,
   summarizeMonthlyCashFlow,
   type MonthlyKindJpyTotals,
@@ -251,6 +252,7 @@ function MonthlySummaryCard({
   const netTone = summary.net.amount === null ? "text-muted" : summary.net.amount.startsWith("-") ? "text-clay" : "text-mint";
   const missing = summary.missingRateCount;
   const currencies = unresolvedCurrencies === null ? null : currencyList(unresolvedCurrencies);
+
   const comparison = comparisonLines(totals, monthStart, currentMonthStart);
   const native = originalCurrencyLines(incomeRows, expenseRows);
   // Details only when it has something to say; a fully tracked JPY-only month shows none.
@@ -279,7 +281,15 @@ function MonthlySummaryCard({
             <div className="-mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[12px] font-medium text-amber">
               {coverage === "partial_account_coverage" && <p>Partial account coverage.</p>}
               {coverage === "insufficient_history" && <p>Insufficient tracking history.</p>}
-              {missing > 0 && <p>{missing} {missing === 1 ? "rate" : "rates"} missing</p>}
+              {missing > 0 && (
+                <Link
+                  aria-label={`${missing} ${missing === 1 ? "rate" : "rates"} missing; view matching Transactions`}
+                  className="inline-flex min-h-11 items-center underline decoration-amber/60 underline-offset-4 hover:text-ink focus-visible:outline-2 focus-visible:outline-mint focus-visible:outline-offset-2"
+                  href={`/transactions?missingJpy=1&from=${monthStart}&to=${monthEndDate(monthStart)}`}
+                >
+                  {missing} {missing === 1 ? "rate" : "rates"} missing
+                </Link>
+              )}
             </div>
           )}
           <div>

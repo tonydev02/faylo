@@ -15,7 +15,7 @@ import { loadTrackedAssetRates } from "@/lib/tracked-assets/rate-refresh";
 
 export const dynamic = "force-dynamic";
 
-const RECENT_ACTIVITY_FILTERS: TransactionFilters = { search: "", kind: "all", status: "posted", occurredFrom: "", occurredThrough: "" };
+const RECENT_ACTIVITY_FILTERS: TransactionFilters = { search: "", kind: "all", status: "posted", occurredFrom: "", occurredThrough: "", missingJpyConversion: false };
 
 type DashboardSearchParams = Promise<{ month?: string | string[] }>;
 
