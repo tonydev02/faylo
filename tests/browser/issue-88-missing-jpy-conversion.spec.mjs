@@ -281,8 +281,8 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
 
   await page.getByRole("button", { name: /Filters/ }).click();
   const filterDialog = page.getByRole("dialog", { name: "Transaction filters" });
-  const missingCheckbox = filterDialog.getByRole("checkbox", { name: "Missing JPY conversion" });
-  await missingCheckbox.check();
+  const missingSwitch = filterDialog.getByRole("switch", { name: "Missing JPY conversion" });
+  await missingSwitch.check();
   await filterDialog.getByRole("button", { name: "Apply filters" }).click();
   await expect(page).toHaveURL((url) => url.pathname === "/transactions" && url.searchParams.get("missingJpy") === "1" && url.searchParams.get("from") === reportMonth && url.searchParams.get("to") === reportEnd);
   activeUrl = filteredUrl(page.url());
@@ -435,42 +435,36 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
   await capture(page, "transactions-missing-rate-load-failure-desktop.png");
 });
 
-test("Issue 88 missing-JPY checkbox is a compact checkbox row in the Filters popover", async ({ page }) => {
+test("Issue 88 missing-JPY control is a 44px switch row in the Filters popover", async ({ page }) => {
   await page.goto("/transactions");
   await page.getByRole("button", { name: /Filters/ }).click();
   const filterDialog = page.getByRole("dialog", { name: "Transaction filters" });
-  const checkbox = filterDialog.getByRole("checkbox", { name: "Missing JPY conversion" });
+  // Issue 92 replaces the checkbox with a full-width switch row (label left, switch right).
+  const toggle = filterDialog.getByRole("switch", { name: "Missing JPY conversion" });
   const labelText = filterDialog.getByText("Missing JPY conversion", { exact: true });
   const row = filterDialog.locator("label").filter({ hasText: "Missing JPY conversion" });
-  await expect(checkbox).toBeVisible();
+  await expect(toggle).toBeVisible();
 
-  const box = await checkbox.boundingBox();
   const text = await labelText.boundingBox();
   const rowBox = await row.boundingBox();
-  assert.ok(box && text && rowBox, "checkbox, label text and row must have layout boxes");
+  const switchBox = await toggle.boundingBox();
+  assert.ok(text && rowBox && switchBox, "label text, row and switch must have layout boxes");
 
-  // A normal checkbox is 16px square and sits directly left of its label.
-  assert.ok(Math.abs(box.width - 16) <= 1, `checkbox width should be about 16px, got ${box.width}`);
-  assert.ok(Math.abs(box.height - 16) <= 1, `checkbox height should be about 16px, got ${box.height}`);
-  const gap = text.x - (box.x + box.width);
-  assert.ok(gap >= 0 && gap <= 12, `label should sit directly right of the checkbox, gap was ${gap}px`);
-  const checkboxCentre = box.y + box.height / 2;
-  const textCentre = text.y + text.height / 2;
-  assert.ok(Math.abs(checkboxCentre - textCentre) <= 2, `checkbox and label should share a vertical centre (${checkboxCentre} vs ${textCentre})`);
-
-  // The whole label row is the tap target and must be at least 44px tall; the label starts near the row's left edge.
+  // The whole row is the tap target and must be at least 44px tall; the label starts near the row's left edge.
   assert.ok(rowBox.height >= 44, `missing-JPY row should be at least 44px tall, got ${rowBox.height}`);
   assert.ok(text.x - rowBox.x < 40, `label should not be pushed far right, offset ${text.x - rowBox.x}px`);
+  assert.ok(switchBox.x > text.x + text.width, "switch should sit to the right of its label");
 
-  // Keyboard focus must show a visible indicator on the checkbox.
+  // Keyboard focus must show a visible indicator on the switch track.
   await filterDialog.getByRole("button", { name: "Apply filters" }).focus();
   await page.keyboard.press("Shift+Tab");
-  await expect(checkbox).toBeFocused();
-  const outline = await checkbox.evaluate((element) => {
-    const style = window.getComputedStyle(element);
+  await expect(toggle).toBeFocused();
+  const outline = await toggle.evaluate((element) => {
+    const track = element.parentElement?.querySelector(".transaction-switch-track");
+    const style = window.getComputedStyle(track ?? element);
     return { style: style.outlineStyle, width: Number.parseFloat(style.outlineWidth) };
   });
-  assert.notEqual(outline.style, "none", "focused checkbox must have a visible outline");
+  assert.notEqual(outline.style, "none", "focused switch must have a visible outline");
   assert.ok(outline.width >= 1, `focus outline must be at least 1px, got ${outline.width}`);
 });
 
