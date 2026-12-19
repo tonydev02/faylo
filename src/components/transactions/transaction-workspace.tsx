@@ -177,7 +177,7 @@ function TransactionList({
           </div>
           {history && (history.hasPrevious || history.hasMore) && <span className="transaction-page-indicator">Page {history.page}</span>}
         </div>
-        <TransactionFilterToolbar createMode={createMode} filters={filters} key={`${selectedId ?? ""}|${createMode ?? ""}|${page}|${filters.search}|${filters.kind}|${filters.status}|${filters.occurredFrom}|${filters.occurredThrough}|${filters.missingJpyConversion}`} />
+        <TransactionFilterToolbar createMode={createMode} filters={filters} key={`${selectedId ?? ""}|${createMode ?? ""}`} />
       </header>
 
       {invalidFilters && <p className="transaction-list-alert" role="alert">Search or date range is invalid. Use real calendar dates and keep the start date on or before the end date.</p>}
