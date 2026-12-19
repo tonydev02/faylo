@@ -30,6 +30,27 @@ export function transactionWorkspaceHref(
   return `/transactions${params.size ? `?${params.toString()}` : ""}`;
 }
 
+export type TransactionFilterValues = {
+  search: string;
+  kind: string;
+  status: string;
+  occurredFrom: string;
+  occurredThrough: string;
+  missingJpyConversion: boolean;
+};
+
+// Listing URL for applied filter values only. Omits page, so the result is page one.
+export function transactionFilterHref(filters: TransactionFilterValues, state: Pick<TransactionWorkspaceState, "create"> = {}): string {
+  return transactionWorkspaceHref({
+    q: filters.search,
+    kind: filters.kind === "all" ? undefined : filters.kind,
+    status: filters.status === "all" ? undefined : filters.status,
+    from: filters.occurredFrom,
+    to: filters.occurredThrough,
+    missingJpy: filters.missingJpyConversion ? "1" : undefined,
+  }, state);
+}
+
 export function safeTransactionReturnTo(value: unknown): string {
   if (typeof value !== "string" || value.length > 2048 || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) {
     return "/transactions";
