@@ -182,6 +182,7 @@ test("Issue 93 reporting conversion section shows JPY first, one rate line, clos
   assert.doesNotMatch(await inspector.innerText(), /\d{4}-\d{2}-\d{2}/);
   await expect(panel.getByText("Sources (12)", { exact: true })).toBeVisible();
   await expect(panel.locator(".reporting-conversion-body", { hasText: "ECB" })).toBeHidden();
+  await capturePage(page, "desktop-resolved-1440x900.png");
   await capture(inspector, "desktop-resolved-sources-closed.png");
   await panel.getByText("Sources (12)", { exact: true }).click();
   await expect(panel.locator(".reporting-conversion-body", { hasText: "ECB, BOJ" })).toBeVisible();
