@@ -297,7 +297,7 @@ test("Issue 8 historical FX reporting is authenticated, exact, auditable, and re
   await expect(page.getByText("JPY equivalent · the original USD amount remains primary.", { exact: true })).toBeVisible();
   const reportingPanel = page.getByRole("region", { name: "Reporting conversion" });
   await expect(reportingPanel.getByText("¥1,504", { exact: true }).first()).toBeVisible();
-  await page.getByText("Edit reporting rate", { exact: true }).click();
+  await page.getByText("Edit rate", { exact: true }).click();
   await page.getByLabel("JPY per 1 USD").fill("151.25");
   await page.getByLabel("Rate effective date").fill(today);
   await page.getByLabel("Why are you overriding the reporting rate?").fill("Synthetic browser override; not a real transfer or settlement rate.");

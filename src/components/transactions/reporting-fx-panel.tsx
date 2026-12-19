@@ -5,6 +5,7 @@ import { useActionState } from "react";
 import { formatMoney } from "@/lib/accounts/money";
 import { multiplyDecimalAndRoundToInteger, isPositiveDecimal } from "@/lib/transactions/fx-decimal";
 import type { ReportingFxSnapshot, ReportingFxStatus } from "@/lib/transactions/fx-types";
+import { formatRecordingTime, formatReportingRate, reportingSourceLabel } from "@/lib/transactions/presentation";
 import { retryReportingFxAction, saveReportingFxOverrideAction } from "@/app/transactions/actions";
 import type { ReportingFxFormState } from "@/lib/transactions/fx-validation";
 
@@ -17,6 +18,7 @@ type Props = {
   snapshot: ReportingFxSnapshot | null;
   history: ReportingFxSnapshot[];
   today: string;
+  timezone: string;
   idempotencyKey: string;
   returnTo?: string;
 };
@@ -33,22 +35,31 @@ function statusLabel(status: ReportingFxStatus): string {
   return "Unresolved · lookup needs attention";
 }
 
-function sourceLabel(snapshot: ReportingFxSnapshot): string {
-  if (snapshot.sourceKind === "manual") return "Manual reporting override";
-  if (snapshot.sourceKind === "identity") return "JPY identity conversion";
-  if (snapshot.sourceKind === "frankfurter_blended") return "Frankfurter blended reference";
-  return "No applied rate";
-}
-
 function revisionAmount(snapshot: ReportingFxSnapshot): string {
   if (snapshot.status !== "resolved" || snapshot.convertedAmountJpy === null) return statusLabel(snapshot.status);
   return formatMoney(snapshot.convertedAmountJpy, "JPY");
+}
+
+// "Fetched Dec 19, 2026, 9:41 AM" in the owner's time zone; manual revisions read "Entered".
+function timeLabel(snapshot: ReportingFxSnapshot, timezone: string): string {
+  const label = snapshot.sourceKind === "manual" ? "Entered" : "Fetched";
+  const value = snapshot.fetchedAt ?? snapshot.createdAt;
+  if (Number.isNaN(Date.parse(value))) return `${label} time unavailable`;
+  return `${label} ${formatRecordingTime(value, timezone)}`;
 }
 
 function earliestEligibleRateDate(occurredOn: string): string {
   const date = new Date(`${occurredOn}T00:00:00.000Z`);
   date.setUTCDate(date.getUTCDate() - 7);
   return date.toISOString().slice(0, 10);
+}
+
+function Chevron() {
+  return (
+    <svg aria-hidden="true" className="reporting-conversion-chevron" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} viewBox="0 0 24 24">
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  );
 }
 
 export function ReportingFxPanel({
@@ -60,6 +71,7 @@ export function ReportingFxPanel({
   snapshot,
   history,
   today,
+  timezone,
   idempotencyKey,
   returnTo = "/transactions",
 }: Props) {
@@ -73,6 +85,9 @@ export function ReportingFxPanel({
   const eligible = occurredOn <= today;
   const canEdit = transactionStatus === "posted" && currencyCode !== "JPY" && eligible;
   const canRetry = canEdit && (status === "unavailable" || status === "unresolved");
+  const rateParts = snapshot?.rateToJpy && snapshot.rateEffectiveOn
+    ? formatReportingRate(currencyCode, snapshot.rateToJpy, snapshot.rateEffectiveOn)
+    : null;
   let preview: string | null = null;
   if (isPositiveDecimal(rate)) {
     try {
@@ -83,62 +98,82 @@ export function ReportingFxPanel({
   }
 
   return (
-    <section aria-labelledby="reporting-fx-title" className="rounded-3xl border border-border bg-surface p-5 sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-[12px] font-medium text-muted">JPY reporting · reference only</p>
-          <h2 className="mt-1 text-[17px] font-medium tracking-[-0.02em] text-ink" id="reporting-fx-title">Reporting conversion</h2>
-        </div>
-        <span className={status === "resolved" ? "rounded-full border border-forest/70 bg-forest/25 px-3 py-1.5 text-[11px] font-medium text-mint" : "rounded-full border border-border bg-raised px-3 py-1.5 text-[11px] font-medium text-muted"}>
-          {statusLabel(status)}
-        </span>
+    <section aria-labelledby="reporting-fx-title" className="reporting-conversion">
+      <div className="reporting-conversion-head">
+        <h3 className="reporting-conversion-title" id="reporting-fx-title">Reporting conversion</h3>
+        <p className="reporting-conversion-status">{statusLabel(status)}</p>
       </div>
 
       {status === "resolved" && snapshot ? (
         <>
-          <p className="mt-5 break-words text-[30px] font-semibold leading-tight tracking-[-0.04em] text-ink tabular-nums sm:text-[36px]">
+          <p className="reporting-conversion-amount">
             {snapshot.convertedAmountJpy === null ? "Reference amount unavailable" : formatMoney(snapshot.convertedAmountJpy, "JPY")}
           </p>
-          <p className="mt-2 text-[13px] text-muted">JPY equivalent · the original {currencyCode} amount remains primary.</p>
-          <dl className="mt-5 grid gap-3 border-t border-border pt-4 text-[12px] sm:grid-cols-2">
-            <div><dt className="text-muted">Rate direction</dt><dd className="mt-1 break-all font-medium text-ink">1 {currencyCode} = {snapshot.rateToJpy} JPY</dd></div>
-            <div><dt className="text-muted">Source</dt><dd className="mt-1 font-medium text-ink">{sourceLabel(snapshot)}</dd></div>
-            <div><dt className="text-muted">Rate effective date</dt><dd className="mt-1 font-medium text-ink">{snapshot.rateEffectiveOn ?? "Not available"}</dd></div>
-            <div><dt className="text-muted">{snapshot.sourceKind === "manual" ? "Entered at" : "Fetched at"}</dt><dd className="mt-1 font-medium text-ink">{snapshot.fetchedAt ?? snapshot.createdAt}</dd></div>
-          </dl>
-          {snapshot.providerSources.length > 0 && <p className="mt-3 text-[11px] leading-5 text-muted">Contributing sources: {snapshot.providerSources.join(", ")}</p>}
-          {snapshot.overrideNote && <p className="mt-3 rounded-xl border border-border bg-canvas/70 p-3 text-[12px] leading-5 text-muted"><span className="font-medium text-ink">Override explanation:</span> {snapshot.overrideNote}</p>}
+          {rateParts && <p className="reporting-conversion-line">{rateParts.rate} · {rateParts.effectiveDate} · <span>{reportingSourceLabel(snapshot.sourceKind)}</span></p>}
+          <p className="reporting-conversion-meta">{timeLabel(snapshot, timezone)}</p>
+          <p className="reporting-conversion-meta">JPY equivalent · the original {currencyCode} amount remains primary.</p>
+          {snapshot.overrideNote && <p className="reporting-conversion-note"><span>Override explanation:</span> {snapshot.overrideNote}</p>}
+          {snapshot.providerSources.length > 0 && (
+            <details className="reporting-conversion-disclosure">
+              <summary>Sources ({snapshot.providerSources.length})<Chevron /></summary>
+              <p className="reporting-conversion-body">{snapshot.providerSources.join(", ")}</p>
+            </details>
+          )}
         </>
       ) : status === "pending_future" ? (
-        <p className="mt-4 rounded-2xl border border-border bg-canvas/70 p-4 text-[13px] leading-6 text-muted">
+        <p className="reporting-conversion-body">
           This foreign-currency transaction is future-effective. No rate lookup has been made; historical conversion becomes eligible on {occurredOn} in Asia/Tokyo. It does not affect today&apos;s JPY totals or unresolved counts.
         </p>
       ) : status === "unavailable" ? (
-        <p className="mt-4 rounded-2xl border border-border bg-canvas/70 p-4 text-[13px] leading-6 text-muted">
+        <p className="reporting-conversion-body">
           No Frankfurter observation met the seven-day historical window. Faylo does not substitute a current rate or show ¥0. The native amount remains unchanged.
         </p>
       ) : (
-        <p className="mt-4 rounded-2xl border border-border bg-canvas/70 p-4 text-[13px] leading-6 text-muted">
+        <p className="reporting-conversion-body">
           No resolved historical conversion is available. A provider error or missing snapshot does not affect the native transaction amount; retry or enter a manual reporting rate.
         </p>
       )}
 
       {canRetry && (
-        <form action={retryReportingFxAction} className="mt-4" data-draft-guard="true" data-draft-submit="true">
+        <form action={retryReportingFxAction} className="reporting-conversion-actions" data-draft-guard="true" data-draft-submit="true">
           <input name="returnTo" type="hidden" value={returnTo} />
           <input name="returnScrollTop" type="hidden" value="0" />
           <input name="transactionId" type="hidden" value={transactionId} />
-          <button className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border bg-raised px-4 text-[13px] font-medium text-ink transition-colors hover:bg-raised-hover" type="submit">
+          <button className="reporting-conversion-button" type="submit">
             Retry historical lookup
           </button>
         </form>
       )}
 
+      {history.length > 0 && (
+        <details className="reporting-conversion-disclosure">
+          <summary>Revision history · {history.length} {history.length === 1 ? "revision" : "revisions"}<Chevron /></summary>
+          <ol className="reporting-conversion-history">
+            {history.map((revision) => {
+              const revisionRate = revision.rateToJpy && revision.rateEffectiveOn
+                ? formatReportingRate(currencyCode, revision.rateToJpy, revision.rateEffectiveOn)
+                : null;
+              return (
+                <li key={revision.id}>
+                  <div className="reporting-conversion-revision-head">
+                    <p>Revision {revision.revision} · {reportingSourceLabel(revision.sourceKind)}</p>
+                    <p className="reporting-conversion-amount-small">{revisionAmount(revision)}</p>
+                  </div>
+                  {revisionRate && <p className="reporting-conversion-meta">{revisionRate.rate} · {revisionRate.effectiveDate}</p>}
+                  <p className="reporting-conversion-meta">{timeLabel(revision, timezone)}</p>
+                  {revision.overrideNote && <p className="reporting-conversion-meta">Explanation: {revision.overrideNote}</p>}
+                  {revision.resolutionReason && <p className="reporting-conversion-meta">{revision.resolutionReason}</p>}
+                </li>
+              );
+            })}
+          </ol>
+        </details>
+      )}
+
       {canEdit && (
-        <details className="mt-5 border-t border-border pt-4">
-          <summary className="min-h-11 cursor-pointer py-2 text-[13px] font-medium text-mint underline decoration-forest underline-offset-4">Edit reporting rate</summary>
-          <p className="mt-2 text-[12px] leading-5 text-muted">This changes only the reference conversion. It is not an executed transfer or settlement rate. Choose the rate&apos;s actual effective date and explain the override.</p>
-          <form action={formAction} className="mt-4 grid gap-4 sm:grid-cols-2" data-draft-guard="true" data-draft-submit="true">
+        <details className="reporting-conversion-disclosure reporting-conversion-override">
+          <summary className="reporting-conversion-link">{status === "resolved" ? "Edit rate" : "Edit reporting rate"}</summary>
+          <form action={formAction} className="reporting-conversion-form" data-draft-guard="true" data-draft-submit="true">
             <input name="returnTo" type="hidden" value={returnTo} />
             <input name="returnScrollTop" type="hidden" value="0" />
             <input name="transactionId" type="hidden" value={transactionId} />
@@ -153,37 +188,19 @@ export function ReportingFxPanel({
               <input aria-invalid={Boolean(state.errors?.effectiveOn)} className="account-field-control" id={`fx-date-${transactionId}`} max={occurredOn} min={earliestEligibleRateDate(occurredOn)} name="effectiveOn" required type="date" />
               {state.errors?.effectiveOn && <p className="account-field-error">{state.errors.effectiveOn}</p>}
             </div>
-            <div className="sm:col-span-2">
+            <div className="reporting-conversion-form-wide">
               <label className="account-field-label" htmlFor={`fx-note-${transactionId}`}>Why are you overriding the reporting rate?</label>
-              <textarea aria-invalid={Boolean(state.errors?.note)} className="account-field-control min-h-24 resize-y py-3" id={`fx-note-${transactionId}`} maxLength={500} name="note" placeholder="Explain the reference-rate correction" required />
+              <textarea aria-invalid={Boolean(state.errors?.note)} className="account-field-control" id={`fx-note-${transactionId}`} maxLength={500} name="note" placeholder="Explain the reference-rate correction" required />
               {state.errors?.note && <p className="account-field-error">{state.errors.note}</p>}
             </div>
-            {preview !== null && <p aria-live="polite" className="rounded-xl border border-border bg-canvas/70 p-3 text-[13px] text-muted sm:col-span-2">Preview · {amount} {currencyCode} × {rate} = <span className="font-semibold text-ink">{formatMoney(preview, "JPY")}</span> JPY, rounded per transaction</p>}
-            {state.message && <p className="account-form-message sm:col-span-2" role="alert">{state.message}</p>}
-            <button className="inline-flex min-h-12 items-center justify-center rounded-xl bg-mint px-5 text-[13px] font-semibold text-canvas transition-colors hover:bg-mint-hover disabled:cursor-wait disabled:opacity-60 sm:col-span-2 sm:justify-self-start" disabled={pending} type="submit">
-              {pending ? "Saving FX revision…" : "Save manual reporting rate"}
-            </button>
+            {preview !== null && <p aria-live="polite" className="reporting-conversion-preview reporting-conversion-form-wide">Preview · {amount} {currencyCode} × {rate} = <span>{formatMoney(preview, "JPY")}</span> JPY, rounded per transaction</p>}
+            {state.message && <p className="account-form-message reporting-conversion-form-wide" role="alert">{state.message}</p>}
+            <div className="reporting-conversion-form-wide">
+              <button className="reporting-conversion-button" disabled={pending} type="submit">
+                {pending ? "Saving FX revision…" : "Save manual reporting rate"}
+              </button>
+            </div>
           </form>
-        </details>
-      )}
-
-      {history.length > 0 && (
-        <details className="mt-5 border-t border-border pt-4">
-          <summary className="min-h-11 cursor-pointer py-2 text-[13px] font-medium text-ink">Revision history · {history.length} {history.length === 1 ? "revision" : "revisions"}</summary>
-          <ol className="mt-2 divide-y divide-border">
-            {history.map((revision) => (
-              <li className="py-3" key={revision.id}>
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <p className="text-[12px] font-medium text-ink">Revision {revision.revision} · {sourceLabel(revision)}</p>
-                  <p className="text-[12px] tabular-nums text-muted">{revisionAmount(revision)}</p>
-                </div>
-                {revision.rateToJpy && <p className="mt-1 text-[11px] text-muted">1 {currencyCode} = {revision.rateToJpy} JPY · effective {revision.rateEffectiveOn}</p>}
-                <p className="mt-1 text-[11px] text-muted">{revision.sourceKind === "manual" ? "Entered at" : "Fetched at"} {revision.fetchedAt ?? revision.createdAt}</p>
-                {revision.overrideNote && <p className="mt-1 text-[11px] leading-5 text-muted">Explanation: {revision.overrideNote}</p>}
-                {revision.resolutionReason && <p className="mt-1 text-[11px] leading-5 text-muted">{revision.resolutionReason}</p>}
-              </li>
-            ))}
-          </ol>
         </details>
       )}
     </section>
