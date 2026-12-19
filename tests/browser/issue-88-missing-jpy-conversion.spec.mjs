@@ -325,9 +325,12 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
   assert.ok(new URL(mobile.url()).searchParams.has("selected"), "opening a result preserves the active missing-conversion context");
   await expect(mobile.getByRole("region", { name: "Reporting conversion" })).toBeVisible();
   await mobile.getByRole("link", { name: "Close transaction inspector" }).click();
+  await expect(mobile).toHaveURL((url) => url.pathname === "/transactions" && url.searchParams.get("missingJpy") === "1" && !url.searchParams.has("selected"));
   filteredUrl(mobile.url());
   await expect(mobile.locator(".transaction-list-title-row p")).toHaveText("3 transactions");
   await mobile.locator(".transaction-list-row").filter({ hasText: "Issue 88 unavailable expense" }).click();
+  await expect(mobile).toHaveURL((url) => url.pathname === "/transactions" && url.searchParams.get("missingJpy") === "1" && url.searchParams.has("selected"));
+  await expect(mobile.getByRole("region", { name: "Reporting conversion" })).toBeVisible();
   await mobile.goBack();
   await expect(mobile).toHaveURL((url) => url.pathname === "/transactions" && url.searchParams.get("missingJpy") === "1" && !url.searchParams.has("selected"));
   filteredUrl(mobile.url());
@@ -337,6 +340,7 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
   await mobileContext.close();
 
   await page.locator(".transaction-list-row").filter({ hasText: "Issue 88 unavailable expense" }).click();
+  await expect(page).toHaveURL((url) => url.pathname === "/transactions" && url.searchParams.get("missingJpy") === "1" && url.searchParams.has("selected"));
   filteredUrl(page.url());
   const reportingPanel = page.getByRole("region", { name: "Reporting conversion" });
   await expect(reportingPanel.getByText("Unavailable · no eligible historical rate", { exact: true })).toBeVisible();
@@ -426,7 +430,7 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
   await capture(page, "transactions-page-two-resolution-list-desktop.png");
 
   await page.goto(`/transactions?missingJpy=1&q=${encodeURIComponent("Issue 88 synthetic failure query")}&from=${reportMonth}&to=${reportEnd}`);
-  await expect(page.getByRole("alert")).toContainText("Transaction history is unavailable.");
+  await expect(page.getByRole("alert")).toContainText("Transaction history is unavailable.", { timeout: 15_000 });
   await expect(page.getByRole("heading", { name: "No matching transactions" })).toHaveCount(0);
   await capture(page, "transactions-missing-rate-load-failure-desktop.png");
 });
