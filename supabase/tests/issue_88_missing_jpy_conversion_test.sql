@@ -27,8 +27,8 @@ SET LOCAL ROLE authenticated;
 
 INSERT INTO public.accounts (user_id, name, account_kind, currency_code, opening_balance, opening_as_of)
 VALUES
-  (auth.uid(), 'Issue 88 synthetic account A', 'cash', 'JPY', 0, (SELECT report_month FROM pg_temp.issue88_context)),
-  (auth.uid(), 'Issue 88 synthetic account B', 'bank', 'JPY', 0, (SELECT report_month FROM pg_temp.issue88_context));
+  (auth.uid(), 'Issue 88 synthetic account A', 'cash', 'JPY', 0, (SELECT (report_month - INTERVAL '1 month')::date FROM pg_temp.issue88_context)),
+  (auth.uid(), 'Issue 88 synthetic account B', 'bank', 'JPY', 0, (SELECT (report_month - INTERVAL '1 month')::date FROM pg_temp.issue88_context));
 INSERT INTO public.payment_methods (user_id, name, method_kind)
 VALUES (auth.uid(), 'Issue 88 synthetic card', 'credit_card');
 INSERT INTO public.categories (user_id, kind, name)
