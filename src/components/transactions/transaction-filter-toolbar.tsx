@@ -94,6 +94,8 @@ export function TransactionFilterToolbar({
   return (
     <div className="transaction-toolbar" onKeyDown={handleKeyDown}>
       <form data-draft-guard="true" data-draft-ignore="true" data-preserve-draft={createMode ? "true" : undefined} key={`${filters.search}|${filters.kind}|${filters.status}|${filters.occurredFrom}|${filters.occurredThrough}|${filters.missingJpyConversion}`} onSubmit={submitFilters}>
+        {/* The first submit button is the implicit default for Enter in the search field. Keep it a plain Apply, since the sheet shows Clear first. */}
+        <button aria-hidden="true" hidden tabIndex={-1} type="submit" />
         <label className="sr-only" htmlFor="transaction-search">Search</label>
         <div className="transaction-search-field">
           <svg aria-hidden="true" className="size-4 shrink-0 text-muted" fill="none" viewBox="0 0 24 24">
@@ -159,8 +161,8 @@ export function TransactionFilterToolbar({
             </label>
           </div>
           <div className="transaction-filter-actions">
-            <button className="transaction-filter-apply" type="submit">Apply filters</button>
             <button className="transaction-filter-clear" disabled={!hasFilters} name="clear" type="submit" value="1">Clear</button>
+            <button className="transaction-filter-apply" type="submit">Apply filters</button>
           </div>
         </div>
         {chips.length > 0 && (

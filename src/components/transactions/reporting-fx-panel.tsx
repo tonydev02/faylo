@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useActionState } from "react";
 import { formatMoney } from "@/lib/accounts/money";
 import { multiplyDecimalAndRoundToInteger, isPositiveDecimal } from "@/lib/transactions/fx-decimal";
 import type { ReportingFxSnapshot, ReportingFxStatus } from "@/lib/transactions/fx-types";
-import { formatRecordingTime, formatReportingRate, reportingSourceLabel } from "@/lib/transactions/presentation";
+import { formatRecordingTime, formatReportingRate, rateSourceLabel, reportingSourceLabel } from "@/lib/transactions/presentation";
 import { retryReportingFxAction, saveReportingFxOverrideAction } from "@/app/transactions/actions";
 import type { ReportingFxFormState } from "@/lib/transactions/fx-validation";
 
@@ -18,7 +18,7 @@ type Props = {
   snapshot: ReportingFxSnapshot | null;
   history: ReportingFxSnapshot[];
   today: string;
-  timezone: string;
+  timezone: string | null;
   idempotencyKey: string;
   returnTo?: string;
 };
@@ -35,16 +35,25 @@ function statusLabel(status: ReportingFxStatus): string {
   return "Unresolved · lookup needs attention";
 }
 
+// "Rate · JPY per $1": the unit uses the currency's own symbol (falls back to the code).
+function currencyUnit(currencyCode: string): string {
+  try {
+    return formatMoney("1", currencyCode).replace(/\d.*$/, "");
+  } catch {
+    return `${currencyCode} `;
+  }
+}
+
 function revisionAmount(snapshot: ReportingFxSnapshot): string {
   if (snapshot.status !== "resolved" || snapshot.convertedAmountJpy === null) return statusLabel(snapshot.status);
   return formatMoney(snapshot.convertedAmountJpy, "JPY");
 }
 
 // "Fetched Dec 19, 2026, 9:41 AM" in the owner's time zone; manual revisions read "Entered".
-function timeLabel(snapshot: ReportingFxSnapshot, timezone: string): string {
+function timeLabel(snapshot: ReportingFxSnapshot, timezone: string | null): string {
   const label = snapshot.sourceKind === "manual" ? "Entered" : "Fetched";
   const value = snapshot.fetchedAt ?? snapshot.createdAt;
-  if (Number.isNaN(Date.parse(value))) return `${label} time unavailable`;
+  if (!timezone || Number.isNaN(Date.parse(value))) return `${label} time unavailable`;
   return `${label} ${formatRecordingTime(value, timezone)}`;
 }
 
@@ -81,10 +90,36 @@ export function ReportingFxPanel({
   );
   const [rate, setRate] = useState("");
   const [formKey] = useState(idempotencyKey);
+  const [editing, setEditing] = useState(false);
+  const editTriggerRef = useRef<HTMLButtonElement>(null);
+  const restoreEditFocusRef = useRef(false);
   const status = currentStatus(snapshot, currencyCode, occurredOn, today);
   const eligible = occurredOn <= today;
   const canEdit = transactionStatus === "posted" && currencyCode !== "JPY" && eligible;
   const canRetry = canEdit && (status === "unavailable" || status === "unresolved");
+  const unit = currencyUnit(currencyCode);
+
+  // A saved override arrives as a new snapshot: the form closes and the resolved view shows the new revision.
+  const [shownSnapshotId, setShownSnapshotId] = useState(snapshot?.id);
+  if (snapshot?.id !== shownSnapshotId) {
+    setShownSnapshotId(snapshot?.id);
+    setEditing(false);
+  }
+
+  // Cancel returns focus to the control that opened the form.
+  useEffect(() => {
+    if (!editing && restoreEditFocusRef.current) {
+      restoreEditFocusRef.current = false;
+      editTriggerRef.current?.focus();
+    }
+  }, [editing]);
+
+  function cancelEdit() {
+    restoreEditFocusRef.current = true;
+    setRate("");
+    setEditing(false);
+  }
+
   const rateParts = snapshot?.rateToJpy && snapshot.rateEffectiveOn
     ? formatReportingRate(currencyCode, snapshot.rateToJpy, snapshot.rateEffectiveOn)
     : null;
@@ -97,21 +132,52 @@ export function ReportingFxPanel({
     }
   }
 
+  const editLabel = status === "resolved" ? "Edit rate" : "Edit reporting rate";
+
   return (
     <section aria-labelledby="reporting-fx-title" className="reporting-conversion">
       <div className="reporting-conversion-head">
         <h3 className="reporting-conversion-title" id="reporting-fx-title">Reporting conversion</h3>
-        <p className="reporting-conversion-status">{statusLabel(status)}</p>
+        {!editing && status !== "resolved" && <p className="reporting-conversion-status">{statusLabel(status)}</p>}
       </div>
 
-      {status === "resolved" && snapshot ? (
+      {editing && canEdit ? (
+        <form action={formAction} className="reporting-conversion-form" data-draft-guard="true" data-draft-submit="true">
+          <input name="returnTo" type="hidden" value={returnTo} />
+          <input name="returnScrollTop" type="hidden" value="0" />
+          <input name="transactionId" type="hidden" value={transactionId} />
+          <input name="idempotencyKey" type="hidden" value={formKey} />
+          <div>
+            <label className="account-field-label" htmlFor={`fx-rate-${transactionId}`}>Rate · JPY per {unit}1</label>
+            <input aria-invalid={Boolean(state.errors?.rate)} className="account-field-control" id={`fx-rate-${transactionId}`} inputMode="decimal" name="rate" onChange={(event) => setRate(event.target.value)} placeholder="For example, 150.25" required type="text" value={rate} />
+            {state.errors?.rate && <p className="account-field-error">{state.errors.rate}</p>}
+          </div>
+          <div>
+            <label className="account-field-label" htmlFor={`fx-date-${transactionId}`}>Rate effective date</label>
+            <input aria-invalid={Boolean(state.errors?.effectiveOn)} className="account-field-control" id={`fx-date-${transactionId}`} max={occurredOn} min={earliestEligibleRateDate(occurredOn)} name="effectiveOn" required type="date" />
+            {state.errors?.effectiveOn && <p className="account-field-error">{state.errors.effectiveOn}</p>}
+          </div>
+          <div className="reporting-conversion-form-wide">
+            <label className="account-field-label" htmlFor={`fx-note-${transactionId}`}>Explanation · required</label>
+            <textarea aria-invalid={Boolean(state.errors?.note)} className="account-field-control" id={`fx-note-${transactionId}`} maxLength={500} name="note" placeholder="Reason for the override" required />
+            {state.errors?.note && <p className="account-field-error">{state.errors.note}</p>}
+          </div>
+          {preview !== null && <p aria-live="polite" className="reporting-conversion-preview reporting-conversion-form-wide">Preview · {amount} {currencyCode} × {rate} = <span>{formatMoney(preview, "JPY")}</span> JPY, rounded per transaction</p>}
+          {state.message && <p className="account-form-message reporting-conversion-form-wide" role="alert">{state.message}</p>}
+          <div className="reporting-conversion-form-actions reporting-conversion-form-wide">
+            <button className="reporting-conversion-button is-secondary" disabled={pending} type="submit">
+              {pending ? "Saving FX revision…" : "Save rate"}
+            </button>
+            <button className="reporting-conversion-edit" onClick={cancelEdit} type="button">Cancel</button>
+          </div>
+        </form>
+      ) : status === "resolved" && snapshot ? (
         <>
           <p className="reporting-conversion-amount">
             {snapshot.convertedAmountJpy === null ? "Reference amount unavailable" : formatMoney(snapshot.convertedAmountJpy, "JPY")}
           </p>
-          {rateParts && <p className="reporting-conversion-line">{rateParts.rate} · {rateParts.effectiveDate} · <span>{reportingSourceLabel(snapshot.sourceKind)}</span></p>}
+          {rateParts && <p className="reporting-conversion-line">{rateParts.rate} · {rateParts.effectiveDate} · <span>{rateSourceLabel(snapshot.sourceKind)}</span></p>}
           <p className="reporting-conversion-meta">{timeLabel(snapshot, timezone)}</p>
-          <p className="reporting-conversion-meta">JPY equivalent · the original {currencyCode} amount remains primary.</p>
           {snapshot.overrideNote && <p className="reporting-conversion-note"><span>Override explanation:</span> {snapshot.overrideNote}</p>}
           {snapshot.providerSources.length > 0 && (
             <details className="reporting-conversion-disclosure">
@@ -134,7 +200,7 @@ export function ReportingFxPanel({
         </p>
       )}
 
-      {canRetry && (
+      {!editing && canRetry && (
         <form action={retryReportingFxAction} className="reporting-conversion-actions" data-draft-guard="true" data-draft-submit="true">
           <input name="returnTo" type="hidden" value={returnTo} />
           <input name="returnScrollTop" type="hidden" value="0" />
@@ -145,9 +211,9 @@ export function ReportingFxPanel({
         </form>
       )}
 
-      {history.length > 0 && (
+      {!editing && history.length > 0 && (
         <details className="reporting-conversion-disclosure">
-          <summary>Revision history · {history.length} {history.length === 1 ? "revision" : "revisions"}<Chevron /></summary>
+          <summary>Revision history ({history.length})<Chevron /></summary>
           <ol className="reporting-conversion-history">
             {history.map((revision) => {
               const revisionRate = revision.rateToJpy && revision.rateEffectiveOn
@@ -156,7 +222,7 @@ export function ReportingFxPanel({
               return (
                 <li key={revision.id}>
                   <div className="reporting-conversion-revision-head">
-                    <p>Revision {revision.revision} · {reportingSourceLabel(revision.sourceKind)}</p>
+                    <p className="reporting-conversion-revision-title">Revision {revision.revision} · {reportingSourceLabel(revision.sourceKind)}</p>
                     <p className="reporting-conversion-amount-small">{revisionAmount(revision)}</p>
                   </div>
                   {revisionRate && <p className="reporting-conversion-meta">{revisionRate.rate} · {revisionRate.effectiveDate}</p>}
@@ -170,38 +236,8 @@ export function ReportingFxPanel({
         </details>
       )}
 
-      {canEdit && (
-        <details className="reporting-conversion-disclosure reporting-conversion-override">
-          <summary className="reporting-conversion-link">{status === "resolved" ? "Edit rate" : "Edit reporting rate"}</summary>
-          <form action={formAction} className="reporting-conversion-form" data-draft-guard="true" data-draft-submit="true">
-            <input name="returnTo" type="hidden" value={returnTo} />
-            <input name="returnScrollTop" type="hidden" value="0" />
-            <input name="transactionId" type="hidden" value={transactionId} />
-            <input name="idempotencyKey" type="hidden" value={formKey} />
-            <div>
-              <label className="account-field-label" htmlFor={`fx-rate-${transactionId}`}>JPY per 1 {currencyCode}</label>
-              <input aria-invalid={Boolean(state.errors?.rate)} className="account-field-control" id={`fx-rate-${transactionId}`} inputMode="decimal" name="rate" onChange={(event) => setRate(event.target.value)} placeholder="For example, 150.25" required type="text" value={rate} />
-              {state.errors?.rate && <p className="account-field-error">{state.errors.rate}</p>}
-            </div>
-            <div>
-              <label className="account-field-label" htmlFor={`fx-date-${transactionId}`}>Rate effective date</label>
-              <input aria-invalid={Boolean(state.errors?.effectiveOn)} className="account-field-control" id={`fx-date-${transactionId}`} max={occurredOn} min={earliestEligibleRateDate(occurredOn)} name="effectiveOn" required type="date" />
-              {state.errors?.effectiveOn && <p className="account-field-error">{state.errors.effectiveOn}</p>}
-            </div>
-            <div className="reporting-conversion-form-wide">
-              <label className="account-field-label" htmlFor={`fx-note-${transactionId}`}>Why are you overriding the reporting rate?</label>
-              <textarea aria-invalid={Boolean(state.errors?.note)} className="account-field-control" id={`fx-note-${transactionId}`} maxLength={500} name="note" placeholder="Explain the reference-rate correction" required />
-              {state.errors?.note && <p className="account-field-error">{state.errors.note}</p>}
-            </div>
-            {preview !== null && <p aria-live="polite" className="reporting-conversion-preview reporting-conversion-form-wide">Preview · {amount} {currencyCode} × {rate} = <span>{formatMoney(preview, "JPY")}</span> JPY, rounded per transaction</p>}
-            {state.message && <p className="account-form-message reporting-conversion-form-wide" role="alert">{state.message}</p>}
-            <div className="reporting-conversion-form-wide">
-              <button className="reporting-conversion-button" disabled={pending} type="submit">
-                {pending ? "Saving FX revision…" : "Save manual reporting rate"}
-              </button>
-            </div>
-          </form>
-        </details>
+      {!editing && canEdit && (
+        <button className="reporting-conversion-edit" onClick={() => setEditing(true)} ref={editTriggerRef} type="button">{editLabel}</button>
       )}
     </section>
   );

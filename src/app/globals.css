@@ -1376,9 +1376,8 @@ button:disabled {
 }
 
 .transaction-filter-actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   border-top: 1px solid var(--color-meter);
   padding-top: 12px;
@@ -1386,10 +1385,11 @@ button:disabled {
 
 .transaction-filter-apply,
 .transaction-filter-clear {
-  min-height: 38px;
+  min-height: 44px;
+  width: 100%;
   border-radius: 9px;
   padding: 0 12px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -2107,7 +2107,7 @@ button:disabled {
 }
 
 .reporting-conversion-head {
-  @apply flex items-baseline justify-between gap-3;
+  @apply flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1;
 }
 
 .reporting-conversion-title {
@@ -2115,7 +2115,7 @@ button:disabled {
 }
 
 .reporting-conversion-status {
-  @apply min-w-0 text-right text-[11px] text-muted;
+  @apply min-w-0 whitespace-nowrap text-[11px] text-muted;
 }
 
 .reporting-conversion-amount {
@@ -2152,6 +2152,20 @@ button:disabled {
 
 .reporting-conversion-button {
   @apply inline-flex min-h-11 items-center justify-center rounded-[10px] border border-stone bg-raised px-4 text-[13px] font-semibold text-ink transition-colors hover:bg-raised-hover disabled:cursor-wait disabled:opacity-60;
+}
+
+/* Secondary weight: the override save is the rarest action, so it does not carry primary emphasis. */
+.reporting-conversion-button.is-secondary {
+  @apply font-medium;
+}
+
+/* Text-style control (Edit rate, Cancel) that opens or closes the override form. */
+.reporting-conversion-edit {
+  @apply inline-flex min-h-11 w-fit items-center justify-start text-[12px] font-medium text-muted underline underline-offset-4 transition-colors hover:text-ink;
+}
+
+.reporting-conversion-form-actions {
+  @apply flex flex-wrap items-center gap-x-4 gap-y-1;
 }
 
 .reporting-conversion-disclosure {
@@ -2196,14 +2210,6 @@ button:disabled {
 
 .reporting-conversion-amount-small {
   @apply text-[12px] text-muted tabular-nums;
-}
-
-.reporting-conversion-override {
-  @apply border-t-0;
-}
-
-.reporting-conversion-override > summary {
-  @apply justify-start py-0 text-[12px] font-medium text-muted underline underline-offset-4;
 }
 
 .reporting-conversion-form {
@@ -2262,15 +2268,30 @@ button:disabled {
     display: inline-flex;
   }
 
-  /* Phone: an open transaction detail is a full-screen view; the app header and bottom navigation step aside. */
+  /* Phone: the open transaction detail shows Back only; the close X is hidden at this width (the create form keeps its X). */
+  .transaction-inspector-scroll:has(> .transaction-inspector-back) .transaction-inspector-close {
+    display: none;
+  }
+
+  /* Phone: an open transaction detail is a full-screen view; the app header and bottom navigation step aside.
+     The frame is fixed to the viewport and the page's own padding and minimum height are removed, so nothing scrolls behind it. */
   :root:has(.master-detail-frame.is-inspector-open .transaction-inspector-back) .app-header,
   :root:has(.master-detail-frame.is-inspector-open .transaction-inspector-back) .mobile-nav-shell {
     display: none;
   }
 
+  :root:has(.master-detail-frame.is-inspector-open .transaction-inspector-back) main#main-content {
+    min-height: 0;
+    padding: 0;
+  }
+
   :root:has(.master-detail-frame.is-inspector-open .transaction-inspector-back) .master-detail-frame.is-inspector-open {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    width: 100%;
     height: 100dvh;
-    margin: -28px -16px 0;
+    margin: 0;
   }
 }
 

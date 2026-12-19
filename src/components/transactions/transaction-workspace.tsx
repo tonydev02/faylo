@@ -320,7 +320,7 @@ function TransactionInspector({
       {record.fundingStatus === "credit_card" && <p className="transaction-semantic-note transaction-settlement-note">Credit-card expense · no account movement</p>}
       {record.fundingStatus === "unassigned" && <p className="transaction-semantic-note transaction-settlement-note">Unassigned · no account movement until reconciled.</p>}
 
-      {canShowFx && record.amount !== null && record.currencyCode !== null && <ReportingFxPanel amount={record.amount} currencyCode={record.currencyCode} history={record.reportingFxHistory} idempotencyKey={randomUUID()} occurredOn={record.occurredOn} returnTo={transactionHref(filters, page)} snapshot={record.reportingFx} timezone={timezone ?? "Asia/Tokyo"} today={today} transactionId={record.id} transactionStatus={record.status} />}
+      {canShowFx && record.amount !== null && record.currencyCode !== null && <ReportingFxPanel amount={record.amount} currencyCode={record.currencyCode} history={record.reportingFxHistory} idempotencyKey={randomUUID()} occurredOn={record.occurredOn} returnTo={transactionHref(filters, page)} snapshot={record.reportingFx} timezone={timezone} today={today} transactionId={record.id} transactionStatus={record.status} />}
 
       {(record.correctionReason || record.correctedFromTransactionId || record.correctedByTransactionId) && (
         <section className="transaction-inspector-section transaction-audit-section">
