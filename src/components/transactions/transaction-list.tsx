@@ -77,7 +77,7 @@ export function TransactionList({
   const keptItems = items.filter((item) => item.kept);
   const total = count === null ? null : count + keptItems.length;
   const announcement = keptItems.length > 0
-    ? `${keptItems.at(-1)!.row.title} is marked Resolved. It stays in this list until you reload.`
+    ? `${keptItems.at(-1)!.row.title} is marked Resolved. It stays in this list until you reload or change the filters or page.`
     : "";
 
   return (
