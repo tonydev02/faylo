@@ -34,7 +34,7 @@ export function ReportingPeriodForm({ savedStartDay, today }: { savedStartDay: n
     <form action={formAction} className="reporting-period-form" data-draft-key={DRAFT_KEY}>
       <div>
         <label className="account-field-label" htmlFor="period-start-day">Period start day</label>
-        <select aria-describedby={describedBy} className="account-field-control" defaultValue={savedStartDay} id="period-start-day" name="periodStartDay" onChange={(event) => setStartDay(Number(event.currentTarget.value))} ref={selectRef}>
+        <select aria-describedby={describedBy} autoComplete="off" className="account-field-control" defaultValue={savedStartDay} id="period-start-day" name="periodStartDay" onChange={(event) => setStartDay(Number(event.currentTarget.value))} ref={selectRef}>
           {START_DAYS.map((day) => <option key={day} value={day}>{day}</option>)}
         </select>
         <p className="reporting-period-hint" id={HINT_ID}>Choose 1 to 28, so every month has this day.</p>
