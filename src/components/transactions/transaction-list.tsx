@@ -94,7 +94,7 @@ export function TransactionList({
       </header>
 
       {alerts}
-      <p className="sr-only transaction-kept-announcement" role="status">{announcement}</p>
+      <p aria-live="polite" className="sr-only transaction-kept-announcement">{announcement}</p>
 
       {items.length === 0 ? emptyState : (
         <>
