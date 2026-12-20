@@ -1,5 +1,18 @@
 BEGIN;
 
+-- Shape-only check: a period key is the first calendar day of some month. It does not depend on the
+-- owner's start day, so it stays valid when pay-cycle start days are added.
+CREATE FUNCTION private.is_period_key(p_key date)
+RETURNS boolean
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+  SELECT p_key IS NOT NULL AND pg_catalog.date_trunc('month', p_key::timestamp)::date = p_key;
+$$;
+REVOKE ALL ON FUNCTION private.is_period_key(date) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION private.is_period_key(date) TO authenticated;
+
 -- Issue #100: one private resolver for reporting periods (calendar months for now).
 -- A reporting period is identified by its period key (the first calendar day of the month).
 -- Business-day and pay-cycle shifts (#97) are NOT implemented; the owner argument is accepted so they can use it later.
@@ -18,7 +31,7 @@ BEGIN
   IF p_user_id IS NULL OR p_period_key IS NULL THEN
     RAISE EXCEPTION 'reporting period owner and period key are required' USING ERRCODE = '22023';
   END IF;
-  IF pg_catalog.date_trunc('month', p_period_key::timestamp)::date <> p_period_key THEN
+  IF NOT private.is_period_key(p_period_key) THEN
     RAISE EXCEPTION 'period key must be the first calendar day of a month' USING ERRCODE = '22023';
   END IF;
 
@@ -79,7 +92,7 @@ BEGIN
   IF p_period_key IS NULL THEN
     v_key := v_current_key;
   ELSE
-    IF private.reporting_period_key_for_date(v_user_id, p_period_key) <> p_period_key THEN
+    IF NOT private.is_period_key(p_period_key) THEN
       RAISE EXCEPTION 'month start must be the first calendar day' USING ERRCODE = '22023';
     END IF;
     IF p_period_key > v_current_key THEN
@@ -126,7 +139,7 @@ BEGIN
     RAISE EXCEPTION 'database owner authorization required' USING ERRCODE = '42501';
   END IF;
   IF p_month_start IS NOT NULL
-     AND private.reporting_period_key_for_date(v_user_id, p_month_start) <> p_month_start THEN
+     AND NOT private.is_period_key(p_month_start) THEN
     RAISE EXCEPTION 'month start must be the first calendar day'
       USING ERRCODE = '22023';
   END IF;
@@ -222,7 +235,7 @@ BEGIN
     RAISE EXCEPTION 'month count must be between 1 and 12' USING ERRCODE = '22023';
   END IF;
   IF p_month_start IS NOT NULL
-     AND private.reporting_period_key_for_date(v_user_id, p_month_start) <> p_month_start THEN
+     AND NOT private.is_period_key(p_month_start) THEN
     RAISE EXCEPTION 'month start must be the first calendar day' USING ERRCODE = '22023';
   END IF;
   SELECT COALESCE(
@@ -310,7 +323,7 @@ BEGIN
     WHERE coverage_lagged.month_start >= v_first_month
   ),
   included AS (
-    SELECT private.reporting_period_key_for_date(v_user_id, reportable.occurred_on) AS month_start,
+    SELECT grid.month_start,
            reportable.transaction_kind,
            reportable.currency_code,
            reportable.amount,
@@ -321,6 +334,8 @@ BEGIN
       v_range_end,
       v_as_of
     ) AS reportable
+    JOIN month_grid AS grid
+      ON reportable.occurred_on BETWEEN grid.start_on AND grid.end_on
   ),
   native AS (
     SELECT included.month_start,
@@ -435,7 +450,7 @@ BEGIN
     RAISE EXCEPTION 'database owner authorization required' USING ERRCODE = '42501';
   END IF;
   IF p_month_start IS NULL
-     OR private.reporting_period_key_for_date(v_user_id, p_month_start) <> p_month_start THEN
+     OR NOT private.is_period_key(p_month_start) THEN
     RAISE EXCEPTION 'month start must be the first calendar day' USING ERRCODE = '22023';
   END IF;
   SELECT COALESCE(
@@ -544,7 +559,7 @@ BEGIN
     RAISE EXCEPTION 'database owner authorization required' USING ERRCODE = '42501';
   END IF;
   IF p_month_start IS NULL
-     OR private.reporting_period_key_for_date(v_user_id, p_month_start) <> p_month_start THEN
+     OR NOT private.is_period_key(p_month_start) THEN
     RAISE EXCEPTION 'month start must be the first calendar day' USING ERRCODE = '22023';
   END IF;
   SELECT COALESCE(
