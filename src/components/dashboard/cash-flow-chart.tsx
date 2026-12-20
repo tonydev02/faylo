@@ -61,7 +61,10 @@ export function CashFlowChart({ axisTicks, days, periodDays, todayIndex, periodN
   const [width, setWidth] = useState(DEFAULT_WIDTH);
   const [active, setActive] = useState<number | null>(null);
   const amountsHidden = useAmountsHidden();
+  const hasDays = days.length > 0;
 
+  // The container is only rendered when there are days, so observe again when that changes; otherwise a chart that
+  // first mounts empty keeps the default width after its data arrives.
   useEffect(() => {
     const element = containerRef.current;
     if (!element || typeof ResizeObserver === "undefined") return;
@@ -71,7 +74,7 @@ export function CashFlowChart({ axisTicks, days, periodDays, todayIndex, periodN
     });
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
+  }, [hasDays]);
 
   if (days.length === 0) return null;
 

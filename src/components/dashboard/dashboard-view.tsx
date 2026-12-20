@@ -119,12 +119,12 @@ function comparisonLines(totals: MonthlyDashboardTotal[], periodKey: string, com
       rowsForMonth(totals, periodKey, kind),
       rowsForMonth(totals, previousMonthStart(periodKey), kind),
     );
-    if (comparison.status === "insufficient") return [{ key: "insufficient", content: "No direct comparison with last month · insufficient tracking history." }];
-    if (comparison.status === "coverage") return [{ key: "coverage", content: "No direct comparison with last month · account coverage differs." }];
+    if (comparison.status === "insufficient") return [{ key: "insufficient", content: "No direct comparison with last period · insufficient tracking history." }];
+    if (comparison.status === "coverage") return [{ key: "coverage", content: "No direct comparison with last period · account coverage differs." }];
     for (const change of comparison.changes) {
       lines.push({
         key: `${kind}-${change.currencyCode}`,
-        content: <>vs last month · {label} {change.currencyCode} <Amount>{formatDelta(change.amount, change.currencyCode)}</Amount></>,
+        content: <>vs last period · {label} {change.currencyCode} <Amount>{formatDelta(change.amount, change.currencyCode)}</Amount></>,
       });
     }
   }
