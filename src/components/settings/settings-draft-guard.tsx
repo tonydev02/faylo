@@ -2,12 +2,19 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
+import { discardMessageFor, draftsMatch, type DraftValue } from "@/components/settings/settings-draft-rules";
 
-const DISCARD_MESSAGE = "Discard your unsaved payment-method changes and continue?";
-type DraftValue = { name: string; index: number; value: string | string[]; checked?: boolean };
+// Unsaved drafts only: a form is listed here while its values differ from its saved (baseline) values.
 const dirtyForms = new Map<string, HTMLFormElement>();
 const dirtyValues = new Map<string, DraftValue[]>();
+// The values each form was rendered with, per draft key, and the element they were taken from.
+const baselineValues = new Map<string, DraftValue[]>();
+const baselineForms = new Map<string, HTMLFormElement>();
 let restoringHistory = false;
+
+function confirmDiscard(): boolean {
+  return window.confirm(discardMessageFor(Array.from(dirtyForms.keys())));
+}
 
 function findForm(key: string): HTMLFormElement | undefined {
   return Array.from(document.querySelectorAll<HTMLFormElement>("form[data-draft-key]"))
@@ -42,11 +49,19 @@ function snapshotForm(form: HTMLFormElement): DraftValue[] {
   return snapshot;
 }
 
+// A form is dirty only while it differs from its saved values: changing a control and changing it back is clean.
 export function markSettingsDraft(form: HTMLFormElement) {
   const key = form.dataset.draftKey;
   if (!key) return;
+  const values = snapshotForm(form);
+  const saved = baselineValues.get(key);
+  if (saved && draftsMatch(values, saved)) {
+    dirtyForms.delete(key);
+    dirtyValues.delete(key);
+    return;
+  }
   dirtyForms.set(key, form);
-  dirtyValues.set(key, snapshotForm(form));
+  dirtyValues.set(key, values);
 }
 
 function restoreForm(form: HTMLFormElement, values: DraftValue[]) {
@@ -100,13 +115,23 @@ export function SettingsDraftGuard({ children, resetDraftKey }: { children: Reac
     form?.reset();
     dirtyForms.delete(formKey);
     dirtyValues.delete(formKey);
+    if (form) {
+      baselineForms.set(formKey, form);
+      baselineValues.set(formKey, snapshotForm(form));
+    }
   }, [resetDraftKey]);
 
+  // A form element that is new (first render, or remounted after a save) becomes the baseline. A draft kept from
+  // before the remount is restored on top of it, so the form is dirty again.
   useEffect(() => {
-    for (const [key, values] of dirtyValues) {
-      const form = findForm(key);
-      if (form && form !== dirtyForms.get(key)) {
-        restoreForm(form, values);
+    for (const form of Array.from(document.querySelectorAll<HTMLFormElement>("form[data-draft-key]"))) {
+      const key = form.dataset.draftKey;
+      if (!key || baselineForms.get(key) === form) continue;
+      baselineForms.set(key, form);
+      baselineValues.set(key, snapshotForm(form));
+      const draft = dirtyValues.get(key);
+      if (draft) {
+        restoreForm(form, draft);
         dirtyForms.set(key, form);
       }
     }
@@ -137,7 +162,7 @@ export function SettingsDraftGuard({ children, resetDraftKey }: { children: Reac
       if (!link || link.target === "_blank" || dirtyForms.size === 0) return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (!window.confirm(DISCARD_MESSAGE)) return;
+      if (!confirmDiscard()) return;
       clearDrafts();
       const url = new URL(link.href);
       router.push(`${url.pathname}${url.search}${url.hash}`, { scroll: false });
@@ -146,7 +171,7 @@ export function SettingsDraftGuard({ children, resetDraftKey }: { children: Reac
     function guardSubmit(event: SubmitEvent) {
       const form = event.target;
       if (!(form instanceof HTMLFormElement) || !form.hasAttribute("data-discard-guard") || dirtyForms.size === 0) return;
-      if (!window.confirm(DISCARD_MESSAGE)) {
+      if (!confirmDiscard()) {
         event.preventDefault();
         event.stopImmediatePropagation();
         return;
@@ -160,7 +185,7 @@ export function SettingsDraftGuard({ children, resetDraftKey }: { children: Reac
         return;
       }
       if (dirtyForms.size === 0) return;
-      if (window.confirm(DISCARD_MESSAGE)) {
+      if (confirmDiscard()) {
         clearDrafts();
         return;
       }
