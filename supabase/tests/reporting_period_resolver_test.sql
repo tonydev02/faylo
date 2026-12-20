@@ -25,6 +25,10 @@ ON CONFLICT (singleton) DO UPDATE SET owner_user_id = EXCLUDED.owner_user_id;
 INSERT INTO public.user_preferences (user_id, base_currency, timezone)
 VALUES ('e1000000-0000-4000-8000-000000000001', 'JPY', 'Asia/Tokyo');
 
+-- The private resolver accepts only the signed-in owner (#101), so the owner claim is set before the pure checks.
+SET LOCAL request.jwt.claim.sub = 'e1000000-0000-4000-8000-000000000001';
+SET LOCAL request.jwt.claims = '{"sub":"e1000000-0000-4000-8000-000000000001","role":"authenticated"}';
+
 -- Pure resolver: calendar-month bounds, year end, leap and non-leap February.
 SELECT extensions.is(
   (SELECT start_on FROM private.resolve_reporting_period('e1000000-0000-4000-8000-000000000001', '2027-01-01')),

@@ -396,7 +396,7 @@ test("Issue 8 historical FX reporting is authenticated, exact, auditable, and re
   await expect(summary.getByText(expectedJpyTotal, { exact: true })).toBeVisible();
   await summary.getByText("Details", { exact: true }).click();
   await expect(summary.getByText(incompleteLabel)).toBeVisible();
-  await expect(summary.getByText(/^[A-Z][a-z]{2} 1–\d+$/)).toBeVisible();
+  await expect(summary.getByText(/^[A-Z][a-z]{2} 1 – [A-Z][a-z]{2} \d+$/)).toBeVisible();
   await expect(page.getByText("JPY conversion unavailable · no eligible historical rate", { exact: true })).toBeVisible();
   await captureScreenshot(page, "issue-8-incomplete-desktop.png");
   const cashFlowRegion = page.getByRole("region", { name: "Cash flow" });
@@ -426,7 +426,7 @@ test("Issue 8 historical FX reporting is authenticated, exact, auditable, and re
   await mobile.goto("/");
   await mobile.getByRole("region", { name: "Monthly summary" }).getByText("Details", { exact: true }).click();
   await expect(mobile.getByRole("region", { name: "Monthly summary" }).getByText(incompleteLabel)).toBeVisible();
-  await expect(mobile.getByRole("region", { name: "Monthly summary" }).getByText(/^[A-Z][a-z]{2} 1–\d+$/)).toBeVisible();
+  await expect(mobile.getByRole("region", { name: "Monthly summary" }).getByText(/^[A-Z][a-z]{2} 1 – [A-Z][a-z]{2} \d+$/)).toBeVisible();
   const mobileCashFlow = mobile.getByRole("region", { name: "Cash flow" });
   await expect(mobileCashFlow.getByRole("group", { name: /Daily cash flow/ })).toBeVisible();
   const dailyTotalsSummary = mobileCashFlow.getByText("Read daily running totals", { exact: true });

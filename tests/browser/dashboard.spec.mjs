@@ -445,7 +445,7 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   await postUnavailableFxExpense(request, token, { categoryId: travel.id, occurredOn: today });
   await page.goto("/");
   await expect(page.getByRole("region", { name: "Monthly summary" }).getByText("1 rate missing", { exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Monthly summary" }).getByText(/Net cash flow · incomplete/)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Monthly summary" }).getByText(/Net cash flow · so far · incomplete/)).toBeVisible();
   // Travel is budgeted, so its unresolved USD expense makes the Budget progress footnote incomplete.
   const budgetFootnote = "Incomplete · a rate is missing for 1 transaction in budgeted categories.";
   await expect(page.getByRole("region", { name: "Budget progress", exact: true }).getByText(budgetFootnote, { exact: true })).toBeVisible();

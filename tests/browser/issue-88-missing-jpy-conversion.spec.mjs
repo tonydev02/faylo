@@ -379,7 +379,7 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
 
   await page.goto(`/?month=${currentMonth.slice(0, 7)}`);
   const currentSummary = page.getByRole("region", { name: "Monthly summary" });
-  await expect(currentSummary.getByText("No posted income or spending this month.", { exact: true })).toBeVisible();
+  await expect(currentSummary.getByText("No posted income or spending this period.", { exact: true })).toBeVisible();
   await expect(currentSummary.getByRole("link", { name: /rates? missing.*matching Transactions/i })).toHaveCount(0);
   await page.goto(`/transactions?missingJpy=1&from=${futureMonth}&to=${monthEnd(futureMonth)}`);
   await expect(page.getByRole("heading", { name: "No matching transactions" })).toBeVisible();

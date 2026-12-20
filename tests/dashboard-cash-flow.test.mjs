@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildDailyCashFlow, cashFlowLastDay, dayUnresolvedNote, runningIncompleteNote } from "../src/lib/dashboard/cash-flow.ts";
+import { buildDailyCashFlow, cashFlowAxisTicks, dayUnresolvedNote, reportedDayCount, runningIncompleteNote } from "../src/lib/dashboard/cash-flow.ts";
+import { monthEndDate } from "../src/lib/dashboard/monthly-summary.ts";
 
 function row(date, kind, values = {}) {
   return {
@@ -13,30 +14,45 @@ function row(date, kind, values = {}) {
   };
 }
 
-test("a completed month runs through its last calendar day, a current month stops at today", () => {
-  assert.equal(cashFlowLastDay("2026-11-01", "2026-12-18"), 30);
-  assert.equal(cashFlowLastDay("2026-12-01", "2026-12-18"), 18);
-  assert.equal(cashFlowLastDay("2026-12-01", "2026-12-01"), 1);
-  assert.equal(cashFlowLastDay("2028-02-01", "2028-12-18"), 29);
-  assert.equal(cashFlowLastDay("2027-02-01", "2028-12-18"), 28);
-  assert.equal(cashFlowLastDay("2027-02-01", "2026-12-18"), 0, "a future month has no days");
-  assert.throws(() => cashFlowLastDay("2026-11-15", "2026-12-18"), /first day/);
+// A calendar month as a period: the series helper takes the period bounds, so the month key is expanded here.
+function flow({ monthStart, ...input }) {
+  return buildDailyCashFlow({ startOn: monthStart, endOn: monthEndDate(monthStart), ...input });
+}
+
+test("a completed month reports through its last day, a current month stops at today", () => {
+  assert.equal(reportedDayCount("2026-11-01", "2026-11-30", "2026-12-18"), 30);
+  assert.equal(reportedDayCount("2026-12-01", "2026-12-31", "2026-12-18"), 18);
+  assert.equal(reportedDayCount("2026-12-01", "2026-12-31", "2026-12-01"), 1);
+  assert.equal(reportedDayCount("2028-02-01", "2028-02-29", "2028-12-18"), 29);
+  assert.equal(reportedDayCount("2027-02-01", "2027-02-28", "2028-12-18"), 28);
+  assert.equal(reportedDayCount("2027-02-01", "2027-02-28", "2026-12-18"), 0, "a future period has no reported days");
+  assert.throws(() => reportedDayCount("2026-12-25", "2026-12-24", "2026-12-18"), /end/);
+});
+
+test("a period that starts mid-month reports from its start day, to today when it is current", () => {
+  assert.equal(reportedDayCount("2026-12-25", "2027-01-24", "2026-12-28"), 4, "25 to 28 December");
+  assert.equal(reportedDayCount("2026-11-25", "2026-12-24", "2026-12-28"), 30, "a completed period runs to its end");
+  const series = buildDailyCashFlow({ startOn: "2026-12-25", endOn: "2027-01-24", today: "2026-12-28", rows: [] });
+  assert.equal(series.days[0].date, "2026-12-25");
+  assert.equal(series.days.at(-1).date, "2026-12-28");
+  assert.equal(series.periodDays, 31, "the axis still covers the whole period");
+  assert.equal(series.endOn, "2027-01-24");
 });
 
 test("the series has one point per reported day and marks only the current day as today", () => {
-  const current = buildDailyCashFlow({ monthStart: "2026-12-01", today: "2026-12-18", rows: [] });
+  const current = flow({ monthStart: "2026-12-01", today: "2026-12-18", rows: [] });
   assert.equal(current.days.length, 18);
   assert.equal(current.days.at(-1).date, "2026-12-18");
   assert.equal(current.days.filter((day) => day.isToday).length, 1);
   assert.equal(current.days.at(-1).isToday, true);
 
-  const completed = buildDailyCashFlow({ monthStart: "2026-11-01", today: "2026-12-18", rows: [] });
+  const completed = flow({ monthStart: "2026-11-01", today: "2026-12-18", rows: [] });
   assert.equal(completed.days.length, 30);
   assert.equal(completed.days.some((day) => day.isToday), false);
 });
 
 test("running totals accumulate income and expenses separately and carry days without activity forward", () => {
-  const series = buildDailyCashFlow({
+  const series = flow({
     monthStart: "2026-11-01",
     today: "2026-12-18",
     rows: [
@@ -62,7 +78,7 @@ test("running totals accumulate income and expenses separately and carry days wi
 });
 
 test("a day with an unresolved conversion is flagged and its resolved part still counts toward the running total", () => {
-  const series = buildDailyCashFlow({
+  const series = flow({
     monthStart: "2026-11-01",
     today: "2026-12-18",
     rows: [
@@ -82,7 +98,7 @@ test("a day with an unresolved conversion is flagged and its resolved part still
 });
 
 test("unresolved days in the other kind do not mark this kind", () => {
-  const series = buildDailyCashFlow({
+  const series = flow({
     monthStart: "2026-11-01",
     today: "2026-12-18",
     rows: [row("2026-11-08", "income", { resolvedJpyTotal: null, resolvedTransactionCount: 0, unresolvedTransactionCount: 1 })],
@@ -94,7 +110,7 @@ test("unresolved days in the other kind do not mark this kind", () => {
 });
 
 test("current month values after today are not reported even if a row is passed for them", () => {
-  const series = buildDailyCashFlow({
+  const series = flow({
     monthStart: "2026-12-01",
     today: "2026-12-18",
     rows: [
@@ -109,7 +125,7 @@ test("current month values after today are not reported even if a row is passed 
 });
 
 test("rows from another month are ignored so month boundaries follow the owner-local day", () => {
-  const series = buildDailyCashFlow({
+  const series = flow({
     monthStart: "2026-11-01",
     today: "2026-12-18",
     rows: [
@@ -126,7 +142,7 @@ test("rows from another month are ignored so month boundaries follow the owner-l
 });
 
 test("large whole-yen totals are summed exactly", () => {
-  const series = buildDailyCashFlow({
+  const series = flow({
     monthStart: "2026-11-01",
     today: "2026-12-18",
     rows: [
@@ -139,14 +155,14 @@ test("large whole-yen totals are summed exactly", () => {
 });
 
 test("an empty month is reported as empty with zero running totals", () => {
-  const series = buildDailyCashFlow({ monthStart: "2026-10-01", today: "2026-12-18", rows: [] });
+  const series = flow({ monthStart: "2026-10-01", today: "2026-12-18", rows: [] });
   assert.equal(series.isEmpty, true);
   assert.equal(series.days.length, 31);
   assert.ok(series.days.every((day) => day.income.runningJpy === "0" && day.expense.runningJpy === "0"));
 });
 
 test("malformed row dates are rejected rather than placed on the chart", () => {
-  assert.throws(() => buildDailyCashFlow({
+  assert.throws(() => flow({
     monthStart: "2026-11-01",
     today: "2026-12-18",
     rows: [row("2026-11-31x", "expense")],
@@ -154,7 +170,7 @@ test("malformed row dates are rejected rather than placed on the chart", () => {
 });
 
 test("the running unresolved count accumulates per kind, so every later total stays labelled incomplete", () => {
-  const series = buildDailyCashFlow({
+  const series = flow({
     monthStart: "2026-11-01",
     today: "2026-12-18",
     rows: [
@@ -176,7 +192,7 @@ test("the running unresolved count accumulates per kind, so every later total st
 });
 
 test("the running figure on an unresolved day is the resolved part only, and it is labelled", () => {
-  const series = buildDailyCashFlow({
+  const series = flow({
     monthStart: "2026-11-01",
     today: "2026-12-18",
     rows: [row("2026-11-05", "expense", { resolvedJpyTotal: "400", resolvedTransactionCount: 1, unresolvedTransactionCount: 1 })],
@@ -188,7 +204,7 @@ test("the running figure on an unresolved day is the resolved part only, and it 
 });
 
 test("labels are absent when every conversion up to the day has resolved", () => {
-  const series = buildDailyCashFlow({ monthStart: "2026-11-01", today: "2026-12-18", rows: [row("2026-11-02", "income")] });
+  const series = flow({ monthStart: "2026-11-01", today: "2026-12-18", rows: [row("2026-11-02", "income")] });
   assert.equal(runningIncompleteNote(series.days[5].income), null);
   assert.equal(dayUnresolvedNote(series.days[5].income), null);
 });
@@ -200,7 +216,7 @@ test("labels pluralise the count of missing rates", () => {
 });
 
 test("a kind with unresolved conversions and none resolved has no total, rather than a zero total", () => {
-  const series = buildDailyCashFlow({
+  const series = flow({
     monthStart: "2026-11-01",
     today: "2026-12-18",
     rows: [
@@ -214,7 +230,7 @@ test("a kind with unresolved conversions and none resolved has no total, rather 
 });
 
 test("a kind with some conversions resolved keeps the partial total and its missing count", () => {
-  const series = buildDailyCashFlow({
+  const series = flow({
     monthStart: "2026-11-01",
     today: "2026-12-18",
     rows: [
@@ -226,13 +242,13 @@ test("a kind with some conversions resolved keeps the partial total and its miss
 });
 
 test("a kind with no transactions in the month has a zero total, not a missing one", () => {
-  const series = buildDailyCashFlow({ monthStart: "2026-11-01", today: "2026-12-18", rows: [] });
+  const series = flow({ monthStart: "2026-11-01", today: "2026-12-18", rows: [] });
   assert.equal(series.income.resolvedJpy, "0");
   assert.equal(series.expense.resolvedJpy, "0");
 });
 
 test("before any conversion has resolved in the month, a running total is unknown rather than zero", () => {
-  const series = buildDailyCashFlow({
+  const series = flow({
     monthStart: "2026-11-01",
     today: "2026-12-18",
     rows: [
@@ -251,7 +267,7 @@ test("before any conversion has resolved in the month, a running total is unknow
 });
 
 test("a running total with resolved amounts keeps its resolved figure even while incomplete", () => {
-  const series = buildDailyCashFlow({
+  const series = flow({
     monthStart: "2026-11-01",
     today: "2026-12-18",
     rows: [
@@ -261,4 +277,17 @@ test("a running total with resolved amounts keeps its resolved figure even while
   });
   assert.equal(series.days[3].income.runningJpy, "100");
   assert.equal(series.days[3].income.runningUnresolvedCount, 1);
+});
+
+test("the x-axis runs over every day of the period, with its end dates and clear day marks between", () => {
+  assert.deepEqual(cashFlowAxisTicks("2026-12-25", "2027-01-24").map((tick) => tick.label), ["Dec 25", "30", "1", "5", "10", "15", "20", "Jan 24"]);
+  assert.equal(cashFlowAxisTicks("2026-12-25", "2027-01-24").at(-1).index, 30, "the end label sits on the last of 31 days");
+  assert.deepEqual(cashFlowAxisTicks("2026-12-01", "2026-12-31").map((tick) => tick.label), ["Dec 1", "5", "10", "15", "20", "25", "Dec 31"]);
+});
+
+test("a pay-cycle period that is current keeps its full axis while the running totals stop at today", () => {
+  const series = buildDailyCashFlow({ startOn: "2026-12-25", endOn: "2027-01-24", today: "2026-12-28", rows: [] });
+  assert.equal(series.periodDays, 31);
+  assert.equal(series.days.length, 4);
+  assert.equal(series.axisTicks.at(-1).label, "Jan 24");
 });

@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  monthDateRange,
   monthEndDate,
-  monthOptions,
   summarizeMonthlyCashFlow,
   unresolvedCurrencyCodes,
 } from "../src/lib/dashboard/monthly-summary.ts";
@@ -110,32 +108,10 @@ test("pending future-dated foreign transactions are not named, matching the tota
   ], asOf), ["USD"], "a row at exactly the cutoff counts; later rows do not");
 });
 
-test("month range runs from day 1 to today for the current month and to month end for past months", () => {
-  assert.equal(monthDateRange("2026-12-01", "2026-12-17"), "Dec 1–17");
-  assert.equal(monthDateRange("2026-12-01", "2026-12-01"), "Dec 1–1");
-  assert.equal(monthDateRange("2026-11-01", "2026-12-17"), "Nov 1–30");
-  assert.equal(monthDateRange("2026-10-01", "2026-12-17"), "Oct 1–31");
-  assert.equal(monthDateRange("2028-02-01", "2028-06-02"), "Feb 1–29");
-});
-
-test("month range rejects malformed month starts and dates", () => {
-  assert.throws(() => monthDateRange("2026-12-17", "2026-12-17"));
-  assert.throws(() => monthDateRange("2026-12-01", "17/12/2026"));
-});
-
 test("month end is the last calendar day of the month", () => {
   assert.equal(monthEndDate("2026-12-01"), "2026-12-31");
   assert.equal(monthEndDate("2028-02-01"), "2028-02-29");
   assert.throws(() => monthEndDate("2026-12-17"));
-});
-
-test("month options run newest first for twelve months and always include the selected month", () => {
-  const options = monthOptions("2026-12-01", "2026-12-01");
-  assert.equal(options.length, 12);
-  assert.equal(options[0], "2026-12-01");
-  assert.equal(options[11], "2026-01-01");
-  assert.deepEqual(monthOptions("2026-12-01", "2010-01-01").slice(-1), ["2010-01-01"]);
-  assert.equal(monthOptions("2026-12-01", "2010-01-01").length, 13);
 });
 
 test("net is unknown whenever either side is fully unknown, and a partial side keeps a partial net", () => {
