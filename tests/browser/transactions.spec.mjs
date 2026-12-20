@@ -72,7 +72,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(accountsRegion.getByText("Investments · contributions, not market value", { exact: true })).toBeVisible();
   await expect(accountsRegion.getByText("¥50,000", { exact: true })).toBeVisible();
   await expect(trackedAssets.getByText("¥150,000", { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Monthly summary" }).getByText("No posted income or spending this month.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Monthly summary" }).getByText("No posted income or spending this period.", { exact: true })).toBeVisible();
   await page.goto("/?month=2000-01");
   await expect(trackedAssets.getByTestId("tracked-assets-total")).toHaveText("¥100,000");
   await expect(trackedAssets).toContainText("Latest balances");
@@ -489,7 +489,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   const recentActivity = page.getByRole("region", { name: "Recent activity" });
   await expect(recentActivity.getByText(/No posted activity yet\./)).toBeVisible();
   await expect(recentActivity.getByRole("link", { name: /Lunch/ })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Monthly summary" }).getByText("No posted income or spending this month.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Monthly summary" }).getByText("No posted income or spending this period.", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Tracked assets" }).getByTestId("tracked-assets-total")).toHaveText("¥100,000");
 
   await page.goto("/transactions?create=income&q=Salary&kind=income&status=posted&page=2");
