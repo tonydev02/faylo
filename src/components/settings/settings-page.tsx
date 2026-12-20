@@ -1,3 +1,4 @@
+import { dateInTimezone } from "@/lib/transactions/presentation";
 import { requireOwner } from "@/lib/auth/server";
 import { getUserTimezone, listTransactionSetup } from "@/lib/transactions/repository";
 import { getReportingPeriodStartDay } from "@/lib/dashboard/repository";
@@ -51,6 +52,7 @@ export async function SettingsPage({ presentation, searchParams }: { presentatio
     paymentMethods,
     periodSaved: scalar(query, "periodSaved") === "1",
     periodStartDay: periodStart.ok ? periodStart.value : null,
+    periodToday: dateInTimezone(new Date(), timezone),
     timezone,
   } as const;
   const draftResetKey = resetDraftKey(query);

@@ -15,10 +15,11 @@ type SettingsContentProps = {
   // The saved reporting period start day (#101); null when it could not be read.
   periodSaved: boolean;
   periodStartDay: number | null;
+  periodToday: string;
   timezone: string;
 };
 
-export function SettingsContent({ accounts, email, paymentMethods, notice, periodSaved, periodStartDay, timezone }: SettingsContentProps) {
+export function SettingsContent({ accounts, email, paymentMethods, notice, periodSaved, periodStartDay, periodToday, timezone }: SettingsContentProps) {
   return (
     <div className="settings-page">
       <header className="settings-page-header">
@@ -48,7 +49,7 @@ export function SettingsContent({ accounts, email, paymentMethods, notice, perio
           {periodSaved && <p className="settings-notice" role="status">Reporting period saved. Every period now follows the new start day.</p>}
           {periodStartDay === null
             ? <p className="settings-error" role="alert">Reporting period settings are unavailable. Try again later.</p>
-            : <ReportingPeriodForm key={periodStartDay} savedStartDay={periodStartDay} />}
+            : <ReportingPeriodForm key={periodStartDay} savedStartDay={periodStartDay} today={periodToday} />}
         </div>
       </section>
 
@@ -83,11 +84,11 @@ export function SettingsContent({ accounts, email, paymentMethods, notice, perio
   );
 }
 
-export function SettingsWorkspace({ accounts, email, paymentMethods, notice, periodSaved, periodStartDay, timezone, resetDraftKey }: SettingsContentProps & { resetDraftKey: string | null }) {
+export function SettingsWorkspace({ accounts, email, paymentMethods, notice, periodSaved, periodStartDay, periodToday, timezone, resetDraftKey }: SettingsContentProps & { resetDraftKey: string | null }) {
   return (
     <AppShell activeSection="settings">
       <SettingsDraftGuard resetDraftKey={resetDraftKey}>
-        <SettingsContent accounts={accounts} email={email} notice={notice} paymentMethods={paymentMethods} periodSaved={periodSaved} periodStartDay={periodStartDay} timezone={timezone} />
+        <SettingsContent accounts={accounts} email={email} notice={notice} paymentMethods={paymentMethods} periodSaved={periodSaved} periodStartDay={periodStartDay} periodToday={periodToday} timezone={timezone} />
       </SettingsDraftGuard>
     </AppShell>
   );
