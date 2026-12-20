@@ -14,6 +14,9 @@
   --color-mint-hover: #a0d8b8;
   --color-forest-hover: #205c45;
   --color-amber: #e2d2a3;
+  /* Warning notices (nothing saved): amber surface and border. --color-amber text on --color-amber-surface is 10.3:1. */
+  --color-amber-surface: #2a2414;
+  --color-amber-border: #6b5a2c;
   --color-peach: #dfb49f;
   --color-clay: #e6b6a1;
   --color-rose: #df8580;
@@ -1661,6 +1664,13 @@ button:disabled {
   line-height: 1.3;
 }
 
+/* A row resolved from the Missing JPY conversion list: text marker, not colour alone.
+   mint-hover is 8.75:1 on the selected row, the lowest background it sits on. */
+.transaction-row-resolved {
+  color: var(--color-mint-hover);
+  font-weight: 600;
+}
+
 .transaction-row-amount {
   display: grid;
   max-width: 150px;
@@ -1920,6 +1930,13 @@ button:disabled {
   color: #b4e1c4;
   font-size: 11px;
   line-height: 1.5;
+}
+
+/* A notice where nothing was saved: a warning, not a success. */
+.transaction-success-note.is-warning {
+  border-color: var(--color-amber-border);
+  background: var(--color-amber-surface);
+  color: var(--color-amber);
 }
 
 .transaction-inspector-primary {
