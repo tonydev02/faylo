@@ -21,13 +21,18 @@ export function mergeKeptRows<T extends { id: string }>(
     && (item.kept || (item.row.id === resolvedId));
   const result: ShownItem<T>[] = fresh.map((row) => ({ row, kept: false }));
 
-  previous.forEach((item, index) => {
-    if (!isKept(item)) return;
-    const kept = { row: item.row, kept: true };
-    // Insert before the next previously shown row that is still on the server's list, so the order holds.
-    const anchor = previous.slice(index + 1).find((next) => freshIds.has(next.row.id));
-    const position = anchor ? result.findIndex((candidate) => candidate.row.id === anchor.row.id) : result.length;
-    result.splice(position, 0, kept);
-  });
+  // Walk the previous list in order. A kept row goes right after the nearest preceding row the server still
+  // returns (or first when there is none), so rows shifted in from the next page always come after it.
+  // Adjacent kept rows keep their order because each one is placed after the one before it.
+  let anchor = -1;
+  for (const item of previous) {
+    if (freshIds.has(item.row.id)) {
+      anchor = result.findIndex((candidate) => candidate.row.id === item.row.id);
+      continue;
+    }
+    if (!isKept(item)) continue;
+    anchor += 1;
+    result.splice(anchor, 0, { row: item.row, kept: true });
+  }
   return result;
 }
