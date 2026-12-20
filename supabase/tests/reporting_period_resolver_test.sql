@@ -164,6 +164,33 @@ SELECT extensions.throws_ok(
   'the reporting period RPC rejects a future month'
 );
 
+-- Shape-only period key check: the first day of any month is a key, nothing else is.
+SELECT extensions.ok(private.is_period_key('2027-01-01'), 'the first day of a month is a period key');
+SELECT extensions.ok(NOT private.is_period_key('2027-01-02'), 'a day that is not the first of a month is not a period key');
+SELECT extensions.ok(NOT private.is_period_key(NULL), 'a NULL is not a period key');
+
+-- Every monthly report refuses a key that is not the first calendar day, with the existing message.
+SELECT extensions.throws_ok(
+  $$SELECT * FROM public.transaction_totals('2026-12-15')$$,
+  '22023', 'month start must be the first calendar day',
+  'transaction totals refuse a key that is not the first calendar day'
+);
+SELECT extensions.throws_ok(
+  $$SELECT * FROM public.monthly_dashboard_totals('2026-12-15', 3)$$,
+  '22023', 'month start must be the first calendar day',
+  'dashboard totals refuse a key that is not the first calendar day'
+);
+SELECT extensions.throws_ok(
+  $$SELECT * FROM public.monthly_category_spending('2026-12-15')$$,
+  '22023', 'month start must be the first calendar day',
+  'category spending refuses a key that is not the first calendar day'
+);
+SELECT extensions.throws_ok(
+  $$SELECT * FROM public.monthly_daily_cash_flow('2026-12-15')$$,
+  '22023', 'month start must be the first calendar day',
+  'daily cash flow refuses a key that is not the first calendar day'
+);
+
 -- Leap-day report check: 2024-02-29 is counted in February and not in March.
 INSERT INTO public.categories (user_id, kind, name)
 VALUES (auth.uid(), 'expense', 'Synthetic leap-day expense');
