@@ -56,3 +56,28 @@ test("the kept item carries the row shown before the resolution", () => {
   assert.equal(next[1].row, before);
   assert.equal(next[1].kept, true);
 });
+
+// Review fix (PR 114): a kept row is anchored after the nearest preceding row the server still returns,
+// so rows shifted in from the next page always come after it.
+const dated = (id, occurredOn) => ({ id, occurredOn });
+const datedIds = (items) => items.map((item) => `${item.row.id}${item.kept ? "*" : ""}`);
+
+test("last row on page, next page shifts in: the kept row stays before the shifted-in row", () => {
+  const previous = shownItems([dated("a", "12-17"), dated("x", "12-17")]);
+  const fresh = [dated("a", "12-17"), dated("d", "12-10")];
+  const next = mergeKeptRows(previous, fresh, "x");
+  assert.deepEqual(datedIds(next), ["a", "x*", "d"]);
+  assert.deepEqual(next.map((item) => item.row.occurredOn), ["12-17", "12-17", "12-10"], "date order holds");
+});
+
+test("a kept row that was first on the page stays first", () => {
+  const next = mergeKeptRows(shownItems([row("x"), row("a")]), [row("a")], "x");
+  assert.deepEqual(ids(next), ["x*", "a"]);
+});
+
+test("two adjacent kept rows keep their relative order", () => {
+  const first = mergeKeptRows(shownItems([row("a"), row("x"), row("y"), row("b")]), [row("a"), row("y"), row("b")], "x");
+  assert.deepEqual(ids(first), ["a", "x*", "y", "b"]);
+  const second = mergeKeptRows(first, [row("a"), row("b")], "y");
+  assert.deepEqual(ids(second), ["a", "x*", "y*", "b"]);
+});
