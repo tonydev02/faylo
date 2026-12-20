@@ -11,21 +11,17 @@ import {
   type CashFlowTotal,
   type DailyCashFlowRow,
 } from "@/lib/dashboard/cash-flow";
-import { monthDateRange } from "@/lib/dashboard/monthly-summary";
-import { monthLabel } from "@/lib/dashboard/presentation";
+import { formatShortDate, periodLabel, periodRangeText } from "@/lib/dashboard/period-label";
+import type { ReportingPeriod } from "@/lib/dashboard/reporting-period";
 
-// Cash flow card (R1.2, #66): running income and expenses for the selected month, from the stored JPY snapshots.
-// Month view only, no currency picker, no forecast. The details table is the text alternative to the chart.
+// Cash flow card (R1.2, #66; reporting periods #101): running income and expenses for the selected reporting period,
+// from the stored JPY snapshots. The x-axis covers the period; running totals stop at today. No currency picker, no
+// forecast. The details table is the text alternative to the chart.
 
 const CARD = "flex h-full min-w-0 flex-col rounded-[12px] border border-border bg-surface p-4 sm:p-6";
 const TITLE = "text-[19px] font-semibold leading-tight tracking-[-0.025em] text-ink";
 const EMPTY_BOX = "rounded-[10px] border border-dashed border-border px-4 py-5 text-[13px] leading-5 text-muted";
 const ACTION_LINK = "font-medium text-mint underline underline-offset-4";
-
-function shortMonthName(monthStart: string): string {
-  return new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" })
-    .format(new Date(`${monthStart}T00:00:00.000Z`));
-}
 
 function rateCountText(count: number): string {
   return `${rateMissingLabel(count)} · excluded`;
@@ -82,16 +78,18 @@ function MonthTotal({ color, divided, label, total }: { color: string; divided: 
 }
 
 export function CashFlowCard({
+  currentPeriodKey,
   dailyRows,
-  monthStart,
+  period,
   today,
 }: {
+  currentPeriodKey: string | null;
   dailyRows: DailyCashFlowRow[] | null;
-  monthStart: string;
+  period: ReportingPeriod | null;
   today: string;
 }) {
   const heading = <h2 className={TITLE} id="cash-flow-title">Cash flow</h2>;
-  if (dailyRows === null) {
+  if (dailyRows === null || period === null || currentPeriodKey === null) {
     return (
       <section aria-labelledby="cash-flow-title" className={CARD}>
         {heading}
@@ -100,21 +98,22 @@ export function CashFlowCard({
     );
   }
 
-  const series = buildDailyCashFlow({ monthStart, today, rows: dailyRows });
+  const series = buildDailyCashFlow({ startOn: period.startOn, endOn: period.endOn, today, rows: dailyRows });
+  const name = periodLabel(period, currentPeriodKey);
   if (series.isEmpty) {
     return (
       <section aria-labelledby="cash-flow-title" className={CARD}>
         {heading}
         <div className={`mt-4 ${EMPTY_BOX}`}>
-          No posted income or spending this month. <Link className={ACTION_LINK} href="/transactions/new">Add transaction</Link>
+          No posted income or spending this period. <Link className={ACTION_LINK} href="/transactions/new">Add transaction</Link>
         </div>
       </section>
     );
   }
 
-  const monthName = monthLabel(monthStart);
-  const shortMonth = shortMonthName(monthStart);
   const todayIndex = series.days.findIndex((day) => day.isToday);
+  // The footer names the reported days: the period start through today, or through the end once completed.
+  const reportedEnd = today < period.endOn ? today : period.endOn;
 
   return (
     <section aria-labelledby="cash-flow-title" className={`${CARD} gap-4`}>
@@ -124,14 +123,14 @@ export function CashFlowCard({
         <MonthTotal color="var(--color-peach)" divided label="Expenses" total={series.expense} />
       </dl>
       <div className="min-w-0">
-        <CashFlowChart days={series.days} monthName={monthName} shortMonth={shortMonth} todayIndex={todayIndex >= 0 ? todayIndex : null} />
+        <CashFlowChart axisTicks={series.axisTicks} days={series.days} periodDays={series.periodDays} periodName={name} todayIndex={todayIndex >= 0 ? todayIndex : null} />
       </div>
       {series.income.unresolvedCount + series.expense.unresolvedCount > 0 && <ChartKey />}
       <details className="text-[12px] leading-5 text-muted">
         <summary className="inline-flex min-h-11 cursor-pointer items-center font-medium text-mint underline underline-offset-4">Read daily running totals</summary>
         <div className="mt-2 overflow-x-auto">
           <table className="w-full min-w-[300px] text-left tabular-nums">
-            <caption className="sr-only">Running income and expenses in JPY by day, {monthName}</caption>
+            <caption className="sr-only">Running income and expenses in JPY by day, {name}</caption>
             <thead>
               <tr className="border-b border-border text-[11px] uppercase tracking-[0.08em]">
                 <th className="py-2 pr-3 font-medium" scope="col">Day</th>
@@ -142,7 +141,7 @@ export function CashFlowCard({
             <tbody>
               {series.days.map((day) => (
                 <tr className="border-b border-border/60" key={day.date}>
-                  <th className="py-1.5 pr-3 text-left font-normal text-ink" scope="row">{shortMonth} {day.day}{day.isToday ? " · today" : ""}</th>
+                  <th className="py-1.5 pr-3 text-left font-normal text-ink" scope="row">{formatShortDate(day.date)}{day.isToday ? " · today" : ""}</th>
                   <td className="py-1.5 pr-3 text-ink"><TableCell value={day.income} /></td>
                   <td className="py-1.5 text-ink"><TableCell value={day.expense} /></td>
                 </tr>
@@ -151,7 +150,7 @@ export function CashFlowCard({
           </table>
         </div>
       </details>
-      <p className="mt-auto border-t border-border pt-3 text-[12px] text-muted">{monthDateRange(monthStart, today)} · running totals in JPY</p>
+      <p className="mt-auto border-t border-border pt-3 text-[12px] text-muted">{periodRangeText(period.startOn, reportedEnd)} · running totals in JPY</p>
     </section>
   );
 }

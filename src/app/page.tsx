@@ -1,9 +1,16 @@
 import { cookies } from "next/headers";
 import { DashboardView } from "@/components/dashboard/dashboard-view";
-import { monthEndDate } from "@/lib/dashboard/monthly-summary";
 import { AMOUNT_VISIBILITY_COOKIE, amountsHiddenFromCookie } from "@/lib/dashboard/amount-visibility-cookie";
-import { monthStartForTimezone, parseMonthParameter } from "@/lib/dashboard/presentation";
-import { listMonthlyCategorySpending, listMonthlyDailyCashFlow, listMonthlyDashboardTotals, listUnresolvedMonthlyCurrencies } from "@/lib/dashboard/repository";
+import { parseMonthParameter } from "@/lib/dashboard/presentation";
+import {
+  getReportingPeriod,
+  listMonthlyCategorySpending,
+  listMonthlyDailyCashFlow,
+  listMonthlyDashboardTotals,
+  listReportingPeriods,
+  listUnresolvedMonthlyCurrencies,
+} from "@/lib/dashboard/repository";
+import type { ReportingPeriod } from "@/lib/dashboard/reporting-period";
 import { requireOwner } from "@/lib/auth/server";
 import { dateInTimezone } from "@/lib/transactions/presentation";
 import { getUserTimezone, listTransactionSetup, listTransactions, type TransactionFilters } from "@/lib/transactions/repository";
@@ -22,10 +29,8 @@ type DashboardSearchParams = Promise<{ month?: string | string[] }>;
 export default async function HomePage({ searchParams }: { searchParams: DashboardSearchParams }) {
   const owner = await requireOwner();
   const timezone = await getUserTimezone(owner.id);
-  const currentMonthStart = monthStartForTimezone(new Date(), timezone);
   const params = await searchParams;
   const requestedMonth = typeof params.month === "string" ? params.month : undefined;
-  const monthStart = parseMonthParameter(requestedMonth, currentMonthStart);
   const cookieStore = await cookies();
   const amountsHidden = amountsHiddenFromCookie(cookieStore.get(AMOUNT_VISIBILITY_COOKIE)?.value);
   const today = dateInTimezone(new Date(), timezone);
@@ -41,15 +46,37 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
   }) : []);
   // The Tracked Assets line (#70) reads one owner-scoped daily history for 90 days; 7D and 30D are sliced from it.
   const trackedHistoryPromise = loadTrackedAssetDailyBalances(today);
-  const [totalsResult, dailyResult, categoryResult, setupResult, historyResult, trackedRates, trackedHistory] = await Promise.all([
-    listMonthlyDashboardTotals(owner.id, monthStart, 6),
-    listMonthlyDailyCashFlow(owner.id, monthStart),
-    listMonthlyCategorySpending(owner.id, monthStart),
+  // Reporting periods (#101): the recent list gives the current period and the picker; every bound comes from the database.
+  const periodsResult = await listReportingPeriods(owner.id, 12);
+  const periods = periodsResult.ok ? periodsResult.value : [];
+  const currentPeriod = periods[0] ?? null;
+  // The requested month is clamped to the current period; a month older than the recent list is looked up directly.
+  const selectedKey = currentPeriod === null ? null : parseMonthParameter(requestedMonth, currentPeriod.periodKey);
+  let selectedPeriod: ReportingPeriod | null = null;
+  if (selectedKey !== null) {
+    selectedPeriod = periods.find((period) => period.periodKey === selectedKey) ?? null;
+    if (selectedPeriod === null) {
+      const lookup = await getReportingPeriod(owner.id, selectedKey);
+      selectedPeriod = lookup.ok ? lookup.value : null;
+    }
+  }
+  const periodDataPromise = selectedPeriod === null
+    ? Promise.resolve(null)
+    : Promise.all([
+      listMonthlyDashboardTotals(owner.id, selectedPeriod.periodKey, 6),
+      listMonthlyDailyCashFlow(owner.id, selectedPeriod),
+      listMonthlyCategorySpending(owner.id, selectedPeriod.periodKey),
+    ]);
+  const [periodData, setupResult, historyResult, trackedRates, trackedHistory] = await Promise.all([
+    periodDataPromise,
     setupPromise,
     listTransactions(owner.id, RECENT_ACTIVITY_FILTERS, 1),
     trackedRatesPromise,
     trackedHistoryPromise,
   ]);
+  const totalsResult = periodData?.[0] ?? null;
+  const dailyResult = periodData?.[1] ?? null;
+  const categoryResult = periodData?.[2] ?? null;
 
   const trackedAccounts = setupResult.ok ? setupResult.value.accounts : null;
   const trackedAssets = trackedAccounts === null ? null : convertTrackedAssets({ accounts: trackedAccounts, rates: trackedRates, today });
@@ -63,23 +90,25 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
     excludedAccountIds: trackedExcludedIds,
   }));
 
-  // Names of unresolved currencies are only needed when the month has an unresolved conversion.
-  const monthHasUnresolved = totalsResult.ok && totalsResult.value.some((row) => row.monthStart === monthStart && row.unresolvedTransactionCount > 0);
-  const unresolvedResult = monthHasUnresolved ? await listUnresolvedMonthlyCurrencies(owner.id, monthStart, monthEndDate(monthStart)) : null;
+  // Names of unresolved currencies are only needed when the period has an unresolved conversion.
+  const periodHasUnresolved = selectedPeriod !== null && totalsResult !== null && totalsResult.ok
+    && totalsResult.value.some((row) => row.monthStart === selectedPeriod.periodKey && row.unresolvedTransactionCount > 0);
+  const unresolvedResult = periodHasUnresolved && selectedPeriod !== null ? await listUnresolvedMonthlyCurrencies(owner.id, selectedPeriod) : null;
   const unresolvedCurrencies = unresolvedResult === null ? [] : unresolvedResult.ok ? unresolvedResult.value : null;
 
-  // Month selection scopes monthly reports; this setup lookup returns the latest account projections.
+  // Period selection scopes monthly reports; this setup lookup returns the latest account projections.
   return <DashboardView
     accounts={setupResult.ok ? setupResult.value.accounts : null}
     trackedAssets={trackedAssets}
     trackedLines={trackedLines}
-    categoryRows={categoryResult.ok ? categoryResult.value : null}
-    currentMonthStart={currentMonthStart}
+    categoryRows={categoryResult !== null && categoryResult.ok ? categoryResult.value : null}
+    currentPeriodKey={currentPeriod?.periodKey ?? null}
     amountsHidden={amountsHidden}
     email={owner.email}
-    monthStart={monthStart}
-    monthlyTotals={totalsResult.ok ? totalsResult.value : null}
-    dailyCashFlow={dailyResult.ok ? dailyResult.value : null}
+    period={selectedPeriod}
+    periods={periods}
+    monthlyTotals={totalsResult !== null && totalsResult.ok ? totalsResult.value : null}
+    dailyCashFlow={dailyResult !== null && dailyResult.ok ? dailyResult.value : null}
     unresolvedCurrencies={unresolvedCurrencies}
     recentFxToday={tokyoDateToday()}
     today={today}

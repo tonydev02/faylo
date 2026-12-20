@@ -14,13 +14,9 @@ import {
   sumByCurrency,
   type CurrencyAmount,
 } from "@/lib/dashboard/presentation";
-import {
-  monthDateRange,
-  monthEndDate,
-  monthOptions,
-  summarizeMonthlyCashFlow,
-  type MonthlyKindJpyTotals,
-} from "@/lib/dashboard/monthly-summary";
+import { summarizeMonthlyCashFlow, type MonthlyKindJpyTotals } from "@/lib/dashboard/monthly-summary";
+import { periodLabel, periodRangeText } from "@/lib/dashboard/period-label";
+import type { ReportingPeriod } from "@/lib/dashboard/reporting-period";
 import type { MonthlyCategorySpending, MonthlyDashboardTotal } from "@/lib/dashboard/repository";
 import { CashFlowCard } from "@/components/dashboard/cash-flow-card";
 import type { DailyCashFlowRow } from "@/lib/dashboard/cash-flow";
@@ -38,8 +34,10 @@ export type DashboardViewProps = {
   // The per-device amount preference, read from its cookie on the server so the first paint is already hidden.
   amountsHidden: boolean;
   email: string | null;
-  monthStart: string;
-  currentMonthStart: string;
+  // The selected reporting period (#101) and the owner's recent periods for the picker; null when unavailable.
+  period: ReportingPeriod | null;
+  periods: ReportingPeriod[];
+  currentPeriodKey: string | null;
   today: string;
   timezone: string;
   monthlyTotals: MonthlyDashboardTotal[] | null;
@@ -93,10 +91,7 @@ function kindJpyTotals(summary: MonthSummary | null): MonthlyKindJpyTotals {
 function monthComparison(
   currentRows: MonthlyDashboardTotal[],
   previousRows: MonthlyDashboardTotal[],
-  monthStart: string,
-  currentMonthStart: string,
-): { status: "current" | "insufficient" | "coverage" | "ready"; changes: CurrencyAmount[] } {
-  if (monthStart >= currentMonthStart) return { status: "current", changes: [] };
+): { status: "insufficient" | "coverage" | "ready"; changes: CurrencyAmount[] } {
   const current = summarizeMonth(currentRows);
   const previous = summarizeMonth(previousRows);
   if (!current || !previous || current.coverageStatus === "insufficient_history" || previous.coverageStatus === "insufficient_history") {
@@ -114,17 +109,16 @@ function formatDelta(amount: string, currencyCode: string): string {
 type DetailLine = { key: string; content: ReactNode };
 
 // Change against the previous month, one line per kind and currency. Lives inside the Monthly summary Details.
-function comparisonLines(totals: MonthlyDashboardTotal[], monthStart: string, currentMonthStart: string): DetailLine[] {
+// Only a completed period (its end is before today) is compared; a period still open is not.
+function comparisonLines(totals: MonthlyDashboardTotal[], periodKey: string, completed: boolean): DetailLine[] {
+  if (!completed) return [];
   const kinds = [{ kind: "income", label: "Income" }, { kind: "expense", label: "Spending" }] as const;
   const lines: DetailLine[] = [];
   for (const { kind, label } of kinds) {
     const comparison = monthComparison(
-      rowsForMonth(totals, monthStart, kind),
-      rowsForMonth(totals, previousMonthStart(monthStart), kind),
-      monthStart,
-      currentMonthStart,
+      rowsForMonth(totals, periodKey, kind),
+      rowsForMonth(totals, previousMonthStart(periodKey), kind),
     );
-    if (comparison.status === "current") return [];
     if (comparison.status === "insufficient") return [{ key: "insufficient", content: "No direct comparison with last month · insufficient tracking history." }];
     if (comparison.status === "coverage") return [{ key: "coverage", content: "No direct comparison with last month · account coverage differs." }];
     for (const change of comparison.changes) {
@@ -210,29 +204,36 @@ function currencyList(codes: string[]): string {
   return codes.length === 0 ? "" : codes.join(", ");
 }
 
+// Picker options: each recent period with its name and range, plus the selected period when it is older than the list.
+function periodOptions(periods: ReportingPeriod[], selected: ReportingPeriod, currentPeriodKey: string): { value: string; label: string }[] {
+  const listed = periods.some((period) => period.periodKey === selected.periodKey) ? periods : [...periods, selected];
+  return listed
+    .sort((left, right) => right.periodKey.localeCompare(left.periodKey))
+    .map((period) => ({ value: period.periodKey.slice(0, 7), label: periodLabel(period, currentPeriodKey) }));
+}
+
 function MonthlySummaryCard({
-  currentMonthStart,
-  monthStart,
+  currentPeriodKey,
+  period,
+  periods,
   timezone,
   today,
   totals,
   unresolvedCurrencies,
 }: {
-  currentMonthStart: string;
-  monthStart: string;
+  currentPeriodKey: string | null;
+  period: ReportingPeriod | null;
+  periods: ReportingPeriod[];
   timezone: string;
   today: string;
   totals: MonthlyDashboardTotal[] | null;
   unresolvedCurrencies: string[] | null;
 }) {
-  const picker = (
-    <MonthSelect
-      options={monthOptions(currentMonthStart, monthStart).map((value) => ({ value: value.slice(0, 7), label: monthShortLabel(value) }))}
-      value={monthStart.slice(0, 7)}
-    />
-  );
+  const picker = period !== null && currentPeriodKey !== null
+    ? <MonthSelect options={periodOptions(periods, period, currentPeriodKey)} value={period.periodKey.slice(0, 7)} />
+    : null;
   const heading = <h2 className={TITLE} id="monthly-summary-title">Monthly summary</h2>;
-  if (totals === null) {
+  if (period === null || totals === null || currentPeriodKey === null) {
     return (
       <section aria-labelledby="monthly-summary-title" className={`${CARD} gap-4`}>
         <div className="flex flex-wrap items-center justify-between gap-3">{heading}{picker}</div>
@@ -241,8 +242,12 @@ function MonthlySummaryCard({
     );
   }
 
-  const incomeRows = rowsForMonth(totals, monthStart, "income");
-  const expenseRows = rowsForMonth(totals, monthStart, "expense");
+  const periodKey = period.periodKey;
+  const isCurrent = periodKey === currentPeriodKey;
+  // A period is completed the day after its end date.
+  const completed = period.endOn < today;
+  const incomeRows = rowsForMonth(totals, periodKey, "income");
+  const expenseRows = rowsForMonth(totals, periodKey, "expense");
   const incomeSummary = summarizeMonth(incomeRows);
   const expenseSummary = summarizeMonth(expenseRows);
   const summary = summarizeMonthlyCashFlow(kindJpyTotals(incomeSummary), kindJpyTotals(expenseSummary));
@@ -252,11 +257,14 @@ function MonthlySummaryCard({
   const netTone = summary.net.amount === null ? "text-muted" : summary.net.amount.startsWith("-") ? "text-clay" : "text-mint";
   const missing = summary.missingRateCount;
   const currencies = unresolvedCurrencies === null ? null : currencyList(unresolvedCurrencies);
+  const netNote = [isCurrent ? "so far" : null, summary.net.complete ? null : "incomplete"].filter((note): note is string => note !== null);
 
-  const comparison = comparisonLines(totals, monthStart, currentMonthStart);
+  const comparison = comparisonLines(totals, periodKey, completed);
   const native = originalCurrencyLines(incomeRows, expenseRows);
   // Details only when it has something to say; a fully tracked JPY-only month shows none.
   const hasDetails = missing > 0 || coverage !== "fully_tracked" || native.length > 0 || comparison.length > 0;
+  // The range runs to today for the current period, so the footer never names a day that has not happened.
+  const reportedEnd = today < period.endOn ? today : period.endOn;
 
   return (
     <section aria-labelledby="monthly-summary-title" className={`${CARD} gap-4`}>
@@ -269,7 +277,7 @@ function MonthlySummaryCard({
           {coverage === "insufficient_history" ? (
             <p className="text-[14px] font-medium text-ink">Insufficient tracking history.</p>
           ) : (
-            <p className="text-[13px] text-muted">No posted income or spending this month.</p>
+            <p className="text-[13px] text-muted">No posted income or spending this period.</p>
           )}
           {coverage === "insufficient_history"
             ? <Link className={LINK_ACTION} href="/accounts">Manage accounts</Link>
@@ -285,7 +293,7 @@ function MonthlySummaryCard({
                 <Link
                   aria-label={`${missing} ${missing === 1 ? "rate" : "rates"} missing; view matching Transactions`}
                   className="inline-flex min-h-11 items-center underline decoration-amber/60 underline-offset-4 hover:text-ink focus-visible:outline-2 focus-visible:outline-mint focus-visible:outline-offset-2"
-                  href={`/transactions?missingJpy=1&from=${monthStart}&to=${monthEndDate(monthStart)}`}
+                  href={`/transactions?missingJpy=1&from=${period.startOn}&to=${period.endOn}`}
                 >
                   {missing} {missing === 1 ? "rate" : "rates"} missing
                 </Link>
@@ -293,7 +301,7 @@ function MonthlySummaryCard({
             </div>
           )}
           <div>
-            <p className="text-[13px] text-muted">Net cash flow{summary.net.complete ? "" : " · incomplete"}</p>
+            <p className="text-[13px] text-muted">Net cash flow{netNote.map((note) => ` · ${note}`).join("")}</p>
             <p className={`mt-1 text-[clamp(32px,9vw,46px)] font-semibold leading-tight tracking-[-0.045em] tabular-nums ${netTone}`}>
               {summary.net.amount === null ? "—" : <Amount>{formatSignedAmount(summary.net.amount, "JPY")}</Amount>}
             </p>
@@ -322,8 +330,8 @@ function MonthlySummaryCard({
                   {currencies === null ? "" : currencies ? ` in ${currencies}` : ""}. Figures use resolved amounts only; unknown conversions are not treated as zero.
                 </p>
               )}
-              {coverage === "partial_account_coverage" && <p>Not every tracked account was open for the full month. Valid historical transactions remain included.</p>}
-              {coverage === "insufficient_history" && <p>Tracking history is insufficient to treat this month as a complete zero-activity month.</p>}
+              {coverage === "partial_account_coverage" && <p>Not every tracked account was open for the full period. Valid historical transactions remain included.</p>}
+              {coverage === "insufficient_history" && <p>Tracking history is insufficient to treat this period as a complete zero-activity period.</p>}
               {native.map((line) => <p key={line.key}>{line.content}</p>)}
               {comparison.map((line) => <p className="text-ink" key={line.key}>{line.content}</p>)}
             </div>
@@ -331,16 +339,11 @@ function MonthlySummaryCard({
         </>
       )}
       <div className="mt-auto flex items-center justify-between gap-3 border-t border-border pt-3 text-[13px] text-muted">
-        <span>{monthDateRange(monthStart, today)}</span>
+        <span>{periodRangeText(period.startOn, reportedEnd)}</span>
         <span>JPY · {timezone}</span>
       </div>
     </section>
   );
-}
-
-function monthShortLabel(monthStart: string): string {
-  return new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric", timeZone: "UTC" })
-    .format(new Date(`${monthStart}T00:00:00.000Z`));
 }
 
 function NativeAccountRows({ accounts, timezone }: { accounts: TrackedAccount[]; timezone: string }) {
@@ -541,8 +544,9 @@ function GridCell({ children, wide = false }: { children: ReactNode; wide?: bool
 export function DashboardView(props: DashboardViewProps) {
   const {
     amountsHidden,
-    monthStart,
-    currentMonthStart,
+    period,
+    periods,
+    currentPeriodKey,
     today,
     timezone,
     monthlyTotals,
@@ -565,8 +569,9 @@ export function DashboardView(props: DashboardViewProps) {
           <GridCell wide><TrackedAssetsCard lines={trackedLines} view={trackedAssets} /></GridCell>
           <GridCell>
             <MonthlySummaryCard
-              currentMonthStart={currentMonthStart}
-              monthStart={monthStart}
+              currentPeriodKey={currentPeriodKey}
+              period={period}
+              periods={periods}
               timezone={timezone}
               today={today}
               totals={monthlyTotals}
@@ -574,11 +579,11 @@ export function DashboardView(props: DashboardViewProps) {
             />
           </GridCell>
 
-          <GridCell wide><CashFlowCard dailyRows={dailyCashFlow} monthStart={monthStart} today={today} /></GridCell>
-          <GridCell><SpendingByCategoryCard categoryRows={categoryRows} monthStart={monthStart} /></GridCell>
+          <GridCell wide><CashFlowCard currentPeriodKey={currentPeriodKey} dailyRows={dailyCashFlow} period={period} today={today} /></GridCell>
+          <GridCell><SpendingByCategoryCard categoryRows={categoryRows} /></GridCell>
 
           <GridCell wide><RecentActivityCard recentFxToday={recentFxToday} recentTransactions={recentTransactions} /></GridCell>
-          <GridCell><BudgetProgressCard categoryRows={categoryRows} monthStart={monthStart} /></GridCell>
+          <GridCell><BudgetProgressCard categoryRows={categoryRows} periodKey={period?.periodKey ?? null} /></GridCell>
 
           <div className="h-full min-w-0 lg:col-span-12"><AccountsCard accounts={accounts} timezone={timezone} trackedAssets={trackedAssets} /></div>
         </div>

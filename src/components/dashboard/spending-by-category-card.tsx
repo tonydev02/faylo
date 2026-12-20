@@ -4,7 +4,7 @@ import { Amount } from "@/components/dashboard/amount-visibility";
 import { buildSpendingBreakdown, type SpendingBreakdown, type SpendingSlice } from "@/lib/dashboard/month-cards";
 import { compactJpy } from "@/lib/dashboard/presentation";
 import type { MonthlyCategorySpending } from "@/lib/dashboard/repository";
-import { CARD, EMPTY_BOX, TITLE, monthTag } from "@/components/dashboard/card-chrome";
+import { CARD, EMPTY_BOX, TITLE } from "@/components/dashboard/card-chrome";
 
 const SLICE_COLORS = ["var(--color-mint)", "var(--color-moss)", "var(--color-peach)", "var(--color-sage)", "var(--color-amber)"];
 const OTHER_COLOR = "var(--color-stone)";
@@ -53,23 +53,18 @@ function Donut({ breakdown }: { breakdown: SpendingBreakdown }) {
 
 export function SpendingByCategoryCard({
   categoryRows,
-  monthStart,
 }: {
   categoryRows: MonthlyCategorySpending[] | null;
-  monthStart: string;
 }) {
   const breakdown = categoryRows === null ? null : buildSpendingBreakdown(categoryRows);
   return (
     <section aria-labelledby="category-spending-title" className={CARD}>
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <h2 className={TITLE} id="category-spending-title">Spending by category</h2>
-        <p className="text-[13px] text-muted">{monthTag(monthStart)}</p>
-      </div>
+      <h2 className={TITLE} id="category-spending-title">Spending by category</h2>
       {breakdown === null ? (
         <p className="account-form-message mt-5" role="alert">Category spending is unavailable. Check the dashboard reporting migration.</p>
       ) : breakdown.slices.length === 0 ? (
         <div className={`mt-4 ${EMPTY_BOX}`}>
-          No category spending this month. <Link className="font-medium text-mint underline underline-offset-4" href="/transactions/new">Add transaction</Link>
+          No category spending this period. <Link className="font-medium text-mint underline underline-offset-4" href="/transactions/new">Add transaction</Link>
         </div>
       ) : (
         <>

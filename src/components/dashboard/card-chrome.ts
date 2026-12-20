@@ -25,10 +25,3 @@ export function percentTone(percent: number): string {
 export function percentTextTone(percent: number): string {
   return PERCENT_TONES[percentLevel(percent)].text;
 }
-
-// Period tag shown in a month card header, for example "Dec · JPY".
-export function monthTag(monthStart: string): string {
-  const month = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" })
-    .format(new Date(`${monthStart}T00:00:00.000Z`));
-  return `${month} · JPY`;
-}
