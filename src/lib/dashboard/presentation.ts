@@ -1,6 +1,5 @@
 import { formatMoney } from "../accounts/money.ts";
 import { percentOf } from "../percent.ts";
-import { dateInTimezone } from "../transactions/presentation.ts";
 import { addMoney, subtractMoney, sumByCurrency, type CurrencyAmount } from "../money.ts";
 
 // Money arithmetic lives in ../money.ts; re-exported here for existing Dashboard callers.
@@ -19,10 +18,6 @@ export type BudgetProgress =
       fillPercent: number;
       percentageLabel: string | null;
     };
-
-export function monthStartForTimezone(now = new Date(), timezone = "Asia/Tokyo"): string {
-  return `${dateInTimezone(now, timezone).slice(0, 7)}-01`;
-}
 
 export function previousMonthStart(monthStart: string): string {
   if (!/^\d{4}-\d{2}-01$/.test(monthStart)) throw new Error("Month start must be the first day of a calendar month.");

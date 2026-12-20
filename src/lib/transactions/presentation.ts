@@ -58,15 +58,6 @@ export function dateInTimezone(now = new Date(), timezone = "Asia/Tokyo"): strin
   return `${values.year}-${values.month}-${values.day}`;
 }
 
-export function currentMonthLabel(now = new Date(), timezone = "Asia/Tokyo"): string {
-  let resolvedTimezone = timezone;
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone: resolvedTimezone });
-  } catch {
-    resolvedTimezone = "Asia/Tokyo";
-  }
-  return new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: resolvedTimezone }).format(now);
-}
 
 export function categoryPath(categoryName: string, parentName: string | null): string {
   return parentName ? `${parentName} / ${categoryName}` : categoryName;

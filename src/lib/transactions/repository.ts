@@ -115,15 +115,6 @@ export type TransactionHistory = {
   page: number;
 };
 
-export type TransactionTotal = {
-  kind: TransactionKind;
-  nativeTotals: { currencyCode: string; amount: string; transactionCount: number }[];
-  resolvedJpyTotal: string | null;
-  resolvedTransactionCount: number;
-  unresolvedTransactionCount: number;
-  includedTransactionCount: number;
-};
-
 export type TransactionSetup = {
   accounts: TrackedAccount[];
   categories: TransactionCategory[];
@@ -354,76 +345,6 @@ export async function listTransactions(
         page,
       },
     };
-  } catch {
-    return { ok: false, kind: "unavailable" };
-  }
-}
-
-function safeCount(value: unknown): number | null {
-  const text = typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? String(value)
-    : typeof value === "string" ? value : "";
-  if (!/^(0|[1-9][0-9]*)$/.test(text)) return null;
-  const count = Number(text);
-  return Number.isSafeInteger(count) ? count : null;
-}
-
-export async function listMonthlyTransactionTotals(ownerId: string): Promise<ServiceResult<TransactionTotal[]>> {
-  if (!UUID_PATTERN.test(ownerId)) return { ok: false, kind: "unavailable" };
-  try {
-    const supabase = await createSupabaseServerClient();
-    const { data, error } = await supabase.rpc("transaction_totals", {});
-    if (error || !Array.isArray(data)) return { ok: false, kind: "unavailable" };
-    const totalsByKind = new Map<TransactionKind, TransactionTotal>();
-    const currenciesByKind = new Map<TransactionKind, Set<string>>();
-    for (const value of data) {
-      if (typeof value !== "object" || value === null || Array.isArray(value)) return { ok: false, kind: "unavailable" };
-      const row = value as Record<string, unknown>;
-      if (typeof row.transaction_kind !== "string" || !Object.hasOwn(TRANSACTION_KINDS, row.transaction_kind)
-        || (row.currency_code !== null && (typeof row.currency_code !== "string" || !/^[A-Z]{3}$/.test(row.currency_code)))
-        || (row.total_amount !== null && (typeof row.total_amount !== "string" || !DECIMAL_PATTERN.test(row.total_amount)))
-        || (row.resolved_total_jpy !== null && (typeof row.resolved_total_jpy !== "string" || !/^(0|[1-9][0-9]*)$/.test(row.resolved_total_jpy)))) {
-        return { ok: false, kind: "unavailable" };
-      }
-      const transactionKind = row.transaction_kind as TransactionKind;
-      const transactionCount = safeCount(row.transaction_count);
-      const resolvedTransactionCount = safeCount(row.resolved_transaction_count);
-      const unresolvedTransactionCount = safeCount(row.unresolved_transaction_count);
-      const includedTransactionCount = safeCount(row.included_transaction_count);
-      if (transactionCount === null || resolvedTransactionCount === null || unresolvedTransactionCount === null || includedTransactionCount === null) {
-        return { ok: false, kind: "unavailable" };
-      }
-      let total = totalsByKind.get(transactionKind);
-      if (total === undefined) {
-        total = {
-          kind: transactionKind,
-          nativeTotals: [],
-          resolvedJpyTotal: row.resolved_total_jpy as string | null,
-          resolvedTransactionCount,
-          unresolvedTransactionCount,
-          includedTransactionCount,
-        };
-        totalsByKind.set(transactionKind, total);
-        currenciesByKind.set(transactionKind, new Set());
-      } else if (total.resolvedJpyTotal !== row.resolved_total_jpy
-        || total.resolvedTransactionCount !== resolvedTransactionCount
-        || total.unresolvedTransactionCount !== unresolvedTransactionCount
-        || total.includedTransactionCount !== includedTransactionCount) {
-        return { ok: false, kind: "unavailable" };
-      }
-      if (row.currency_code === null) {
-        if (row.total_amount !== null || transactionCount !== 0 || total.nativeTotals.length !== 0) {
-          return { ok: false, kind: "unavailable" };
-        }
-        continue;
-      }
-      const currencies = currenciesByKind.get(transactionKind);
-      if (!currencies || currencies.has(row.currency_code) || typeof row.total_amount !== "string") {
-        return { ok: false, kind: "unavailable" };
-      }
-      currencies.add(row.currency_code);
-      total.nativeTotals.push({ currencyCode: row.currency_code, amount: row.total_amount, transactionCount });
-    }
-    return { ok: true, value: Array.from(totalsByKind.values()) };
   } catch {
     return { ok: false, kind: "unavailable" };
   }

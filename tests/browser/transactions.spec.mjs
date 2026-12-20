@@ -279,11 +279,8 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await cancelMonthClick;
   await expect(foodRename).toHaveValue("Food month draft");
   await expect.poll(() => new URL(page.url()).searchParams.get("month")).toBe(categoryMonth);
-  // A dismissed change leaves the picker on the period it refused; set it back before the next change.
-  const restoreMonthChange = page.waitForEvent("dialog");
-  const restoreMonthClick = monthPicker.getByLabel("Reporting period").selectOption(categoryMonth);
-  await (await restoreMonthChange).dismiss();
-  await restoreMonthClick;
+  // A dismissed change resets the picker to the period on screen (form.reset in master-detail-frame), so no restore step.
+  await expect(monthPicker.getByLabel("Reporting period")).toHaveValue(categoryMonth);
 
   const acceptMonthChange = page.waitForEvent("dialog");
   const acceptMonthClick = monthPicker.getByLabel("Reporting period").selectOption(previousCategoryMonth);

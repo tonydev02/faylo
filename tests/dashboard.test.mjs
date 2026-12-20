@@ -3,7 +3,6 @@ import test from "node:test";
 import {
   calculateBudgetProgress,
   compareNativeTotals,
-  monthStartForTimezone,
   parseMonthParameter,
   previousMonthStart,
   sumByCurrency,
@@ -30,10 +29,7 @@ test("native balances and report comparisons use exact per-currency arithmetic",
   ]);
 });
 
-test("reporting month boundaries follow the owner timezone and reject future month navigation", () => {
-  const boundary = new Date("2026-01-31T15:30:00.000Z");
-  assert.equal(monthStartForTimezone(boundary, "Asia/Tokyo"), "2026-02-01");
-  assert.equal(monthStartForTimezone(boundary, "America/Los_Angeles"), "2026-01-01");
+test("month parameters are period keys clamped to the current period and reject future navigation", () => {
   assert.equal(previousMonthStart("2026-01-01"), "2025-12-01");
   assert.equal(parseMonthParameter("2026-02", "2026-01-01"), "2026-01-01");
   assert.equal(parseMonthParameter("2025-13", "2026-01-01"), "2026-01-01");

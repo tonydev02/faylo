@@ -14,6 +14,8 @@ export type MonthSelectProps = {
   name?: string;
   id?: string;
   label?: string;
+  // Resets the picker to the period on screen when the owner keeps an unsaved draft (see master-detail-frame).
+  resetOnCancel?: boolean;
   // An option shown first with no period (for example "Custom dates" on Transactions), selected when value is "".
   emptyOption?: string;
   // Other filters the picker keeps when it submits.
@@ -28,7 +30,8 @@ export function MonthSelect({
   action = "/",
   name = "month",
   id = "dashboard-month",
-  label = "Reporting month",
+  label = "Reporting period",
+  resetOnCancel = false,
   emptyOption,
   hiddenFields,
   ignoreDraft = false,
@@ -39,12 +42,14 @@ export function MonthSelect({
       className="flex items-center gap-2"
       data-draft-guard={ignoreDraft ? "true" : undefined}
       data-draft-ignore={ignoreDraft ? "true" : undefined}
+      data-draft-reset-on-cancel={resetOnCancel ? "true" : undefined}
       method="get"
     >
       {Object.entries(hiddenFields ?? {}).map(([key, fieldValue]) => <input key={key} name={key} type="hidden" value={fieldValue} />)}
       <label className="sr-only" htmlFor={id}>{label}</label>
       <span className="relative inline-flex">
         <select
+          key={value}
           className="h-11 appearance-none rounded-[8px] border border-border bg-raised pl-3 pr-9 text-[14px] font-medium text-ink transition-colors hover:bg-border focus-visible:outline-2 focus-visible:outline-mint"
           defaultValue={value}
           id={id}

@@ -1024,10 +1024,6 @@ button:disabled {
     gap: 5px;
   }
 
-  .category-month-picker label {
-    display: none;
-  }
-
   .category-payment-method-link {
     gap: 3px;
     font-size: 10px;
