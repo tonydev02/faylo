@@ -60,11 +60,11 @@ A reasoned change that preserves the invalid event for audit and links it to a r
 _Avoid_: Edited transaction, deleted transaction
 
 **Reporting period**:
-The owner-local span that monthly reports and budgets cover. Today it is always one calendar month, from its first day to its last day; pay-cycle periods are planned and not built.
+The owner-local span that monthly reports and budgets cover. Its start is the owner's period start day (1 to 28, default 1); with day 1 it is one calendar month. A period ends the day before the next one starts.
 _Avoid_: Month range, pay cycle
 
 **Period key**:
-The identifier of a reporting period: the first calendar day of the month the period is named after, for example 2027-01-01 for January 2027. Once a pay-cycle start day exists, January 2027 may start on 2026-12-25 while its key stays 2027-01-01. Report parameters and `category_budgets.month_start` store the key.
+The identifier of a reporting period: the first calendar day of the month the period is named after, for example 2027-01-01 for January 2027. With a start day of 25, January 2027 starts on 2026-12-25 while its key stays 2027-01-01. Report parameters and `category_budgets.month_start` store the key.
 _Avoid_: Year-month string, month label
 
 **Business day**:

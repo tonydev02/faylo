@@ -57,7 +57,9 @@ The table schema is not itself a precision-safe read contract. `public.account_b
 
 ### Reporting period resolver (#100)
 
-`private.resolve_reporting_period(p_user_id, p_period_key)` returns `start_on` and `end_on` (inclusive) for a period key, the first calendar day of the month the period is named after; `private.reporting_period_key_for_date(p_user_id, p_local_date)` returns the period key that contains a local date. Both are invoker-rights, `SET search_path = ''`, granted to `authenticated` only, and raise SQLSTATE 22023 on NULL arguments or (for the resolver) a non-first-day key. Calendar months are the only period shape; the owner argument is accepted but not yet used, reserved for the pay-cycle start day (#97).
+`private.resolve_reporting_period(p_user_id, p_period_key)` returns `start_on` and `end_on` (inclusive) for a period key, the first calendar day of the month the period is named after; `private.reporting_period_key_for_date(p_user_id, p_local_date)` returns the period key that contains a local date. Both are invoker-rights, `SET search_path = ''`, granted to `authenticated` only, and raise SQLSTATE 22023 on NULL arguments or (for the resolver) a non-first-day key. The owner argument selects the start day stored in `user_preferences.period_start_day` (#101, migration `20261220000100`). The resolver refuses any owner id other than `auth.uid()` (SQLSTATE 42501), so a foreign id cannot silently read the defaults.
+
+`public.reporting_periods(p_count integer DEFAULT 12)` (#101) returns the owner's most recent periods as `(period_key, start_on, end_on)`, newest first and ending with the current period; `p_count` is 1 to 24. The Dashboard picker uses it.
 
 `public.reporting_period(p_period_key date DEFAULT NULL)` returns one row `(period_key, start_on, end_on)` for the owner. It uses the same owner check as the reports (SQLSTATE 42501). A NULL key resolves the current period in the owner's configured timezone (default `Asia/Tokyo`); a non-first-day key or a future period is refused with SQLSTATE 22023.
 
@@ -218,7 +220,7 @@ No migration in Issue 8 has been applied to the hosted Faylo project. Do not run
 
 The hosted project was not linked, queried, or changed for Issues #3–#8. The account-balance, transaction-experience, card-settlement-history, own-account-movement-history, and historical FX reporting migrations are not deployed.
 
-The Issue #9 dashboard/budget migration has not been applied to hosted Faylo. The #100 reporting-period resolver migration (`20261220000000`) has not been applied to hosted Faylo either.
+The Issue #9 dashboard/budget migration has not been applied to hosted Faylo. The #100 reporting-period resolver migration (`20261220000000`) and the #101 start-day migration (`20261220000100`) have not been applied to hosted Faylo either.
 
 ## Known limitations and future integration points
 
