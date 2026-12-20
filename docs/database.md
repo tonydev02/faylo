@@ -57,7 +57,7 @@ The table schema is not itself a precision-safe read contract. `public.account_b
 
 ### Reporting period resolver (#100)
 
-`private.resolve_reporting_period(p_user_id, p_period_key)` returns `start_on` and `end_on` (inclusive) for a period key, which is the first calendar day of a month; `private.reporting_period_key_for_date(p_user_id, p_local_date)` returns the period key that contains a local date. Both are invoker-rights, `SET search_path = ''`, granted to `authenticated` only, and raise SQLSTATE 22023 on NULL arguments or (for the resolver) a non-first-day key. Calendar months are the only period shape; the owner argument is accepted but not yet used, reserved for the pay-cycle start day (#97).
+`private.resolve_reporting_period(p_user_id, p_period_key)` returns `start_on` and `end_on` (inclusive) for a period key, the first calendar day of the month the period is named after; `private.reporting_period_key_for_date(p_user_id, p_local_date)` returns the period key that contains a local date. Both are invoker-rights, `SET search_path = ''`, granted to `authenticated` only, and raise SQLSTATE 22023 on NULL arguments or (for the resolver) a non-first-day key. Calendar months are the only period shape; the owner argument is accepted but not yet used, reserved for the pay-cycle start day (#97).
 
 `public.reporting_period(p_period_key date DEFAULT NULL)` returns one row `(period_key, start_on, end_on)` for the owner. It uses the same owner check as the reports (SQLSTATE 42501). A NULL key resolves the current period in the owner's configured timezone (default `Asia/Tokyo`); a non-first-day key or a future period is refused with SQLSTATE 22023.
 

@@ -64,9 +64,9 @@ The owner-local span that monthly reports and budgets cover. Today it is always 
 _Avoid_: Month range, pay cycle
 
 **Period key**:
-The identifier of a reporting period: its first calendar day, for example 2027-01-01. Report parameters and `category_budgets.month_start` store it.
+The identifier of a reporting period: the first calendar day of the month the period is named after, for example 2027-01-01 for January 2027. Once a pay-cycle start day exists, January 2027 may start on 2026-12-25 while its key stays 2027-01-01. Report parameters and `category_budgets.month_start` store the key.
 _Avoid_: Year-month string, month label
 
 **Business day**:
-The owner-local calendar date a transaction is booked to (`occurred_on`). Today it is the plain calendar date in the owner's timezone with no shift; a business-day calendar that moves booking dates is planned and not built.
-_Avoid_: Recording time, shifted day
+A day that is not a Saturday, Sunday, listed Japanese national holiday, or Dec 31 / Jan 2 / Jan 3. Used only to move a reporting period's start when the shift is enabled (coming in a later ticket). Transactions always keep their real dates.
+_Avoid_: Booking date, shifted day
