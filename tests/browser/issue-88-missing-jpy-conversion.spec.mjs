@@ -355,8 +355,9 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
   await expect(page).toHaveURL(new RegExp(`missingJpy=1.*selected=${unavailableId}.*fx=updated`));
   await expect(reportingPanel.getByText("Manual override", { exact: true }).filter({ visible: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Issue 88 unavailable expense" })).toBeVisible();
-  await expect(page.locator(".transaction-list-title-row p")).toHaveText("2 transactions");
-  await expect(page.locator(".transaction-list-row").filter({ hasText: "Issue 88 unavailable expense" })).toHaveCount(0);
+  // Issue 95: the resolved row stays in the list, marked Resolved, until reload; the count includes it.
+  await expect(page.locator(".transaction-list-title-row p")).toHaveText("3 transactions");
+  await expect(page.locator(".transaction-list-row").filter({ hasText: "Issue 88 unavailable expense" }).locator(".transaction-row-resolved")).toHaveText("Resolved");
   await capture(page, "transaction-resolved-detail-desktop.png");
 
   await page.goto(dashboardPath);
