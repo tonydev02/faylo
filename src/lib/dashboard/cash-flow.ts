@@ -61,7 +61,6 @@ export type CashFlowSeries = {
   periodDays: number;
   startOn: string;
   endOn: string;
-  axisTicks: CashFlowAxisTick[];
   income: CashFlowTotal;
   expense: CashFlowTotal;
   isEmpty: boolean;
@@ -98,22 +97,45 @@ export function reportedDayCount(startOn: string, endOn: string, today: string):
 }
 
 // Axis labels: both ends carry the date, and day-of-month marks sit between them, clear of the ends.
-// Day-of-month labels keep at least this many days from the previous label and from the end label, so "30" and "1"
-// never sit side by side. The first and last labels are always shown.
+// Day-of-month labels keep at least this many days from the previous label and from the end label, and their text
+// must fit: about 7px a character at the 12px axis text, with 12px clear between neighbouring labels. The first label
+// is anchored at the plot's left edge and the last at its right edge. The first and last labels are always shown.
 const MIN_TICK_GAP_DAYS = 4;
+const LABEL_CHAR_PX = 7;
+const LABEL_CLEARANCE_PX = 12;
 
-export function cashFlowAxisTicks(startOn: string, endOn: string): CashFlowAxisTick[] {
+type LabelBox = { left: number; right: number };
+
+function labelBox(label: string, anchor: "start" | "middle" | "end", x: number): LabelBox {
+  const width = label.length * LABEL_CHAR_PX;
+  if (anchor === "start") return { left: x, right: x + width };
+  if (anchor === "end") return { left: x - width, right: x };
+  return { left: x - width / 2, right: x + width / 2 };
+}
+
+// Axis labels for a period at the given plot width (in pixels). The chart calls this with the width it measured.
+export function cashFlowAxisTicks(startOn: string, endOn: string, plotWidth: number): CashFlowAxisTick[] {
   assertPeriod(startOn, endOn, startOn);
+  if (!Number.isFinite(plotWidth) || plotWidth <= 0) throw new Error("Plot width must be a positive number of pixels.");
   const lastIndex = dayOffset(startOn, endOn);
-  const ticks: CashFlowAxisTick[] = [{ index: 0, label: formatShortDate(startOn) }];
+  const xOf = (index: number) => (lastIndex === 0 ? 0 : (plotWidth * index) / lastIndex);
+  const first: CashFlowAxisTick = { index: 0, label: formatShortDate(startOn) };
+  const last: CashFlowAxisTick = { index: lastIndex, label: formatShortDate(endOn) };
+  const endBox = labelBox(last.label, "end", xOf(lastIndex));
+  const ticks: CashFlowAxisTick[] = [first];
+  let previousBox = labelBox(first.label, "start", xOf(0));
   for (let index = 1; index < lastIndex; index += 1) {
     const day = Number(dateAt(startOn, index).slice(8, 10));
     if (!TICK_DAYS.includes(day)) continue;
     const previous = ticks[ticks.length - 1];
     if (index - previous.index < MIN_TICK_GAP_DAYS || lastIndex - index < MIN_TICK_GAP_DAYS) continue;
-    ticks.push({ index, label: String(day) });
+    const label = String(day);
+    const box = labelBox(label, "middle", xOf(index));
+    if (box.left < previousBox.right + LABEL_CLEARANCE_PX || box.right + LABEL_CLEARANCE_PX > endBox.left) continue;
+    ticks.push({ index, label });
+    previousBox = box;
   }
-  ticks.push({ index: lastIndex, label: formatShortDate(endOn) });
+  ticks.push(last);
   return ticks;
 }
 
@@ -185,7 +207,6 @@ export function buildDailyCashFlow(input: {
     periodDays: dayOffset(startOn, endOn) + 1,
     startOn,
     endOn,
-    axisTicks: cashFlowAxisTicks(startOn, endOn),
     income: totalFor(totals.income),
     expense: totalFor(totals.expense),
     isEmpty: totals.income.transactions === 0 && totals.expense.transactions === 0,

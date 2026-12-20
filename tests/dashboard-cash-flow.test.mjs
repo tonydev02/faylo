@@ -2,6 +2,27 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildDailyCashFlow, cashFlowAxisTicks, dayUnresolvedNote, reportedDayCount, runningIncompleteNote } from "../src/lib/dashboard/cash-flow.ts";
 import { periodForLocalDate } from "../src/lib/dashboard/reporting-period.ts";
+
+// Plot widths the chart renders at: a desktop card, and a 390px phone (about 196px of plot after the axis margins).
+const DESKTOP_PLOT_WIDTH = 640;
+const MOBILE_PLOT_WIDTH = 196;
+
+// Independent model of the rendered labels: about 7px a character, anchored at the start, middle or end.
+function labelBoxes(ticks, plotWidth, periodDays) {
+  const lastIndex = periodDays - 1;
+  return ticks.map((tick, position) => {
+    const width = tick.label.length * 7;
+    const x = (plotWidth * tick.index) / lastIndex;
+    const anchor = position === 0 ? "start" : tick.index === lastIndex ? "end" : "middle";
+    if (anchor === "start") return { label: tick.label, left: x, right: x + width };
+    if (anchor === "end") return { label: tick.label, left: x - width, right: x };
+    return { label: tick.label, left: x - width / 2, right: x + width / 2 };
+  });
+}
+
+function periodDaysOf(startOn, endOn) {
+  return (Date.parse(`${endOn}T00:00:00Z`) - Date.parse(`${startOn}T00:00:00Z`)) / 86400000 + 1;
+}
 import { monthEndDate } from "../src/lib/dashboard/monthly-summary.ts";
 
 function row(date, kind, values = {}) {
@@ -282,17 +303,16 @@ test("a running total with resolved amounts keeps its resolved figure even while
 
 test("the x-axis runs over every day of the period, with its end dates and clear day marks between", () => {
   // Jan 1 is two days after Dec 30 and is dropped; the first and last labels always stay.
-  assert.deepEqual(cashFlowAxisTicks("2026-12-25", "2027-01-24").map((tick) => tick.label), ["Dec 25", "30", "5", "10", "15", "20", "Jan 24"]);
-  assert.deepEqual(cashFlowAxisTicks("2026-11-28", "2026-12-27").map((tick) => tick.label), ["Nov 28", "5", "10", "15", "20", "Dec 27"]);
-  assert.equal(cashFlowAxisTicks("2026-12-25", "2027-01-24").at(-1).index, 30, "the end label sits on the last of 31 days");
-  assert.deepEqual(cashFlowAxisTicks("2026-12-01", "2026-12-31").map((tick) => tick.label), ["Dec 1", "5", "10", "15", "20", "25", "Dec 31"]);
+  assert.deepEqual(cashFlowAxisTicks("2026-12-25", "2027-01-24", DESKTOP_PLOT_WIDTH).map((tick) => tick.label), ["Dec 25", "30", "5", "10", "15", "20", "Jan 24"]);
+  assert.deepEqual(cashFlowAxisTicks("2026-11-28", "2026-12-27", DESKTOP_PLOT_WIDTH).map((tick) => tick.label), ["Nov 28", "5", "10", "15", "20", "Dec 27"]);
+  assert.equal(cashFlowAxisTicks("2026-12-25", "2027-01-24", DESKTOP_PLOT_WIDTH).at(-1).index, 30, "the end label sits on the last of 31 days");
+  assert.deepEqual(cashFlowAxisTicks("2026-12-01", "2026-12-31", DESKTOP_PLOT_WIDTH).map((tick) => tick.label), ["Dec 1", "5", "10", "15", "20", "25", "Dec 31"]);
 });
 
 test("a pay-cycle period that is current keeps its full axis while the running totals stop at today", () => {
   const series = buildDailyCashFlow({ startOn: "2026-12-25", endOn: "2027-01-24", today: "2026-12-28", rows: [] });
   assert.equal(series.periodDays, 31);
   assert.equal(series.days.length, 4);
-  assert.equal(series.axisTicks.at(-1).label, "Jan 24");
 });
 
 test("axis labels keep at least four days apart for every start day and period", () => {
@@ -305,7 +325,7 @@ test("axis labels keep at least four days apart for every start day and period",
       periods.set(period.periodKey, period);
     }
     for (const period of periods.values()) {
-      const ticks = cashFlowAxisTicks(period.startOn, period.endOn);
+      const ticks = cashFlowAxisTicks(period.startOn, period.endOn, DESKTOP_PLOT_WIDTH);
       const periodDays = (Date.parse(`${period.endOn}T00:00:00Z`) - Date.parse(`${period.startOn}T00:00:00Z`)) / 86400000 + 1;
       assert.equal(ticks[0].index, 0, `first label on day one for start day ${startDay}`);
       assert.equal(ticks.at(-1).index, periodDays - 1, `last label on the final day for start day ${startDay}`);
@@ -314,4 +334,34 @@ test("axis labels keep at least four days apart for every start day and period",
       }
     }
   }
+});
+
+test("on a phone plot the axis labels keep 12px clear and the first and last labels stay", () => {
+  const checked = new Set();
+  for (let startDay = 1; startDay <= 28; startDay += 1) {
+    for (let day = Date.parse("2026-12-01T00:00:00Z"); day <= Date.parse("2027-03-31T00:00:00Z"); day += 86400000 * 3) {
+      const period = periodForLocalDate(new Date(day).toISOString().slice(0, 10), startDay);
+      const key = `${period.startOn}|${period.endOn}`;
+      if (checked.has(key)) continue;
+      checked.add(key);
+      const days = periodDaysOf(period.startOn, period.endOn);
+      const ticks = cashFlowAxisTicks(period.startOn, period.endOn, MOBILE_PLOT_WIDTH);
+      assert.equal(ticks[0].index, 0, `first label on day one for ${key}`);
+      assert.equal(ticks.at(-1).index, days - 1, `last label on the final day for ${key}`);
+      const boxes = labelBoxes(ticks, MOBILE_PLOT_WIDTH, days);
+      for (let position = 1; position < boxes.length; position += 1) {
+        assert.ok(boxes[position].left >= boxes[position - 1].right + 12, `${boxes[position - 1].label} and ${boxes[position].label} crowd on a phone for ${key}`);
+      }
+    }
+  }
+  assert.ok(checked.size > 100);
+});
+
+test("on a phone plot the December 25 to January 24 axis reads Dec 25, 5, 10, Jan 24", () => {
+  assert.deepEqual(cashFlowAxisTicks("2026-12-25", "2027-01-24", MOBILE_PLOT_WIDTH).map((tick) => tick.label), ["Dec 25", "5", "10", "Jan 24"]);
+});
+
+test("on a phone plot a December and a February period starting on day 1 keep their labels apart", () => {
+  assert.deepEqual(cashFlowAxisTicks("2026-12-01", "2026-12-31", MOBILE_PLOT_WIDTH).map((tick) => tick.label), ["Dec 1", "10", "15", "20", "Dec 31"]);
+  assert.deepEqual(cashFlowAxisTicks("2027-02-01", "2027-02-28", MOBILE_PLOT_WIDTH).map((tick) => tick.label), ["Feb 1", "10", "15", "Feb 28"]);
 });

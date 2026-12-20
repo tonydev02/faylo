@@ -123,7 +123,7 @@ export function CashFlowCard({
         <MonthTotal color="var(--color-peach)" divided label="Expenses" total={series.expense} />
       </dl>
       <div className="min-w-0">
-        <CashFlowChart axisTicks={series.axisTicks} days={series.days} periodDays={series.periodDays} periodName={name} todayIndex={todayIndex >= 0 ? todayIndex : null} />
+        <CashFlowChart days={series.days} periodDays={series.periodDays} periodEndOn={period.endOn} periodName={name} periodStartOn={period.startOn} todayIndex={todayIndex >= 0 ? todayIndex : null} />
       </div>
       {series.income.unresolvedCount + series.expense.unresolvedCount > 0 && <ChartKey />}
       <details className="text-[12px] leading-5 text-muted">

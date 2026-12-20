@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { Amount, useAmountsHidden } from "@/components/dashboard/amount-visibility";
 import { formatMoney } from "@/lib/accounts/money";
-import { dayUnresolvedNote, runningIncompleteNote, type CashFlowAxisTick, type CashFlowDay, type CashFlowSeriesValue } from "@/lib/dashboard/cash-flow";
+import { cashFlowAxisTicks, dayUnresolvedNote, runningIncompleteNote, type CashFlowDay, type CashFlowSeriesValue } from "@/lib/dashboard/cash-flow";
 import { formatShortDate } from "@/lib/dashboard/period-label";
 
 // Daily running income and expenses for the Cash flow card. The SVG is decorative; the focusable group carries the
@@ -51,12 +51,13 @@ export type CashFlowChartProps = {
   // Reported days (the running totals); the axis below runs over every day of the period.
   days: CashFlowDay[];
   periodDays: number;
-  axisTicks: CashFlowAxisTick[];
+  periodStartOn: string;
+  periodEndOn: string;
   todayIndex: number | null;
   periodName: string;
 };
 
-export function CashFlowChart({ axisTicks, days, periodDays, todayIndex, periodName }: CashFlowChartProps) {
+export function CashFlowChart({ days, periodDays, periodEndOn, periodStartOn, todayIndex, periodName }: CashFlowChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(DEFAULT_WIDTH);
   const [active, setActive] = useState<number | null>(null);
@@ -85,6 +86,8 @@ export function CashFlowChart({ axisTicks, days, periodDays, todayIndex, periodN
   const plotRight = Math.max(plotLeft + 40, width - MARGIN.right);
   const plotTop = MARGIN.top;
   const plotBottom = HEIGHT - MARGIN.bottom;
+  // Labels are fitted to the width the plot actually renders at, so a phone never gets the desktop label set.
+  const axisTicks = cashFlowAxisTicks(periodStartOn, periodEndOn, plotRight - plotLeft);
   const largest = Math.max(0, ...days.flatMap((day) => [Number(day.income.runningJpy ?? 0), Number(day.expense.runningJpy ?? 0)]));
   const step = niceStep(largest / 4);
   const ceiling = step * 4;
