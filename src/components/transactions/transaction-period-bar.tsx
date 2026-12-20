@@ -14,6 +14,8 @@ type TransactionPeriodBarProps = {
   currentPeriodKey: string | null;
   // The filters other than the period, kept when the picker submits.
   hiddenFields: Record<string, string>;
+  // The option shown when no period is selected: "All dates" without a range, "Custom dates" with one.
+  emptyLabel: string;
   // Period totals for the selected period; null when no period is selected or the totals could not be loaded.
   summary: MonthlyCashFlowSummary | null;
   totalsUnavailable: boolean;
@@ -26,7 +28,7 @@ function figure(amount: string | null, signed = false): string {
   return signed && !amount.startsWith("-") ? `+${formatted}` : formatted;
 }
 
-export function TransactionPeriodBar({ periods, selected, currentPeriodKey, hiddenFields, summary, totalsUnavailable, periodLabelText }: TransactionPeriodBarProps) {
+export function TransactionPeriodBar({ periods, selected, currentPeriodKey, emptyLabel, hiddenFields, summary, totalsUnavailable, periodLabelText }: TransactionPeriodBarProps) {
   // periods[0] is the current period; it anchors the options when no period is selected (a custom range).
   const anchor = selected ?? periods[0] ?? null;
   const options = anchor !== null && currentPeriodKey !== null ? periodOptions(periods, anchor, currentPeriodKey) : [];
@@ -36,7 +38,7 @@ export function TransactionPeriodBar({ periods, selected, currentPeriodKey, hidd
       {options.length > 0 && (
         <MonthSelect
           action="/transactions"
-          emptyOption="Custom dates"
+          emptyOption={emptyLabel}
           hiddenFields={hiddenFields}
           id="transaction-period"
           ignoreDraft

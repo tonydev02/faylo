@@ -514,6 +514,7 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
         <>
           <TransactionPeriodBar
             currentPeriodKey={currentPeriod?.periodKey ?? null}
+            emptyLabel={parsedFilters.occurredFrom || parsedFilters.occurredThrough ? "Custom dates" : "All dates"}
             hiddenFields={periodPickerHiddenFields(parsedFilters)}
             periodLabelText={selectedPeriod !== null && currentPeriod !== null ? periodLabel(selectedPeriod, currentPeriod.periodKey) : null}
             periods={periods}
