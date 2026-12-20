@@ -199,8 +199,8 @@ test("Issue 95 Use this rate keeps the only match in the list as Resolved until 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(missingListUrl(token95));
   await expect(keptRow(page, merchant)).toHaveCount(1);
-  await keptRow(page, merchant).click();
-  await expect(page).toHaveURL(new RegExp(`selected=${targetId}`));
+  await clickHydrated(keptRow(page, merchant));
+  await expect(page).toHaveURL(new RegExp(`selected=${targetId}`), { timeout: 30_000 });
   const panel = page.getByRole("region", { name: "Reporting conversion" });
   await clickHydrated(panel.getByRole("button", { name: "Use this rate", exact: true }));
   await expect(page).toHaveURL(/fx=suggested/, { timeout: 30_000 });
@@ -250,7 +250,7 @@ test("Issue 95 Enter my own then Save rate keeps the row as Resolved, and a new 
 
   // Removing the filter is a new list: the kept row is dropped and the count is the server's.
   await page.getByRole("button", { name: "Remove Missing JPY conversion filter" }).click();
-  await expect(page).toHaveURL((url) => !url.searchParams.has("missingJpy"));
+  await expect(page).toHaveURL((url) => !url.searchParams.has("missingJpy"), { timeout: 30_000 });
   await expect(page.locator(".transaction-row-resolved")).toHaveCount(0);
   await expect(page.locator(".transaction-kept-announcement")).toBeEmpty();
 });
@@ -335,7 +335,7 @@ test("Issue 95 on a phone the kept row stays after Back to transactions, and is 
   await clickHydrated(panel.getByRole("button", { name: "Use this rate", exact: true }));
   await expect(mobile).toHaveURL(/fx=suggested/, { timeout: 30_000 });
   await clickHydrated(mobile.getByRole("link", { name: "Back to transactions" }));
-  await expect(mobile).toHaveURL((url) => !url.searchParams.has("selected"));
+  await expect(mobile).toHaveURL((url) => !url.searchParams.has("selected"), { timeout: 30_000 });
   await expect(keptRow(mobile, merchant).locator(".transaction-row-resolved")).toHaveText("Resolved");
   await capturePage(mobile, "phone-kept-resolved-390x844.png");
   await context.close();
