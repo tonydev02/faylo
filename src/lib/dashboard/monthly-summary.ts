@@ -1,6 +1,6 @@
 import { percentOf } from "../percent.ts";
 import { subtractMoney } from "./presentation.ts";
-import { CALENDAR_DATE_PATTERN, MONTH_START_PATTERN } from "../validation-patterns.ts";
+import { MONTH_START_PATTERN } from "../validation-patterns.ts";
 
 // Pure Monthly summary calculation over the JPY totals of posted income and expense transactions for one month.
 // The totals come from monthly_dashboard_totals (stored per-transaction JPY snapshots). Like Tracked assets, a
@@ -34,8 +34,6 @@ export type MonthlyCashFlowSummary = {
 };
 
 export type UnresolvedRow = { kind: string; currencyCode: string | null; resolved: boolean; occurredAt: string };
-
-const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 
 function figureFor(totals: MonthlyKindJpyTotals): MonthlyFigure {
   if (totals.unresolvedCount > 0) return { amount: totals.resolvedJpyTotal, complete: false };
@@ -116,25 +114,4 @@ export function monthEndDate(monthStart: string): string {
   const { year, monthIndex } = parseMonthStart(monthStart);
   const day = String(lastDayOfMonth(year, monthIndex)).padStart(2, "0");
   return `${monthStart.slice(0, 7)}-${day}`;
-}
-
-export function monthDateRange(monthStart: string, today: string): string {
-  const { monthIndex, year } = parseMonthStart(monthStart);
-  if (!CALENDAR_DATE_PATTERN.test(today)) throw new Error("Today must be a calendar date.");
-  const isCurrentMonth = today.slice(0, 7) === monthStart.slice(0, 7);
-  const endDay = isCurrentMonth ? Number(today.slice(8, 10)) : lastDayOfMonth(year, monthIndex);
-  return `${SHORT_MONTHS[monthIndex]} 1–${endDay}`;
-}
-
-// Month starts for the month picker: the twelve months up to the current month, plus the selected month when older.
-export function monthOptions(currentMonthStart: string, selectedMonthStart: string, count = 12): string[] {
-  const { year, monthIndex } = parseMonthStart(currentMonthStart);
-  parseMonthStart(selectedMonthStart);
-  const options: string[] = [];
-  for (let offset = 0; offset < count; offset += 1) {
-    const date = new Date(Date.UTC(year, monthIndex - offset, 1));
-    options.push(`${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-01`);
-  }
-  if (!options.includes(selectedMonthStart)) options.push(selectedMonthStart);
-  return options.sort().reverse();
 }

@@ -3,7 +3,7 @@ import { formatMoney } from "@/lib/accounts/money";
 import { Amount } from "@/components/dashboard/amount-visibility";
 import { budgetShareText, buildBudgetRanking, type BudgetRankItem } from "@/lib/dashboard/month-cards";
 import type { MonthlyCategorySpending } from "@/lib/dashboard/repository";
-import { CARD, EMPTY_BOX, LINK_ACTION, TITLE, monthTag, percentTextTone, percentTone } from "@/components/dashboard/card-chrome";
+import { CARD, EMPTY_BOX, LINK_ACTION, TITLE, percentTextTone, percentTone } from "@/components/dashboard/card-chrome";
 import { BudgetBar } from "@/components/dashboard/budget-bar";
 
 function money(amount: string): string {
@@ -62,24 +62,21 @@ function BudgetLine({ item }: { item: BudgetRankItem }) {
 
 export function BudgetProgressCard({
   categoryRows,
-  monthStart,
+  periodKey,
 }: {
   categoryRows: MonthlyCategorySpending[] | null;
-  monthStart: string;
+  periodKey: string | null;
 }) {
   const ranking = categoryRows === null ? null : buildBudgetRanking(categoryRows);
-  const budgetsHref = `/categories?month=${monthStart.slice(0, 7)}`;
+  const budgetsHref = periodKey === null ? "/categories" : `/categories?month=${periodKey.slice(0, 7)}`;
   return (
     <section aria-labelledby="budget-progress-title" className={CARD}>
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <h2 className={TITLE} id="budget-progress-title">Budget progress</h2>
-        <p className="text-[13px] text-muted">{monthTag(monthStart)}</p>
-      </div>
+      <h2 className={TITLE} id="budget-progress-title">Budget progress</h2>
       {ranking === null ? (
         <p className="account-form-message mt-5" role="alert">Budget progress is unavailable. Check the dashboard reporting migration.</p>
       ) : ranking.budgetedCount === 0 ? (
         <div className={`mt-4 ${EMPTY_BOX}`}>
-          No budgets set for this month. <Link className="font-medium text-mint underline underline-offset-4" href={budgetsHref}>Set a budget</Link>
+          No budgets set for this period. <Link className="font-medium text-mint underline underline-offset-4" href={budgetsHref}>Set a budget</Link>
         </div>
       ) : (
         <>

@@ -3,6 +3,7 @@ import { signOut } from "@/lib/auth/actions";
 import { PaymentMethodManager } from "@/components/transactions/setup-manager";
 import { AppShell } from "@/components/app-shell";
 import { SettingsDraftGuard } from "@/components/settings/settings-draft-guard";
+import { ReportingPeriodForm } from "@/components/settings/reporting-period-form";
 import type { TrackedAccount } from "@/lib/accounts/repository";
 import type { TransactionPaymentMethod } from "@/lib/transactions/repository";
 
@@ -11,10 +12,14 @@ type SettingsContentProps = {
   email: string | null;
   paymentMethods: TransactionPaymentMethod[] | null;
   notice: "methodCreated" | "methodSaved" | "methodArchived" | null;
+  // The saved reporting period start day (#101); null when it could not be read.
+  periodSaved: boolean;
+  periodStartDay: number | null;
+  periodToday: string;
   timezone: string;
 };
 
-export function SettingsContent({ accounts, email, paymentMethods, notice, timezone }: SettingsContentProps) {
+export function SettingsContent({ accounts, email, paymentMethods, notice, periodSaved, periodStartDay, periodToday, timezone }: SettingsContentProps) {
   return (
     <div className="settings-page">
       <header className="settings-page-header">
@@ -38,6 +43,14 @@ export function SettingsContent({ accounts, email, paymentMethods, notice, timez
           <div><dt>Reporting currency</dt><dd>JPY</dd></div>
           <div><dt>Time zone</dt><dd>{timezone}</dd></div>
         </dl>
+        <div className="reporting-period">
+          <h3>Reporting period</h3>
+          <p>Each period runs from one paycheck to the next. Transactions keep their real dates.</p>
+          {periodSaved && <p className="settings-notice" role="status">Reporting period saved. Every period now follows the new start day.</p>}
+          {periodStartDay === null
+            ? <p className="settings-error" role="alert">Reporting period settings are unavailable. Try again later.</p>
+            : <ReportingPeriodForm key={periodStartDay} savedStartDay={periodStartDay} today={periodToday} />}
+        </div>
       </section>
 
       <section aria-labelledby="settings-transactions-title" className="settings-section" id="transactions">
@@ -71,11 +84,11 @@ export function SettingsContent({ accounts, email, paymentMethods, notice, timez
   );
 }
 
-export function SettingsWorkspace({ accounts, email, paymentMethods, notice, timezone, resetDraftKey }: SettingsContentProps & { resetDraftKey: string | null }) {
+export function SettingsWorkspace({ accounts, email, paymentMethods, notice, periodSaved, periodStartDay, periodToday, timezone, resetDraftKey }: SettingsContentProps & { resetDraftKey: string | null }) {
   return (
     <AppShell activeSection="settings">
       <SettingsDraftGuard resetDraftKey={resetDraftKey}>
-        <SettingsContent accounts={accounts} email={email} notice={notice} paymentMethods={paymentMethods} timezone={timezone} />
+        <SettingsContent accounts={accounts} email={email} notice={notice} paymentMethods={paymentMethods} periodSaved={periodSaved} periodStartDay={periodStartDay} periodToday={periodToday} timezone={timezone} />
       </SettingsDraftGuard>
     </AppShell>
   );

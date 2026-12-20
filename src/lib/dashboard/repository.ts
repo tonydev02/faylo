@@ -3,6 +3,7 @@ import "server-only";
 import { createSupabaseServerClient } from "@/lib/auth/server";
 import type { DailyCashFlowRow } from "@/lib/dashboard/cash-flow";
 import { unresolvedCurrencyCodes, type UnresolvedRow } from "@/lib/dashboard/monthly-summary";
+import { DEFAULT_PERIOD_START_DAY, PERIOD_START_DAY_MAX, PERIOD_START_DAY_MIN, type ReportingPeriod } from "@/lib/dashboard/reporting-period";
 import { listTransactions } from "@/lib/transactions/repository";
 import { CALENDAR_DATE_PATTERN, MONTH_START_PATTERN } from "@/lib/validation-patterns";
 
@@ -181,11 +182,11 @@ export async function listMonthlyCategorySpending(
   }
 }
 
-function parseDailyCashFlow(value: unknown, monthStart: string): DailyCashFlowRow | null {
+function parseDailyCashFlow(value: unknown, period: ReportingPeriod): DailyCashFlowRow | null {
   if (!isObject(value)) return null;
   const row = value;
   if (typeof row.occurred_on !== "string" || !CALENDAR_DATE_PATTERN.test(row.occurred_on)
-    || !row.occurred_on.startsWith(`${monthStart.slice(0, 7)}-`)
+    || row.occurred_on < period.startOn || row.occurred_on > period.endOn
     || typeof row.transaction_kind !== "string" || !Object.hasOwn(TRANSACTION_KINDS, row.transaction_kind)
     || (row.resolved_total_jpy !== null && (typeof row.resolved_total_jpy !== "string" || !INTEGER_PATTERN.test(row.resolved_total_jpy)))) return null;
 
@@ -203,16 +204,61 @@ function parseDailyCashFlow(value: unknown, monthStart: string): DailyCashFlowRo
   };
 }
 
-export async function listMonthlyDailyCashFlow(
+function parseReportingPeriod(value: unknown): ReportingPeriod | null {
+  if (!isObject(value)) return null;
+  const row = value;
+  if (typeof row.period_key !== "string" || !isMonthStart(row.period_key)
+    || typeof row.start_on !== "string" || !CALENDAR_DATE_PATTERN.test(row.start_on)
+    || typeof row.end_on !== "string" || !CALENDAR_DATE_PATTERN.test(row.end_on)
+    || row.end_on < row.start_on) return null;
+  return { periodKey: row.period_key, startOn: row.start_on, endOn: row.end_on };
+}
+
+// The owner's most recent reporting periods, newest first and ending with the current period (#101).
+export async function listReportingPeriods(
   ownerId: string,
-  monthStart: string,
-): Promise<DashboardServiceResult<DailyCashFlowRow[]>> {
-  if (!UUID_PATTERN.test(ownerId) || !isMonthStart(monthStart)) return { ok: false, kind: "rejected" };
+  count = 12,
+): Promise<DashboardServiceResult<ReportingPeriod[]>> {
+  if (!UUID_PATTERN.test(ownerId) || !Number.isInteger(count) || count < 1 || count > 24) return { ok: false, kind: "rejected" };
   try {
     const supabase = await createSupabaseServerClient();
-    const { data, error } = await supabase.rpc("monthly_daily_cash_flow", { p_month_start: monthStart });
+    const { data, error } = await supabase.rpc("reporting_periods", { p_count: count });
+    if (error || !Array.isArray(data) || data.length === 0) return { ok: false, kind: "unavailable" };
+    const periods = data.map(parseReportingPeriod);
+    if (periods.some((period) => period === null)) return { ok: false, kind: "unavailable" };
+    return { ok: true, value: periods as ReportingPeriod[] };
+  } catch {
+    return { ok: false, kind: "unavailable" };
+  }
+}
+
+// One period by key, for a month picked from outside the recent list (#101).
+export async function getReportingPeriod(
+  ownerId: string,
+  periodKey: string,
+): Promise<DashboardServiceResult<ReportingPeriod>> {
+  if (!UUID_PATTERN.test(ownerId) || !isMonthStart(periodKey)) return { ok: false, kind: "rejected" };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc("reporting_period", { p_period_key: periodKey });
+    const period = Array.isArray(data) && data.length === 1 ? parseReportingPeriod(data[0]) : null;
+    if (error || period === null) return { ok: false, kind: "unavailable" };
+    return { ok: true, value: period };
+  } catch {
+    return { ok: false, kind: "unavailable" };
+  }
+}
+
+export async function listMonthlyDailyCashFlow(
+  ownerId: string,
+  period: ReportingPeriod,
+): Promise<DashboardServiceResult<DailyCashFlowRow[]>> {
+  if (!UUID_PATTERN.test(ownerId) || !isMonthStart(period.periodKey)) return { ok: false, kind: "rejected" };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc("monthly_daily_cash_flow", { p_month_start: period.periodKey });
     if (error || !Array.isArray(data)) return { ok: false, kind: "unavailable" };
-    const rows = data.map((item) => parseDailyCashFlow(item, monthStart));
+    const rows = data.map((item) => parseDailyCashFlow(item, period));
     if (rows.some((row) => row === null)) return { ok: false, kind: "unavailable" };
     return { ok: true, value: rows as DailyCashFlowRow[] };
   } catch {
@@ -272,16 +318,15 @@ export async function removeCategoryBudget(
 // Pages through the transaction history for the month; the counts that drive the figures come from monthly_dashboard_totals.
 export async function listUnresolvedMonthlyCurrencies(
   ownerId: string,
-  monthStart: string,
-  monthEnd: string,
+  period: ReportingPeriod,
 ): Promise<DashboardServiceResult<string[]>> {
-  if (!UUID_PATTERN.test(ownerId) || !isMonthStart(monthStart)) return { ok: false, kind: "rejected" };
+  if (!UUID_PATTERN.test(ownerId) || !isMonthStart(period.periodKey)) return { ok: false, kind: "rejected" };
   // Same economic cutoff as the totals: transactions whose occurred time is after now are pending and excluded.
   const asOf = new Date().toISOString();
   const rows: UnresolvedRow[] = [];
   const maxPages = 20;
   for (let page = 1; page <= maxPages; page += 1) {
-    const result = await listTransactions(ownerId, { search: "", kind: "all", status: "posted", occurredFrom: monthStart, occurredThrough: monthEnd, missingJpyConversion: false }, page);
+    const result = await listTransactions(ownerId, { search: "", kind: "all", status: "posted", occurredFrom: period.startOn, occurredThrough: period.endOn, missingJpyConversion: false }, page);
     if (!result.ok) return { ok: false, kind: "unavailable" };
     for (const record of result.value.rows) {
       rows.push({
@@ -294,4 +339,37 @@ export async function listUnresolvedMonthlyCurrencies(
     if (!result.value.hasMore) return { ok: true, value: unresolvedCurrencyCodes(rows, asOf) };
   }
   return { ok: false, kind: "unavailable" };
+}
+
+// The owner's reporting period start day (#101). A missing preference row means the default day.
+export async function getReportingPeriodStartDay(ownerId: string): Promise<DashboardServiceResult<number>> {
+  if (!UUID_PATTERN.test(ownerId)) return { ok: false, kind: "rejected" };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.from("user_preferences").select("period_start_day").eq("user_id", ownerId).maybeSingle();
+    if (error) return { ok: false, kind: "unavailable" };
+    const day = data === null ? DEFAULT_PERIOD_START_DAY : data.period_start_day;
+    if (typeof day !== "number" || !Number.isSafeInteger(day) || day < PERIOD_START_DAY_MIN || day > PERIOD_START_DAY_MAX) {
+      return { ok: false, kind: "unavailable" };
+    }
+    return { ok: true, value: day };
+  } catch {
+    return { ok: false, kind: "unavailable" };
+  }
+}
+
+// Saves the start day through the owner's own preference row (RLS and the column check constraint apply).
+export async function saveReportingPeriodStartDay(ownerId: string, day: number): Promise<DashboardServiceResult<null>> {
+  if (!UUID_PATTERN.test(ownerId) || !Number.isSafeInteger(day) || day < PERIOD_START_DAY_MIN || day > PERIOD_START_DAY_MAX) {
+    return { ok: false, kind: "rejected", field: "periodStartDay" };
+  }
+  try {
+    const supabase = await createSupabaseServerClient();
+    // Owner-checked upsert in the database: creates the preference row for an owner who has none yet.
+    const { data, error } = await supabase.rpc("save_reporting_period_start_day", { p_user_id: ownerId, p_period_start_day: day });
+    if (error || data !== day) return { ok: false, kind: "unavailable" };
+    return { ok: true, value: null };
+  } catch {
+    return { ok: false, kind: "unavailable" };
+  }
 }
