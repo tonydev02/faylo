@@ -5,6 +5,9 @@ import { dateInTokyo } from "@/lib/accounts/validation";
 import { supportedCurrencies } from "@/lib/accounts/money";
 import { requireOwner } from "@/lib/auth/server";
 
+// Owner-gated: never prerender (see accounts/page.tsx).
+export const dynamic = "force-dynamic";
+
 export default async function NewAccountPage() {
   await requireOwner();
 
