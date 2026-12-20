@@ -49,7 +49,8 @@ jobs:
         with:
           version: 2.122.1
       - name: Start local Supabase
-        run: supabase start
+        # Excludes services no test or app code uses; see docs/database.md for the list.
+        run: supabase start -x realtime,storage-api,imgproxy,studio,edge-runtime,logflare,vector,supavisor,mailpit,postgres-meta
       - name: Apply migrations to a clean local database
         run: supabase db reset --local
       - name: Verify historical FX migration upgrade
@@ -58,7 +59,7 @@ jobs:
         run: npm run test:db
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
-      - name: Run authenticated browser smoke test
+      - name: Run browser suite
         run: npm run test:browser
       - name: Stop local Supabase
         if: always()
