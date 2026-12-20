@@ -23,21 +23,6 @@ const testRuns = suppliedArguments.length > 0
       .sort()
       .map((name) => [`tests/browser/${name}`]);
 
-// These specs point the app at the transaction failure proxy. NEXT_PUBLIC_SUPABASE_URL is inlined at build time,
-// so they need their own production build; every other spec shares the normal one.
-const PROXY_SPECS = ["issue-40-transaction-error.spec.mjs", "issue-88-missing-jpy-conversion.spec.mjs"];
-const PROXY_SUPABASE_URL = "http://127.0.0.1:55321";
-// FAYLO_BROWSER_DEV=1 keeps the older `next dev` server for local debugging and skips these builds.
-const useDevServer = process.env.FAYLO_BROWSER_DEV === "1";
-const builtDistDirs = new Set();
-
-function buildAppOnce(distDir, env) {
-  if (useDevServer || builtDistDirs.has(distDir)) return;
-  builtDistDirs.add(distDir);
-  const result = run("npx", ["next", "build"], { env, stdio: "inherit" });
-  if (result.status !== 0) throw new Error(`Browser suite build failed for ${distDir}.`);
-}
-
 for (const testArguments of testRuns) {
   const testOwnerId = process.env.FAYLO_BROWSER_TEST_OWNER_ID ?? randomUUID();
   const testEmail = process.env.FAYLO_BROWSER_TEST_EMAIL ?? `issue6-browser-${testOwnerId}@local.test`;
@@ -57,7 +42,8 @@ for (const testArguments of testRuns) {
     // Browser tests must not depend on live exchange rates: the Dashboard uses cached rates only.
     FAYLO_FX_PROVIDER_REFRESH: "disabled",
   };
-  const needsTransactionFailureProxy = testArguments.some((argument) => PROXY_SPECS.some((spec) => argument.endsWith(spec)));
+  const needsTransactionFailureProxy = testArguments.some((argument) => argument.endsWith("issue-40-transaction-error.spec.mjs")
+    || argument.endsWith("issue-88-missing-jpy-conversion.spec.mjs"));
   if (needsTransactionFailureProxy) env.FAYLO_BROWSER_PROXY_URL = "http://127.0.0.1:55321";
   else delete env.FAYLO_BROWSER_PROXY_URL;
   if (testArguments.some((argument) => argument.endsWith("issue-88-missing-jpy-conversion.spec.mjs"))) {
@@ -65,22 +51,6 @@ for (const testArguments of testRuns) {
   } else {
     delete env.FAYLO_BROWSER_MISSING_FILTER_ERROR;
   }
-
-  // The production server runs from a build made with the same Supabase URL. The build deliberately gets no
-  // per-spec owner id: it is read at runtime, so one build serves every spec file in its group.
-  const distDir = needsTransactionFailureProxy ? ".next-browser-proxy" : ".next-browser";
-  const appSupabaseUrl = needsTransactionFailureProxy ? PROXY_SUPABASE_URL : parsedUrl.origin;
-  const buildEnv = {
-    ...env,
-    FAYLO_BROWSER_DIST_DIR: distDir,
-    NEXT_PUBLIC_SUPABASE_URL: appSupabaseUrl,
-    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: publishableKey,
-    FAYLO_BROWSER_TEST: "1",
-    SUPABASE_OWNER_USER_ID: "",
-  };
-  buildAppOnce(distDir, buildEnv);
-  if (!useDevServer) env.FAYLO_BROWSER_DIST_DIR = distDir;
-
   const result = run("npx", ["playwright", "test", ...testArguments], { env, stdio: "inherit" });
   if (result.status !== 0) process.exitCode = result.status ?? 1;
 }

@@ -22,12 +22,6 @@ function isServiceRoleKey(value: string): boolean {
   }
 }
 
-// Plain http is accepted only for a loopback URL, and only outside production. The browser test build is a
-// production build (`next start`) served on loopback, so FAYLO_BROWSER_TEST=1 also allows it. Hosted http is still refused.
-function allowsLocalHttp(): boolean {
-  return process.env.NODE_ENV !== "production" || process.env.FAYLO_BROWSER_TEST === "1";
-}
-
 export function getSupabaseEnvironment(): SupabaseEnvironment | null {
   const rawUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
   const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim();
@@ -37,7 +31,7 @@ export function getSupabaseEnvironment(): SupabaseEnvironment | null {
     const url = new URL(rawUrl);
     const isLoopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
     const isSecure = url.protocol === "https:";
-    const isLocalHttp = allowsLocalHttp() && url.protocol === "http:" && isLoopback;
+    const isLocalHttp = process.env.NODE_ENV !== "production" && url.protocol === "http:" && isLoopback;
     if (
       (!isSecure && !isLocalHttp) ||
       url.username ||
@@ -64,7 +58,7 @@ export function getAppOrigin(): string | null {
     const url = new URL(rawUrl);
     const isLoopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
     const isSecure = url.protocol === "https:";
-    const isLocalHttp = allowsLocalHttp() && url.protocol === "http:" && isLoopback;
+    const isLocalHttp = process.env.NODE_ENV !== "production" && url.protocol === "http:" && isLoopback;
     if (
       (!isSecure && !isLocalHttp) ||
       url.username ||

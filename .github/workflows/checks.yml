@@ -49,8 +49,7 @@ jobs:
         with:
           version: 2.122.1
       - name: Start local Supabase
-        # Excludes services no test or app code uses; see docs/database.md for the list.
-        run: supabase start -x realtime,storage-api,imgproxy,studio,edge-runtime,logflare,vector,supavisor,mailpit,postgres-meta
+        run: supabase start
       - name: Apply migrations to a clean local database
         run: supabase db reset --local
       - name: Verify historical FX migration upgrade
