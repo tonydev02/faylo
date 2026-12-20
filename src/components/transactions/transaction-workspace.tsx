@@ -128,6 +128,9 @@ function eventLabel(record: TransactionRecord): string {
   return record.kind === "expense" ? "Expense" : "Income";
 }
 
+// Notices where the rate was not saved are warnings. A saved rate, a lookup-only retry and other notices stay success-toned.
+const NOTHING_SAVED_NOTICES = new Set(["fx-changed", "fx-unconfirmed", "fx-already", "fx-not-applicable", "fx-save-failed"]);
+
 function successMessage(success: string | null): string | null {
   switch (success) {
     case "created": return "Transaction posted. The native amount and economic date are unchanged.";
@@ -214,7 +217,7 @@ function TransactionInspector({
         </Link>
       </header>
 
-      {successMessage(success) && <p className="transaction-success-note" role="status">{successMessage(success)}</p>}
+      {successMessage(success) && <p className={success && NOTHING_SAVED_NOTICES.has(success) ? "transaction-success-note is-warning" : "transaction-success-note"} role="status">{successMessage(success)}</p>}
 
       <div className="transaction-inspector-primary">
         <div className="transaction-inspector-amount-row">

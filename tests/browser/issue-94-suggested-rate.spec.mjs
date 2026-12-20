@@ -283,6 +283,8 @@ test("Issue 94 Use this rate saves exactly the shown rate and rate date, and a d
   await panel.getByRole("button", { name: "Use this rate", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`selected=${targetId}.*fx=suggested|fx=suggested.*selected=${targetId}`));
   await expect(page.getByRole("status")).toContainText("Suggested rate saved as an automatic Frankfurter reporting rate.");
+  // A saved rate keeps the success style.
+  await expect(page.locator(".transaction-success-note")).toHaveClass("transaction-success-note");
   await expect(panel.locator(".reporting-conversion-amount")).toHaveText("¥1,786");
   await expect(panel.locator(".reporting-conversion-line")).toHaveText(`1 EUR = 178.40 JPY · ${formatDate(effectiveOn)} · Frankfurter`);
   const saved = await listSnapshots(request, token, targetId);
@@ -334,6 +336,8 @@ test("Issue 94 a changed provider rate between view and confirm saves nothing an
   await panel.getByRole("button", { name: "Use this rate", exact: true }).click();
   await expect(page).toHaveURL(/fx=changed/);
   await expect(page.getByRole("status")).toContainText("Frankfurter's rate changed before you confirmed, so nothing was saved.");
+  // Issue 95 (owner request): a notice where nothing was saved is a warning, not the success style.
+  await expect(page.locator(".transaction-success-note")).toHaveClass("transaction-success-note is-warning");
   await expect(panel.locator(".reporting-conversion-amount")).toHaveText("¥4,118");
   await expect(panel.locator(".reporting-conversion-line")).toHaveText(`1 GBP = 205.90 JPY · ${formatDate(shiftDate(occurredOn, -1))} · Frankfurter`);
   assert.deepEqual(await listSnapshots(request, token, targetId), [], "a changed rate saves nothing");
@@ -622,6 +626,7 @@ test("Issue 94 a confirm whose re-run fails says nothing was saved, and the desk
   await clickHydrated(panel.getByRole("button", { name: "Use this rate", exact: true }));
   await expect(page).toHaveURL(/fx=unconfirmed/, { timeout: 30_000 });
   await expect(page.getByRole("status")).toContainText("Couldn't confirm the rate with Frankfurter. Nothing was saved.", { timeout: 30_000 });
+  await expect(page.locator(".transaction-success-note")).toHaveClass("transaction-success-note is-warning");
   await expect(panel.locator(".reporting-conversion-lead")).toHaveText("Couldn't reach Frankfurter");
   assert.deepEqual(await listSnapshots(request, token, targetId), [], "a failed re-run saves nothing");
   await capturePage(page, "desktop-unconfirmed-1440x900.png");
@@ -661,6 +666,7 @@ test("Issue 94 a stale confirm after a manual override saves nothing and says a 
   await clickHydrated(panel.getByRole("button", { name: "Use this rate", exact: true }));
   await expect(page).toHaveURL(/fx=already/, { timeout: 30_000 });
   await expect(page.getByRole("status")).toContainText("This transaction already has a rate. Nothing was saved.", { timeout: 30_000 });
+  await expect(page.locator(".transaction-success-note")).toHaveClass("transaction-success-note is-warning");
   const revisions = await listSnapshots(request, token, targetId);
   assert.equal(revisions.length, 1, "the stale confirm adds no revision");
   assert.equal(revisions[0].source_kind, "manual");
