@@ -420,27 +420,18 @@ button:disabled {
   font-size: 11px;
 }
 
-.category-month-picker input {
-  min-height: 44px;
-  min-width: 132px;
-  border: 1px solid #303633;
-  border-radius: 9px;
-  background: #191c1a;
-  padding: 0 9px;
-  color: #edf0ed;
-  color-scheme: dark;
-  font-size: 12px;
+/* The period picker is a select (#103). Every wrapper may shrink so the select truncates before the Payment methods link. */
+.category-month-picker {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
 }
 
-.category-month-picker button {
-  min-height: 44px;
-  border: 1px solid #303633;
-  border-radius: 9px;
-  background: #202421;
-  padding: 0 11px;
-  color: #d5ded8;
-  font-size: 11px;
-  font-weight: 600;
+.category-month-picker form,
+.category-month-picker form > span,
+.category-month-picker select {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .category-payment-method-link {
@@ -1023,25 +1014,14 @@ button:disabled {
   }
 
   .category-list-controls {
+    flex-wrap: wrap;
     gap: 5px;
   }
 
+  /* On a phone the period label gets its own full-width row so it is not truncated (#103). */
   .category-month-picker {
+    flex-basis: 100%;
     gap: 5px;
-  }
-
-  .category-month-picker label {
-    display: none;
-  }
-
-  .category-month-picker input {
-    min-width: 0;
-    width: 148px;
-    padding: 0 7px;
-  }
-
-  .category-month-picker button {
-    padding: 0 9px;
   }
 
   .category-payment-method-link {

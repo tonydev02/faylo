@@ -41,7 +41,7 @@ export function AddBudgetForm({
     ? categoryId
     : availableCategories[0]?.id ?? "";
   if (categories.length === 0) return <p className="text-[13px] leading-5 text-muted">Create an active expense category before setting a budget.</p>;
-  if (availableCategories.length === 0) return <p className="text-[13px] leading-5 text-muted">Every active expense category already has a budget for this month.</p>;
+  if (availableCategories.length === 0) return <p className="text-[13px] leading-5 text-muted">Every active expense category already has a budget for this period.</p>;
 
   return (
     <form action={formAction} className="mt-4 grid gap-3 rounded-2xl border border-border bg-canvas/45 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(130px,0.7fr)_auto] sm:items-end" data-draft-guard="true" data-draft-submit="true" ref={formRef}>

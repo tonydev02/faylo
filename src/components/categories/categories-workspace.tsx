@@ -2,10 +2,13 @@ import Link from "next/link";
 import { AppShell, Icon } from "@/components/app-shell";
 import { MasterDetailFrame } from "@/components/master-detail-frame";
 import { AddBudgetForm, BudgetEditor } from "@/components/dashboard/budget-forms";
+import { MonthSelect } from "@/components/dashboard/month-select";
 import { CategoryCreateForm, CategoryRow } from "@/components/transactions/category-management-forms";
 import { formatMoney } from "@/lib/accounts/money";
-import { calculateBudgetProgress, monthLabel, sumByCurrency, type BudgetProgress, type CurrencyAmount } from "@/lib/dashboard/presentation";
+import { periodLabel, periodOptions } from "@/lib/dashboard/period-label";
+import { calculateBudgetProgress, sumByCurrency, type BudgetProgress, type CurrencyAmount } from "@/lib/dashboard/presentation";
 import type { MonthlyCategorySpending, MonthlyDashboardTotal } from "@/lib/dashboard/repository";
+import type { ReportingPeriod } from "@/lib/dashboard/reporting-period";
 import { categoryPath } from "@/lib/transactions/presentation";
 import type { TransactionCategory } from "@/lib/transactions/repository";
 
@@ -15,8 +18,11 @@ type CategoriesWorkspaceProps = {
   categories: TransactionCategory[] | null;
   categoryRows: MonthlyCategorySpending[] | null;
   monthlyTotals: MonthlyDashboardTotal[] | null;
-  monthStart: string;
-  currentMonthStart: string;
+  // The reporting period being viewed (#103). Null only when the owner's periods are unavailable.
+  period: ReportingPeriod | null;
+  // The owner's recent periods and the current one, for the period picker and the "so far" label.
+  periods: ReportingPeriod[];
+  currentPeriodKey: string | null;
   selectedId: string | null;
   creating: boolean;
   notice: "categoryCreated" | "categorySaved" | "categoryArchived" | null;
@@ -28,6 +34,7 @@ const NOTICE_TEXT = {
   categoryArchived: "Category archived. Existing transactions keep their history.",
 } as const;
 
+// The month parameter is the period key's YYYY-MM, so a period of any start day round-trips through the URL.
 function categoriesHref(monthStart: string, selectedId?: string | null, creating = false): string {
   const query = new URLSearchParams({ month: monthStart.slice(0, 7) });
   if (selectedId) query.set("selected", selectedId);
@@ -97,7 +104,7 @@ function DirectBudgetSummary({ rows }: { rows: CategorySummary[] | null }) {
       <p className="category-summary-label">Direct-category budgets</p>
       <p className="category-summary-value">{budgetRows.length === 0 ? "No budget set" : formatMoney(budgetLimit, "JPY")}</p>
       {progress === null ? (
-        <p className="category-summary-note">No expense budgets for this month.</p>
+        <p className="category-summary-note">No expense budgets for this period.</p>
       ) : progress.status === "incomplete" ? (
         <p className="category-summary-note category-budget-summary-warning">
           {progress.resolvedJpyTotal !== null ? `At least ${formatMoney(progress.resolvedJpyTotal, "JPY")} resolved · ` : ""}
@@ -115,7 +122,7 @@ function DirectBudgetSummary({ rows }: { rows: CategorySummary[] | null }) {
           {progress.status === "complete" && <div aria-label="Direct-category budget progress" aria-valuemax={100} aria-valuemin={0} aria-valuenow={progress.fillPercent} className="category-budget-summary-progress" role="progressbar"><span style={{ width: `${progress.fillPercent}%` }} /></div>}
         </>
       ) : (
-        <p className="category-summary-note">No expense budgets for this month.</p>
+        <p className="category-summary-note">No expense budgets for this period.</p>
       )}
     </div>
   );
@@ -147,13 +154,20 @@ function ExpenseSummary({ totals }: { totals: MonthlyDashboardTotal[] | null }) 
   );
 }
 
-function CategoryMonthPicker({ monthStart, currentMonthStart }: { monthStart: string; currentMonthStart: string }) {
+// The same period picker as the Dashboard (#99 decision 3): a month input cannot show a period's range.
+function CategoryPeriodPicker({ period, periods, currentPeriodKey }: { period: ReportingPeriod; periods: ReportingPeriod[]; currentPeriodKey: string }) {
   return (
-    <form action="/categories" className="category-month-picker" data-draft-guard="true" data-draft-ignore="true" method="get">
-      <label htmlFor="category-month">Month</label>
-      <input id="category-month" max={currentMonthStart.slice(0, 7)} name="month" type="month" defaultValue={monthStart.slice(0, 7)} />
-      <button type="submit">Go</button>
-    </form>
+    <div className="category-month-picker">
+      <MonthSelect
+        action="/categories"
+        id="category-period"
+        ignoreDraft
+        label="Reporting period"
+        resetOnCancel
+        options={periodOptions(periods, period, currentPeriodKey)}
+        value={period.periodKey.slice(0, 7)}
+      />
+    </div>
   );
 }
 
@@ -251,13 +265,15 @@ function BudgetDetail({
   spending,
   rowsAvailable,
   monthStart,
+  periodText,
 }: {
   category: TransactionCategory;
   spending: CategorySummary | undefined;
   rowsAvailable: boolean;
   monthStart: string;
+  periodText: string;
 }) {
-  const period = <p className="category-budget-period">Reporting month · {monthLabel(monthStart)}</p>;
+  const period = <p className="category-budget-period">Reporting period · {periodText}</p>;
   if (category.kind === "income") {
     return (
       <section className="category-inspector-budget category-inspector-budget-primary">
@@ -321,6 +337,7 @@ function CategoryInspector({
   spendingById,
   categoryRows,
   monthStart,
+  periodText,
   creating,
   selectionRequested,
   notice,
@@ -330,6 +347,7 @@ function CategoryInspector({
   spendingById: Map<string, CategorySummary>;
   categoryRows: MonthlyCategorySpending[] | null;
   monthStart: string;
+  periodText: string;
   creating: boolean;
   selectionRequested: boolean;
   notice: CategoriesWorkspaceProps["notice"];
@@ -376,7 +394,7 @@ function CategoryInspector({
     <div className="category-inspector-scroll">
       <header className="category-inspector-header"><div><p>{category.kind === "expense" ? "Expense category" : "Income category"}{category.archivedAt ? " · archived" : ""}</p><h2 data-inspector-heading tabIndex={-1}>{category.name}</h2></div><Link aria-label="Close category inspector" className="category-inspector-close" data-confirm-discard="true" href={closeHref} scroll={false}><span aria-hidden="true">×</span></Link></header>
       {status}
-      <BudgetDetail category={category} monthStart={monthStart} rowsAvailable={categoryRows !== null} spending={spendingById.get(category.id)} />
+      <BudgetDetail category={category} monthStart={monthStart} periodText={periodText} rowsAvailable={categoryRows !== null} spending={spendingById.get(category.id)} />
       <details className="category-inspector-section category-settings" key={`${category.id}:${monthStart}`}>
         <summary><span>Category settings</span><span className="category-settings-hint">Rename or archive</span></summary>
         <ul><CategoryRow category={category} key={`${category.id}:${monthStart}`} parentName={parentName} returnTo={returnTo} /></ul>
@@ -391,11 +409,14 @@ function CategoriesList({
   monthlyTotals,
   spendingById,
   monthStart,
-  currentMonthStart,
+  period,
+  periods,
+  periodText,
+  currentPeriodKey,
   selectedId,
   creating,
   notice,
-}: Omit<CategoriesWorkspaceProps, "email"> & { spendingById: Map<string, CategorySummary> }) {
+}: Omit<CategoriesWorkspaceProps, "email"> & { spendingById: Map<string, CategorySummary>; monthStart: string; periodText: string }) {
   const spending = [...spendingById.values()];
   const categoryById = new Map((categories ?? []).map((category) => [category.id, category]));
   const activeInspector = Boolean(selectedId || creating);
@@ -403,11 +424,11 @@ function CategoriesList({
   return (
     <div className="category-list-pane">
       <header className="category-list-header">
-        <div className="category-list-heading-row"><div><p>Monthly workspace</p><h1>Categories</h1></div><Link aria-label="Add category" className="category-add-link" data-confirm-discard="true" href={categoriesHref(monthStart, null, true)} scroll={false}><Icon className="size-4" name="plus" /><span>Add category</span></Link></div>
-        <div className="category-list-controls"><CategoryMonthPicker currentMonthStart={currentMonthStart} monthStart={monthStart} /><Link className="category-payment-method-link" data-confirm-discard="true" href="/settings">Payment methods <Icon className="size-3.5" name="arrow" /></Link></div>
+        <div className="category-list-heading-row"><div><p>Period workspace</p><h1>Categories</h1></div><Link aria-label="Add category" className="category-add-link" data-confirm-discard="true" href={categoriesHref(monthStart, null, true)} scroll={false}><Icon className="size-4" name="plus" /><span>Add category</span></Link></div>
+        <div className="category-list-controls">{period && currentPeriodKey && <CategoryPeriodPicker currentPeriodKey={currentPeriodKey} period={period} periods={periods} />}<Link className="category-payment-method-link" data-confirm-discard="true" href="/settings">Payment methods <Icon className="size-3.5" name="arrow" /></Link></div>
       </header>
       <section aria-label="Monthly expense and budget summary" className="category-summary-grid">
-        <div className="category-summary-month"><span>Reporting month</span><strong>{monthLabel(monthStart)}</strong></div>
+        <div className="category-summary-month"><span>Reporting period</span><strong>{periodText}</strong></div>
         <ExpenseSummary totals={monthlyTotals} />
         <DirectBudgetSummary rows={categoryRows === null ? null : spending} />
       </section>
@@ -433,8 +454,10 @@ function CategoriesList({
 export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
   const category = props.categories?.find((item) => item.id === props.selectedId) ?? null;
   const spendingById = new Map(props.categoryRows === null ? [] : groupCategoryRows(props.categoryRows).map((row) => [row.categoryId, row]));
-  const inspector = <CategoryInspector category={category} categories={props.categories} categoryRows={props.categoryRows} creating={props.creating} monthStart={props.monthStart} notice={props.notice} selectionRequested={Boolean(props.selectedId)} spendingById={spendingById} />;
-  const list = <CategoriesList {...props} spendingById={spendingById} />;
+  const monthStart = props.period?.periodKey ?? "";
+  const periodText = props.period && props.currentPeriodKey ? periodLabel(props.period, props.currentPeriodKey) : "Unavailable";
+  const inspector = <CategoryInspector category={category} categories={props.categories} categoryRows={props.categoryRows} creating={props.creating} monthStart={monthStart} notice={props.notice} periodText={periodText} selectionRequested={Boolean(props.selectedId)} spendingById={spendingById} />;
+  const list = <CategoriesList {...props} monthStart={monthStart} periodText={periodText} spendingById={spendingById} />;
   return (
     <AppShell activeSection="categories">
       <MasterDetailFrame inspector={inspector} inspectorLabel="Category inspector" inspectorOpen={Boolean(props.selectedId || props.creating)} list={list} listLabel="Category list" />

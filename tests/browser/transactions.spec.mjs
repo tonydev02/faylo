@@ -186,14 +186,18 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   const previousMonthDate = new Date(`${categoryMonth}-01T00:00:00.000Z`);
   previousMonthDate.setUTCMonth(previousMonthDate.getUTCMonth() - 1);
   const previousCategoryMonth = previousMonthDate.toISOString().slice(0, 7);
-  const reportingMonthLabel = (month) => new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${month}-01T00:00:00.000Z`));
+  // The Categories period label (#103): a default-day period reads as its month name, the current one "so far".
+  const reportingMonthLabel = (month) => {
+    const name = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" }).format(new Date(`${month}-01T00:00:00.000Z`));
+    const currentMonth = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Tokyo" }).slice(0, 7);
+    return month === currentMonth ? `${name} · so far` : `${name} ${month.slice(0, 4)}`;
+  };
   await page.goto(`/categories?month=${categoryMonth}`);
   const categoryWorkspaceList = page.getByRole("region", { name: "Category list" });
   const categoryInspector = page.getByRole("complementary", { name: "Category inspector" });
   const monthPicker = page.locator(".category-month-picker");
   const visitMonth = async (month) => {
-    await monthPicker.getByLabel("Month").fill(month);
-    await monthPicker.getByRole("button", { name: "Go" }).click();
+    await monthPicker.getByLabel("Reporting period").selectOption(month);
     await expect.poll(() => new URL(page.url()).searchParams.get("month")).toBe(month);
   };
   await expect(categoryWorkspaceList.locator(".category-section h2").nth(0)).toContainText("Expenses");
@@ -203,14 +207,14 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await categoryInspector.getByLabel("Monthly limit · JPY").fill("3500");
   await categoryInspector.getByRole("button", { name: "Add budget" }).click();
   await expect(categoryInspector.getByLabel("Transit monthly limit in JPY")).toHaveValue("3500");
-  await expect(categoryInspector.getByText(`Reporting month · ${reportingMonthLabel(categoryMonth)}`)).toBeVisible();
+  await expect(categoryInspector.getByText(`Reporting period · ${reportingMonthLabel(categoryMonth)}`)).toBeVisible();
 
   await visitMonth(previousCategoryMonth);
   await categoryWorkspaceList.locator(".category-list-row").filter({ hasText: "Food" }).click();
   await categoryInspector.getByLabel("Monthly limit · JPY").fill("4100");
   await categoryInspector.getByRole("button", { name: "Add budget" }).click();
   await expect(categoryInspector.getByLabel("Food monthly limit in JPY")).toHaveValue("4100");
-  await expect(categoryInspector.getByText(`Reporting month · ${reportingMonthLabel(previousCategoryMonth)}`)).toBeVisible();
+  await expect(categoryInspector.getByText(`Reporting period · ${reportingMonthLabel(previousCategoryMonth)}`)).toBeVisible();
   await expect(categoryInspector.getByText("Budget saved.", { exact: true })).toHaveCount(0);
 
   await visitMonth(categoryMonth);
@@ -225,7 +229,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
 
   await categoryWorkspaceList.locator(".category-list-row").filter({ hasText: "Food" }).click();
   await expect(categoryInspector.getByRole("heading", { name: "Food", exact: true }).first()).toBeVisible();
-  await expect(categoryInspector.getByText(`Reporting month · ${reportingMonthLabel(categoryMonth)}`)).toBeVisible();
+  await expect(categoryInspector.getByText(`Reporting period · ${reportingMonthLabel(categoryMonth)}`)).toBeVisible();
   const categorySettings = categoryInspector.locator(".category-settings");
   await expect(categorySettings).not.toHaveAttribute("open", "");
   await expect(categorySettings.locator('input[name="name"]')).toBeHidden();
@@ -267,24 +271,25 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(foodRename).toHaveValue("Food");
 
   await foodRename.fill("Food month draft");
-  await monthPicker.getByLabel("Month").fill(previousCategoryMonth);
   const cancelMonthChange = page.waitForEvent("dialog");
-  const cancelMonthClick = monthPicker.getByRole("button", { name: "Go" }).click();
+  const cancelMonthClick = monthPicker.getByLabel("Reporting period").selectOption(previousCategoryMonth);
   const monthChangeDialog = await cancelMonthChange;
   assert.match(monthChangeDialog.message(), /unsaved changes/);
   await monthChangeDialog.dismiss();
   await cancelMonthClick;
   await expect(foodRename).toHaveValue("Food month draft");
   await expect.poll(() => new URL(page.url()).searchParams.get("month")).toBe(categoryMonth);
+  // A dismissed change resets the picker to the period on screen (form.reset in master-detail-frame), so no restore step.
+  await expect(monthPicker.getByLabel("Reporting period")).toHaveValue(categoryMonth);
 
   const acceptMonthChange = page.waitForEvent("dialog");
-  const acceptMonthClick = monthPicker.getByRole("button", { name: "Go" }).click();
+  const acceptMonthClick = monthPicker.getByLabel("Reporting period").selectOption(previousCategoryMonth);
   (await acceptMonthChange).accept();
   await acceptMonthClick;
   await expect.poll(() => new URL(page.url()).searchParams.get("month")).toBe(previousCategoryMonth);
   await categoryWorkspaceList.locator(".category-list-row").filter({ hasText: "Food" }).click();
   await expect(categoryInspector.getByLabel("Food monthly limit in JPY")).toHaveValue("4100");
-  await expect(categoryInspector.getByText(`Reporting month · ${reportingMonthLabel(previousCategoryMonth)}`)).toBeVisible();
+  await expect(categoryInspector.getByText(`Reporting period · ${reportingMonthLabel(previousCategoryMonth)}`)).toBeVisible();
   await expect(categoryInspector.locator(".category-settings [role='alert']")).toHaveCount(0);
   await categoryInspector.locator(".category-settings summary").click();
   await expect(categoryInspector.getByLabel("Rename Food")).toHaveValue("Food");
@@ -332,17 +337,17 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await currentFoodBudgetInput.fill("2400");
   await categoryInspector.locator('form input[name="monthStart"]').evaluate((input) => { input.value = "2999-01-01"; });
   await categoryInspector.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(categoryInspector.getByText("Budgets are available for the current or a historical month.", { exact: true })).toBeVisible();
+  await expect(categoryInspector.getByText("Budgets are available for the current or a past reporting period.", { exact: true })).toBeVisible();
   await expect(currentFoodBudgetInput).toHaveValue("2400");
   const acceptErrorSwitch = page.waitForEvent("dialog");
   const acceptErrorSwitchClick = categoryWorkspaceList.locator(".category-list-row").filter({ hasText: "Transit" }).click();
   (await acceptErrorSwitch).accept();
   await acceptErrorSwitchClick;
   await expect(categoryInspector.getByRole("button", { name: "Add budget" })).toBeVisible();
-  await expect(categoryInspector.getByText("Budgets are available for the current or a historical month.", { exact: true })).toHaveCount(0);
+  await expect(categoryInspector.getByText("Budgets are available for the current or a past reporting period.", { exact: true })).toHaveCount(0);
   await categoryWorkspaceList.locator(".category-list-row").filter({ hasText: "Food" }).click();
   await expect(categoryInspector.getByLabel("Food monthly limit in JPY")).toHaveValue("2200");
-  await expect(categoryInspector.getByText("Budgets are available for the current or a historical month.", { exact: true })).toHaveCount(0);
+  await expect(categoryInspector.getByText("Budgets are available for the current or a past reporting period.", { exact: true })).toHaveCount(0);
   await categoryInspector.locator('form input[name="monthStart"]').evaluate((input, month) => { input.value = `${month}-01`; }, categoryMonth);
   await currentFoodBudgetInput.fill("2000");
   await categoryInspector.getByRole("button", { name: "Save", exact: true }).click();
@@ -426,7 +431,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await categoryMobile.locator(".category-list-row").filter({ hasText: "Food" }).click();
   const categoryMobileInspector = categoryMobile.getByRole("complementary", { name: "Category inspector" });
   await expect(categoryMobileInspector.getByLabel("Food monthly limit in JPY")).toHaveValue("2000");
-  await expect(categoryMobileInspector.getByText(`Reporting month · ${reportingMonthLabel(categoryMonth)}`)).toBeVisible();
+  await expect(categoryMobileInspector.getByText(`Reporting period · ${reportingMonthLabel(categoryMonth)}`)).toBeVisible();
   const categoryCloseBox = await categoryMobileInspector.getByRole("link", { name: "Close category inspector" }).boundingBox();
   assert.ok(categoryCloseBox && categoryCloseBox.width >= 44 && categoryCloseBox.height >= 44, "mobile category inspector close target must be at least 44×44px");
   await captureIssue36(categoryMobile, "categories-selected-mobile.png", false);

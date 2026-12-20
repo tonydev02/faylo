@@ -77,3 +77,10 @@ export function periodForLocalDate(localDate: string, startDay: number): Reporti
     endOn: addDays(nominalStart(addMonths(periodKey, 1), startDay), -1),
   };
 }
+
+// The listed period whose bounds are exactly the given range, or null. Used by the Transactions period picker to show
+// which period its From/To filter currently is.
+export function matchPeriodToRange(periods: readonly ReportingPeriod[], startOn: string, endOn: string): ReportingPeriod | null {
+  if (!startOn || !endOn) return null;
+  return periods.find((period) => period.startOn === startOn && period.endOn === endOn) ?? null;
+}

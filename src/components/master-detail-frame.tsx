@@ -210,6 +210,8 @@ export function MasterDetailFrame({
     }
     if (!draftDirtyRef.current) return;
     if (!window.confirm("Discard your unsaved changes and continue?")) {
+      // A period picker that the owner refused goes back to the period on screen (#103).
+      if (form.dataset.draftResetOnCancel === "true") form.reset();
       event.preventDefault();
       event.stopPropagation();
       return;

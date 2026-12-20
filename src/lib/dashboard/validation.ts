@@ -27,3 +27,9 @@ export function parseBudgetRemovalInput(input: {
     || Number.isNaN(Date.parse(`${input.monthStart}T00:00:00.000Z`))) return { ok: false, field: "monthStart" };
   return { ok: true, categoryId: input.categoryId, monthStart: input.monthStart };
 }
+
+// A budget can be set for the current reporting period or an earlier one, never a later one (#103). The current key comes
+// from the database (public.reporting_periods), so a start day other than 1 is honoured.
+export function isBudgetablePeriodKey(monthStart: string, currentPeriodKey: string): boolean {
+  return MONTH_START_PATTERN.test(monthStart) && MONTH_START_PATTERN.test(currentPeriodKey) && monthStart <= currentPeriodKey;
+}
