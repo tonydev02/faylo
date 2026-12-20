@@ -234,6 +234,14 @@ export async function retryReportingFxSuggestionAction(formData: FormData): Prom
   redirect(transactionActionHref(stringField(formData, "returnTo"), transactionId, { fx: "retry" }, stringField(formData, "returnScrollTop")));
 }
 
+const CONFIRM_NOTICES = {
+  changed: "changed",
+  unconfirmed: "unconfirmed",
+  already_resolved: "already",
+  not_applicable: "not-applicable",
+  save_failed: "save-failed",
+} as const;
+
 // "Use this rate": saves only the rate and rate date the owner saw. A changed provider rate saves nothing.
 export async function confirmReportingFxSuggestionAction(formData: FormData): Promise<never> {
   const owner = await requireOwner();
@@ -254,8 +262,9 @@ export async function confirmReportingFxSuggestionAction(formData: FormData): Pr
     revalidatePath(`/transactions/${transactionId}`);
     redirect(transactionActionHref(returnTo, transactionId, { fx: "suggested" }, scrollTop));
   }
-  if (outcome === "changed") redirect(transactionActionHref(returnTo, transactionId, { fx: "changed" }, scrollTop));
-  redirect(transactionActionHref(returnTo, transactionId, {}, scrollTop));
+  // Every other outcome saves nothing; the notice says which case it was.
+  const notice = CONFIRM_NOTICES[outcome];
+  redirect(transactionActionHref(returnTo, transactionId, { fx: notice }, scrollTop));
 }
 
 const CATEGORY_RETURN_MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;

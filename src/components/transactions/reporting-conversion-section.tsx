@@ -31,8 +31,18 @@ export async function ReportingConversionSection({ ownerId, lookupRequested, ...
     today: props.today,
   };
   const needsLookup = openNeedsSuggestion(applicability) || (lookupRequested && suggestionApplies(applicability));
-  const suggestion = needsLookup ? await suggestTransactionReportingFx(ownerId, props.transactionId) : null;
-  return <ReportingFxPanel {...props} idempotencyKey={randomUUID()} suggestion={suggestion} />;
+  const suggestion = needsLookup ? await suggestTransactionReportingFx(ownerId, props.transactionId, { fresh: lookupRequested }) : null;
+  // Fresh keys on every server render. The panel is keyed by the stored snapshot, so a saved revision starts a new form.
+  // Confirm and override never share a key: an override after "Use this rate" is a different request.
+  return (
+    <ReportingFxPanel
+      confirmIdempotencyKey={randomUUID()}
+      key={props.snapshot?.id ?? "none"}
+      overrideIdempotencyKey={randomUUID()}
+      suggestion={suggestion}
+      {...props}
+    />
+  );
 }
 
 // Shown while the suggested rate is fetched. It matches the mockup's loading state.

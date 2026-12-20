@@ -80,11 +80,13 @@ function parseCreateMode(value: string): CreateMode | null {
   return CREATE_MODES.includes(value as CreateMode) ? value as CreateMode : null;
 }
 
+const FX_NOTICE_VALUES = ["updated", "retry", "suggested", "changed", "unconfirmed", "already", "not-applicable", "save-failed"];
+
 function parseSuccess(query: SearchParams): string | null {
   const notice = scalar(query, "notice");
   if (["created", "settled", "transferred", "adjusted", "corrected", "voided"].includes(notice)) return notice;
   const fx = scalar(query, "fx");
-  return fx === "updated" || fx === "retry" || fx === "suggested" || fx === "changed" ? `fx-${fx}` : null;
+  return FX_NOTICE_VALUES.includes(fx) ? `fx-${fx}` : null;
 }
 
 function transactionTitle(record: TransactionRecord): string {
@@ -137,6 +139,10 @@ function successMessage(success: string | null): string | null {
     case "fx-retry": return "Historical lookup retried. Nothing was saved; the native amount remains unchanged.";
     case "fx-suggested": return "Suggested rate saved as an automatic Frankfurter reporting rate. The native transaction is unchanged.";
     case "fx-changed": return "Frankfurter's rate changed before you confirmed, so nothing was saved. Review the new suggested rate below.";
+    case "fx-unconfirmed": return "Couldn't confirm the rate with Frankfurter. Nothing was saved.";
+    case "fx-already": return "This transaction already has a rate. Nothing was saved.";
+    case "fx-not-applicable": return "This transaction no longer needs a suggested rate. Nothing was saved.";
+    case "fx-save-failed": return "Couldn't save the rate. Nothing was saved.";
     default: return null;
   }
 }
@@ -325,8 +331,8 @@ function TransactionInspector({
       {record.fundingStatus === "unassigned" && <p className="transaction-semantic-note transaction-settlement-note">Unassigned · no account movement until reconciled.</p>}
 
       {canShowFx && record.amount !== null && record.currencyCode !== null && (
-        <Suspense fallback={<ReportingConversionLoading />}>
-          <ReportingConversionSection amount={record.amount} currencyCode={record.currencyCode} history={record.reportingFxHistory} lookupRequested={success === "fx-retry"} occurredOn={record.occurredOn} ownerId={ownerId} returnTo={transactionHref(filters, page)} snapshot={record.reportingFx} timezone={timezone} today={today} transactionId={record.id} transactionStatus={record.status} />
+        <Suspense fallback={<ReportingConversionLoading />} key={record.id}>
+          <ReportingConversionSection amount={record.amount} currencyCode={record.currencyCode} history={record.reportingFxHistory} lookupRequested={success === "fx-retry" || success === "fx-changed" || success === "fx-unconfirmed"} occurredOn={record.occurredOn} ownerId={ownerId} returnTo={transactionHref(filters, page)} snapshot={record.reportingFx} timezone={timezone} today={today} transactionId={record.id} transactionStatus={record.status} />
         </Suspense>
       )}
 
