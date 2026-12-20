@@ -14,9 +14,9 @@ import { TransactionList, type TransactionListRow } from "@/components/transacti
 import { VoidTransactionForm } from "@/components/transactions/void-transaction-form";
 import { supportedCurrencies, formatMoney } from "@/lib/accounts/money";
 import { periodLabel } from "@/lib/dashboard/period-label";
-import { periodCashFlow } from "@/lib/dashboard/period-totals";
+import { periodCashFlow, periodTotalsFilterNote, transactionPeriodEmptyLabel } from "@/lib/dashboard/period-totals";
 import { getReportingPeriod, listMonthlyDashboardTotals, listReportingPeriods } from "@/lib/dashboard/repository";
-import { matchPeriodToRange, type ReportingPeriod } from "@/lib/dashboard/reporting-period";
+import { matchPeriodToRange } from "@/lib/dashboard/reporting-period";
 import { dateInTimezone, formatRecordingTime, formatSignedAmount, formatTransactionAmount, formatTransactionDate } from "@/lib/transactions/presentation";
 import { tokyoDateToday } from "@/lib/transactions/fx-types";
 import { getUserTimezone, listTransactionSetup, listTransactions, type TransactionFilters, type TransactionRecord, type TransactionSetup } from "@/lib/transactions/repository";
@@ -419,27 +419,32 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
   if (selectedId && !validateTransactionId(selectedId)) notFound();
   if (selectedId && createMode) notFound();
 
-  // Reporting periods (#103): a picked period (?period=YYYY-MM) sets the From/To range to its bounds. Without one, the
-  // period is the listed period that the From/To range matches exactly, if any.
-  const periodsResult = await listReportingPeriods(owner.id, 12);
+  const periodParameter = scalar(query, "period");
+  const pickedKey = PERIOD_KEY_PARAMETER.test(periodParameter) ? `${periodParameter}-01` : null;
+  const today = tokyoDateToday();
+  const needsSetup = createMode !== null || editing;
+  const needsTimezone = needsSetup || selectedId !== null;
+
+  // Phase one: the listed periods, a picked period's bounds and the setup queries run together. A picked period that is
+  // in the future is refused by the database, so it resolves to null here.
+  const [periodsResult, pickedResult, selectedResult, setupResult, timezone] = await Promise.all([
+    listReportingPeriods(owner.id, 12),
+    pickedKey !== null ? getReportingPeriod(owner.id, pickedKey) : Promise.resolve(null),
+    selectedId ? listTransactions(owner.id, EMPTY_FILTERS, 1, selectedId) : Promise.resolve(null),
+    needsSetup ? listTransactionSetup(owner.id) : Promise.resolve(null),
+    needsTimezone ? getUserTimezone(owner.id) : Promise.resolve(null),
+  ]);
   const periods = periodsResult.ok ? periodsResult.value : [];
   const currentPeriod = periods[0] ?? null;
-  const periodParameter = scalar(query, "period");
-  const requestedPeriodKey = PERIOD_KEY_PARAMETER.test(periodParameter) && currentPeriod !== null && `${periodParameter}-01` <= currentPeriod.periodKey
-    ? `${periodParameter}-01`
-    : null;
-  let selectedPeriod: ReportingPeriod | null = null;
-  if (requestedPeriodKey !== null) {
-    selectedPeriod = periods.find((period) => period.periodKey === requestedPeriodKey) ?? null;
-    if (selectedPeriod === null) {
-      const lookup = await getReportingPeriod(owner.id, requestedPeriodKey);
-      selectedPeriod = lookup.ok ? lookup.value : null;
-    }
-  } else {
-    selectedPeriod = matchPeriodToRange(periods, parsedFilters.occurredFrom, parsedFilters.occurredThrough);
-  }
-  const filters: TransactionFilters = requestedPeriodKey !== null && selectedPeriod !== null
-    ? { ...parsedFilters, occurredFrom: selectedPeriod.startOn, occurredThrough: selectedPeriod.endOn }
+  // A picked period (?period=YYYY-MM) sets the From/To range to its bounds. Without one, the selected period is the listed
+  // period that the From/To range matches exactly, if any.
+  const pickedPeriod = pickedKey !== null && pickedResult?.ok ? pickedResult.value : null;
+  const selectedPeriod = pickedKey !== null ? pickedPeriod : matchPeriodToRange(periods, parsedFilters.occurredFrom, parsedFilters.occurredThrough);
+  // The From/To range of a picked period is what the list and paging use. Paging and inspector links are built from these
+  // filters, which carry the range but not ?period, so an older period that is not in the recent list keeps its range
+  // after paging while its totals row disappears: the totals only appear when the range matches a listed period.
+  const filters: TransactionFilters = pickedPeriod !== null
+    ? { ...parsedFilters, occurredFrom: pickedPeriod.startOn, occurredThrough: pickedPeriod.endOn }
     : parsedFilters;
 
   const requestedPage = Number(scalar(query, "page") || "1");
@@ -448,21 +453,17 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
     || (filters.occurredFrom !== "" && !isValidTransactionDate(filters.occurredFrom))
     || (filters.occurredThrough !== "" && !isValidTransactionDate(filters.occurredThrough))
     || Boolean(filters.occurredFrom && filters.occurredThrough && filters.occurredFrom > filters.occurredThrough);
-  const today = tokyoDateToday();
-  const needsSetup = createMode !== null || editing;
-  const needsTimezone = needsSetup || selectedId !== null;
 
-  const [requestedHistoryResult, selectedResult, setupResult, timezone, periodTotalsResult] = await Promise.all([
+  // Phase two: the history list needs the range the filters resolved to, and the totals need the selected period.
+  const [requestedHistoryResult, periodTotalsResult] = await Promise.all([
     invalidFilters ? Promise.resolve(null) : listTransactions(owner.id, filters, page),
-    selectedId ? listTransactions(owner.id, EMPTY_FILTERS, 1, selectedId) : Promise.resolve(null),
-    needsSetup ? listTransactionSetup(owner.id) : Promise.resolve(null),
-    needsTimezone ? getUserTimezone(owner.id) : Promise.resolve(null),
     // The same monthly rows as the Dashboard Monthly summary, so the two agree for one period.
     selectedPeriod !== null ? listMonthlyDashboardTotals(owner.id, selectedPeriod.periodKey, 1) : Promise.resolve(null),
   ]);
-  const periodSummary = selectedPeriod !== null && periodTotalsResult?.ok
-    ? periodCashFlow(periodTotalsResult.value, selectedPeriod.periodKey).summary
+  const periodCashFlowResult = selectedPeriod !== null && periodTotalsResult?.ok
+    ? periodCashFlow(periodTotalsResult.value, selectedPeriod.periodKey)
     : null;
+  const periodTotals = periodCashFlowResult === null ? null : { summary: periodCashFlowResult.summary, coverageStatus: periodCashFlowResult.coverageStatus };
   if (selectedId && selectedResult?.ok && selectedResult.value.rows.length === 0) notFound();
   const pageFallback = filters.missingJpyConversion
     && page > 1
@@ -514,13 +515,14 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
         <>
           <TransactionPeriodBar
             currentPeriodKey={currentPeriod?.periodKey ?? null}
-            emptyLabel={parsedFilters.occurredFrom || parsedFilters.occurredThrough ? "Custom dates" : "All dates"}
+            emptyLabel={transactionPeriodEmptyLabel(selectedPeriod !== null, parsedFilters.occurredFrom !== "" || parsedFilters.occurredThrough !== "")}
+            filterNote={periodTotalsFilterNote(parsedFilters)}
             hiddenFields={periodPickerHiddenFields(parsedFilters)}
             periodLabelText={selectedPeriod !== null && currentPeriod !== null ? periodLabel(selectedPeriod, currentPeriod.periodKey) : null}
             periods={periods}
             selected={selectedPeriod}
-            summary={periodSummary}
-            totalsUnavailable={selectedPeriod !== null && periodSummary === null}
+            totals={periodTotals}
+            totalsUnavailable={selectedPeriod !== null && periodTotals === null}
           />
           <TransactionFilterToolbar createMode={createMode} filters={filters} key={`${selectedId ?? ""}|${createMode ?? ""}`} />
         </>
