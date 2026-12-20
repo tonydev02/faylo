@@ -145,14 +145,18 @@ npx --yes supabase@2.122.1 db reset --local  # destructive to the local Supabase
 npm run test:db                              # pgTAP integration tests
 npm run test:db:upgrade                 # local-only upgrade test with synthetic pre-Issue #8 transactions
 npx playwright install chromium             # once per local browser environment
-npm run test:browser                         # authenticated UI smoke test with synthetic local data
+npm run test:browser                         # browser suite (production build) with synthetic local data
 SAVE_BROWSER_SCREENSHOTS=1 npm run test:browser -- --grep "Issue 8" # Issue 8 resolved/pending/incomplete desktop and mobile screenshots
 npx --yes supabase@2.122.1 stop --no-backup
 ```
 
-`supabase db reset --local` rebuilds the database from versioned migrations and is the clean-database migration check. Never add `--linked` to a local reset command. `npm test`, `npm run lint`, `npm run typecheck`, and `npm run build` cover application checks. GitHub Actions also runs local Supabase/PostgreSQL integration and authenticated browser smoke tests on pull requests.
+`supabase db reset --local` rebuilds the database from versioned migrations and is the clean-database migration check. Never add `--linked` to a local reset command. `npm test`, `npm run lint`, `npm run typecheck`, and `npm run build` cover application checks. GitHub Actions also runs local Supabase/PostgreSQL integration and the browser suite on pull requests.
 
 `npm run test:db:upgrade` deliberately rebuilds only the local database to the last pre-Issue #8 migration, inserts synthetic historical/current/future transactions, applies the FX migration, and runs pgTAP assertions against the pre-existing rows. It then restores a clean current local schema; it never targets a linked or hosted project.
+
+The browser suite runs the app as a production build. `npm run test:browser` builds `.next-browser`, plus `.next-browser-proxy` for the transaction failure specs (issue-40 and issue-88), because `NEXT_PUBLIC_SUPABASE_URL` is inlined at build time. Each spec file then starts its own `next start` on port 3115 with that file's owner and environment. `FAYLO_BROWSER_DEV=1 npm run test:browser` uses `next dev` instead, for debugging. Production mode accepts a plain `http://` URL only for loopback hosts, and only when `FAYLO_BROWSER_TEST=1` (set by the browser build); every other production build requires HTTPS.
+
+CI starts local Supabase with `supabase start -x realtime,storage-api,imgproxy,studio,edge-runtime,logflare,vector,supavisor,mailpit,postgres-meta`. The database and browser tests use only Postgres, the Kong API gateway, GoTrue (Auth) and PostgREST, and the app and tests use no storage, realtime, functions, mail, pooler or analytics. Add a service back to the list when a test or the app starts to use it.
 
 The browser setup accepts loopback Supabase URLs only. Each invocation creates a unique synthetic Auth user, updates the local owner allowlist, and writes its session to ignored test artifacts; it does not reset or delete local database state. The service-role key is confined to that local test fixture, while app routes and financial changes use the user's authenticated session. Existing transaction browser flows exercise the UI; the Issue 8 FX regression seeds synthetic rows through authenticated local RPCs, applies manual revisions in the UI, and captures desktop/mobile reporting states. Do not run it against hosted Faylo.
 

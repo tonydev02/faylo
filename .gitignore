@@ -2,6 +2,7 @@
 /node_modules
 /.next
 /.next-browser
+/.next-browser-proxy
 /out
 /build
 /dist
