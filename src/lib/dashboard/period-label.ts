@@ -54,3 +54,16 @@ export function periodLabel(period: ReportingPeriod, currentPeriodKey: string): 
   const named = `${monthName(period.periodKey)} ${period.periodKey.slice(0, 4)}`;
   return calendar ? named : `${named} · ${periodRangeText(period.startOn, period.endOn)}`;
 }
+
+// Options for every period picker (Dashboard, Budgets, Transactions): newest first, value "YYYY-MM" for the period key.
+// A selected period outside the recent list is still offered, so a picked older period never disappears.
+export function periodOptions(
+  periods: readonly ReportingPeriod[],
+  selected: ReportingPeriod,
+  currentPeriodKey: string,
+): { value: string; label: string }[] {
+  const listed = periods.some((period) => period.periodKey === selected.periodKey) ? [...periods] : [...periods, selected];
+  return listed
+    .sort((left, right) => right.periodKey.localeCompare(left.periodKey))
+    .map((period) => ({ value: period.periodKey.slice(0, 7), label: periodLabel(period, currentPeriodKey) }));
+}

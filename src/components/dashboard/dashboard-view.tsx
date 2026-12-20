@@ -14,8 +14,8 @@ import {
   sumByCurrency,
   type CurrencyAmount,
 } from "@/lib/dashboard/presentation";
-import { summarizeMonthlyCashFlow, type MonthlyKindJpyTotals } from "@/lib/dashboard/monthly-summary";
-import { periodLabel, periodRangeText } from "@/lib/dashboard/period-label";
+import { periodCashFlow, rowsForMonth, summarizeMonth } from "@/lib/dashboard/period-totals";
+import { periodOptions, periodRangeText } from "@/lib/dashboard/period-label";
 import type { ReportingPeriod } from "@/lib/dashboard/reporting-period";
 import type { MonthlyCategorySpending, MonthlyDashboardTotal } from "@/lib/dashboard/repository";
 import { CashFlowCard } from "@/components/dashboard/cash-flow-card";
@@ -53,40 +53,6 @@ export type DashboardViewProps = {
   recentTransactions: TransactionRecord[] | null;
   recentFxToday: string;
 };
-
-type MonthSummary = {
-  coverageStatus: MonthlyDashboardTotal["coverageStatus"];
-  comparableToPrevious: boolean;
-  resolvedJpyTotal: string | null;
-  unresolvedTransactionCount: number;
-  includedTransactionCount: number;
-  asOf: string;
-};
-
-function rowsForMonth(totals: MonthlyDashboardTotal[], monthStart: string, kind: "income" | "expense"): MonthlyDashboardTotal[] {
-  return totals.filter((row) => row.monthStart === monthStart && row.kind === kind);
-}
-
-function summarizeMonth(rows: MonthlyDashboardTotal[]): MonthSummary | null {
-  const first = rows[0];
-  if (!first) return null;
-  return {
-    coverageStatus: first.coverageStatus,
-    comparableToPrevious: rows.every((row) => row.comparableToPrevious),
-    resolvedJpyTotal: first.resolvedJpyTotal,
-    unresolvedTransactionCount: first.unresolvedTransactionCount,
-    includedTransactionCount: first.includedTransactionCount,
-    asOf: first.asOf,
-  };
-}
-
-function kindJpyTotals(summary: MonthSummary | null): MonthlyKindJpyTotals {
-  return {
-    resolvedJpyTotal: summary?.resolvedJpyTotal ?? null,
-    includedCount: summary?.includedTransactionCount ?? 0,
-    unresolvedCount: summary?.unresolvedTransactionCount ?? 0,
-  };
-}
 
 function monthComparison(
   currentRows: MonthlyDashboardTotal[],
@@ -205,13 +171,6 @@ function currencyList(codes: string[]): string {
 }
 
 // Picker options: each recent period with its name and range, plus the selected period when it is older than the list.
-function periodOptions(periods: ReportingPeriod[], selected: ReportingPeriod, currentPeriodKey: string): { value: string; label: string }[] {
-  const listed = periods.some((period) => period.periodKey === selected.periodKey) ? periods : [...periods, selected];
-  return listed
-    .sort((left, right) => right.periodKey.localeCompare(left.periodKey))
-    .map((period) => ({ value: period.periodKey.slice(0, 7), label: periodLabel(period, currentPeriodKey) }));
-}
-
 function MonthlySummaryCard({
   currentPeriodKey,
   period,
@@ -248,9 +207,7 @@ function MonthlySummaryCard({
   const completed = period.endOn < today;
   const incomeRows = rowsForMonth(totals, periodKey, "income");
   const expenseRows = rowsForMonth(totals, periodKey, "expense");
-  const incomeSummary = summarizeMonth(incomeRows);
-  const expenseSummary = summarizeMonth(expenseRows);
-  const summary = summarizeMonthlyCashFlow(kindJpyTotals(incomeSummary), kindJpyTotals(expenseSummary));
+  const { income: incomeSummary, expense: expenseSummary, summary } = periodCashFlow(totals, periodKey);
   const coverage = (expenseSummary ?? incomeSummary)?.coverageStatus ?? "fully_tracked";
   const scale = Math.max(Number(summary.income.amount ?? 0), Number(summary.expense.amount ?? 0));
   const percent = summary.incomeSpent.kind === "percent" ? Number.parseFloat(summary.incomeSpent.label) : 0;
