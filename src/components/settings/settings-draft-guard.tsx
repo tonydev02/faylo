@@ -74,6 +74,12 @@ function restoreForm(form: HTMLFormElement, values: DraftValue[]) {
   for (const select of selects) select.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
+// Forgets one form's unsaved draft (for example a section's own Discard button) without touching the other drafts.
+export function discardSettingsDraft(key: string) {
+  dirtyForms.delete(key);
+  dirtyValues.delete(key);
+}
+
 export function hasSettingsDrafts(): boolean {
   return dirtyForms.size > 0;
 }
