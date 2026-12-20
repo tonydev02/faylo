@@ -55,6 +55,14 @@ The table schema is not itself a precision-safe read contract. `public.account_b
 
 - `public.list_transactions(...)` returns bounded, owner-scoped income, expense, card-settlement, own-account-transfer, and balance-adjustment history. Movement events include exact signed per-account decimal strings, account names, native currencies, recording times, source, and adjustment/void audit fields. Income/expense rows include their current JPY reporting snapshot and revision history. Transfers and adjustments have no category and are excluded from `transaction_totals`; cross-currency transfers retain actual sent and received amounts without an inferred exchange rate. Search covers merchant, note, category, payment method, account names, adjustment reason, and void reason. Date filters use the stored owner-local `occurred_on` date.
 
+### Reporting period resolver (#100)
+
+`private.resolve_reporting_period(p_user_id, p_period_key)` returns `start_on` and `end_on` (inclusive) for a period key, the first calendar day of the month the period is named after; `private.reporting_period_key_for_date(p_user_id, p_local_date)` returns the period key that contains a local date. Both are invoker-rights, `SET search_path = ''`, granted to `authenticated` only, and raise SQLSTATE 22023 on NULL arguments or (for the resolver) a non-first-day key. Calendar months are the only period shape; the owner argument is accepted but not yet used, reserved for the pay-cycle start day (#97).
+
+`public.reporting_period(p_period_key date DEFAULT NULL)` returns one row `(period_key, start_on, end_on)` for the owner. It uses the same owner check as the reports (SQLSTATE 42501). A NULL key resolves the current period in the owner's configured timezone (default `Asia/Tokyo`); a non-first-day key or a future period is refused with SQLSTATE 22023.
+
+`transaction_totals`, `monthly_dashboard_totals`, `monthly_daily_cash_flow` and `monthly_category_spending` get their period bounds from the resolver and their current-period checks from the companion function. Their signatures, return shapes, inclusion rules (posted income/expense, owner-local `occurred_on`, `occurred_at <= statement_timestamp()`) and error messages are unchanged. `monthly_dashboard_totals` attributes each transaction to its period key through the companion function. Budgets still match `category_budgets.month_start` against the period key, which is unchanged. Business-day calendars are planned and not implemented.
+
 ## Historical JPY reporting FX
 
 Foreign income and expense events retain their original amount and currency. Frankfurter v2 is the sole initial provider; the resolver requests the direct source-currency-to-JPY pair using the event's Tokyo economic date, selects the latest observation on or before that date, and rejects observations more than seven calendar days old. Snapshots retain the rate's actual effective date, provider provenance, fetch time, and exact converted JPY amount. Conversion rounds each transaction to a whole yen, half away from zero, before monthly summation. JPY-native transactions use rate-one identity conversions.
@@ -210,7 +218,7 @@ No migration in Issue 8 has been applied to the hosted Faylo project. Do not run
 
 The hosted project was not linked, queried, or changed for Issues #3–#8. The account-balance, transaction-experience, card-settlement-history, own-account-movement-history, and historical FX reporting migrations are not deployed.
 
-The Issue #9 dashboard/budget migration has not been applied to hosted Faylo.
+The Issue #9 dashboard/budget migration has not been applied to hosted Faylo. The #100 reporting-period resolver migration (`20261220000000`) has not been applied to hosted Faylo either.
 
 ## Known limitations and future integration points
 

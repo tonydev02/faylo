@@ -58,3 +58,15 @@ _Avoid_: Deleted transaction, reversal entry
 **Transaction correction**:
 A reasoned change that preserves the invalid event for audit and links it to a replacement event; only the replacement remains effective in balances and reports.
 _Avoid_: Edited transaction, deleted transaction
+
+**Reporting period**:
+The owner-local span that monthly reports and budgets cover. Today it is always one calendar month, from its first day to its last day; pay-cycle periods are planned and not built.
+_Avoid_: Month range, pay cycle
+
+**Period key**:
+The identifier of a reporting period: the first calendar day of the month the period is named after, for example 2027-01-01 for January 2027. Once a pay-cycle start day exists, January 2027 may start on 2026-12-25 while its key stays 2027-01-01. Report parameters and `category_budgets.month_start` store the key.
+_Avoid_: Year-month string, month label
+
+**Business day**:
+A day that is not a Saturday, Sunday, listed Japanese national holiday, or Dec 31 / Jan 2 / Jan 3. Used only to move a reporting period's start when the shift is enabled (coming in a later ticket). Transactions always keep their real dates.
+_Avoid_: Booking date, shifted day
