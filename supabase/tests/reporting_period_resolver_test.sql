@@ -167,6 +167,8 @@ SELECT extensions.throws_ok(
 -- Leap-day report check: 2024-02-29 is counted in February and not in March.
 INSERT INTO public.categories (user_id, kind, name)
 VALUES (auth.uid(), 'expense', 'Synthetic leap-day expense');
+INSERT INTO public.accounts (user_id, name, account_kind, currency_code, opening_balance, opening_as_of)
+VALUES (auth.uid(), 'Synthetic leap-day account', 'bank', 'JPY', '0', '2024-01-01');
 SELECT public.post_transaction(
   'e1000000-0000-4000-8000-000000000010', 'expense',
   '2024-02-29'::date, '1234', 'JPY',
