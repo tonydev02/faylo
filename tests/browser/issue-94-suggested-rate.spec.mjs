@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { spawnSync } from "node:child_process";
 import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
@@ -271,6 +272,14 @@ test("Issue 94 Use this rate saves exactly the shown rate and rate date, and a d
   assert.deepEqual(await listSnapshots(request, token, targetId), [], "the suggestion is shown without saving anything");
   await capturePage(page, "desktop-suggested-1440x900.png");
 
+  // Captured before the save, so the phone shows the suggested state rather than the resolved one.
+  const mobileContext = await phoneContext(page);
+  const mobile = await mobileContext.newPage();
+  await mobile.goto(`/transactions?selected=${targetId}`);
+  await expect(mobile.getByRole("region", { name: "Reporting conversion" }).locator(".reporting-conversion-amount")).toHaveText("¥1,786");
+  await capturePage(mobile, "phone-suggested-390x844.png");
+  await mobileContext.close();
+
   await panel.getByRole("button", { name: "Use this rate", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`selected=${targetId}.*fx=suggested|fx=suggested.*selected=${targetId}`));
   await expect(page.getByRole("status")).toContainText("Suggested rate saved as an automatic Frankfurter reporting rate.");
@@ -293,12 +302,6 @@ test("Issue 94 Use this rate saves exactly the shown rate and rate date, and a d
   await expect(doublePanel.locator(".reporting-conversion-amount")).toHaveText("¥535");
   assert.equal((await listSnapshots(request, token, doubleId)).length, 1, "a double submit must not create a second revision");
 
-  const mobileContext = await phoneContext(page);
-  const mobile = await mobileContext.newPage();
-  await mobile.goto(`/transactions?selected=${targetId}`);
-  await expect(mobile.getByRole("region", { name: "Reporting conversion" }).locator(".reporting-conversion-amount")).toHaveText("¥1,786");
-  await capturePage(mobile, "phone-suggested-390x844.png");
-  await mobileContext.close();
 });
 
 test("Issue 94 a changed provider rate between view and confirm saves nothing and shows the new suggestion", async ({ page, request }) => {
@@ -497,4 +500,228 @@ test("Issue 94 create and correct still resolve the conversion, and a future-eff
   await expect(futurePanel.getByText("Pending · future-effective", { exact: true }).first()).toBeVisible();
   await expect(futurePanel.getByRole("button", { name: "Use this rate", exact: true })).toHaveCount(0);
   assert.deepEqual(await listSnapshots(request, token, futureId), futureBefore, "a future-effective event stays pending and is not looked up");
+});
+
+// A click before React hydrates submits the form natively and drops the server action. Wait until the control has React props first.
+async function clickHydrated(locator) {
+  await locator.evaluate(async (element) => {
+    for (let attempt = 0; attempt < 200; attempt += 1) {
+      if (Object.keys(element).some((key) => key.startsWith("__reactProps"))) return;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    throw new Error("the control did not hydrate");
+  });
+  await locator.click();
+}
+
+// Cache rows for one owner and currency, removed through the local database container (the test's own fixture).
+function deleteCachedRates(currency) {
+  const container = process.env.FAYLO_DB_CONTAINER;
+  assert.ok(container, "FAYLO_DB_CONTAINER is set by the browser runner");
+  assert.match(OWNER_ID, /^[0-9a-f-]{36}$/i);
+  assert.match(currency, /^[A-Z]{3}$/);
+  const result = spawnSync("docker", [
+    "exec", container, "psql", "-X", "-q", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1",
+    "-c", `DELETE FROM public.fx_rate_cache WHERE user_id = '${OWNER_ID}' AND base_currency = '${currency}'`,
+  ], { encoding: "utf8" });
+  assert.equal(result.status, 0, `the cache fixture could not be removed: ${result.stderr}`);
+}
+
+test("Issue 94 Use this rate, then Edit rate and Save, makes exactly one more revision", async ({ page, request }) => {
+  const { token, categoryId } = await setup(request);
+  const occurredOn = dayInCurrentMonth(8);
+  await seedCachedRates(request, token, {
+    categoryId,
+    currency: "SEK",
+    occurredOn,
+    rows: [{ effectiveOn: shiftDate(occurredOn, -2), rate: "11.20" }],
+  });
+  const targetId = await postSyntheticExpense(request, token, { categoryId, currency: "SEK", amount: "12.00", occurredOn, merchant: "Issue 94 override after confirm" });
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/transactions?selected=${targetId}`);
+  const panel = page.getByRole("region", { name: "Reporting conversion" });
+  await clickHydrated(panel.getByRole("button", { name: "Use this rate", exact: true }));
+  await expect(page).toHaveURL(/fx=suggested/, { timeout: 30_000 });
+  assert.equal((await listSnapshots(request, token, targetId)).length, 1, "Use this rate writes the first revision");
+
+  // The override is a new request with its own key; it must not reuse the confirm's key.
+  await clickHydrated(panel.getByRole("button", { name: "Edit rate", exact: true }));
+  await panel.getByLabel(/^Rate · JPY per/).fill("11.35");
+  await panel.getByLabel("Rate effective date").fill(shiftDate(occurredOn, -1));
+  await panel.getByLabel("Explanation · required").fill("Synthetic override after a confirmed suggestion.");
+  await clickHydrated(panel.getByRole("button", { name: "Save rate", exact: true }));
+  await expect(page).toHaveURL(/fx=updated/, { timeout: 30_000 });
+  await expect(page.getByRole("status")).toContainText("Manual reporting rate saved as a new immutable FX revision.", { timeout: 30_000 });
+  const revisions = await listSnapshots(request, token, targetId);
+  assert.equal(revisions.length, 2, "the override after Use this rate saves exactly one more revision");
+  assert.equal(revisions[1].source_kind, "manual");
+  assert.equal(revisions[1].rate_to_jpy, "11.35");
+});
+
+test("Issue 94 a stored unavailable conversion whose rate changed shows the new suggestion and saves nothing", async ({ page, request }) => {
+  const { token, categoryId } = await setup(request);
+  const occurredOn = dayInCurrentMonth(10);
+  const targetId = await postSyntheticExpense(request, token, { categoryId, currency: "NZD", amount: "40.00", occurredOn, merchant: "Issue 94 unavailable then changed" });
+  await addUnavailableSnapshot(request, token, targetId);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/transactions?selected=${targetId}`);
+  const panel = page.getByRole("region", { name: "Reporting conversion" });
+  await expect(panel.locator(".reporting-conversion-lead")).toHaveText(/^No Frankfurter rate within 7 days of /);
+
+  await seedCachedRates(request, token, {
+    categoryId,
+    currency: "NZD",
+    occurredOn,
+    rows: [{ effectiveOn: shiftDate(occurredOn, -2), rate: "95.10" }],
+  });
+  await clickHydrated(panel.getByRole("button", { name: "Try lookup again", exact: true }));
+  await expect(page).toHaveURL(/fx=retry/, { timeout: 30_000 });
+  await expect(panel.locator(".reporting-conversion-amount")).toHaveText("¥3,804");
+  await expect(panel.locator(".reporting-conversion-line")).toHaveText(`1 NZD = 95.10 JPY · ${formatDate(shiftDate(occurredOn, -2))} · Frankfurter`);
+
+  // The provider's latest observation moves before the owner confirms the 95.10 they saw.
+  await seedCachedRates(request, token, {
+    categoryId,
+    currency: "NZD",
+    occurredOn,
+    rows: [
+      { effectiveOn: shiftDate(occurredOn, -2), rate: "95.10" },
+      { effectiveOn: shiftDate(occurredOn, -1), rate: "95.90" },
+    ],
+  });
+  await clickHydrated(panel.getByRole("button", { name: "Use this rate", exact: true }));
+  await expect(page).toHaveURL(/fx=changed/, { timeout: 30_000 });
+  await expect(page.getByRole("status")).toContainText("Frankfurter's rate changed before you confirmed, so nothing was saved.", { timeout: 30_000 });
+  await expect(panel.locator(".reporting-conversion-amount")).toHaveText("¥3,836");
+  await expect(panel.locator(".reporting-conversion-line")).toHaveText(`1 NZD = 95.90 JPY · ${formatDate(shiftDate(occurredOn, -1))} · Frankfurter`);
+  const stored = await listSnapshots(request, token, targetId);
+  assert.equal(stored.length, 1, "nothing was saved after the change");
+  assert.equal(stored[0].status, "unavailable");
+});
+
+test("Issue 94 a confirm whose re-run fails says nothing was saved, and the desktop and phone notice are captured", async ({ page, request }) => {
+  const { token, categoryId } = await setup(request);
+  const occurredOn = dayInCurrentMonth(11);
+  await seedCachedRates(request, token, {
+    categoryId,
+    currency: "SGD",
+    occurredOn,
+    rows: [{ effectiveOn: shiftDate(occurredOn, -2), rate: "112.40" }],
+  });
+  const targetId = await postSyntheticExpense(request, token, { categoryId, currency: "SGD", amount: "25.00", occurredOn, merchant: "Issue 94 failed re-run" });
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/transactions?selected=${targetId}`);
+  const panel = page.getByRole("region", { name: "Reporting conversion" });
+  await expect(panel.locator(".reporting-conversion-amount")).toHaveText("¥2,810");
+
+  // The rate the owner saw is no longer reachable: the cache row goes and the live provider is switched off in tests.
+  deleteCachedRates("SGD");
+  await clickHydrated(panel.getByRole("button", { name: "Use this rate", exact: true }));
+  await expect(page).toHaveURL(/fx=unconfirmed/, { timeout: 30_000 });
+  await expect(page.getByRole("status")).toContainText("Couldn't confirm the rate with Frankfurter. Nothing was saved.", { timeout: 30_000 });
+  await expect(panel.locator(".reporting-conversion-lead")).toHaveText("Couldn't reach Frankfurter");
+  assert.deepEqual(await listSnapshots(request, token, targetId), [], "a failed re-run saves nothing");
+  await capturePage(page, "desktop-unconfirmed-1440x900.png");
+
+  const mobileContext = await phoneContext(page);
+  const mobile = await mobileContext.newPage();
+  await mobile.goto(`/transactions?selected=${targetId}&fx=unconfirmed`);
+  await expect(mobile.getByRole("status")).toContainText("Couldn't confirm the rate with Frankfurter. Nothing was saved.");
+  await capturePage(mobile, "phone-unconfirmed-390x844.png");
+  await mobileContext.close();
+});
+
+test("Issue 94 a stale confirm after a manual override saves nothing and says a rate already exists", async ({ page, request }) => {
+  const { token, categoryId } = await setup(request);
+  const occurredOn = dayInCurrentMonth(12);
+  await seedCachedRates(request, token, {
+    categoryId,
+    currency: "HKD",
+    occurredOn,
+    rows: [{ effectiveOn: shiftDate(occurredOn, -2), rate: "19.80" }],
+  });
+  const targetId = await postSyntheticExpense(request, token, { categoryId, currency: "HKD", amount: "30.00", occurredOn, merchant: "Issue 94 stale confirm" });
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/transactions?selected=${targetId}`);
+  const panel = page.getByRole("region", { name: "Reporting conversion" });
+  await expect(panel.getByRole("button", { name: "Use this rate", exact: true })).toBeVisible();
+
+  // Another revision (a manual override from another tab) lands while this suggestion is still on screen.
+  await apiJson(request, "/rest/v1/rpc/override_transaction_reporting_fx", token, {
+    p_transaction_id: targetId,
+    p_idempotency_key: randomUUID(),
+    p_rate_to_jpy: "19.50",
+    p_rate_effective_on: shiftDate(occurredOn, -1),
+    p_override_note: "Synthetic stale-confirm fixture; not real financial data.",
+  });
+  await clickHydrated(panel.getByRole("button", { name: "Use this rate", exact: true }));
+  await expect(page).toHaveURL(/fx=already/, { timeout: 30_000 });
+  await expect(page.getByRole("status")).toContainText("This transaction already has a rate. Nothing was saved.", { timeout: 30_000 });
+  const revisions = await listSnapshots(request, token, targetId);
+  assert.equal(revisions.length, 1, "the stale confirm adds no revision");
+  assert.equal(revisions[0].source_kind, "manual");
+  await capturePage(page, "desktop-already-1440x900.png");
+
+  const mobileContext = await phoneContext(page);
+  const mobile = await mobileContext.newPage();
+  await mobile.goto(`/transactions?selected=${targetId}&fx=already`);
+  await expect(mobile.getByRole("status")).toContainText("This transaction already has a rate. Nothing was saved.");
+  await capturePage(mobile, "phone-already-390x844.png");
+  await mobileContext.close();
+});
+
+test("Issue 94 Use this rate and Try lookup again show a pending label and are disabled while the request runs", async ({ page, request }) => {
+  const { token, categoryId } = await setup(request);
+  const occurredOn = dayInCurrentMonth(13);
+  await seedCachedRates(request, token, {
+    categoryId,
+    currency: "NOK",
+    occurredOn,
+    rows: [{ effectiveOn: shiftDate(occurredOn, -2), rate: "14.50" }],
+  });
+  const confirmId = await postSyntheticExpense(request, token, { categoryId, currency: "NOK", amount: "10.00", occurredOn, merchant: "Issue 94 pending confirm" });
+  const retryId = await postSyntheticExpense(request, token, { categoryId, currency: "PLN", amount: "10.00", occurredOn, merchant: "Issue 94 pending retry" });
+  await addUnavailableSnapshot(request, token, retryId);
+
+  // Server actions are held at the network layer so the pending state can be observed before the response arrives.
+  let release = () => {};
+  const gate = new Promise((resolve) => { release = resolve; });
+  await page.route("**/transactions**", async (route) => {
+    if (route.request().method() === "POST" && route.request().headers()["next-action"]) await gate;
+    await route.continue();
+  });
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/transactions?selected=${confirmId}`);
+  const panel = page.getByRole("region", { name: "Reporting conversion" });
+  await clickHydrated(panel.getByRole("button", { name: "Use this rate", exact: true }));
+  const saving = panel.getByRole("button", { name: "Saving…", exact: true });
+  await expect(saving).toBeDisabled();
+  await expect(saving).toHaveAttribute("aria-busy", "true");
+  await capturePage(page, "desktop-pending-saving-1440x900.png");
+  release();
+  await expect(page).toHaveURL(/fx=suggested/, { timeout: 30_000 });
+
+  await page.goto(`/transactions?selected=${retryId}`);
+
+  const retryPanel = page.getByRole("region", { name: "Reporting conversion" });
+  await expect(retryPanel.locator(".reporting-conversion-lead")).toHaveText(/^No Frankfurter rate within 7 days of /);
+  let releaseRetry = () => {};
+  const retryGate = new Promise((resolve) => { releaseRetry = resolve; });
+  await page.unroute("**/transactions**");
+  await page.route("**/transactions**", async (route) => {
+    if (route.request().method() === "POST" && route.request().headers()["next-action"]) await retryGate;
+    await route.continue();
+  });
+  await clickHydrated(retryPanel.getByRole("button", { name: "Try lookup again", exact: true }));
+  const looking = retryPanel.getByRole("button", { name: "Looking up rate…", exact: true });
+  await expect(looking).toBeDisabled();
+  await expect(looking).toHaveAttribute("aria-busy", "true");
+  releaseRetry();
+  await expect(page).toHaveURL(/fx=retry/, { timeout: 30_000 });
+  await page.unroute("**/transactions**");
 });

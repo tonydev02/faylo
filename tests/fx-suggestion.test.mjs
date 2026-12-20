@@ -3,6 +3,8 @@ import test from "node:test";
 import {
   computeSuggestion,
   decideConfirmation,
+  outcomeAfterWrite,
+  suggestFromLoad,
   frankfurterLookupEnabled,
   openNeedsSuggestion,
   sameSuggestion,
@@ -162,16 +164,70 @@ test("a confirmed suggestion matches only the same rate string and rate date", (
   assert.equal(sameSuggestion({ kind: "failed" }, shown), false);
 });
 
-test("confirmation saves only when the re-run suggestion matches and the snapshot is not resolved", () => {
+test("confirmation saves only when the re-run suggestion matches and nothing automatic or manual is stored yet", () => {
   const shown = { rate: "151.25", effectiveOn: "2026-12-17" };
   const found = (rate, effectiveOn) => ({ suggestion: { kind: "found", rate, effectiveOn, fetchedAt: "x", providers: [], convertedAmountJpy: "1514" } });
-  assert.equal(decideConfirmation({ snapshotStatus: null, outcome: found("151.25", "2026-12-17"), shown }), "save");
-  assert.equal(decideConfirmation({ snapshotStatus: "unavailable", outcome: found("151.25", "2026-12-17"), shown }), "save");
-  assert.equal(decideConfirmation({ snapshotStatus: null, outcome: found("151.30", "2026-12-17"), shown }), "changed");
-  assert.equal(decideConfirmation({ snapshotStatus: "resolved", outcome: found("151.25", "2026-12-17"), shown }), "skipped");
-  assert.equal(decideConfirmation({ snapshotStatus: null, outcome: { suggestion: { kind: "failed" } }, shown }), "skipped");
-  assert.equal(decideConfirmation({ snapshotStatus: null, outcome: { suggestion: { kind: "unavailable", requestedOn: "2026-12-18" } }, shown }), "skipped");
-  assert.equal(decideConfirmation({ snapshotStatus: null, outcome: { suggestion: { kind: "not_applicable" } }, shown }), "skipped");
+  const unresolved = (status) => ({ status, sourceKind: "unresolved", rateToJpy: null, rateEffectiveOn: null, id: "snapshot-1" });
+  assert.equal(decideConfirmation({ snapshot: null, outcome: found("151.25", "2026-12-17"), shown }), "save");
+  assert.equal(decideConfirmation({ snapshot: unresolved("unavailable"), outcome: found("151.25", "2026-12-17"), shown }), "save");
+  assert.equal(decideConfirmation({ snapshot: unresolved("unresolved"), outcome: found("151.25", "2026-12-17"), shown }), "save");
+  assert.equal(decideConfirmation({ snapshot: null, outcome: found("151.30", "2026-12-17"), shown }), "changed");
+  assert.equal(decideConfirmation({ snapshot: null, outcome: found("151.25", "2026-12-16"), shown }), "changed");
+});
+
+test("a confirm whose re-run fails or is unavailable saves nothing and says so", () => {
+  const shown = { rate: "151.25", effectiveOn: "2026-12-17" };
+  assert.equal(decideConfirmation({ snapshot: null, outcome: { suggestion: { kind: "failed" } }, shown }), "unconfirmed");
+  assert.equal(
+    decideConfirmation({ snapshot: null, outcome: { suggestion: { kind: "unavailable", requestedOn: "2026-12-18" } }, shown }),
+    "unconfirmed",
+  );
+});
+
+test("a confirm for a transaction that no longer needs a suggestion is not applicable", () => {
+  const shown = { rate: "151.25", effectiveOn: "2026-12-17" };
+  assert.equal(decideConfirmation({ snapshot: null, outcome: { suggestion: { kind: "not_applicable" } }, shown }), "not_applicable");
+});
+
+test("a stale confirm after a manual override saves nothing and reports that a rate already exists", () => {
+  const shown = { rate: "151.25", effectiveOn: "2026-12-17" };
+  const found = { suggestion: { kind: "found", rate: "151.25", effectiveOn: "2026-12-17", fetchedAt: "x", providers: [], convertedAmountJpy: "1514" } };
+  const manual = { id: "manual-2", status: "resolved", sourceKind: "manual", rateToJpy: "150.00", rateEffectiveOn: "2026-12-17" };
+  assert.equal(decideConfirmation({ snapshot: manual, outcome: found, shown }), "already_resolved");
+  assert.equal(decideConfirmation({ snapshot: manual, outcome: { suggestion: { kind: "failed" } }, shown }), "already_resolved");
+});
+
+test("a repeated confirm of the same automatic rate is reported as saved without a second write", () => {
+  const shown = { rate: "151.25", effectiveOn: "2026-12-17" };
+  const found = { suggestion: { kind: "found", rate: "151.25", effectiveOn: "2026-12-17", fetchedAt: "x", providers: [], convertedAmountJpy: "1514" } };
+  const automatic = { id: "auto-1", status: "resolved", sourceKind: "frankfurter_blended", rateToJpy: "151.25", rateEffectiveOn: "2026-12-17" };
+  assert.equal(decideConfirmation({ snapshot: automatic, outcome: found, shown }), "saved_earlier");
+  const otherRate = { ...automatic, rateToJpy: "151.30" };
+  assert.equal(decideConfirmation({ snapshot: otherRate, outcome: found, shown }), "already_resolved");
+});
+
+test("the write outcome is saved only when the stored latest revision is the automatic one just written", () => {
+  const automatic = { id: "auto-1", status: "resolved", sourceKind: "frankfurter_blended", rateToJpy: "151.25", rateEffectiveOn: "2026-12-17" };
+  assert.equal(outcomeAfterWrite({ writtenId: "auto-1", reloaded: automatic }), "saved");
+  // The RPC returns the latest manual revision's id when a manual revision is newer: that is not a save.
+  const manual = { id: "manual-2", status: "resolved", sourceKind: "manual", rateToJpy: "150.00", rateEffectiveOn: "2026-12-17" };
+  assert.equal(outcomeAfterWrite({ writtenId: "manual-2", reloaded: manual }), "already_resolved");
+  assert.equal(outcomeAfterWrite({ writtenId: "auto-1", reloaded: null }), "save_failed");
+  assert.equal(outcomeAfterWrite({ writtenId: null, reloaded: null }), "save_failed");
+});
+
+test("a failed transaction load is not the same as a transaction with no suggestion", async () => {
+  const outcome = { suggestion: { kind: "failed" } };
+  assert.deepEqual(
+    await suggestFromLoad(async () => { throw new Error("rpc down"); }, async () => outcome),
+    { kind: "load_failed" },
+  );
+  assert.deepEqual(await suggestFromLoad(async () => null, async () => outcome), { kind: "not_applicable" });
+  assert.deepEqual(await suggestFromLoad(async () => ({ id: "t" }), async () => outcome), { kind: "failed" });
+  assert.deepEqual(
+    await suggestFromLoad(async () => ({ id: "t" }), async () => { throw new Error("provider"); }),
+    { kind: "failed" },
+  );
 });
 
 test("the provider is switched off for tests only by the explicit disabled setting", () => {

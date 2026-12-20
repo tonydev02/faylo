@@ -304,6 +304,9 @@ test("Issue 93 reporting conversion section shows JPY first, one rate line, clos
   await mobile.goto(`/transactions?selected=${unavailableId}`);
   await expect(mobile.getByRole("region", { name: "Reporting conversion" }).locator(".reporting-conversion-lead")).toHaveText(/^No Frankfurter rate within 7 days of /);
   await expectFullViewportFrame(mobile, 390, 844, "phone unavailable detail");
+  // The unavailable lead reads as one line on a phone (the date is part of it).
+  const unavailableLead = await mobile.getByRole("region", { name: "Reporting conversion" }).locator(".reporting-conversion-lead").boundingBox();
+  assert.ok(unavailableLead && unavailableLead.height < 24, `the phone unavailable lead must read as one line, got ${unavailableLead?.height}px`);
   await capturePage(mobile, "phone-unavailable.png");
   // A manual override's rate line stays on one line on a phone.
   await mobile.goto(`/transactions?selected=${overriddenId}`);
