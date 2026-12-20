@@ -1661,6 +1661,12 @@ button:disabled {
   line-height: 1.3;
 }
 
+/* A row resolved from the Missing JPY conversion list: text marker, not colour alone. */
+.transaction-row-resolved {
+  color: #a5d9b8;
+  font-weight: 600;
+}
+
 .transaction-row-amount {
   display: grid;
   max-width: 150px;

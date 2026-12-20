@@ -9,11 +9,12 @@ import { CardSettlementForm } from "@/components/transactions/card-settlement-fo
 import { ReportingConversionLoading, ReportingConversionSection } from "@/components/transactions/reporting-conversion-section";
 import { TransactionFilterToolbar } from "@/components/transactions/transaction-filter-toolbar";
 import { TransactionForm } from "@/components/transactions/transaction-form";
+import { TransactionList, type TransactionListRow } from "@/components/transactions/transaction-list";
 import { VoidTransactionForm } from "@/components/transactions/void-transaction-form";
 import { supportedCurrencies, formatMoney } from "@/lib/accounts/money";
 import { dateInTimezone, formatRecordingTime, formatSignedAmount, formatTransactionAmount, formatTransactionDate } from "@/lib/transactions/presentation";
 import { tokyoDateToday } from "@/lib/transactions/fx-types";
-import { getUserTimezone, listTransactionSetup, listTransactions, type TransactionFilters, type TransactionHistory, type TransactionRecord, type TransactionSetup } from "@/lib/transactions/repository";
+import { getUserTimezone, listTransactionSetup, listTransactions, type TransactionFilters, type TransactionRecord, type TransactionSetup } from "@/lib/transactions/repository";
 import { isValidTransactionDate, validateTransactionId, type TransactionEventKind, type TransactionStatus } from "@/lib/transactions/validation";
 import { postAccountTransferAction, postBalanceAdjustmentAction, recordCardSettlementAction, createTransactionAction, correctTransactionAction } from "@/app/transactions/actions";
 
@@ -147,111 +148,25 @@ function successMessage(success: string | null): string | null {
   }
 }
 
-function dateGroups(rows: TransactionRecord[]): { date: string; records: TransactionRecord[] }[] {
-  const groups: { date: string; records: TransactionRecord[] }[] = [];
-  for (const record of rows) {
-    const current = groups.at(-1);
-    if (current?.date === record.occurredOn) current.records.push(record);
-    else groups.push({ date: record.occurredOn, records: [record] });
-  }
-  return groups;
-}
-
-function TransactionList({
-  filters,
-  history,
-  selectedId,
-  createMode,
-  page,
-  today,
-  invalidFilters,
-}: {
-  filters: TransactionFilters;
-  history: TransactionHistory | null;
-  selectedId: string | null;
-  createMode: CreateMode | null;
-  page: number;
-  today: string;
-  invalidFilters: boolean;
-}) {
-  const hasActiveFilters = Boolean(filters.search || filters.kind !== "all" || filters.status !== "all" || filters.occurredFrom || filters.occurredThrough || filters.missingJpyConversion);
-  return (
-    <div className="transaction-list-pane">
-      <header className="transaction-list-header">
-        <div className="transaction-list-title-row">
-          <div>
-            <h1>Transactions</h1>
-            <p>{history ? `${history.totalCount.toLocaleString()} ${history.totalCount === 1 ? "transaction" : "transactions"}` : "Activity"}</p>
-          </div>
-          {history && (history.hasPrevious || history.hasMore) && <span className="transaction-page-indicator">Page {history.page}</span>}
-        </div>
-        <TransactionFilterToolbar createMode={createMode} filters={filters} key={`${selectedId ?? ""}|${createMode ?? ""}`} />
-      </header>
-
-      {invalidFilters && <p className="transaction-list-alert" role="alert">Search or date range is invalid. Use real calendar dates and keep the start date on or before the end date.</p>}
-      {!invalidFilters && history === null && <p className="transaction-list-alert" role="alert">Transaction history is unavailable. Try again after the transaction-history migration is deployed.</p>}
-
-      {history && history.rows.length === 0 ? (
-        <div className="transaction-empty-state">
-          <span className="transaction-empty-icon"><Icon className="size-[18px]" name="activity" /></span>
-          <h2>{hasActiveFilters ? "No matching transactions" : "No transactions yet"}</h2>
-          <p>{hasActiveFilters ? "Change or clear the filters to see other activity." : "Record an income, expense, transfer, or account adjustment."}</p>
-          {!hasActiveFilters && <div className="transaction-empty-links"><Link data-confirm-discard="true" href={transactionHref(filters, page, { create: "transfer" })} scroll={false}>Transfer</Link><Link data-confirm-discard="true" href={transactionHref(filters, page, { create: "adjustment" })} scroll={false}>Adjust balance</Link></div>}
-        </div>
-      ) : history && (
-        <>
-          <div aria-label="Transactions by date" className="transaction-list-scroll" data-master-list-scroll>
-            {dateGroups(history.rows).map((group) => (
-              <section aria-labelledby={`transaction-date-${group.date}`} className="transaction-date-group" key={group.date}>
-                <h2 id={`transaction-date-${group.date}`}>{formatTransactionDate(group.date)}<span>{group.records.length}</span></h2>
-                <ul>
-                  {group.records.map((record) => {
-                    const amount = record.kind === "transfer"
-                      ? record.accountMovements.map((movement, index) => `${index === 0 ? "Sent" : "Received"} ${formatSignedAmount(movement.amount, movement.currencyCode)}`)
-                      : record.amount !== null && record.currencyCode !== null
-                        ? [formatTransactionAmount(record.amount, record.currencyCode, record.kind)]
-                        : [];
-                    const selected = selectedId === record.id;
-                    return (
-                      <li key={record.id}>
-                        <Link
-                          aria-current={selected ? "true" : undefined}
-                          className={`transaction-list-row${selected ? " is-selected" : ""}`}
-                          data-confirm-discard="true"
-                          data-master-item-id={record.id}
-                          href={transactionHref(filters, page, { selected: record.id })}
-                          scroll={false}
-                        >
-                          <span aria-hidden="true" className={record.kind === "income" ? "transaction-row-icon is-income" : "transaction-row-icon"}>
-                            <Icon className="size-[17px]" name={record.kind === "income" ? "arrow" : "activity"} />
-                          </span>
-                          <span className="transaction-row-main">
-                            <span className="transaction-row-title">{transactionTitle(record)}</span>
-                            <span className="transaction-row-subtitle">{record.categoryName}{record.categoryName && " · "}{fundingLabel(record)}</span>
-                            <span className="transaction-row-meta">
-                              <span>{record.status === "posted" ? "Posted" : record.correctedByTransactionId ? "Voided · corrected" : "Voided"}</span>
-                              {reportingFxText(record, today) && <span>{reportingFxText(record, today)}</span>}
-                            </span>
-                          </span>
-                          {amount.length > 0 && <span aria-label="Native transaction amount" className={record.kind === "income" ? "transaction-row-amount is-income" : "transaction-row-amount"}>{amount.map((line) => <span key={line}>{line}</span>)}</span>}
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            ))}
-          </div>
-          {(history.hasPrevious || history.hasMore) && (
-            <nav aria-label="Transaction history pages" className="transaction-list-pagination">
-              {history.hasPrevious ? <Link data-confirm-discard="true" href={transactionHref(filters, page - 1)} scroll={false}>Previous</Link> : <span />}
-              {history.hasMore ? <Link data-confirm-discard="true" href={transactionHref(filters, page + 1)} scroll={false}>Next</Link> : <span />}
-            </nav>
-          )}
-        </>
-      )}
-    </div>
-  );
+// The list receives only what each row shows; the client list keeps just-resolved rows in place.
+function listRow(record: TransactionRecord, filters: TransactionFilters, page: number, today: string): TransactionListRow {
+  const amountLines = record.kind === "transfer"
+    ? record.accountMovements.map((movement, index) => `${index === 0 ? "Sent" : "Received"} ${formatSignedAmount(movement.amount, movement.currencyCode)}`)
+    : record.amount !== null && record.currencyCode !== null
+      ? [formatTransactionAmount(record.amount, record.currencyCode, record.kind)]
+      : [];
+  return {
+    id: record.id,
+    href: transactionHref(filters, page, { selected: record.id }),
+    dateLabel: formatTransactionDate(record.occurredOn),
+    occurredOn: record.occurredOn,
+    title: transactionTitle(record),
+    subtitle: `${record.categoryName}${record.categoryName && " · "}${fundingLabel(record)}`,
+    statusLabel: record.status === "posted" ? "Posted" : record.correctedByTransactionId ? "Voided · corrected" : "Voided",
+    reportingText: reportingFxText(record, today),
+    amountLines,
+    income: record.kind === "income",
+  };
 }
 
 function TransactionInspector({
@@ -515,7 +430,41 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
   const isCreating = createMode !== null;
   const inspectorOpen = Boolean(selectedId || isCreating);
   const addHref = transactionHref(filters, effectivePage, { create: "expense" });
-  const list = <TransactionList filters={filters} history={history} selectedId={selectedId} createMode={createMode} page={effectivePage} today={today} invalidFilters={invalidFilters} />;
+  const hasActiveFilters = Boolean(filters.search || filters.kind !== "all" || filters.status !== "all" || filters.occurredFrom || filters.occurredThrough || filters.missingJpyConversion);
+  // Only the list's own state carries a just-resolved row: a Missing JPY conversion list redirected here after a save.
+  const resolvedId = filters.missingJpyConversion && selectedId && (success === "fx-suggested" || success === "fx-updated") ? selectedId : null;
+  const pagedHistory = history && (history.hasPrevious || history.hasMore) ? history : null;
+  const list = (
+    <TransactionList
+      alerts={(
+        <>
+          {invalidFilters && <p className="transaction-list-alert" role="alert">Search or date range is invalid. Use real calendar dates and keep the start date on or before the end date.</p>}
+          {!invalidFilters && history === null && <p className="transaction-list-alert" role="alert">Transaction history is unavailable. Try again after the transaction-history migration is deployed.</p>}
+        </>
+      )}
+      count={history ? history.totalCount : null}
+      emptyState={history ? (
+        <div className="transaction-empty-state">
+          <span className="transaction-empty-icon"><Icon className="size-[18px]" name="activity" /></span>
+          <h2>{hasActiveFilters ? "No matching transactions" : "No transactions yet"}</h2>
+          <p>{hasActiveFilters ? "Change or clear the filters to see other activity." : "Record an income, expense, transfer, or account adjustment."}</p>
+          {!hasActiveFilters && <div className="transaction-empty-links"><Link data-confirm-discard="true" href={transactionHref(filters, effectivePage, { create: "transfer" })} scroll={false}>Transfer</Link><Link data-confirm-discard="true" href={transactionHref(filters, effectivePage, { create: "adjustment" })} scroll={false}>Adjust balance</Link></div>}
+        </div>
+      ) : null}
+      pageNumber={pagedHistory?.page ?? null}
+      pagination={pagedHistory ? (
+        <nav aria-label="Transaction history pages" className="transaction-list-pagination">
+          {pagedHistory.hasPrevious ? <Link data-confirm-discard="true" href={transactionHref(filters, effectivePage - 1)} scroll={false}>Previous</Link> : <span />}
+          {pagedHistory.hasMore ? <Link data-confirm-discard="true" href={transactionHref(filters, effectivePage + 1)} scroll={false}>Next</Link> : <span />}
+        </nav>
+      ) : null}
+      resolvedId={resolvedId}
+      rows={history ? history.rows.map((record) => listRow(record, filters, effectivePage, today)) : []}
+      scope={transactionHref(filters, effectivePage)}
+      selectedId={selectedId}
+      toolbar={<TransactionFilterToolbar createMode={createMode} filters={filters} key={`${selectedId ?? ""}|${createMode ?? ""}`} />}
+    />
+  );
   const inspector = isCreating || editing
     ? <TransactionCreateInspector mode={isCreating ? createMode : null} selectedRecord={selectedRecord} setup={setup} filters={filters} page={page} timezone={timezone ?? "Asia/Tokyo"} />
       : selectedId && selectedResult && !selectedResult.ok
