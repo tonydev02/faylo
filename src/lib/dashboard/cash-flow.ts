@@ -1,10 +1,12 @@
-import { monthEndDate } from "./monthly-summary.ts";
-import { CALENDAR_DATE_PATTERN, MONTH_START_PATTERN } from "../validation-patterns.ts";
+import { CALENDAR_DATE_PATTERN } from "../validation-patterns.ts";
+import { formatShortDate } from "./period-label.ts";
 
-// Daily running income and expenses for the Dashboard Cash flow card (R1.2, #66).
+// Daily running income and expenses for the Dashboard Cash flow card (R1.2, #66; period bounds #101).
 // Rows come from monthly_daily_cash_flow: posted income/expense per owner-local day, JPY from the stored
 // per-transaction snapshots. A running total only adds resolved amounts; a day with an unresolved conversion is
 // flagged so the chart can mark it instead of drawing a zero.
+// The period bounds come from public.reporting_period; the x-axis covers every day of the period, while the reported
+// days (and so the running totals) stop at today for the current period.
 
 export type CashFlowKind = "income" | "expense";
 
@@ -46,42 +48,77 @@ export type CashFlowTotal = {
   transactionCount: number;
 };
 
+export type CashFlowAxisTick = {
+  // Index into the period's days (0 is the period start, periodDays - 1 is its end).
+  index: number;
+  label: string;
+};
+
 export type CashFlowSeries = {
-  // Day 1 through the last reported day: today for the current month, the month end for completed months.
+  // Reported days: the period start through today for the current period, through its end for completed periods.
   days: CashFlowDay[];
+  // Every day of the period; the chart's x-axis runs over these.
+  periodDays: number;
+  startOn: string;
+  endOn: string;
+  axisTicks: CashFlowAxisTick[];
   income: CashFlowTotal;
   expense: CashFlowTotal;
   isEmpty: boolean;
 };
 
-
-function assertMonthStart(monthStart: string): void {
-  if (!MONTH_START_PATTERN.test(monthStart)) throw new Error("Month start must be the first day of a calendar month.");
-}
+// Day-of-month marks drawn between the period's two end labels.
+const TICK_DAYS = [1, 5, 10, 15, 20, 25, 30];
 
 function assertCalendarDate(value: string): void {
   if (!CALENDAR_DATE_PATTERN.test(value)) throw new Error("Date must be a calendar date.");
 }
 
-// Number of days the series runs through. A future month has no days; the current month stops at today.
-export function cashFlowLastDay(monthStart: string, today: string): number {
-  assertMonthStart(monthStart);
+function dayOffset(fromOn: string, toOn: string): number {
+  return Math.round((Date.parse(`${toOn}T00:00:00Z`) - Date.parse(`${fromOn}T00:00:00Z`)) / 86_400_000);
+}
+
+function dateAt(startOn: string, offset: number): string {
+  return new Date(Date.parse(`${startOn}T00:00:00Z`) + offset * 86_400_000).toISOString().slice(0, 10);
+}
+
+function assertPeriod(startOn: string, endOn: string, today: string): void {
+  assertCalendarDate(startOn);
+  assertCalendarDate(endOn);
   assertCalendarDate(today);
-  const monthKey = monthStart.slice(0, 7);
-  const todayKey = today.slice(0, 7);
-  if (todayKey === monthKey) return Number(today.slice(8, 10));
-  if (todayKey < monthKey) return 0;
-  return Number(monthEndDate(monthStart).slice(8, 10));
+  if (endOn < startOn) throw new Error("Period end must not be before its start.");
+}
+
+// Number of days the series reports: the whole period when completed, the days up to today when current, none before it.
+export function reportedDayCount(startOn: string, endOn: string, today: string): number {
+  assertPeriod(startOn, endOn, today);
+  if (today < startOn) return 0;
+  const lastReported = today < endOn ? today : endOn;
+  return dayOffset(startOn, lastReported) + 1;
+}
+
+// Axis labels: both ends carry the date, and day-of-month marks sit between them, clear of the ends.
+export function cashFlowAxisTicks(startOn: string, endOn: string): CashFlowAxisTick[] {
+  assertPeriod(startOn, endOn, startOn);
+  const periodDays = dayOffset(startOn, endOn) + 1;
+  const ticks: CashFlowAxisTick[] = [{ index: 0, label: formatShortDate(startOn) }];
+  for (let index = 3; index <= periodDays - 4; index += 1) {
+    const day = Number(dateAt(startOn, index).slice(8, 10));
+    if (TICK_DAYS.includes(day)) ticks.push({ index, label: String(day) });
+  }
+  ticks.push({ index: periodDays - 1, label: formatShortDate(endOn) });
+  return ticks;
 }
 
 export function buildDailyCashFlow(input: {
-  monthStart: string;
+  startOn: string;
+  endOn: string;
   today: string;
   rows: readonly DailyCashFlowRow[];
 }): CashFlowSeries {
-  const { monthStart, today, rows } = input;
-  const lastDay = cashFlowLastDay(monthStart, today);
-  const monthKey = monthStart.slice(0, 7);
+  const { startOn, endOn, today, rows } = input;
+  const reported = reportedDayCount(startOn, endOn, today);
+  const lastReportedDate = dateAt(startOn, reported - 1);
 
   type DayAccumulator = { resolved: bigint; resolvedTransactions: number; unresolved: number };
   const perDay = new Map<string, Record<CashFlowKind, DayAccumulator>>();
@@ -92,8 +129,8 @@ export function buildDailyCashFlow(input: {
 
   for (const row of rows) {
     assertCalendarDate(row.date);
-    // The server already limits rows to the month and the economic cutoff; rows outside the series are ignored.
-    if (!row.date.startsWith(`${monthKey}-`) || Number(row.date.slice(8, 10)) > lastDay) continue;
+    // The server already limits rows to the period and the economic cutoff; rows outside the reported days are ignored.
+    if (row.date < startOn || row.date > lastReportedDate) continue;
     let day = perDay.get(row.date);
     if (!day) {
       day = {
@@ -118,8 +155,8 @@ export function buildDailyCashFlow(input: {
     income: { resolved: BigInt(0), resolvedTransactions: 0, unresolved: 0 },
     expense: { resolved: BigInt(0), resolvedTransactions: 0, unresolved: 0 },
   };
-  for (let day = 1; day <= lastDay; day += 1) {
-    const date = `${monthKey}-${String(day).padStart(2, "0")}`;
+  for (let offset = 0; offset < reported; offset += 1) {
+    const date = dateAt(startOn, offset);
     const dayTotals = perDay.get(date);
     for (const kind of ["income", "expense"] as const) {
       const dayTotal = dayTotals?.[kind];
@@ -128,7 +165,7 @@ export function buildDailyCashFlow(input: {
       running[kind].unresolved += dayTotal?.unresolved ?? 0;
     }
     days.push({
-      day,
+      day: Number(date.slice(8, 10)),
       date,
       isToday: date === today,
       income: seriesValue(running.income, dayTotals?.income.unresolved ?? 0),
@@ -138,6 +175,10 @@ export function buildDailyCashFlow(input: {
 
   return {
     days,
+    periodDays: dayOffset(startOn, endOn) + 1,
+    startOn,
+    endOn,
+    axisTicks: cashFlowAxisTicks(startOn, endOn),
     income: totalFor(totals.income),
     expense: totalFor(totals.expense),
     isEmpty: totals.income.transactions === 0 && totals.expense.transactions === 0,
