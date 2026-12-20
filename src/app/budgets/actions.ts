@@ -2,11 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { requireOwner } from "@/lib/auth/server";
-import { monthStartForTimezone } from "@/lib/dashboard/presentation";
-import { removeCategoryBudget, saveCategoryBudget } from "@/lib/dashboard/repository";
+import { listReportingPeriods, removeCategoryBudget, saveCategoryBudget } from "@/lib/dashboard/repository";
 import type { BudgetActionState } from "@/lib/dashboard/validation";
-import { parseBudgetFormInput, parseBudgetRemovalInput } from "@/lib/dashboard/validation";
-import { getUserTimezone } from "@/lib/transactions/repository";
+import { isBudgetablePeriodKey, parseBudgetFormInput, parseBudgetRemovalInput } from "@/lib/dashboard/validation";
 
 function failure(message: string): BudgetActionState {
   return { kind: "error", message };
@@ -18,11 +16,13 @@ export async function saveCategoryBudgetAction(
 ): Promise<BudgetActionState> {
   void previousState;
   const owner = await requireOwner();
-  const timezone = await getUserTimezone(owner.id);
   const intent = formData.get("intent");
   const monthStart = formData.get("monthStart");
-  if (typeof monthStart !== "string" || monthStart > monthStartForTimezone(new Date(), timezone)) {
-    return failure("Budgets are available for the current or a historical month.");
+  // The current period comes from the database, so a start day other than 1 is honoured (#103).
+  const periods = await listReportingPeriods(owner.id, 1);
+  const currentPeriodKey = periods.ok ? periods.value[0]?.periodKey ?? null : null;
+  if (typeof monthStart !== "string" || currentPeriodKey === null || !isBudgetablePeriodKey(monthStart, currentPeriodKey)) {
+    return failure("Budgets are available for the current or a past reporting period.");
   }
 
   if (intent === "remove") {

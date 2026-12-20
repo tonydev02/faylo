@@ -31,12 +31,6 @@ export function previousMonthStart(monthStart: string): string {
   return date.toISOString().slice(0, 10);
 }
 
-export function monthLabel(monthStart: string): string {
-  if (!/^\d{4}-\d{2}-01$/.test(monthStart)) throw new Error("Month start must be the first day of a calendar month.");
-  return new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" })
-    .format(new Date(`${monthStart}T00:00:00.000Z`));
-}
-
 export function parseMonthParameter(value: string | undefined, currentMonthStart: string): string {
   if (!value || !/^\d{4}-(0[1-9]|1[0-2])$/.test(value)) return currentMonthStart;
   const requestedStart = `${value}-01`;

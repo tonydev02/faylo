@@ -1,9 +1,10 @@
 import { notFound } from "next/navigation";
 import { CategoriesWorkspace } from "@/components/categories/categories-workspace";
-import { monthStartForTimezone, parseMonthParameter } from "@/lib/dashboard/presentation";
-import { listMonthlyCategorySpending, listMonthlyDashboardTotals } from "@/lib/dashboard/repository";
+import { parseMonthParameter } from "@/lib/dashboard/presentation";
+import { getReportingPeriod, listMonthlyCategorySpending, listMonthlyDashboardTotals, listReportingPeriods } from "@/lib/dashboard/repository";
+import type { ReportingPeriod } from "@/lib/dashboard/reporting-period";
 import { requireOwner } from "@/lib/auth/server";
-import { getUserTimezone, listTransactionSetup } from "@/lib/transactions/repository";
+import { listTransactionSetup } from "@/lib/transactions/repository";
 import { validateTransactionId } from "@/lib/transactions/validation";
 
 export const dynamic = "force-dynamic";
@@ -23,31 +24,45 @@ function categoryNotice(query: Record<string, string | string[] | undefined>): "
 
 export default async function CategoriesPage({ searchParams }: { searchParams: SearchParams }) {
   const [owner, query] = await Promise.all([requireOwner(), searchParams]);
-  const [timezone, setupResult] = await Promise.all([
-    getUserTimezone(owner.id),
+  const [setupResult, periodsResult] = await Promise.all([
     listTransactionSetup(owner.id),
+    listReportingPeriods(owner.id, 12),
   ]);
-  const currentMonthStart = monthStartForTimezone(new Date(), timezone);
-  const monthStart = parseMonthParameter(scalar(query, "month"), currentMonthStart);
+  const periods = periodsResult.ok ? periodsResult.value : [];
+  const currentPeriod = periods[0] ?? null;
   const selectedId = scalar(query, "selected") || null;
   const creating = scalar(query, "create") === "category";
   if (selectedId && (!validateTransactionId(selectedId) || creating)) notFound();
 
-  const [categoryRowsResult, monthlyTotalsResult] = await Promise.all([
-    listMonthlyCategorySpending(owner.id, monthStart),
-    listMonthlyDashboardTotals(owner.id, monthStart, 1),
-  ]);
+  // The month parameter names a reporting period (#103). It is clamped to the current period, which comes from the
+  // database; a period older than the recent list is looked up directly.
+  let period: ReportingPeriod | null = null;
+  if (currentPeriod !== null) {
+    const requestedKey = parseMonthParameter(scalar(query, "month") || undefined, currentPeriod.periodKey);
+    period = periods.find((candidate) => candidate.periodKey === requestedKey) ?? null;
+    if (period === null) {
+      const lookup = await getReportingPeriod(owner.id, requestedKey);
+      period = lookup.ok ? lookup.value : null;
+    }
+  }
+  const [categoryRowsResult, monthlyTotalsResult] = period === null
+    ? [null, null]
+    : await Promise.all([
+      listMonthlyCategorySpending(owner.id, period.periodKey),
+      listMonthlyDashboardTotals(owner.id, period.periodKey, 1),
+    ]);
   if (selectedId && setupResult.ok && !setupResult.value.categories.some((category) => category.id === selectedId)) notFound();
 
   return <CategoriesWorkspace
     categories={setupResult.ok ? setupResult.value.categories : null}
-    categoryRows={categoryRowsResult.ok ? categoryRowsResult.value : null}
+    categoryRows={categoryRowsResult !== null && categoryRowsResult.ok ? categoryRowsResult.value : null}
     creating={creating}
-    currentMonthStart={currentMonthStart}
+    currentPeriodKey={currentPeriod?.periodKey ?? null}
     email={owner.email}
-    monthStart={monthStart}
-    monthlyTotals={monthlyTotalsResult.ok ? monthlyTotalsResult.value : null}
+    monthlyTotals={monthlyTotalsResult !== null && monthlyTotalsResult.ok ? monthlyTotalsResult.value : null}
     notice={categoryNotice(query)}
+    period={period}
+    periods={periods}
     selectedId={selectedId}
   />;
 }
