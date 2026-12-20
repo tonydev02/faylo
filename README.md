@@ -30,7 +30,7 @@ npm run test:db
 npm run test:browser
 ```
 
-GitHub Actions runs the application, database, and browser smoke checks for pull requests and pushes to `main`.
+GitHub Actions runs the application, database, and browser suite checks for pull requests and pushes to `main`.
 
 `npm run test:db`, `npm run test:db:upgrade`, and `npm run test:browser` refuse any Supabase project that holds non-synthetic Auth users, so they never touch the default local `faylo` project. To run them against an isolated, disposable stack, see [database documentation](docs/database.md#test-target-guard-and-isolated-test-stack).
 

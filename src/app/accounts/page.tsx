@@ -4,6 +4,9 @@ import { listAccountMovements } from "@/lib/accounts/movement-history";
 import { listAccounts } from "@/lib/accounts/repository";
 import { requireOwner } from "@/lib/auth/server";
 
+// Owner-gated: never prerender. A static build would bake in the redirect taken when config is missing at build time.
+export const dynamic = "force-dynamic";
+
 type SearchParams = Record<string, string | string[] | undefined>;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

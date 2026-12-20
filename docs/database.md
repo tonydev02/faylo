@@ -145,12 +145,12 @@ npx --yes supabase@2.122.1 db reset --local  # destructive to the local Supabase
 npm run test:db                              # pgTAP integration tests
 npm run test:db:upgrade                 # local-only upgrade test with synthetic pre-Issue #8 transactions
 npx playwright install chromium             # once per local browser environment
-npm run test:browser                         # authenticated UI smoke test with synthetic local data
+npm run test:browser                         # browser suite with synthetic local data
 SAVE_BROWSER_SCREENSHOTS=1 npm run test:browser -- --grep "Issue 8" # Issue 8 resolved/pending/incomplete desktop and mobile screenshots
 npx --yes supabase@2.122.1 stop --no-backup
 ```
 
-`supabase db reset --local` rebuilds the database from versioned migrations and is the clean-database migration check. Never add `--linked` to a local reset command. `npm test`, `npm run lint`, `npm run typecheck`, and `npm run build` cover application checks. GitHub Actions also runs local Supabase/PostgreSQL integration and authenticated browser smoke tests on pull requests.
+`supabase db reset --local` rebuilds the database from versioned migrations and is the clean-database migration check. Never add `--linked` to a local reset command. `npm test`, `npm run lint`, `npm run typecheck`, and `npm run build` cover application checks. GitHub Actions also runs local Supabase/PostgreSQL integration and the browser suite on pull requests.
 
 `npm run test:db:upgrade` deliberately rebuilds only the local database to the last pre-Issue #8 migration, inserts synthetic historical/current/future transactions, applies the FX migration, and runs pgTAP assertions against the pre-existing rows. It then restores a clean current local schema; it never targets a linked or hosted project.
 
