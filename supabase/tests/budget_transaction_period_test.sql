@@ -23,6 +23,8 @@ INSERT INTO public.accounts (user_id, name, account_kind, currency_code, opening
 VALUES (auth.uid(), 'Synthetic budget period account', 'bank', 'JPY', '0', '2023-01-01');
 INSERT INTO public.categories (user_id, kind, name)
 VALUES (auth.uid(), 'expense', 'Synthetic budget period expense');
+INSERT INTO public.categories (user_id, kind, name)
+VALUES (auth.uid(), 'income', 'Synthetic budget period income');
 
 -- Fixture (expense, JPY): 23 Dec 2023 200, 25 Dec 2023 400, 10 Jan 2024 300, 24 Jan 2024 100, 25 Jan 2024 900.
 -- With start day 25 the period January 2024 is 25 Dec 2023 to 24 Jan 2024: 400 + 300 + 100 = 800.
@@ -37,6 +39,10 @@ SELECT public.post_transaction('f3000000-0000-4000-8000-0000000000a4', 'expense'
   (SELECT id FROM public.categories WHERE user_id = auth.uid() AND name = 'Synthetic budget period expense'), NULL, '[]'::jsonb);
 SELECT public.post_transaction('f3000000-0000-4000-8000-0000000000a5', 'expense', '2024-01-25'::date, '900', 'JPY',
   (SELECT id FROM public.categories WHERE user_id = auth.uid() AND name = 'Synthetic budget period expense'), NULL, '[]'::jsonb);
+
+-- Income on 26 Dec 2023 falls in the period January 2024 with start day 25 (and in December 2023 with start day 1).
+SELECT public.post_transaction('f3000000-0000-4000-8000-0000000000b1', 'income', '2023-12-26'::date, '5000', 'JPY',
+  (SELECT id FROM public.categories WHERE user_id = auth.uid() AND name = 'Synthetic budget period income'), NULL, '[]'::jsonb);
 
 -- A budget keyed to the January 2024 period (its period key is 2024-01-01).
 INSERT INTO public.category_budgets (user_id, category_id, month_start, limit_jpy)
@@ -82,6 +88,19 @@ SELECT extensions.is(
    WHERE category_name = 'Synthetic budget period expense' AND currency_code = 'JPY'),
   '1000',
   'the January 2024 budget limit is reported against the period'
+);
+
+-- The companion function maps a local date to its period key. With start day 25 a date from 25 to 31 December belongs to
+-- the next month's period, and the current key from reporting_periods is the companion key for today (owner timezone).
+SELECT extensions.is(
+  private.reporting_period_key_for_date(auth.uid(), '2023-12-27'::date),
+  '2024-01-01'::date,
+  'with start day 25 a local date of 27 December is in the next month''s period'
+);
+SELECT extensions.is(
+  (SELECT period_key FROM public.reporting_periods(1)),
+  private.reporting_period_key_for_date(auth.uid(), (pg_catalog.statement_timestamp() AT TIME ZONE 'Asia/Tokyo')::date),
+  'the current key from reporting_periods is the companion key for today in the owner timezone'
 );
 
 -- Changing the setting keeps the budget's key and amount.
@@ -138,6 +157,26 @@ SELECT extensions.is(
   (SELECT included_transaction_count FROM public.transaction_totals('2024-01-01') WHERE transaction_kind = 'expense'),
   (SELECT included_transaction_count FROM public.monthly_dashboard_totals('2024-01-01', 1) WHERE transaction_kind = 'expense'),
   'transaction totals and the Dashboard monthly summary count the same expenses'
+);
+SELECT extensions.is(
+  (SELECT total_amount FROM public.transaction_totals('2024-01-01') WHERE transaction_kind = 'income' AND currency_code = 'JPY'),
+  (SELECT total_amount FROM public.monthly_dashboard_totals('2024-01-01', 1) WHERE transaction_kind = 'income' AND currency_code = 'JPY'),
+  'transaction totals and the Dashboard monthly summary agree on the income total'
+);
+SELECT extensions.is(
+  (SELECT resolved_total_jpy FROM public.transaction_totals('2024-01-01') WHERE transaction_kind = 'income'),
+  (SELECT resolved_total_jpy FROM public.monthly_dashboard_totals('2024-01-01', 1) WHERE transaction_kind = 'income'),
+  'transaction totals and the Dashboard monthly summary agree on the resolved JPY income total'
+);
+SELECT extensions.is(
+  (SELECT included_transaction_count FROM public.transaction_totals('2024-01-01') WHERE transaction_kind = 'income'),
+  (SELECT included_transaction_count FROM public.monthly_dashboard_totals('2024-01-01', 1) WHERE transaction_kind = 'income'),
+  'transaction totals and the Dashboard monthly summary count the same income'
+);
+SELECT extensions.is(
+  (SELECT total_amount FROM public.transaction_totals('2024-01-01') WHERE transaction_kind = 'income' AND currency_code = 'JPY'),
+  '5000',
+  'the January 2024 income total covers 25 December 2023 to 24 January 2024'
 );
 
 -- Another owner's setting never affects this owner.
