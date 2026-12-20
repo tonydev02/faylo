@@ -365,9 +365,9 @@ export async function saveReportingPeriodStartDay(ownerId: string, day: number):
   }
   try {
     const supabase = await createSupabaseServerClient();
-    const { data, error } = await supabase.from("user_preferences").update({ period_start_day: day }).eq("user_id", ownerId).select("user_id").maybeSingle();
-    if (error) return { ok: false, kind: "unavailable" };
-    if (!data) return { ok: false, kind: "unavailable" };
+    // Owner-checked upsert in the database: creates the preference row for an owner who has none yet.
+    const { data, error } = await supabase.rpc("save_reporting_period_start_day", { p_user_id: ownerId, p_period_start_day: day });
+    if (error || data !== day) return { ok: false, kind: "unavailable" };
     return { ok: true, value: null };
   } catch {
     return { ok: false, kind: "unavailable" };

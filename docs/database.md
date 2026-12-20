@@ -61,6 +61,8 @@ The table schema is not itself a precision-safe read contract. `public.account_b
 
 `public.reporting_periods(p_count integer DEFAULT 12)` (#101) returns the owner's most recent periods as `(period_key, start_on, end_on)`, newest first and ending with the current period; `p_count` is 1 to 24. The Dashboard picker uses it.
 
+`public.save_reporting_period_start_day(p_user_id, p_period_start_day)` (#101 review) is the Settings save: an invoker-rights upsert of `user_preferences.period_start_day` that creates the preference row (with the table defaults for currency and time zone) when the owner has none. It refuses an id other than `auth.uid()` (SQLSTATE 42501) and a day outside 1 to 28 (SQLSTATE 22023), returns the saved day, and is granted to `authenticated` only.
+
 `public.reporting_period(p_period_key date DEFAULT NULL)` returns one row `(period_key, start_on, end_on)` for the owner. It uses the same owner check as the reports (SQLSTATE 42501). A NULL key resolves the current period in the owner's configured timezone (default `Asia/Tokyo`); a non-first-day key or a future period is refused with SQLSTATE 22023.
 
 `transaction_totals`, `monthly_dashboard_totals`, `monthly_daily_cash_flow` and `monthly_category_spending` get their period bounds from the resolver and their current-period checks from the companion function. Their signatures, return shapes, inclusion rules (posted income/expense, owner-local `occurred_on`, `occurred_at <= statement_timestamp()`) and error messages are unchanged. `monthly_dashboard_totals` attributes each transaction to its period key through the companion function. Budgets still match `category_budgets.month_start` against the period key, which is unchanged. Business-day calendars are planned and not implemented.

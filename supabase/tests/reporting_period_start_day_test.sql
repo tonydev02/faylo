@@ -136,13 +136,15 @@ SELECT extensions.is(
 );
 
 -- Coverage is partial when an account opens partway through a period.
+-- 28 December is inside the period named January 2024 (25 Dec - 24 Jan) but in the previous calendar month, so
+-- January is partial only because of the period boundary; under calendar months it would be fully covered.
 INSERT INTO public.accounts (user_id, name, account_kind, currency_code, opening_balance, opening_as_of)
-VALUES (auth.uid(), 'Synthetic late account', 'cash', 'JPY', '0', '2024-01-10');
+VALUES (auth.uid(), 'Synthetic late account', 'cash', 'JPY', '0', '2023-12-28');
 SELECT extensions.is(
   (SELECT coverage_status FROM public.monthly_dashboard_totals('2024-01-01', 1)
    WHERE month_start = '2024-01-01' AND transaction_kind = 'expense' LIMIT 1),
   'partial_account_coverage',
-  'an account opened on 10 January makes the January period partial'
+  'an account opened on 28 December makes the period named January 2024 partial'
 );
 
 -- Naming cutoff: a start day of 15 puts 15 Jan in January, a start day of 16 keeps 15 Dec in December.
@@ -258,6 +260,53 @@ SELECT extensions.throws_ok(
   'the period-key companion refuses another owner id'
 );
 
+-- Exhaustive: the key helper and the resolver agree for every date, not just the sampled ones.
+UPDATE public.user_preferences SET period_start_day = 1 WHERE user_id = auth.uid();
+SELECT extensions.is(
+  (SELECT pg_catalog.count(*)::integer
+   FROM generate_series('2023-01-01'::date, '2025-12-31'::date, INTERVAL '1 day') AS days(day)
+   CROSS JOIN LATERAL private.resolve_reporting_period(auth.uid(), private.reporting_period_key_for_date(auth.uid(), days.day::date)) AS period
+   WHERE days.day::date NOT BETWEEN period.start_on AND period.end_on),
+  0,
+  'with day 1 every date from 2023 to 2025 lies inside the period its key resolves to'
+);
+UPDATE public.user_preferences SET period_start_day = 15 WHERE user_id = auth.uid();
+SELECT extensions.is(
+  (SELECT pg_catalog.count(*)::integer
+   FROM generate_series('2023-01-01'::date, '2025-12-31'::date, INTERVAL '1 day') AS days(day)
+   CROSS JOIN LATERAL private.resolve_reporting_period(auth.uid(), private.reporting_period_key_for_date(auth.uid(), days.day::date)) AS period
+   WHERE days.day::date NOT BETWEEN period.start_on AND period.end_on),
+  0,
+  'with day 15 every date from 2023 to 2025 lies inside the period its key resolves to'
+);
+UPDATE public.user_preferences SET period_start_day = 16 WHERE user_id = auth.uid();
+SELECT extensions.is(
+  (SELECT pg_catalog.count(*)::integer
+   FROM generate_series('2023-01-01'::date, '2025-12-31'::date, INTERVAL '1 day') AS days(day)
+   CROSS JOIN LATERAL private.resolve_reporting_period(auth.uid(), private.reporting_period_key_for_date(auth.uid(), days.day::date)) AS period
+   WHERE days.day::date NOT BETWEEN period.start_on AND period.end_on),
+  0,
+  'with day 16 every date from 2023 to 2025 lies inside the period its key resolves to'
+);
+UPDATE public.user_preferences SET period_start_day = 25 WHERE user_id = auth.uid();
+SELECT extensions.is(
+  (SELECT pg_catalog.count(*)::integer
+   FROM generate_series('2023-01-01'::date, '2025-12-31'::date, INTERVAL '1 day') AS days(day)
+   CROSS JOIN LATERAL private.resolve_reporting_period(auth.uid(), private.reporting_period_key_for_date(auth.uid(), days.day::date)) AS period
+   WHERE days.day::date NOT BETWEEN period.start_on AND period.end_on),
+  0,
+  'with day 25 every date from 2023 to 2025 lies inside the period its key resolves to'
+);
+UPDATE public.user_preferences SET period_start_day = 28 WHERE user_id = auth.uid();
+SELECT extensions.is(
+  (SELECT pg_catalog.count(*)::integer
+   FROM generate_series('2023-01-01'::date, '2025-12-31'::date, INTERVAL '1 day') AS days(day)
+   CROSS JOIN LATERAL private.resolve_reporting_period(auth.uid(), private.reporting_period_key_for_date(auth.uid(), days.day::date)) AS period
+   WHERE days.day::date NOT BETWEEN period.start_on AND period.end_on),
+  0,
+  'with day 28 every date from 2023 to 2025 lies inside the period its key resolves to'
+);
+
 -- Another owner's setting never affects this owner.
 UPDATE public.user_preferences SET period_start_day = 1 WHERE user_id = auth.uid();
 RESET ROLE;
@@ -276,6 +325,83 @@ SELECT extensions.is(
   (SELECT period_start_day::integer FROM public.user_preferences WHERE user_id = 'f1000000-0000-4000-8000-000000000002'),
   25,
   'this owner cannot change another owner preferences'
+);
+
+-- Anonymous callers cannot read the period list or save a start day.
+RESET ROLE;
+SET LOCAL ROLE anon;
+SELECT extensions.throws_ok(
+  $$SELECT * FROM public.reporting_periods(3)$$,
+  '42501', NULL,
+  'anon cannot read the reporting period list'
+);
+SELECT extensions.throws_ok(
+  $$SELECT public.save_reporting_period_start_day(auth.uid(), 5)$$,
+  '42501', NULL,
+  'anon cannot save a reporting period start day'
+);
+RESET ROLE;
+SET LOCAL ROLE authenticated;
+
+-- Settings save (#101 review): an owner-checked upsert that also works when the owner has no preference row yet.
+-- Owner 0001 has no row here, as on a fresh database, and the save must create it with the table defaults.
+RESET ROLE;
+DELETE FROM public.user_preferences WHERE user_id = 'f1000000-0000-4000-8000-000000000001';
+SET LOCAL ROLE authenticated;
+SELECT extensions.is(
+  public.save_reporting_period_start_day(auth.uid(), 20)::integer,
+  20,
+  'saving for an owner with no preference row returns the saved day'
+);
+RESET ROLE;
+SELECT extensions.is(
+  (SELECT period_start_day::integer FROM public.user_preferences WHERE user_id = 'f1000000-0000-4000-8000-000000000001'),
+  20,
+  'the created preference row stores the chosen start day'
+);
+SELECT extensions.is(
+  (SELECT base_currency || ' ' || timezone FROM public.user_preferences WHERE user_id = 'f1000000-0000-4000-8000-000000000001'),
+  'JPY Asia/Tokyo',
+  'the created preference row keeps the table defaults for currency and time zone'
+);
+SET LOCAL ROLE authenticated;
+SELECT extensions.is(
+  public.save_reporting_period_start_day(auth.uid(), 12)::integer,
+  12,
+  'saving again updates the existing row'
+);
+RESET ROLE;
+SELECT extensions.is(
+  (SELECT pg_catalog.count(*)::integer FROM public.user_preferences WHERE user_id = 'f1000000-0000-4000-8000-000000000001'),
+  1,
+  'the save keeps exactly one preference row per owner'
+);
+SET LOCAL ROLE authenticated;
+SELECT extensions.throws_ok(
+  $$SELECT public.save_reporting_period_start_day(auth.uid(), 0)$$,
+  '22023', NULL,
+  'the save refuses period start day 0'
+);
+SELECT extensions.throws_ok(
+  $$SELECT public.save_reporting_period_start_day(auth.uid(), 29)$$,
+  '22023', NULL,
+  'the save refuses period start day 29'
+);
+SELECT extensions.throws_ok(
+  $$SELECT public.save_reporting_period_start_day(auth.uid(), NULL)$$,
+  '22023', NULL,
+  'the save refuses a missing period start day'
+);
+SELECT extensions.throws_ok(
+  $$SELECT public.save_reporting_period_start_day('f1000000-0000-4000-8000-000000000002', 5)$$,
+  '42501', NULL,
+  'the save refuses another owner id'
+);
+RESET ROLE;
+SELECT extensions.is(
+  (SELECT period_start_day::integer FROM public.user_preferences WHERE user_id = 'f1000000-0000-4000-8000-000000000002'),
+  25,
+  'a refused save leaves the other owner preference unchanged'
 );
 
 SELECT * FROM extensions.finish();

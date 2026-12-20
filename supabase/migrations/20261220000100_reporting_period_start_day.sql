@@ -6,7 +6,7 @@ BEGIN;
 ALTER TABLE public.user_preferences
   ADD COLUMN period_start_day smallint NOT NULL DEFAULT 1,
   ADD CONSTRAINT user_preferences_period_start_day_range CHECK (period_start_day BETWEEN 1 AND 28);
-GRANT UPDATE (period_start_day) ON public.user_preferences TO authenticated;
+GRANT UPDATE (period_start_day), INSERT (period_start_day) ON public.user_preferences TO authenticated;
 
 -- Stored start day for an owner. A missing preference row means the default day 1.
 CREATE FUNCTION private.reporting_period_start_day(p_user_id uuid)
@@ -144,5 +144,37 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.reporting_periods(integer) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.reporting_periods(integer) TO authenticated;
+
+-- Settings save: an owner-checked upsert of the start day. Owners without a preference row get one with the table
+-- defaults for currency and time zone. Invoker rights keep RLS in force, and the explicit owner check refuses any id
+-- other than the signed-in owner.
+CREATE FUNCTION public.save_reporting_period_start_day(p_user_id uuid, p_period_start_day integer)
+RETURNS smallint
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+DECLARE
+  v_saved smallint;
+BEGIN
+  IF p_user_id IS NULL OR p_period_start_day IS NULL THEN
+    RAISE EXCEPTION 'reporting period owner and start day are required' USING ERRCODE = '22023';
+  END IF;
+  IF p_user_id IS DISTINCT FROM auth.uid() THEN
+    RAISE EXCEPTION 'reporting period owner must be the signed-in owner' USING ERRCODE = '42501';
+  END IF;
+  IF p_period_start_day < 1 OR p_period_start_day > 28 THEN
+    RAISE EXCEPTION 'period start day must be between 1 and 28' USING ERRCODE = '22023';
+  END IF;
+
+  INSERT INTO public.user_preferences AS preference (user_id, period_start_day)
+  VALUES (p_user_id, p_period_start_day::smallint)
+  ON CONFLICT (user_id) DO UPDATE SET period_start_day = EXCLUDED.period_start_day
+  RETURNING preference.period_start_day INTO v_saved;
+  RETURN v_saved;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.save_reporting_period_start_day(uuid, integer) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.save_reporting_period_start_day(uuid, integer) TO authenticated;
 
 COMMIT;
