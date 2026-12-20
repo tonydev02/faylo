@@ -3,6 +3,18 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { isPositiveDecimal } from "./fx-decimal";
 import { lookupFrankfurterRate, type FrankfurterLookup } from "./fx-provider";
+import {
+  computeSuggestion,
+  decideConfirmation,
+  frankfurterLookupEnabled,
+  isDateOnly,
+  outcomeAfterWrite,
+  suggestFromLoad,
+  type CachedRate,
+  type ReportingFxSuggestion,
+  type SuggestionOutcome,
+} from "./fx-suggestion";
+import { LookupMemo, lookupWithMemo } from "./fx-lookup-memo";
 import { parseReportingFxSnapshot, tokyoDateToday } from "./fx-types";
 import type { ReportingFxSnapshot } from "./fx-types";
 import { createSupabaseServerClient } from "@/lib/auth/server";
@@ -24,20 +36,35 @@ type ResolverTransaction = {
   snapshot: ReportingFxSnapshot | null;
 };
 
-type CacheHit = { rate: string; effectiveOn: string; fetchedAt: string; providers: string[] };
-
 const inFlightLookups = new Map<string, Promise<FrankfurterLookup>>();
 
-function isDateOnly(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const milliseconds = Date.parse(`${value}T00:00:00.000Z`);
-  return Number.isFinite(milliseconds) && new Date(milliseconds).toISOString().slice(0, 10) === value;
+// Suggestions on open may reuse a live lookup made in the last 10 minutes. Held in server memory only; nothing is written to the database.
+const lookupMemo = new LookupMemo({ ttlMs: 10 * 60 * 1000, maxEntries: 500, now: () => Date.now() });
+
+function lookupKey(currencyCode: string, occurredOn: string): string {
+  return `${currencyCode}:${occurredOn}`;
 }
 
 function dateMinusSevenDays(value: string): string {
   const date = new Date(`${value}T00:00:00.000Z`);
   date.setUTCDate(date.getUTCDate() - 7);
   return date.toISOString().slice(0, 10);
+}
+
+// The live provider is off when FAYLO_FX_PROVIDER_REFRESH=disabled (browser runs and review captures): the lookup fails without a request,
+// and the memo is not consulted at all. `fresh` skips a stored memo entry; the DB cache is checked by the caller before this.
+async function liveLookup(currencyCode: string, occurredOn: string, fresh: boolean): Promise<FrankfurterLookup> {
+  if (!frankfurterLookupEnabled(process.env)) return { kind: "unresolved", reason: "frankfurter_request_failed" };
+  try {
+    return await lookupWithMemo({
+      memo: lookupMemo,
+      key: lookupKey(currencyCode, occurredOn),
+      fresh,
+      fetch: () => coalescedLookup(currencyCode, occurredOn),
+    });
+  } catch {
+    return { kind: "unresolved", reason: "frankfurter_request_failed" };
+  }
 }
 
 async function coalescedLookup(currencyCode: string, occurredOn: string): Promise<FrankfurterLookup> {
@@ -53,6 +80,7 @@ async function coalescedLookup(currencyCode: string, occurredOn: string): Promis
   }
 }
 
+// Throws on a database error so callers can tell a failed load from a transaction that does not exist (null).
 async function loadTransactionFxInput(transactionId: string): Promise<ResolverTransaction | null> {
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase.rpc("list_transactions", {
@@ -65,7 +93,8 @@ async function loadTransactionFxInput(transactionId: string): Promise<ResolverTr
     p_limit: 1,
     p_offset: 0,
   });
-  if (error || !Array.isArray(data) || data.length === 0) return null;
+  if (error) throw new Error("list_transactions failed");
+  if (!Array.isArray(data) || data.length === 0) return null;
   const row = data[0] as {
     transaction_id?: unknown;
     transaction_kind?: unknown;
@@ -94,7 +123,7 @@ async function loadTransactionFxInput(transactionId: string): Promise<ResolverTr
   };
 }
 
-async function cachedRate(currencyCode: string, occurredOn: string): Promise<CacheHit | null> {
+async function cachedRate(currencyCode: string, occurredOn: string): Promise<CachedRate | null> {
   try {
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase.rpc("get_cached_reporting_fx_rate", {
@@ -135,6 +164,7 @@ async function recordAutomaticSnapshot(
     reason: string | null;
     lookup?: Extract<FrankfurterLookup, { kind: "found" | "unavailable" }>;
     failureReason?: string;
+    idempotencyKey?: string;
   },
 ): Promise<string | null> {
   try {
@@ -142,7 +172,7 @@ async function recordAutomaticSnapshot(
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase.rpc("record_transaction_reporting_fx_snapshot", {
       p_transaction_id: transaction.id,
-      p_idempotency_key: randomUUID(),
+      p_idempotency_key: input.idempotencyKey ?? randomUUID(),
       p_status: input.status,
       p_rate_to_jpy: input.rate,
       p_source_kind: input.sourceKind,
@@ -207,17 +237,13 @@ async function applyFrankfurterResult(transaction: ResolverTransaction, result: 
   });
 }
 
-export async function resolveTransactionReportingFx(
-  ownerId: string,
-  transactionId: string,
-  retryUnavailable = false,
-): Promise<void> {
+export async function resolveTransactionReportingFx(ownerId: string, transactionId: string): Promise<void> {
   if (!UUID_PATTERN.test(ownerId) || !UUID_PATTERN.test(transactionId)) return;
   try {
     const transaction = await loadTransactionFxInput(transactionId);
     if (!transaction || transaction.status !== "posted") return;
     const current = transaction.snapshot;
-    if (current?.status === "resolved" || (current?.status === "unavailable" && !retryUnavailable)) return;
+    if (current?.status === "resolved" || current?.status === "unavailable") return;
 
     const isFuture = transaction.occurredOn > tokyoDateToday();
     if (transaction.currencyCode === "JPY") {
@@ -247,8 +273,6 @@ export async function resolveTransactionReportingFx(
       });
       return;
     }
-    if (current?.status === "unavailable" && !retryUnavailable) return;
-
     const cached = await cachedRate(transaction.currencyCode, transaction.occurredOn);
     if (cached) {
       await recordAutomaticSnapshot(transaction, {
@@ -264,13 +288,7 @@ export async function resolveTransactionReportingFx(
       return;
     }
 
-    let lookup: FrankfurterLookup;
-    try {
-      lookup = await coalescedLookup(transaction.currencyCode, transaction.occurredOn);
-    } catch {
-      lookup = { kind: "unresolved", reason: "frankfurter_request_failed" };
-    }
-    await applyFrankfurterResult(transaction, lookup);
+    await applyFrankfurterResult(transaction, await liveLookup(transaction.currencyCode, transaction.occurredOn, true));
   } catch {
     // FX is a reporting sidecar. Missing or failed FX storage never invalidates the native event.
   }
@@ -311,4 +329,90 @@ export async function overrideTransactionReportingFx(input: {
   } catch {
     return { ok: false, message: "FX revision storage is unavailable. The native transaction was not changed." };
   }
+}
+
+// Read-only: computes what the owner would be offered. Writes nothing (no snapshot, revision or rate-cache row).
+async function suggestionFor(transaction: ResolverTransaction, fresh: boolean): Promise<SuggestionOutcome> {
+  return computeSuggestion({
+    amount: transaction.amount,
+    currencyCode: transaction.currencyCode,
+    occurredOn: transaction.occurredOn,
+    status: transaction.status,
+    snapshotStatus: transaction.snapshot?.status ?? null,
+    today: tokyoDateToday(),
+    readCache: () => cachedRate(transaction.currencyCode, transaction.occurredOn),
+    lookup: () => liveLookup(transaction.currencyCode, transaction.occurredOn, fresh),
+  });
+}
+
+// fresh: false on open (a stored memo entry may answer); true after Try again or Try lookup again.
+export async function suggestTransactionReportingFx(ownerId: string, transactionId: string, options: { fresh: boolean }): Promise<ReportingFxSuggestion> {
+  if (!UUID_PATTERN.test(ownerId) || !UUID_PATTERN.test(transactionId)) return { kind: "not_applicable" };
+  return suggestFromLoad(() => loadTransactionFxInput(transactionId), (transaction) => suggestionFor(transaction, options.fresh));
+}
+
+// Each outcome tells the owner what was saved. Every outcome except "saved" leaves the stored rate unchanged.
+export type ConfirmSuggestionResult =
+  | "saved"
+  | "changed"
+  | "unconfirmed"
+  | "already_resolved"
+  | "not_applicable"
+  | "save_failed";
+
+// Saves the suggestion only when a fresh lookup still returns the exact rate and rate date the owner saw.
+export async function confirmTransactionReportingFxSuggestion(input: {
+  ownerId: string;
+  transactionId: string;
+  idempotencyKey: string;
+  rate: string;
+  effectiveOn: string;
+}): Promise<ConfirmSuggestionResult> {
+  if (!UUID_PATTERN.test(input.ownerId) || !UUID_PATTERN.test(input.transactionId) || !UUID_PATTERN.test(input.idempotencyKey)
+    || !isPositiveDecimal(input.rate) || !isDateOnly(input.effectiveOn)) return "save_failed";
+  let transaction: ResolverTransaction | null;
+  try {
+    transaction = await loadTransactionFxInput(input.transactionId);
+  } catch {
+    return "save_failed";
+  }
+  if (!transaction) return "not_applicable";
+  // The confirm re-check always asks the provider.
+  const outcome: SuggestionOutcome = await suggestionFor(transaction, true).catch(() => ({ suggestion: { kind: "failed" as const } }));
+  const decision = decideConfirmation({
+    snapshot: transaction.snapshot,
+    outcome,
+    shown: { rate: input.rate, effectiveOn: input.effectiveOn },
+  });
+  if (decision === "changed") return "changed";
+  if (decision === "unconfirmed") return "unconfirmed";
+  if (decision === "already_resolved") return "already_resolved";
+  if (decision === "not_applicable") return "not_applicable";
+  if (decision === "saved_earlier") return "saved";
+
+  const suggestion = outcome.suggestion;
+  if (suggestion.kind !== "found") return "unconfirmed";
+  const writtenId = await recordAutomaticSnapshot(transaction, {
+    status: "resolved",
+    rate: suggestion.rate,
+    sourceKind: "frankfurter_blended",
+    providerCode: "frankfurter",
+    effectiveOn: suggestion.effectiveOn,
+    fetchedAt: suggestion.fetchedAt,
+    providerSources: suggestion.providers,
+    reason: null,
+    lookup: outcome.lookup,
+    idempotencyKey: input.idempotencyKey,
+  });
+  if (writtenId === null) return "save_failed";
+  // The RPC also returns an id when the latest revision is manual, so the stored latest revision decides the outcome.
+  let reloaded: ReportingFxSnapshot | null;
+  try {
+    reloaded = (await loadTransactionFxInput(transaction.id))?.snapshot ?? null;
+  } catch {
+    return "save_failed";
+  }
+  const result = outcomeAfterWrite({ writtenId, reloaded });
+  if (result === "saved") lookupMemo.delete(lookupKey(transaction.currencyCode, transaction.occurredOn));
+  return result;
 }

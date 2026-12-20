@@ -19,7 +19,7 @@ import {
   renamePaymentMethod,
   voidTransaction,
 } from "@/lib/transactions/repository";
-import { overrideTransactionReportingFx, resolveTransactionReportingFx } from "@/lib/transactions/fx-service";
+import { confirmTransactionReportingFxSuggestion, overrideTransactionReportingFx } from "@/lib/transactions/fx-service";
 import { validateReportingFxOverride, type ReportingFxFormState } from "@/lib/transactions/fx-validation";
 import {
   validateAccountTransferInput,
@@ -226,15 +226,45 @@ export async function saveReportingFxOverrideAction(
   redirect(transactionActionHref(stringField(formData, "returnTo"), validation.value.transactionId, { fx: "updated" }, stringField(formData, "returnScrollTop")));
 }
 
-export async function retryReportingFxAction(formData: FormData): Promise<never> {
-  const owner = await requireOwner();
+// "Try again" and "Try lookup again": saves nothing. The redirect re-runs the read-only suggestion on the next render.
+export async function retryReportingFxSuggestionAction(formData: FormData): Promise<never> {
+  await requireOwner();
   const transactionId = stringField(formData, "transactionId");
   if (!validateTransactionId(transactionId)) redirect("/transactions");
-  await resolveTransactionReportingFx(owner.id, transactionId, true);
-  revalidatePath("/");
-  revalidatePath("/transactions");
-  revalidatePath(`/transactions/${transactionId}`);
   redirect(transactionActionHref(stringField(formData, "returnTo"), transactionId, { fx: "retry" }, stringField(formData, "returnScrollTop")));
+}
+
+const CONFIRM_NOTICES = {
+  changed: "changed",
+  unconfirmed: "unconfirmed",
+  already_resolved: "already",
+  not_applicable: "not-applicable",
+  save_failed: "save-failed",
+} as const;
+
+// "Use this rate": saves only the rate and rate date the owner saw. A changed provider rate saves nothing.
+export async function confirmReportingFxSuggestionAction(formData: FormData): Promise<never> {
+  const owner = await requireOwner();
+  const transactionId = stringField(formData, "transactionId") ?? "";
+  if (!validateTransactionId(transactionId)) redirect("/transactions");
+  const outcome = await confirmTransactionReportingFxSuggestion({
+    ownerId: owner.id,
+    transactionId,
+    idempotencyKey: stringField(formData, "idempotencyKey") ?? "",
+    rate: stringField(formData, "rate") ?? "",
+    effectiveOn: stringField(formData, "effectiveOn") ?? "",
+  });
+  const returnTo = stringField(formData, "returnTo");
+  const scrollTop = stringField(formData, "returnScrollTop");
+  if (outcome === "saved") {
+    revalidatePath("/");
+    revalidatePath("/transactions");
+    revalidatePath(`/transactions/${transactionId}`);
+    redirect(transactionActionHref(returnTo, transactionId, { fx: "suggested" }, scrollTop));
+  }
+  // Every other outcome saves nothing; the notice says which case it was.
+  const notice = CONFIRM_NOTICES[outcome];
+  redirect(transactionActionHref(returnTo, transactionId, { fx: notice }, scrollTop));
 }
 
 const CATEGORY_RETURN_MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;

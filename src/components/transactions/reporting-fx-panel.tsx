@@ -2,12 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useActionState } from "react";
+import { useFormStatus } from "react-dom";
 import { formatMoney } from "@/lib/accounts/money";
 import { multiplyDecimalAndRoundToInteger, isPositiveDecimal } from "@/lib/transactions/fx-decimal";
 import type { ReportingFxSnapshot, ReportingFxStatus } from "@/lib/transactions/fx-types";
-import { formatRecordingTime, formatReportingRate, rateSourceLabel, reportingSourceLabel } from "@/lib/transactions/presentation";
-import { retryReportingFxAction, saveReportingFxOverrideAction } from "@/app/transactions/actions";
+import { formatRecordingTime, formatReportingRate, formatTransactionDate, rateSourceLabel, reportingSourceLabel } from "@/lib/transactions/presentation";
+import { confirmReportingFxSuggestionAction, retryReportingFxSuggestionAction, saveReportingFxOverrideAction } from "@/app/transactions/actions";
 import type { ReportingFxFormState } from "@/lib/transactions/fx-validation";
+import type { ReportingFxSuggestion } from "@/lib/transactions/fx-suggestion";
 
 type Props = {
   transactionId: string;
@@ -19,9 +21,23 @@ type Props = {
   history: ReportingFxSnapshot[];
   today: string;
   timezone: string | null;
-  idempotencyKey: string;
+  // One key per form: a key used by a saved request is never reused for a different one.
+  confirmIdempotencyKey: string;
+  overrideIdempotencyKey: string;
   returnTo?: string;
+  // Server-computed read-only suggestion. Null when opening did not need a lookup.
+  suggestion?: ReportingFxSuggestion | null;
 };
+
+// Submit button that reflects its own form's pending request: disabled, aria-busy, and a label that says what is happening.
+function PendingSubmit({ className, idleLabel, pendingLabel }: { className: string; idleLabel: string; pendingLabel: string }) {
+  const { pending } = useFormStatus();
+  return (
+    <button aria-busy={pending} className={className} disabled={pending} type="submit">
+      {pending ? pendingLabel : idleLabel}
+    </button>
+  );
+}
 
 function currentStatus(snapshot: ReportingFxSnapshot | null, currencyCode: string, occurredOn: string, today: string): ReportingFxStatus {
   if (snapshot?.status === "pending_future" && occurredOn <= today) return "unresolved";
@@ -81,23 +97,35 @@ export function ReportingFxPanel({
   history,
   today,
   timezone,
-  idempotencyKey,
+  confirmIdempotencyKey,
+  overrideIdempotencyKey,
   returnTo = "/transactions",
+  suggestion = null,
 }: Props) {
   const [state, formAction, pending] = useActionState(
     saveReportingFxOverrideAction,
     {} satisfies ReportingFxFormState,
   );
   const [rate, setRate] = useState("");
-  const [formKey] = useState(idempotencyKey);
   const [editing, setEditing] = useState(false);
   const editTriggerRef = useRef<HTMLButtonElement>(null);
   const restoreEditFocusRef = useRef(false);
   const status = currentStatus(snapshot, currencyCode, occurredOn, today);
   const eligible = occurredOn <= today;
   const canEdit = transactionStatus === "posted" && currencyCode !== "JPY" && eligible;
-  const canRetry = canEdit && (status === "unavailable" || status === "unresolved");
   const unit = currencyUnit(currencyCode);
+  // The offer replaces the static text: a suggested rate, a failed lookup, or an unavailable window. Nothing here is saved.
+  const offer: ReportingFxSuggestion | null = snapshot?.status === "resolved" || !canEdit ? null
+    : suggestion && suggestion.kind !== "not_applicable" ? suggestion
+    : snapshot?.status === "unavailable" ? { kind: "unavailable", requestedOn: occurredOn }
+    : null;
+  const retryFields = (
+    <>
+      <input name="returnTo" type="hidden" value={returnTo} />
+      <input name="returnScrollTop" type="hidden" value="0" />
+      <input name="transactionId" type="hidden" value={transactionId} />
+    </>
+  );
 
   // A saved override arrives as a new snapshot: the form closes and the resolved view shows the new revision.
   const [shownSnapshotId, setShownSnapshotId] = useState(snapshot?.id);
@@ -138,7 +166,7 @@ export function ReportingFxPanel({
     <section aria-labelledby="reporting-fx-title" className="reporting-conversion">
       <div className="reporting-conversion-head">
         <h3 className="reporting-conversion-title" id="reporting-fx-title">Reporting conversion</h3>
-        {!editing && status !== "resolved" && <p className="reporting-conversion-status">{statusLabel(status)}</p>}
+        {!editing && !offer && status !== "resolved" && <p className="reporting-conversion-status">{statusLabel(status)}</p>}
       </div>
 
       {editing && canEdit ? (
@@ -146,7 +174,7 @@ export function ReportingFxPanel({
           <input name="returnTo" type="hidden" value={returnTo} />
           <input name="returnScrollTop" type="hidden" value="0" />
           <input name="transactionId" type="hidden" value={transactionId} />
-          <input name="idempotencyKey" type="hidden" value={formKey} />
+          <input name="idempotencyKey" type="hidden" value={overrideIdempotencyKey} />
           <div>
             <label className="account-field-label" htmlFor={`fx-rate-${transactionId}`}>Rate · JPY per {unit}1</label>
             <input aria-invalid={Boolean(state.errors?.rate)} className="account-field-control" id={`fx-rate-${transactionId}`} inputMode="decimal" name="rate" onChange={(event) => setRate(event.target.value)} placeholder="For example, 150.25" required type="text" value={rate} />
@@ -171,6 +199,44 @@ export function ReportingFxPanel({
             <button className="reporting-conversion-edit" onClick={cancelEdit} type="button">Cancel</button>
           </div>
         </form>
+      ) : offer?.kind === "found" ? (
+        <>
+          <p className="reporting-conversion-kicker">Suggested rate</p>
+          <p className="reporting-conversion-amount">{formatMoney(offer.convertedAmountJpy, "JPY")}</p>
+          <p className="reporting-conversion-line">{formatReportingRate(currencyCode, offer.rate, offer.effectiveOn).rate} · {formatTransactionDate(offer.effectiveOn)} · Frankfurter</p>
+          <div className="reporting-conversion-actions">
+            <form action={confirmReportingFxSuggestionAction}>
+              {retryFields}
+              <input name="idempotencyKey" type="hidden" value={confirmIdempotencyKey} />
+              <input name="rate" type="hidden" value={offer.rate} />
+              <input name="effectiveOn" type="hidden" value={offer.effectiveOn} />
+              <PendingSubmit className="reporting-conversion-button is-primary" idleLabel="Use this rate" pendingLabel="Saving…" />
+            </form>
+            <button className="reporting-conversion-button" onClick={() => setEditing(true)} ref={editTriggerRef} type="button">Enter my own</button>
+          </div>
+        </>
+      ) : offer?.kind === "failed" || offer?.kind === "load_failed" ? (
+        <>
+          <p className="reporting-conversion-lead">{offer.kind === "failed" ? "Couldn't reach Frankfurter" : "Couldn't load the rate. Try again."}</p>
+          <div className="reporting-conversion-actions">
+            <form action={retryReportingFxSuggestionAction}>
+              {retryFields}
+              <PendingSubmit className="reporting-conversion-button is-primary" idleLabel="Try again" pendingLabel="Looking up rate…" />
+            </form>
+            <button className="reporting-conversion-button" onClick={() => setEditing(true)} ref={editTriggerRef} type="button">Enter my own</button>
+          </div>
+        </>
+      ) : offer?.kind === "unavailable" ? (
+        <>
+          <p className="reporting-conversion-lead">No Frankfurter rate within 7 days of {formatTransactionDate(offer.requestedOn)}</p>
+          <div className="reporting-conversion-actions">
+            <button className="reporting-conversion-button is-primary" onClick={() => setEditing(true)} ref={editTriggerRef} type="button">Enter rate</button>
+            <form action={retryReportingFxSuggestionAction}>
+              {retryFields}
+              <PendingSubmit className="reporting-conversion-button" idleLabel="Try lookup again" pendingLabel="Looking up rate…" />
+            </form>
+          </div>
+        </>
       ) : status === "resolved" && snapshot ? (
         <>
           <p className="reporting-conversion-amount">
@@ -200,17 +266,6 @@ export function ReportingFxPanel({
         </p>
       )}
 
-      {!editing && canRetry && (
-        <form action={retryReportingFxAction} className="reporting-conversion-actions" data-draft-guard="true" data-draft-submit="true">
-          <input name="returnTo" type="hidden" value={returnTo} />
-          <input name="returnScrollTop" type="hidden" value="0" />
-          <input name="transactionId" type="hidden" value={transactionId} />
-          <button className="reporting-conversion-button" type="submit">
-            Retry historical lookup
-          </button>
-        </form>
-      )}
-
       {!editing && history.length > 0 && (
         <details className="reporting-conversion-disclosure">
           <summary>Revision history ({history.length})<Chevron /></summary>
@@ -236,7 +291,7 @@ export function ReportingFxPanel({
         </details>
       )}
 
-      {!editing && canEdit && (
+      {!editing && canEdit && !offer && (
         <button className="reporting-conversion-edit" onClick={() => setEditing(true)} ref={editTriggerRef} type="button">{editLabel}</button>
       )}
     </section>
