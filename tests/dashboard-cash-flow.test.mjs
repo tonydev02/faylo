@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildDailyCashFlow, cashFlowAxisTicks, dayUnresolvedNote, reportedDayCount, runningIncompleteNote } from "../src/lib/dashboard/cash-flow.ts";
+import { periodForLocalDate } from "../src/lib/dashboard/reporting-period.ts";
 import { monthEndDate } from "../src/lib/dashboard/monthly-summary.ts";
 
 function row(date, kind, values = {}) {
@@ -280,7 +281,9 @@ test("a running total with resolved amounts keeps its resolved figure even while
 });
 
 test("the x-axis runs over every day of the period, with its end dates and clear day marks between", () => {
-  assert.deepEqual(cashFlowAxisTicks("2026-12-25", "2027-01-24").map((tick) => tick.label), ["Dec 25", "30", "1", "5", "10", "15", "20", "Jan 24"]);
+  // Jan 1 is two days after Dec 30 and is dropped; the first and last labels always stay.
+  assert.deepEqual(cashFlowAxisTicks("2026-12-25", "2027-01-24").map((tick) => tick.label), ["Dec 25", "30", "5", "10", "15", "20", "Jan 24"]);
+  assert.deepEqual(cashFlowAxisTicks("2026-11-28", "2026-12-27").map((tick) => tick.label), ["Nov 28", "5", "10", "15", "20", "Dec 27"]);
   assert.equal(cashFlowAxisTicks("2026-12-25", "2027-01-24").at(-1).index, 30, "the end label sits on the last of 31 days");
   assert.deepEqual(cashFlowAxisTicks("2026-12-01", "2026-12-31").map((tick) => tick.label), ["Dec 1", "5", "10", "15", "20", "25", "Dec 31"]);
 });
@@ -290,4 +293,25 @@ test("a pay-cycle period that is current keeps its full axis while the running t
   assert.equal(series.periodDays, 31);
   assert.equal(series.days.length, 4);
   assert.equal(series.axisTicks.at(-1).label, "Jan 24");
+});
+
+test("axis labels keep at least four days apart for every start day and period", () => {
+  const startDays = Array.from({ length: 28 }, (_, index) => index + 1);
+  for (const startDay of startDays) {
+    const periods = new Map();
+    for (let day = new Date("2026-12-01T00:00:00Z"); day <= new Date("2027-03-31T00:00:00Z"); day = new Date(day.getTime() + 86400000)) {
+      const local = day.toISOString().slice(0, 10);
+      const period = periodForLocalDate(local, startDay);
+      periods.set(period.periodKey, period);
+    }
+    for (const period of periods.values()) {
+      const ticks = cashFlowAxisTicks(period.startOn, period.endOn);
+      const periodDays = (Date.parse(`${period.endOn}T00:00:00Z`) - Date.parse(`${period.startOn}T00:00:00Z`)) / 86400000 + 1;
+      assert.equal(ticks[0].index, 0, `first label on day one for start day ${startDay}`);
+      assert.equal(ticks.at(-1).index, periodDays - 1, `last label on the final day for start day ${startDay}`);
+      for (let index = 1; index < ticks.length; index += 1) {
+        assert.ok(ticks[index].index - ticks[index - 1].index >= 4, `labels ${ticks[index - 1].label} and ${ticks[index].label} too close for start day ${startDay}`);
+      }
+    }
+  }
 });

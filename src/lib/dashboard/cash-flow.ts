@@ -98,15 +98,22 @@ export function reportedDayCount(startOn: string, endOn: string, today: string):
 }
 
 // Axis labels: both ends carry the date, and day-of-month marks sit between them, clear of the ends.
+// Day-of-month labels keep at least this many days from the previous label and from the end label, so "30" and "1"
+// never sit side by side. The first and last labels are always shown.
+const MIN_TICK_GAP_DAYS = 4;
+
 export function cashFlowAxisTicks(startOn: string, endOn: string): CashFlowAxisTick[] {
   assertPeriod(startOn, endOn, startOn);
-  const periodDays = dayOffset(startOn, endOn) + 1;
+  const lastIndex = dayOffset(startOn, endOn);
   const ticks: CashFlowAxisTick[] = [{ index: 0, label: formatShortDate(startOn) }];
-  for (let index = 3; index <= periodDays - 4; index += 1) {
+  for (let index = 1; index < lastIndex; index += 1) {
     const day = Number(dateAt(startOn, index).slice(8, 10));
-    if (TICK_DAYS.includes(day)) ticks.push({ index, label: String(day) });
+    if (!TICK_DAYS.includes(day)) continue;
+    const previous = ticks[ticks.length - 1];
+    if (index - previous.index < MIN_TICK_GAP_DAYS || lastIndex - index < MIN_TICK_GAP_DAYS) continue;
+    ticks.push({ index, label: String(day) });
   }
-  ticks.push({ index: periodDays - 1, label: formatShortDate(endOn) });
+  ticks.push({ index: lastIndex, label: formatShortDate(endOn) });
   return ticks;
 }
 
