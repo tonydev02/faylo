@@ -25,7 +25,7 @@ Every user-owned row references `auth.users`. Composite `(user_id, id)` foreign 
 - Account movements are dated inclusively: `occurred_on >= accounts.opening_as_of`. The opening date is interpreted in the configured user timezone.
 - The RPC accepts `p_occurred_on` and optional `p_occurred_at`. The user's timezone (default `Asia/Tokyo`) determines the local date. If the timestamp is omitted, it is local midnight on `p_occurred_on`; if supplied, it must fall on that date in the configured timezone. Send explicit timestamps with a timezone offset. Date-only events on the same day share the midnight fallback and have no finer ordering; provide an exact time when ordering against a same-day valuation matters.
 - Balance-as-of queries include only `posted` transactions with `occurred_on >= opening_as_of` and `occurred_at <= as_of`; the as-of value is an instant (normally the current time for the current balance). Future-effective posted events are excluded until their effective time. Never use `recorded_at` or transaction `created_at` as economic time.
-- For a future investment valuation query, select the latest snapshot with `valued_at <= as_of`, then add posted account entries with `transaction.occurred_at > valued_at AND transaction.occurred_at <= as_of`. The strict lower bound makes an exact-time tie part of the absolute snapshot, not an additional movement. Valuation storage is not part of this issue.
+- For the planned investment valuation query (#11, not built), select the latest valuation with `valued_at <= as_of`, then add posted account entries with `transaction.occurred_at > valued_at AND transaction.occurred_at <= as_of`. The strict lower bound makes an exact-time tie part of the absolute snapshot, not an additional movement. Valuation storage is not part of this issue.
 - Income requires one positive entry when assigned. Expenses paid by cash/debit or another assigned method require one matching negative entry. An intentionally unassigned income/expense is represented by a null payment method and no entries; it still counts in income/expense reports and must be surfaced for reconciliation. A no-entry event cannot predate the earliest account opening date.
 - A credit-card expense requires a credit-card payment method and has no account entry. It remains an expense, not a liability balance.
 - A `card_settlement` requires an active credit-card payment method owned by the caller, one negative bank/cash entry, and no category. Its exact amount and currency must match the funded account entry. The account balance reflects it from its payment date; it is excluded from income and expense totals.
@@ -100,7 +100,7 @@ Future-effective conversions remain pending until eligible. Missing, stale, malf
 
 Opening a transaction detail is read-only for reporting FX (#94): it calls `suggestTransactionReportingFx`, which reads the rate cache and, on a miss, the Frankfurter lookup, and writes nothing. The suggestion covers a missing snapshot, an `unresolved` snapshot, and a `pending_future` snapshot whose Tokyo economic date has arrived; a stored `unavailable` snapshot is shown without a lookup. The owner's **Use this rate** action calls `confirmTransactionReportingFxSuggestion`, which re-runs the same lookup and appends an automatic revision only when the rate and rate date still equal the shown values. The app never overwrites a resolved snapshot through this action; the database itself does not block an automatic revision over a resolved snapshot (it only protects the latest manual revision). Create and edit still resolve and save through the existing resolver. When `FAYLO_FX_PROVIDER_REFRESH=disabled` (browser runs and review captures), the live lookup fails without a request. Suggestions on open may reuse a live lookup made within the last 10 minutes, held in server memory only; nothing is written for it. Try again, Try lookup again, the confirm re-check, create and edit always look up fresh. There is no scheduled worker or hosted FX job.
 
-The FX cache and snapshot history are owner-scoped under forced RLS. Authenticated users can read only their own records; writes and revision logic go through owner-checked RPCs. JPY reporting is presentation/reporting data only: account balances, transfers, and investment values remain in their native currencies.
+The FX cache and snapshot history are owner-scoped under forced RLS. Authenticated users can read only their own records; writes and revision logic go through owner-checked RPCs. JPY reporting is presentation/reporting data only: account balances, transfers, and investment values remain in their native currencies in the ledger; the Dashboard total is the only JPY view of balances.
 
 
 ### Tracked Assets FX (R1.2, #68)
@@ -124,7 +124,7 @@ The owner may delete an active or archived account only when `account_entries` h
 
 The current schema has no investment valuation table. For this issue, an investment account balance is its opening snapshot plus eligible posted account entries; this is not a market valuation.
 
-The dashboard's **Current Tracked Assets** aggregate uses the latest available account projections for active bank/cash accounts marked for inclusion, grouped by native currency and independent of the selected reporting month. Account-level as-of timestamps are retained for the current total. Past daily balances for the Tracked Assets line are reconstructed separately (R1.2, #70; see below) and never change this total. Investment account ledgers are separate from tracked assets and are not market valuations. Account balances are never summed across currencies or converted to estimate net worth without an approved conversion design.
+The dashboard's **Current Tracked Assets** aggregate uses the latest available account projections for active bank/cash accounts marked for inclusion, grouped by native currency and independent of the selected reporting month. Account-level as-of timestamps are retained for the current total. Past daily balances for the Tracked Assets line are reconstructed separately (R1.2, #70; see below) and never change this total. Investment account ledgers are separate from this total and are not market valuations. Account balances are never summed across currencies without an approved conversion design. Planned (#11): the Estimated net worth total adds valued investment and gold accounts at the latest daily rate (see the planned section below).
 
 ### Tracked Assets line (R1.2, #70)
 
@@ -139,6 +139,18 @@ The line starts on the first day an included account has a balance in the window
 The change over a window is `end − start − (opening value of each account that joined in (start, end])`. An account's joining value is its converted opening snapshot, not its balance at the end of the opening day. A same-day funding transfer from an existing account therefore nets to zero: the existing account falls and the new account rises by the same amount, so neither is growth. Later movement in a joined account counts as growth. The percentage is over the starting total, is shown to two decimals, and is absent when the starting total is zero. An "Account added" marker is drawn on each opening date inside (start, end]. Accounts opened on the starting day are already in the starting total and get no marker. Two accounts opened on the same day share one marker.
 
 Browser and review runs use the same RPC with the cached FX rates only (`FAYLO_FX_PROVIDER_REFRESH=disabled`).
+
+## Planned: investment valuations and gold (#11, not built)
+
+Nothing in this section exists in the schema or the app yet. Tickets #107 to #111 build it, and their migrations must match these tables. Until then the implemented state described above is authoritative.
+
+- `investment_valuations`: owner-scoped under forced RLS, investment accounts only. Columns: `valued_at` date, absolute value in the account's currency (exact decimal), optional note. Insert, edit and delete go through owner-checked RPCs; an edit or delete recomputes from that date. Anonymous and non-owner access is refused.
+- `accounts` (investment accounts only): nullable invested-so-far amount and date, set at setup or with the first valuation.
+- `accounts.type`: adds `gold`, which is restricted to JPY.
+- `gold_entries`: owner-scoped under forced RLS. `kind` is `starting`, `buy`, `sell` or `price`; `occurred_on`; `grams` (exact decimal; starting, buy and sell); `price_per_gram` in JPY (price); optional `total_paid` (starting and buy). The write path refuses a sale of more grams than are held at that point, and refuses gold entries on a non-gold account. Gold entries are not account entries and never post money.
+- Read path: value, cost, gain and stale status per account, plus the Estimated net worth total and its line. The rules are those in [Data model](data-model.md), including the exclusion of accounts with no value yet.
+- No ticket names the RPCs (#107 to #111). The implementation tickets choose the names.
+- Planned pgTAP coverage (from #107 to #111): RLS for owner, non-owner and anonymous roles; investment-only and JPY-only checks; ¥1,182,400 valuation plus a ¥30,000 transfer counted once as ¥1,212,400; gold 50 g + 20 g − 10 g at ¥14,850 = ¥891,000; oversell refused; a transfer into gold leaves value unchanged.
 
 ## Atomic posting, idempotency, and voiding
 
@@ -252,7 +264,7 @@ The Issue #9 dashboard/budget migration has not been applied to hosted Faylo. Th
 
 ## Known limitations and future integration points
 
-- Historical transaction JPY reference reporting and the Issue #9 dashboard/budget schema are implemented locally. Account balances, cross-currency transfers, and investment valuations are not converted to JPY. Scheduled items, investment valuation snapshots, tracked liabilities, and Telegram integration remain deferred. Transfers retain actual native legs but do not record an executed FX rate.
+- Historical transaction JPY reference reporting and the Issue #9 dashboard/budget schema are implemented locally. Account balances, cross-currency transfers, and investment valuations are not converted to JPY. Scheduled items, tracked liabilities, and Telegram integration remain deferred; investment valuation snapshots and gold entries are planned under #11 and not built. Transfers retain actual native legs but do not record an executed FX rate.
 - Category hierarchy changes and account opening baselines are immutable through ordinary client grants. Use a new category/account or explicit adjustment rather than rewriting financial history.
 - Unassigned income/expenses have no balance movement and appear in history marked for reconciliation. Credit-card expenses are distinguished from unassigned expenses and have no tracked card liability or bank movement.
 - The currency scale mapping is a static ISO-style exponent map with a two-digit default, not a currency registry. Unknown codes with zero/three/four digits need an explicit mapping before use.
