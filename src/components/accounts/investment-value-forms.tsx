@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { type RefObject, useActionState, useLayoutEffect, useRef, useState } from "react";
 import {
   deleteInvestmentValueAction,
   saveInvestmentValueAction,
@@ -20,6 +20,23 @@ function FieldError({ id, message }: { id: string; message?: string }) {
   return <p className="account-field-error" id={id}>{message}</p>;
 }
 
+// React clears uncontrolled fields once a form action completes, so a rejected save would wipe what the owner typed.
+// The submitted entries are put back when the action returns an error. A saved form is replaced by the redirect instead.
+function useKeepEntriesOnError(
+  formRef: RefObject<HTMLFormElement | null>,
+  submitted: FormData | null,
+  state: InvestmentValueFormState,
+) {
+  useLayoutEffect(() => {
+    const form = formRef.current;
+    if (!form || !submitted || (!state.message && !state.errors)) return;
+    for (const [name, value] of submitted.entries()) {
+      const field = form.elements.namedItem(name);
+      if (field instanceof HTMLInputElement && field.type !== "hidden" && typeof value === "string") field.value = value;
+    }
+  }, [formRef, submitted, state]);
+}
+
 // Update value (date, value) for an account that already has a value, or the first value with optional invested so far.
 export function InvestmentValueForm({
   accountId,
@@ -33,11 +50,23 @@ export function InvestmentValueForm({
   firstValue: boolean;
 }) {
   const [state, formAction, pending] = useActionState(saveInvestmentValueAction, INITIAL_STATE);
+  const formRef = useRef<HTMLFormElement>(null);
+  const [submitted, setSubmitted] = useState<FormData | null>(null);
+  useKeepEntriesOnError(formRef, submitted, state);
   const prefix = firstValue ? "first" : "update";
   const errors = state.errors;
 
   return (
-    <form action={formAction} className="space-y-5" data-draft-guard="true" data-draft-submit="true">
+    <form
+      action={(formData) => {
+        setSubmitted(formData);
+        formAction(formData);
+      }}
+      className="space-y-5"
+      data-draft-guard="true"
+      data-draft-submit="true"
+      ref={formRef}
+    >
       <input name="returnScrollTop" type="hidden" value="0" />
       <input name="accountId" type="hidden" value={accountId} />
       {state.message && <p className="account-form-message" role="alert">{state.message}</p>}
@@ -65,7 +94,7 @@ export function InvestmentValueForm({
             autoComplete="off"
             className="account-field-control"
             id={`${prefix}-value-amount-${accountId}`}
-            inputMode="numeric"
+            inputMode="decimal"
             name="value"
             required
             type="text"
@@ -83,7 +112,7 @@ export function InvestmentValueForm({
             autoComplete="off"
             className="account-field-control"
             id={`first-invested-${accountId}`}
-            inputMode="numeric"
+            inputMode="decimal"
             name="investedSoFar"
             type="text"
           />
@@ -117,6 +146,9 @@ export function ValuationHistoryRow({
 }) {
   const [mode, setMode] = useState<"view" | "edit" | "delete">("view");
   const [editState, editAction, editPending] = useActionState(updateInvestmentValueAction, INITIAL_STATE);
+  const editFormRef = useRef<HTMLFormElement>(null);
+  const [editSubmitted, setEditSubmitted] = useState<FormData | null>(null);
+  useKeepEntriesOnError(editFormRef, editSubmitted, editState);
   const [deleteState, deleteAction, deletePending] = useActionState(deleteInvestmentValueAction, INITIAL_STATE);
   const dateLabel = formatOpeningDate(valuedOn);
   const amountLabel = formatMoney(valueAmount, currencyCode);
@@ -124,7 +156,16 @@ export function ValuationHistoryRow({
   if (mode === "edit") {
     return (
       <li className="investment-history-edit">
-        <form action={editAction} className="space-y-4" data-draft-guard="true" data-draft-submit="true">
+        <form
+          action={(formData) => {
+            setEditSubmitted(formData);
+            editAction(formData);
+          }}
+          className="space-y-4"
+          data-draft-guard="true"
+          data-draft-submit="true"
+          ref={editFormRef}
+        >
           <input name="returnScrollTop" type="hidden" value="0" />
           <input name="accountId" type="hidden" value={accountId} />
           <input name="valuationId" type="hidden" value={valuationId} />
@@ -132,11 +173,33 @@ export function ValuationHistoryRow({
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="account-field-label" htmlFor={`edit-date-${valuationId}`}>Date</label>
-              <input className="account-field-control" defaultValue={valuedOn} id={`edit-date-${valuationId}`} name="valuedOn" required type="date" />
+              <input
+                aria-describedby={editState.errors?.valuedOn ? `edit-date-error-${valuationId}` : undefined}
+                aria-invalid={Boolean(editState.errors?.valuedOn)}
+                className="account-field-control"
+                defaultValue={valuedOn}
+                id={`edit-date-${valuationId}`}
+                name="valuedOn"
+                required
+                type="date"
+              />
+              <FieldError id={`edit-date-error-${valuationId}`} message={editState.errors?.valuedOn} />
             </div>
             <div>
               <label className="account-field-label" htmlFor={`edit-value-${valuationId}`}>Value in {currencyCode}</label>
-              <input className="account-field-control" defaultValue={valueAmount} id={`edit-value-${valuationId}`} inputMode="numeric" name="value" required type="text" />
+              <input
+                aria-describedby={editState.errors?.value ? `edit-value-error-${valuationId}` : undefined}
+                aria-invalid={Boolean(editState.errors?.value)}
+                autoComplete="off"
+                className="account-field-control"
+                defaultValue={valueAmount}
+                id={`edit-value-${valuationId}`}
+                inputMode="decimal"
+                name="value"
+                required
+                type="text"
+              />
+              <FieldError id={`edit-value-error-${valuationId}`} message={editState.errors?.value} />
             </div>
           </div>
           <div className="flex flex-wrap gap-3">

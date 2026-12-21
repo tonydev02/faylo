@@ -62,11 +62,11 @@ function StaleChip() {
 function InvestmentRowBalance({ account, state, unavailable }: { account: TrackedAccount; state: InvestmentAccountState | undefined; unavailable: boolean }) {
   if (unavailable || !state) return <><span>—</span><span>Value unavailable</span></>;
   // Without a value the ledger balance stays visible as a labelled ledger figure. It is never shown as the value.
-  const ledger = account.balance === null ? null : <span className="investment-ledger-note">Ledger {formatMoney(account.balance, account.currencyCode)}</span>;
+  const ledger = account.balance === null ? null : <span className="investment-ledger-note">Ledger balance {formatMoney(account.balance, account.currencyCode)}</span>;
   if (!state.hasValue || state.balance === null || state.valuedOn === null) return <><span>—</span><span>No value yet</span>{ledger}</>;
   return (
     <>
-      <span>{formatMoney(state.balance, account.currencyCode)}</span>
+      <strong>{formatMoney(state.balance, account.currencyCode)}</strong>
       <span>Value {formatOpeningDate(state.valuedOn)}{state.stale && <> <StaleChip /></>}</span>
     </>
   );
@@ -242,8 +242,9 @@ function InvestmentHistory({ account, valuations, movements, archived }: {
 }) {
   const movementRows = movements?.ok ? movements.value.filter((movement) => movement.status === "posted") : [];
   const items = [
-    ...valuations.map((valuation) => ({ date: valuation.valuedOn, order: 1, key: `value:${valuation.id}`, valuation })),
-    ...movementRows.map((movement) => ({ date: movement.occurredOn, order: 0, key: `movement:${movement.transactionId}:${movement.recordedAt}`, movement })),
+    // Same-day order: the value sits above the transfer. The key includes the saved values so an edited row remounts closed.
+    ...valuations.map((valuation) => ({ date: valuation.valuedOn, order: 0, key: `value:${valuation.id}:${valuation.valuedOn}:${valuation.valueAmount}`, valuation })),
+    ...movementRows.map((movement) => ({ date: movement.occurredOn, order: 1, key: `movement:${movement.transactionId}:${movement.recordedAt}`, movement })),
   ].sort((left, right) => (right.date === left.date ? left.order - right.order : right.date.localeCompare(left.date)));
 
   return (
@@ -281,8 +282,9 @@ function InvestmentInspectorView({ props, account }: { props: Props; account: Tr
   const closeHref = accountsHref();
   const state = props.investments?.find((candidate) => candidate.accountId === account.id);
   const archived = account.status === "archived";
+  // Transfers since the value are shown only when there are some; a zero sum is not a transfer.
+  const hasTransfersSince = Boolean(state?.transfersSince) && Number(state?.transfersSince) !== 0;
   const notice = props.notice ? <p className="account-workspace-notice" role="status">{NOTICE_TEXT[props.notice]}</p> : null;
-  const valuations = props.valuations ?? [];
 
   return (
     <div className="account-inspector-scroll">
@@ -303,7 +305,7 @@ function InvestmentInspectorView({ props, account }: { props: Props; account: Tr
             {state.hasValue && state.balance !== null && state.valuedOn !== null ? (
               <>
                 <strong>{formatMoney(state.balance, account.currencyCode)}</strong>
-                <span>Value as of {formatOpeningDate(state.valuedOn)} · + transfers since</span>
+                <span>Value as of {formatOpeningDate(state.valuedOn)}{hasTransfersSince && " · + transfers since"}</span>
               </>
             ) : (
               <>
@@ -312,7 +314,6 @@ function InvestmentInspectorView({ props, account }: { props: Props; account: Tr
               </>
             )}
             {state.stale && <span className="investment-stale-note"><StaleChip /> The latest value is more than 30 days old.</span>}
-            <small>{account.includeInAssets ? "Included in tracked assets · native currency only" : "Excluded from tracked assets"}</small>
           </section>
           {!archived && (state.hasValue ? (
             <section aria-labelledby="investment-update-title" className="account-inspector-section">
@@ -328,7 +329,11 @@ function InvestmentInspectorView({ props, account }: { props: Props; account: Tr
           {state.hasValue && (
             <section aria-labelledby="investment-history-title" className="account-inspector-movements">
               <h3 id="investment-history-title">Value history</h3>
-              <InvestmentHistory account={account} archived={archived} movements={props.movements} valuations={valuations} />
+              {props.valuations === null ? (
+                <p className="account-movements-alert" role="alert">Value history could not be loaded. Try again after the account service is available.</p>
+              ) : (
+                <InvestmentHistory account={account} archived={archived} movements={props.movements} valuations={props.valuations} />
+              )}
             </section>
           )}
           <section aria-label="Account actions" className="account-inspector-actions">
@@ -390,7 +395,7 @@ function AccountInspector({ props, account }: { props: Props; account: TrackedAc
     </div>
   );
 
-  if (account.accountKind === "investment") return <InvestmentInspectorView account={account} props={props} />;
+  if (account.accountKind === "investment") return <InvestmentInspectorView account={account} key={account.id} props={props} />;
 
   return (
     <div className="account-inspector-scroll">

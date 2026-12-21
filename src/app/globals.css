@@ -3759,7 +3759,8 @@ button:disabled {
   letter-spacing: -0.025em;
 }
 
-.investment-history-actions {
+/* Scoped under the movement value so it outranks the generic `.account-movement-value span` block rule. */
+.account-movement-value .investment-history-actions {
   display: inline-flex;
   gap: 8px;
   margin-top: 6px;

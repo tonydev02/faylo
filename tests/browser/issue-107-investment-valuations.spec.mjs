@@ -91,7 +91,9 @@ for (const viewport of VIEWPORTS) {
       await expect(page).toHaveURL(/notice=value-saved/);
       await expect(page.getByRole("status")).toContainText("Value saved");
       await expect(currentValue(page)).toContainText("¥1,182,400");
-      await expect(currentValue(page)).toContainText(`Value as of ${dateLabel(firstDate)} · + transfers since`);
+      // No transfers since the value yet, so the inspector does not mention them.
+      await expect(currentValue(page)).toContainText(`Value as of ${dateLabel(firstDate)}`);
+      await expect(currentValue(page)).not.toContainText("transfers since");
       await expect(accountRow(page, sbiName)).toContainText(`Value ${dateLabel(firstDate)}`);
       await expectNoHorizontalOverflow(page);
       await screenshot(page, viewport, "accounts-first-value-saved");
@@ -109,6 +111,7 @@ for (const viewport of VIEWPORTS) {
         await page.goto(`/accounts?selected=${sbiId}`);
         return currentValue(page).innerText();
       }, { timeout: 30_000 }).toContain("¥1,212,400");
+      await expect(currentValue(page)).toContainText(`Value as of ${dateLabel(firstDate)} · + transfers since`);
 
       // A later value replaces the balance from its date; the transfer before it is already in the value.
       await page.goto(`/accounts?selected=${sbiId}`);
@@ -127,9 +130,17 @@ for (const viewport of VIEWPORTS) {
       // Edit the latest value: the balance recomputes from it.
       await page.getByRole("button", { name: `Edit value of ${dateLabel(latestDate)}` }).click();
       const editForm = page.locator("li.investment-history-edit");
+      // A rejected edit marks the field, keeps what was typed, and leaves the form open.
+      await editForm.getByLabel("Value in JPY").fill("12a");
+      await editForm.getByRole("button", { name: "Save value" }).click();
+      await expect(editForm.getByText("Use digits only", { exact: false })).toBeVisible();
+      await expect(editForm.getByLabel("Value in JPY")).toHaveAttribute("aria-invalid", "true");
+      await expect(editForm.getByLabel("Value in JPY")).toHaveValue("12a");
+      // A saved edit closes the form and shows the new balance.
       await editForm.getByLabel("Value in JPY").fill("1212400");
       await editForm.getByRole("button", { name: "Save value" }).click();
       await expect(currentValue(page)).toContainText("¥1,212,400");
+      await expect(page.locator("li.investment-history-edit")).toHaveCount(0);
 
       // Delete the older value: the remaining value still sets the balance.
       await page.getByRole("button", { name: `Delete value of ${dateLabel(firstDate)}` }).click();
@@ -162,6 +173,25 @@ for (const viewport of VIEWPORTS) {
       await page.getByRole("button", { name: "Save first value" }).click();
       await expect(page.getByText("A value cannot be dated after today.")).toBeVisible();
       await expect(accountRow(page, accountName)).toContainText("No value yet");
+      // The rejected save keeps what was typed.
+      await expect(page.getByLabel("Value in JPY", { exact: true })).toHaveValue("1000");
+      await expect(page.getByLabel("Date", { exact: true })).toHaveValue(tokyoDaysAgo(-1));
+    });
+
+    test("switching accounts does not carry an unsaved value across", async ({ page }) => {
+      const firstName = `107 switch a ${viewport.label}-${Date.now()}`;
+      const secondName = `107 switch b ${viewport.label}-${Date.now()}`;
+      const firstId = await createAccount(page, { name: firstName, kind: "investment", openingDate: tokyoDaysAgo(30), balance: "0" });
+      await createAccount(page, { name: secondName, kind: "investment", openingDate: tokyoDaysAgo(30), balance: "0" });
+      await page.goto(`/accounts?selected=${firstId}`);
+      await page.getByLabel("Value in JPY", { exact: true }).fill("1000");
+      // The owner confirms discarding the unsaved form when leaving it.
+      page.on("dialog", (dialog) => dialog.accept());
+      // On a phone the account list sits behind the open inspector, so the owner closes it first.
+      if (viewport.width < 768) await page.getByRole("link", { name: "Close account inspector" }).click();
+      await accountRow(page, secondName).click();
+      await expect(page.getByRole("heading", { name: secondName })).toBeVisible();
+      await expect(page.getByLabel("Value in JPY", { exact: true })).toHaveValue("");
     });
   });
 }
