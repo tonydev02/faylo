@@ -424,7 +424,8 @@ function AccountTableGroupItem({ group, gains, groupGainAmount }: { group: Accou
 // gains are unavailable, a valued account's cost or JPY rate is missing, or the group's total cost is zero or less.
 function investmentGroupGain(group: AccountTableGroup, gains: Map<string, AccountGain> | null): GainAmount | null {
   if (group.kind !== "investment" || gains === null) return null;
-  return groupGain(group.rows.map((row) => ({
+  // Gold has no gain yet (#111): its rows are left out, so the group gain covers the investment accounts only.
+  return groupGain(group.rows.filter((row) => !row.isGold).map((row) => ({
     currencyCode: row.currencyCode,
     value: row.nativeBalance,
     cost: gains.get(row.id)?.cost ?? null,
@@ -473,6 +474,24 @@ function excludedRows(
 ): ExcludedRow[] {
   const stateById = new Map((investments ?? []).map((state) => [state.accountId, state]));
   return accounts.map((account): ExcludedRow => {
+    // Gold accounts are valued like investments (#110): their own meta says whether a price is in.
+    if (account.accountKind === "gold") {
+      if (investments === null) return { id: account.id, name: account.name, currencyCode: account.currencyCode, kind: "investment", amount: null, meta: "gold · value unavailable", noValue: false, gain: null };
+      const state = stateById.get(account.id);
+      const hasValue = state !== undefined && state.hasValue && state.balance !== null;
+      return {
+        id: account.id,
+        name: account.name,
+        currencyCode: account.currencyCode,
+        kind: "investment",
+        amount: hasValue ? state.balance : null,
+        meta: hasValue && state.valuedOn !== null
+          ? `gold · ${account.currencyCode} · price ${formatOpeningDate(state.valuedOn)}`
+          : `gold · ${account.currencyCode} · no price yet`,
+        noValue: !hasValue,
+        gain: null,
+      };
+    }
     if (account.accountKind !== "investment") {
       return {
         id: account.id,

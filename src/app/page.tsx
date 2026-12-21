@@ -21,6 +21,7 @@ import { buildTrackedAssetLine, TRACKED_ASSET_LINE_WINDOWS } from "@/lib/tracked
 import { loadNetWorthDailyBalances } from "@/lib/tracked-assets/balance-history";
 import { loadTrackedAssetRates } from "@/lib/tracked-assets/rate-refresh";
 import { listInvestmentAccountStates } from "@/lib/investments/repository";
+import { listGoldEntries } from "@/lib/gold/repository";
 import { readInvestmentGains } from "@/lib/investments/gain-read";
 
 export const dynamic = "force-dynamic";
@@ -80,7 +81,9 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
       listMonthlyDailyCashFlow(owner.id, selectedPeriod),
       listMonthlyCategorySpending(owner.id, selectedPeriod.periodKey),
     ]);
-  const [periodData, setupResult, historyResult, trackedRates, trackedHistory, investmentResult, investmentGains] = await Promise.all([
+  // Gold entries (#110): only whether each gold account has any entry yet, for its note in the notes box.
+  const goldEntriesPromise = listGoldEntries(owner.id);
+  const [periodData, setupResult, historyResult, trackedRates, trackedHistory, investmentResult, investmentGains, goldEntriesResult] = await Promise.all([
     periodDataPromise,
     setupPromise,
     listTransactions(owner.id, RECENT_ACTIVITY_FILTERS, 1),
@@ -88,6 +91,7 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
     trackedHistoryPromise,
     investmentStatesPromise,
     investmentGainsPromise,
+    goldEntriesPromise,
   ]);
   const totalsResult = periodData?.[0] ?? null;
   const dailyResult = periodData?.[1] ?? null;
@@ -95,7 +99,13 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
 
   const investmentStates = investmentResult.ok ? investmentResult.value : null;
   // A failed investment read is passed on, not skipped: the total is then unavailable instead of leaving investments out.
-  const netWorth = setupResult.ok ? buildNetWorthAccounts(setupResult.value.accounts, investmentStates) : null;
+  const goldWithEntries = new Set(goldEntriesResult.ok ? goldEntriesResult.value.map((entry) => entry.accountId) : []);
+  const netWorth = setupResult.ok
+    ? buildNetWorthAccounts(
+      setupResult.value.accounts.map((account) => (account.accountKind === "gold" ? { ...account, hasEntries: goldWithEntries.has(account.id) } : account)),
+      investmentStates,
+    )
+    : null;
   const trackedAssets = netWorth === null ? null : convertTrackedAssets({
     accounts: netWorth.accounts,
     rates: trackedRates,
