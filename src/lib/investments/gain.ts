@@ -88,3 +88,24 @@ export function groupGain(members: readonly GroupMember[]): GainAmount | null {
   }
   return gainOf("JPY", value, cost);
 }
+
+export type InvestmentGainState = AccountCostInput & { accountId: string; value: string | null };
+
+// The gain of every investment account, keyed by account id. Each account reads only its own entries.
+export function accountGainsById(
+  states: readonly InvestmentGainState[],
+  entries: readonly (CostEntry & { accountId: string })[],
+  asOf: string,
+): Map<string, AccountGain> {
+  return new Map(states.map((state) => [
+    state.accountId,
+    accountGain({
+      currencyCode: state.currencyCode,
+      investedSoFar: state.investedSoFar,
+      investedSoFarOn: state.investedSoFarOn,
+      value: state.value,
+      entries: entries.filter((entry) => entry.accountId === state.accountId),
+      asOf,
+    }),
+  ]));
+}

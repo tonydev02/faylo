@@ -207,3 +207,85 @@ export async function deleteInvestmentValuation(ownerId: string, valuationId: st
     return { ok: false, kind: "unavailable" };
   }
 }
+
+// Posted transfer entries on the given investment accounts: the inputs of the cost rule (#109). Row-level security limits
+// them to the owner. The status and kind filters are applied here and repeated in the pure cost rule.
+export type InvestmentCostEntry = {
+  accountId: string;
+  amount: string;
+  transactionKind: string;
+  status: string;
+  occurredOn: string;
+  occurredAt: string;
+};
+
+type RawCostEntry = {
+  account_id: string;
+  amount: string;
+  transactions: { transaction_kind: string; status: string; occurred_on: string; occurred_at: string };
+};
+
+function isRawCostEntry(value: unknown): value is RawCostEntry {
+  if (typeof value !== "object" || value === null) return false;
+  const row = value as Record<string, unknown>;
+  const transaction = row.transactions as Record<string, unknown> | null | undefined;
+  return typeof row.account_id === "string" && UUID_PATTERN.test(row.account_id)
+    && typeof row.amount === "string" && AMOUNT_TEXT_PATTERN.test(row.amount)
+    && typeof transaction === "object" && transaction !== null
+    && typeof transaction.transaction_kind === "string"
+    && typeof transaction.status === "string"
+    && typeof transaction.occurred_on === "string" && DATE_ONLY_PATTERN.test(transaction.occurred_on)
+    && typeof transaction.occurred_at === "string" && !Number.isNaN(Date.parse(transaction.occurred_at));
+}
+
+export async function listInvestmentCostEntries(
+  ownerId: string,
+  accountIds: readonly string[],
+): Promise<ServiceResult<InvestmentCostEntry[]>> {
+  if (!UUID_PATTERN.test(ownerId) || !accountIds.every((id) => UUID_PATTERN.test(id))) return { ok: false, kind: "unavailable" };
+  if (accountIds.length === 0) return { ok: true, value: [] };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase
+      .from("account_entries")
+      .select("account_id, amount::text, transactions!inner(transaction_kind, status, occurred_on, occurred_at)")
+      .eq("user_id", ownerId)
+      .in("account_id", [...accountIds])
+      .eq("transactions.status", "posted")
+      .eq("transactions.transaction_kind", "transfer");
+    if (error || !Array.isArray(data) || !data.every(isRawCostEntry)) return { ok: false, kind: "unavailable" };
+    return {
+      ok: true,
+      value: data.map((row) => ({
+        accountId: row.account_id,
+        amount: row.amount,
+        transactionKind: row.transactions.transaction_kind,
+        status: row.transactions.status,
+        occurredOn: row.transactions.occurred_on,
+        occurredAt: row.transactions.occurred_at,
+      })),
+    };
+  } catch {
+    return { ok: false, kind: "unavailable" };
+  }
+}
+
+// Sets or corrects an investment account's invested so far and its date (#109). The database repeats every rule.
+export async function setInvestedSoFar(
+  ownerId: string,
+  accountId: string,
+  input: { investedSoFar: string; investedSoFarOn: string },
+): Promise<InvestmentMutationResult> {
+  if (!UUID_PATTERN.test(ownerId) || !UUID_PATTERN.test(accountId)) return { ok: false, kind: "not-found" };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { error } = await supabase.rpc("set_investment_invested_so_far", {
+      p_account_id: accountId,
+      p_invested_so_far: input.investedSoFar,
+      p_invested_so_far_on: input.investedSoFarOn,
+    });
+    return error ? mutationFailure(error) : { ok: true };
+  } catch {
+    return { ok: false, kind: "unavailable" };
+  }
+}

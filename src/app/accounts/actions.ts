@@ -14,9 +14,14 @@ import {
   deleteInvestmentValuation,
   listInvestmentAccountStates,
   recordInvestmentValuation,
+  setInvestedSoFar,
   updateInvestmentValuation,
 } from "@/lib/investments/repository";
-import { validateInvestmentValueInput, type InvestmentValueFormState } from "@/lib/investments/validation";
+import {
+  validateInvestedSoFarInput,
+  validateInvestmentValueInput,
+  type InvestmentValueFormState,
+} from "@/lib/investments/validation";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -237,4 +242,30 @@ export async function deleteInvestmentValueAction(
   revalidatePath("/");
   revalidatePath("/accounts");
   redirect(`/accounts?selected=${accountId}&notice=value-deleted${listScrollQuery(formData)}`);
+}
+
+// Invested so far (#109): set or corrected after the first valuation. The same owner and active-investment checks apply.
+export async function saveInvestedSoFarAction(
+  _previousState: InvestmentValueFormState,
+  formData: FormData,
+): Promise<InvestmentValueFormState> {
+  const owner = await requireOwner();
+  const accountId = stringField(formData, "accountId") ?? "";
+  if (!UUID_PATTERN.test(accountId)) return { message: "This account could not be found." };
+
+  const account = await investmentAccountForOwner(owner.id, accountId);
+  if (!account.ok) return { message: account.message };
+
+  const validation = validateInvestedSoFarInput(
+    { investedSoFar: stringField(formData, "investedSoFar"), investedSoFarOn: stringField(formData, "investedSoFarOn") },
+    account.account.localToday,
+  );
+  if (!validation.ok) return { message: "Review the highlighted amount.", errors: validation.errors };
+
+  const result = await setInvestedSoFar(owner.id, accountId, validation.value);
+  if (!result.ok) return { message: valuationFailureMessage(result) };
+
+  revalidatePath("/");
+  revalidatePath("/accounts");
+  redirect(`/accounts?selected=${accountId}&notice=invested-saved${listScrollQuery(formData)}`);
 }

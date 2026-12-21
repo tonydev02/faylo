@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { accountGain, groupGain, investmentCost } from "../src/lib/investments/gain.ts";
+import { accountGain, accountGainsById, groupGain, investmentCost } from "../src/lib/investments/gain.ts";
 
 // Issue #109: account-level gain and loss. Cost = invested so far + posted transfers after its date, up to the as-of
 // instant. Gain = current value - cost, shown in JPY only, with % = gain / cost (truncated by percentOf).
@@ -140,4 +140,20 @@ test("an account with no value is left out of the group, so its unknown cost doe
 test("no valued accounts means no group gain", () => {
   assert.equal(groupGain([{ currencyCode: "JPY", value: null, cost: null }]), null);
   assert.equal(groupGain([]), null);
+});
+
+test("each account's cost reads only its own entries", () => {
+  const gains = accountGainsById(
+    [
+      { accountId: "sbi", currencyCode: "JPY", value: "1212400", ...SBI_INVESTED },
+      { accountId: "brokerage", currencyCode: "JPY", value: "420000", investedSoFar: "400000", investedSoFarOn: "2026-10-01" },
+    ],
+    [
+      ...SBI_ENTRIES.map((entry) => ({ ...entry, accountId: "sbi" })),
+      { ...transfer("9000", "2026-12-10"), accountId: "brokerage" },
+    ],
+    ASOF,
+  );
+  assert.deepEqual(gains.get("sbi"), { cost: "1080000", gain: { amount: "132400", percent: "12.25" }, needsInvestedSoFar: false });
+  assert.deepEqual(gains.get("brokerage"), { cost: "409000", gain: { amount: "11000", percent: "2.68" }, needsInvestedSoFar: false });
 });
