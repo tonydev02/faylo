@@ -4,6 +4,7 @@ import { dateInTokyo } from "@/lib/accounts/validation";
 import { listAccountMovements } from "@/lib/accounts/movement-history";
 import { listAccounts } from "@/lib/accounts/repository";
 import { requireOwner } from "@/lib/auth/server";
+import { listInvestmentAccountStates, listInvestmentValuations } from "@/lib/investments/repository";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -19,10 +20,11 @@ export default async function AccountDetailPage({
   const owner = await requireOwner();
   const [{ accountId }, query] = await Promise.all([params, searchParams]);
   if (!UUID_PATTERN.test(accountId)) notFound();
-  const result = await listAccounts(owner.id);
+  const [result, investmentStates] = await Promise.all([listAccounts(owner.id), listInvestmentAccountStates(owner.id)]);
   const account = result.ok ? result.value.find((item) => item.id === accountId) ?? null : null;
   if (result.ok && !account) notFound();
   const movements = account ? await listAccountMovements(owner.id, account.id) : null;
+  const valuations = account?.accountKind === "investment" ? await listInvestmentValuations(owner.id, account.id) : null;
   const notice = query.created === "1" ? "created" : query.saved === "1" ? "saved" : null;
 
   return <AccountsWorkspace
@@ -32,8 +34,10 @@ export default async function AccountDetailPage({
     editing={false}
     email={owner.email}
     movements={movements}
+    investments={investmentStates.ok ? investmentStates.value : null}
     notice={notice}
     ownerId={owner.id}
     selectedId={accountId}
+    valuations={valuations?.ok ? valuations.value : null}
   />;
 }

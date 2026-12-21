@@ -3720,3 +3720,51 @@ button:disabled {
   font-size: 13px;
   line-height: 1.5;
 }
+
+/* Investment values (#107): stale marker, first-value and history actions. */
+.investment-stale-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--color-amber-border);
+  border-radius: 999px;
+  background: var(--color-amber-surface);
+  color: var(--color-amber);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  vertical-align: middle;
+}
+
+.investment-stale-note {
+  display: block;
+  margin-top: 8px;
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.account-inspector-section {
+  border-top: 1px solid #292929;
+  margin-top: 20px;
+  padding-top: 16px;
+}
+
+.account-inspector-section h3 {
+  margin-bottom: 12px;
+  color: #f1f3f2;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+
+.investment-history-actions {
+  display: inline-flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.investment-history-edit {
+  padding-block: 12px;
+}

@@ -10,6 +10,13 @@ import {
   validateAccountUpdate,
   type AccountFormState,
 } from "@/lib/accounts/validation";
+import {
+  deleteInvestmentValuation,
+  listInvestmentAccountStates,
+  recordInvestmentValuation,
+  updateInvestmentValuation,
+} from "@/lib/investments/repository";
+import { validateInvestmentValueInput, type InvestmentValueFormState } from "@/lib/investments/validation";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -137,4 +144,97 @@ export async function deleteAccountAction(_previousState: AccountFormState, form
   revalidatePath("/transactions/settlement");
   revalidatePath(`/accounts/${validation.value.accountId}`);
   redirect(`/accounts?notice=deleted${listScrollQuery(formData)}`);
+}
+
+// Investment valuations (#107). The account must be an active investment account of this owner, and the owner's
+// local date comes from the same read that checks it. The database repeats every rule.
+async function investmentAccountForOwner(ownerId: string, accountId: string) {
+  const states = await listInvestmentAccountStates(ownerId);
+  if (!states.ok) return { ok: false as const, message: "Account values could not be loaded. Try again." };
+  const account = states.value.find((candidate) => candidate.accountId === accountId);
+  if (!account) return { ok: false as const, message: "This account could not be found." };
+  if (account.status !== "active") return { ok: false as const, message: "Archived accounts are read-only." };
+  return { ok: true as const, account };
+}
+
+function valuationFailureMessage(result: { kind: string; message?: string }): string {
+  if (result.kind === "not-found") return "This value or account is no longer available.";
+  if (result.message) return result.message;
+  return "The value could not be saved. Try again.";
+}
+
+export async function saveInvestmentValueAction(
+  _previousState: InvestmentValueFormState,
+  formData: FormData,
+): Promise<InvestmentValueFormState> {
+  const owner = await requireOwner();
+  const accountId = stringField(formData, "accountId") ?? "";
+  if (!UUID_PATTERN.test(accountId)) return { message: "This account could not be found." };
+
+  const account = await investmentAccountForOwner(owner.id, accountId);
+  if (!account.ok) return { message: account.message };
+
+  const validation = validateInvestmentValueInput(
+    {
+      valuedOn: stringField(formData, "valuedOn"),
+      value: stringField(formData, "value"),
+      investedSoFar: stringField(formData, "investedSoFar"),
+    },
+    account.account.localToday,
+  );
+  if (!validation.ok) return { message: "Review the highlighted value.", errors: validation.errors };
+
+  const result = await recordInvestmentValuation(owner.id, accountId, validation.value);
+  if (!result.ok) return { message: valuationFailureMessage(result) };
+
+  revalidatePath("/");
+  revalidatePath("/accounts");
+  redirect(`/accounts?selected=${accountId}&notice=value-saved${listScrollQuery(formData)}`);
+}
+
+export async function updateInvestmentValueAction(
+  _previousState: InvestmentValueFormState,
+  formData: FormData,
+): Promise<InvestmentValueFormState> {
+  const owner = await requireOwner();
+  const accountId = stringField(formData, "accountId") ?? "";
+  const valuationId = stringField(formData, "valuationId") ?? "";
+  if (!UUID_PATTERN.test(accountId) || !UUID_PATTERN.test(valuationId)) return { message: "This value could not be found." };
+
+  const account = await investmentAccountForOwner(owner.id, accountId);
+  if (!account.ok) return { message: account.message };
+
+  const validation = validateInvestmentValueInput(
+    { valuedOn: stringField(formData, "valuedOn"), value: stringField(formData, "value") },
+    account.account.localToday,
+  );
+  if (!validation.ok) return { message: "Review the highlighted value.", errors: validation.errors };
+
+  const result = await updateInvestmentValuation(owner.id, valuationId, validation.value);
+  if (!result.ok) return { message: valuationFailureMessage(result) };
+
+  revalidatePath("/");
+  revalidatePath("/accounts");
+  redirect(`/accounts?selected=${accountId}&notice=value-saved${listScrollQuery(formData)}`);
+}
+
+export async function deleteInvestmentValueAction(
+  _previousState: InvestmentValueFormState,
+  formData: FormData,
+): Promise<InvestmentValueFormState> {
+  const owner = await requireOwner();
+  const accountId = stringField(formData, "accountId") ?? "";
+  const valuationId = stringField(formData, "valuationId") ?? "";
+  if (!UUID_PATTERN.test(accountId) || !UUID_PATTERN.test(valuationId)) return { message: "This value could not be found." };
+  if (formData.get("confirmDelete") !== "on") return { message: "Confirm that this value will be deleted." };
+
+  const account = await investmentAccountForOwner(owner.id, accountId);
+  if (!account.ok) return { message: account.message };
+
+  const result = await deleteInvestmentValuation(owner.id, valuationId);
+  if (!result.ok) return { message: valuationFailureMessage(result) };
+
+  revalidatePath("/");
+  revalidatePath("/accounts");
+  redirect(`/accounts?selected=${accountId}&notice=value-deleted${listScrollQuery(formData)}`);
 }
