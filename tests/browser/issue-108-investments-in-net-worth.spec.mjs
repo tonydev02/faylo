@@ -89,9 +89,11 @@ for (const viewport of VIEWPORTS) {
       await page.goto("/");
       const card = page.getByRole("region", { name: "Estimated net worth", exact: true });
       await expect(card.getByTestId("tracked-assets-total")).toHaveText(yen(expected));
-      // The line's last day is the same figure, and the day the investment joined is marked.
+      // The line's table marks the day this investment joined: its first valuation date. Other accounts on a shared
+      // database can add their own markers, so the check is on the row dated with this account's valuation.
       const table = card.getByRole("table", { name: /Estimated net worth by day, 30D, at today's rates/ });
-      await expect(table.getByRole("row", { name: /Account added/ }).first()).toBeAttached();
+      const joinDayRow = table.getByRole("row").filter({ has: page.getByRole("cell", { name: longDate(valuedOn), exact: true }) });
+      await expect(joinDayRow).toContainText("Account added");
 
       // The Investments group sits in the Accounts table with the value, and on a phone the holdings show under the name.
       const group = investmentsGroup(page);
