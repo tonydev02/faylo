@@ -3,6 +3,7 @@
 import { type RefObject, useActionState, useLayoutEffect, useRef, useState } from "react";
 import {
   deleteInvestmentValueAction,
+  saveInvestedSoFarAction,
   saveInvestmentValueAction,
   updateInvestmentValueAction,
 } from "@/app/accounts/actions";
@@ -248,5 +249,81 @@ export function ValuationHistoryRow({
         )}
       </div>
     </li>
+  );
+}
+
+// Invested so far and its date (#109): the cost base for the gain. Set after the first valuation, and corrected later.
+export function InvestedSoFarForm({
+  accountId,
+  currencyCode,
+  defaultDate,
+  investedSoFar,
+  investedSoFarOn,
+}: {
+  accountId: string;
+  currencyCode: string;
+  defaultDate: string;
+  investedSoFar: string | null;
+  investedSoFarOn: string | null;
+}) {
+  const [state, formAction, pending] = useActionState(saveInvestedSoFarAction, INITIAL_STATE);
+  const formRef = useRef<HTMLFormElement>(null);
+  const [submitted, setSubmitted] = useState<FormData | null>(null);
+  useKeepEntriesOnError(formRef, submitted, state);
+  const errors = state.errors;
+
+  return (
+    <form
+      action={(formData) => {
+        setSubmitted(formData);
+        formAction(formData);
+      }}
+      className="space-y-5"
+      data-draft-guard="true"
+      data-draft-submit="true"
+      ref={formRef}
+    >
+      <input name="returnScrollTop" type="hidden" value="0" />
+      <input name="accountId" type="hidden" value={accountId} />
+      {state.message && <p className="account-form-message" role="alert">{state.message}</p>}
+
+      <div className="grid gap-5 sm:grid-cols-2">
+        <div>
+          <label className="account-field-label" htmlFor={`invested-amount-${accountId}`}>Invested so far ({currencyCode})</label>
+          <input
+            aria-describedby={errors?.investedSoFar ? `invested-amount-error-${accountId}` : `invested-amount-help-${accountId}`}
+            aria-invalid={Boolean(errors?.investedSoFar)}
+            autoComplete="off"
+            className="account-field-control"
+            defaultValue={investedSoFar ?? ""}
+            id={`invested-amount-${accountId}`}
+            inputMode="decimal"
+            name="investedSoFar"
+            required
+            type="text"
+          />
+          <p className="account-field-help" id={`invested-amount-help-${accountId}`}>Transfers in and out after this date change the cost.</p>
+          <FieldError id={`invested-amount-error-${accountId}`} message={errors?.investedSoFar} />
+        </div>
+        <div>
+          <label className="account-field-label" htmlFor={`invested-date-${accountId}`}>Invested on</label>
+          <input
+            aria-describedby={errors?.investedSoFarOn ? `invested-date-error-${accountId}` : undefined}
+            aria-invalid={Boolean(errors?.investedSoFarOn)}
+            className="account-field-control"
+            defaultValue={investedSoFarOn ?? defaultDate}
+            id={`invested-date-${accountId}`}
+            name="investedSoFarOn"
+            required
+            type="date"
+          />
+          <FieldError id={`invested-date-error-${accountId}`} message={errors?.investedSoFarOn} />
+        </div>
+      </div>
+
+      <button className={SUBMIT_CLASS} disabled={pending} type="submit">
+        {pending ? "Saving…" : "Save invested so far"}
+      </button>
+    </form>
   );
 }
