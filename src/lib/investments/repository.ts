@@ -17,6 +17,8 @@ export type InvestmentAccountState = InvestmentValueState & {
   investedSoFarOn: string | null;
   valuationId: string | null;
   localToday: string;
+  // The as-of instant of the value read. The cost read takes the same instant, so a gain and its value share one moment.
+  asOf: string;
 };
 
 export type InvestmentValuation = {
@@ -44,6 +46,7 @@ type RawInvestmentAccount = {
   transfers_since: string | null;
   balance: string | null;
   local_today: string;
+  as_of: string;
 };
 
 function isNullableAmount(value: unknown): value is string | null {
@@ -68,7 +71,8 @@ function isRawInvestmentAccount(value: unknown): value is RawInvestmentAccount {
     && isNullableAmount(row.value_amount)
     && isNullableAmount(row.transfers_since)
     && isNullableAmount(row.balance)
-    && typeof row.local_today === "string" && DATE_ONLY_PATTERN.test(row.local_today);
+    && typeof row.local_today === "string" && DATE_ONLY_PATTERN.test(row.local_today)
+    && typeof row.as_of === "string" && !Number.isNaN(Date.parse(row.as_of));
 }
 
 function mapInvestmentAccount(row: RawInvestmentAccount): InvestmentAccountState {
@@ -86,6 +90,7 @@ function mapInvestmentAccount(row: RawInvestmentAccount): InvestmentAccountState
     investedSoFarOn: row.invested_so_far_on,
     valuationId: row.valuation_id,
     localToday: row.local_today,
+    asOf: row.as_of,
   };
 }
 
@@ -208,69 +213,38 @@ export async function deleteInvestmentValuation(ownerId: string, valuationId: st
   }
 }
 
-// Posted transfer entries on the given investment accounts: the inputs of the cost rule (#109). Row-level security limits
-// them to the owner. The status and kind filters are applied here and repeated in the pure cost rule.
-export type InvestmentCostEntry = {
-  accountId: string;
-  amount: string;
-  transactionKind: string;
-  status: string;
-  occurredOn: string;
-  occurredAt: string;
-};
-
-type RawCostEntry = {
-  account_id: string;
-  amount: string;
-  transactions: { transaction_kind: string; status: string; occurred_on: string; occurred_at: string };
-};
-
-function isRawCostEntry(value: unknown): value is RawCostEntry {
-  if (typeof value !== "object" || value === null) return false;
-  const row = value as Record<string, unknown>;
-  const transaction = row.transactions as Record<string, unknown> | null | undefined;
-  return typeof row.account_id === "string" && UUID_PATTERN.test(row.account_id)
-    && typeof row.amount === "string" && AMOUNT_TEXT_PATTERN.test(row.amount)
-    && typeof transaction === "object" && transaction !== null
-    && typeof transaction.transaction_kind === "string"
-    && typeof transaction.status === "string"
-    && typeof transaction.occurred_on === "string" && DATE_ONLY_PATTERN.test(transaction.occurred_on)
-    && typeof transaction.occurred_at === "string" && !Number.isNaN(Date.parse(transaction.occurred_at));
-}
-
-export async function listInvestmentCostEntries(
+// The cost of every investment account the owner has, read in the database at the given as-of instant (#109): invested
+// so far plus posted transfers after its date, up to that instant. Keyed by account id; the cost is null when invested so
+// far is unknown. An account missing from the result is an unavailable read, not a zero cost.
+export async function listInvestmentCosts(
   ownerId: string,
-  accountIds: readonly string[],
-): Promise<ServiceResult<InvestmentCostEntry[]>> {
-  if (!UUID_PATTERN.test(ownerId) || !accountIds.every((id) => UUID_PATTERN.test(id))) return { ok: false, kind: "unavailable" };
-  if (accountIds.length === 0) return { ok: true, value: [] };
+  asOf: string,
+): Promise<ServiceResult<Map<string, string | null>>> {
+  if (!UUID_PATTERN.test(ownerId) || Number.isNaN(Date.parse(asOf))) return { ok: false, kind: "unavailable" };
   try {
     const supabase = await createSupabaseServerClient();
-    const { data, error } = await supabase
-      .from("account_entries")
-      .select("account_id, amount::text, transactions!inner(transaction_kind, status, occurred_on, occurred_at)")
-      .eq("user_id", ownerId)
-      .in("account_id", [...accountIds])
-      .eq("transactions.status", "posted")
-      .eq("transactions.transaction_kind", "transfer");
-    // The client infers the embedded transaction as a list; PostgREST returns one row for this many-to-one join, so the
-    // result is narrowed from unknown by the guard instead.
-    const rows: unknown = data;
-    if (error || !Array.isArray(rows) || !rows.every(isRawCostEntry)) return { ok: false, kind: "unavailable" };
-    return {
-      ok: true,
-      value: rows.map((row) => ({
-        accountId: row.account_id,
-        amount: row.amount,
-        transactionKind: row.transactions.transaction_kind,
-        status: row.transactions.status,
-        occurredOn: row.transactions.occurred_on,
-        occurredAt: row.transactions.occurred_at,
-      })),
-    };
+    const { data, error } = await supabase.rpc("investment_account_costs", { p_as_of: asOf });
+    if (error || !Array.isArray(data) || !data.every(isRawInvestmentCost)) return { ok: false, kind: "unavailable" };
+    return { ok: true, value: new Map(data.map((row) => [row.account_id, row.cost])) };
   } catch {
     return { ok: false, kind: "unavailable" };
   }
+}
+
+type RawInvestmentCost = {
+  account_id: string;
+  invested_so_far: string | null;
+  cost: string | null;
+  as_of: string;
+};
+
+function isRawInvestmentCost(value: unknown): value is RawInvestmentCost {
+  if (typeof value !== "object" || value === null) return false;
+  const row = value as Record<string, unknown>;
+  return typeof row.account_id === "string" && UUID_PATTERN.test(row.account_id)
+    && isNullableAmount(row.invested_so_far)
+    && isNullableAmount(row.cost)
+    && typeof row.as_of === "string" && !Number.isNaN(Date.parse(row.as_of));
 }
 
 // Sets or corrects an investment account's invested so far and its date (#109). The database repeats every rule.

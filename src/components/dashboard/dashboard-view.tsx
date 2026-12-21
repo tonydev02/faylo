@@ -420,14 +420,15 @@ function AccountTableGroupItem({ group, gains, groupGainAmount }: { group: Accou
   );
 }
 
-// The Investments group gain (#109): over the investment accounts that have a value. Null (hidden) when the gains are
-// unavailable or any valued account's cost is unknown, non-positive or not JPY.
+// The Investments group gain (#109): over the investment accounts that have a value, in whole yen. Null (hidden) when the
+// gains are unavailable, a valued account's cost or JPY rate is missing, or the group's total cost is zero or less.
 function investmentGroupGain(group: AccountTableGroup, gains: Map<string, AccountGain> | null): GainAmount | null {
   if (group.kind !== "investment" || gains === null) return null;
   return groupGain(group.rows.map((row) => ({
     currencyCode: row.currencyCode,
     value: row.nativeBalance,
     cost: gains.get(row.id)?.cost ?? null,
+    rate: gains.get(row.id)?.rate ?? null,
   })));
 }
 

@@ -49,9 +49,10 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
   }) : []);
   // Investment values (#107, #108): the current value of every investment account, read with the same formula as the line.
   const investmentStatesPromise = listInvestmentAccountStates(owner.id);
-  // Investment gain (#109): each investment account's cost and gain, read with the same as-of instant as its value.
+  // Investment gain (#109): each investment account's cost and gain. The cost is read at the as-of instant that the value
+  // read returned, and a foreign gain's JPY reference uses the Estimated net worth rate source (#108).
   const investmentGainsPromise = investmentStatesPromise.then((result) => result.ok
-    ? readInvestmentGains(owner.id, result.value, new Date().toISOString())
+    ? readInvestmentGains(owner.id, result.value, timezone)
     : null);
   // The Estimated net worth line (#70, #108) reads one owner-scoped daily history for 90 days; 7D and 30D are sliced from it.
   const trackedHistoryPromise = loadNetWorthDailyBalances(today);

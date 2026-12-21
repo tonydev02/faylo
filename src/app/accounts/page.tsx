@@ -2,6 +2,7 @@ import { AccountsWorkspace } from "@/components/accounts/accounts-workspace";
 import { dateInTokyo } from "@/lib/accounts/validation";
 import { listAccountMovements } from "@/lib/accounts/movement-history";
 import { listAccounts } from "@/lib/accounts/repository";
+import { getUserTimezone } from "@/lib/transactions/repository";
 import { requireOwner } from "@/lib/auth/server";
 import { listInvestmentAccountStates, listInvestmentValuations } from "@/lib/investments/repository";
 import { readInvestmentGains } from "@/lib/investments/gain-read";
@@ -30,7 +31,7 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
   const valuations = account?.accountKind === "investment" ? await listInvestmentValuations(owner.id, account.id) : null;
   // The inspector's gain (#109) covers the selected investment account only.
   const selectedState = investmentStates.ok ? investmentStates.value.find((state) => state.accountId === selectedId) ?? null : null;
-  const selectedGains = selectedState ? await readInvestmentGains(owner.id, [selectedState], new Date().toISOString()) : null;
+  const selectedGains = selectedState ? await readInvestmentGains(owner.id, [selectedState], await getUserTimezone(owner.id)) : null;
   const investmentGain = selectedState === null ? null : selectedGains?.get(selectedState.accountId) ?? "unavailable";
 
   return <AccountsWorkspace
