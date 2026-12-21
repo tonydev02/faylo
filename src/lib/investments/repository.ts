@@ -108,7 +108,7 @@ export async function listInvestmentValuations(ownerId: string, accountId: strin
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase
       .from("investment_valuations")
-      .select("id, valued_on, value_amount")
+      .select("id, valued_on, value_amount::text")
       .eq("user_id", ownerId)
       .eq("account_id", accountId)
       .order("valued_on", { ascending: false });
