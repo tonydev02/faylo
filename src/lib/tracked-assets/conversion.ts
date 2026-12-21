@@ -24,6 +24,9 @@ export type TrackedAssetAccount = {
   stale?: boolean;
   status: "active" | "archived";
   includeInAssets: boolean;
+  // Gold only (#110): the account is valued as an investment, and says whether it has any entries yet for its note.
+  isGold?: boolean;
+  hasEntries?: boolean;
 };
 
 // The one rule for which accounts Estimated net worth counts: active accounts marked Include in net worth. Investment
@@ -71,6 +74,8 @@ export type TrackedAssetAccountView = {
   // Investment only: the latest value's date, and whether that value is stale. A stale value still counts.
   valuedOn: string | null;
   stale: boolean;
+  // Gold accounts are valued like investments and listed in the Investments group (#110).
+  isGold: boolean;
 };
 
 // One line of the notes box for a value: a stale value, or an included investment account with no value yet.
@@ -208,6 +213,7 @@ export function convertTrackedAssets(input: {
         status: "converted",
         valuedOn,
         stale,
+        isGold: account.isGold === true,
       };
     }
     const pending = unconverted.find((item) => item.account.id === account.id);
@@ -223,6 +229,7 @@ export function convertTrackedAssets(input: {
       status: pending?.status ?? "rate-missing",
       valuedOn,
       stale,
+      isGold: account.isGold === true,
     };
   });
 
@@ -289,12 +296,19 @@ export function convertTrackedAssets(input: {
     for (const account of included) {
       if (account.accountKind !== "investment") continue;
       if (account.balance === null) {
-        notes.push({ accountId: account.id, kind: "no-value", text: `${account.name}: no value yet, not counted` });
+        // A gold account says what is missing: its first entry, or the first price update (#110).
+        const text = account.isGold === true
+          ? (account.hasEntries === true ? `${account.name}: no price yet, not counted` : `${account.name}: no entries yet, not counted`)
+          : `${account.name}: no value yet, not counted`;
+        notes.push({ accountId: account.id, kind: "no-value", text });
       } else if (account.stale === true && account.valuedOn) {
+        const date = NOTE_DATE.format(new Date(`${account.valuedOn}T00:00:00Z`));
         notes.push({
           accountId: account.id,
           kind: "stale-value",
-          text: `${account.name}: value last updated ${NOTE_DATE.format(new Date(`${account.valuedOn}T00:00:00Z`))}`,
+          text: account.isGold === true
+            ? `${account.name}: price last updated ${date} (stale)`
+            : `${account.name}: value last updated ${date}`,
         });
       }
     }

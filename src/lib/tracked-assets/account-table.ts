@@ -17,6 +17,8 @@ export type AccountTableRow = {
   status: TrackedAssetAccountStatus;
   valuedOn: string | null;
   stale: boolean;
+  // Gold rows are in the Investments group but have no gain yet (#111), so the group gain leaves them out.
+  isGold: boolean;
 };
 
 export type AccountTableGroup = {
@@ -62,6 +64,7 @@ export function buildAccountTableGroups(view: TrackedAssetsView): AccountTableGr
           status: account.status,
           valuedOn: account.valuedOn,
           stale: account.stale,
+          isGold: account.isGold,
         }))
         .sort(compareRows);
       const jpyValue = group.jpyValue;

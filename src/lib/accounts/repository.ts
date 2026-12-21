@@ -33,7 +33,7 @@ type RawAccount = {
 };
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const ACCOUNT_KINDS: Record<AccountKind, true> = { bank: true, cash: true, investment: true };
+const ACCOUNT_KINDS: Record<AccountKind, true> = { bank: true, cash: true, investment: true, gold: true };
 const ACCOUNT_STATUSES: Record<"active" | "archived", true> = { active: true, archived: true };
 
 function isRawAccount(value: unknown): value is RawAccount {
