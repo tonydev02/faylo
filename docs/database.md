@@ -16,7 +16,7 @@ This schema implements the financial tables and RPCs for account balance project
 | `transaction_corrections` | Immutable owner-scoped audit linkage from a voided original transaction to its posted replacement, including the correction reason. |
 | `fx_rate_cache` | Owner-scoped cache of exact Frankfurter v2 observations and provider provenance for requested currency pairs/dates. |
 | `transaction_reporting_fx_snapshots` | Owner-scoped, append-only JPY reporting conversions and manual revision audit for transactions. |
-| `fx_rate_refresh_claims` | Owner-scoped daily claim per foreign currency taken before a Frankfurter refresh, so the Tracked Assets rate is requested at most once per currency per owner-local day (R1.2, #68). Read-only to clients; written by `claim_daily_fx_rate_refresh`. |
+| `fx_rate_refresh_claims` | Owner-scoped daily claim per foreign currency taken before a Frankfurter refresh, so the Estimated net worth rate is requested at most once per currency per owner-local day (R1.2, #68). Read-only to clients; written by `claim_daily_fx_rate_refresh`. |
 
 Every user-owned row references `auth.users`. Composite `(user_id, id)` foreign keys prevent cross-owner account, category, payment-method, transaction, and entry references. Foreign keys restrict deletion of referenced financial records; no cascade can silently erase a posted event.
 
@@ -103,9 +103,9 @@ Opening a transaction detail is read-only for reporting FX (#94): it calls `sugg
 The FX cache and snapshot history are owner-scoped under forced RLS. Authenticated users can read only their own records; writes and revision logic go through owner-checked RPCs. JPY reporting is presentation/reporting data only: account balances, transfers, and investment values remain in their native currencies in the ledger; the Dashboard total is the only JPY view of balances.
 
 
-### Tracked Assets FX (R1.2, #68)
+### Estimated net worth FX (R1.2, #68; called Tracked Assets before #106)
 
-The Dashboard's Tracked Assets total uses one latest daily rate per foreign currency. It is separate from the transaction snapshot resolver. On each Dashboard load the app reads the newest cached rate per currency (`get_latest_reporting_fx_rates`). A cache entry fetched on the owner's local day is used as is. Otherwise `claim_daily_fx_rate_refresh` takes that day's claim for the currency. The claim is owner-scoped under RLS and must be within one day of the database date. Only a successful claim sends one Frankfurter request, with a single attempt and no retry, and `record_fx_rate_observations` stores its seven-day window.
+The Dashboard's Estimated net worth total uses one latest daily rate per foreign currency. It is separate from the transaction snapshot resolver. On each Dashboard load the app reads the newest cached rate per currency (`get_latest_reporting_fx_rates`). A cache entry fetched on the owner's local day is used as is. Otherwise `claim_daily_fx_rate_refresh` takes that day's claim for the currency. The claim is owner-scoped under RLS and must be within one day of the database date. Only a successful claim sends one Frankfurter request, with a single attempt and no retry, and `record_fx_rate_observations` stores its seven-day window.
 
 The refresh shares a 1.5-second budget and runs alongside the other Dashboard queries. A failed, timed-out or unclaimed refresh falls back to the last cached rate, and the card shows that rate's date. A rate more than seven calendar days before today in the owner's timezone is still used and marked stale. Only a missing rate excludes an amount. This differs from the transaction snapshot rule, which rejects a quote more than seven days old.
 
@@ -124,9 +124,9 @@ The owner may delete an active or archived account only when `account_entries` h
 
 The current schema has no investment valuation table. For this issue, an investment account balance is its opening snapshot plus eligible posted account entries; this is not a market valuation.
 
-The dashboard's **Current Tracked Assets** aggregate uses the latest available account projections for active bank/cash accounts marked for inclusion, grouped by native currency and independent of the selected reporting month. Account-level as-of timestamps are retained for the current total. Past daily balances for the Tracked Assets line are reconstructed separately (R1.2, #70; see below) and never change this total. Investment account ledgers are separate from this total and are not market valuations. Account balances are never summed across currencies without an approved conversion design. Planned (#11): the Estimated net worth total adds valued investment and gold accounts at the latest daily rate (see the planned section below).
+The dashboard's **Current Estimated net worth** aggregate uses the latest available account projections for active bank/cash accounts marked for inclusion, grouped by native currency and independent of the selected reporting month. Account-level as-of timestamps are retained for the current total. Past daily balances for the Tracked Assets line are reconstructed separately (R1.2, #70; see below) and never change this total. Investment account ledgers are separate from this total and are not market valuations. Account balances are never summed across currencies without an approved conversion design. Planned (#11): the Estimated net worth total adds valued investment and gold accounts at the latest daily rate (see the planned section below).
 
-### Tracked Assets line (R1.2, #70)
+### Estimated net worth line (R1.2, #70; called Tracked Assets before #106)
 
 `public.tracked_asset_daily_balances(p_start_date, p_end_date)` is an authenticated, invoker-rights function (`SET search_path = ''`, owner check as elsewhere, execute granted to `authenticated` only). It returns one row per included bank or cash account (active, `include_in_assets`, not investment) for each owner-local day from `max(p_start_date, opening_as_of)` through `p_end_date`. The window is at most 90 days, and it must not start after it ends or end after the owner's local today (`user_preferences.timezone`, default `Asia/Tokyo`); a request outside those bounds is refused. Columns: account ID, account kind, currency, `opening_as_of`, `opening_balance` (the immutable snapshot, exact text), `balance_date`, and `balance` (exact decimal text).
 
@@ -220,7 +220,7 @@ FAYLO_SUPABASE_WORKDIR=.supabase-isolated npm run test:browser
 npm run test:stack:stop                       # stops faylo-test only and removes its volumes
 ```
 
-The browser runner and the review capture set `FAYLO_FX_PROVIDER_REFRESH=disabled`, so the Dashboard's Tracked assets total uses cached rates only and never calls Frankfurter during tests; the review scenario's seeded rates supply the captured rates.
+The browser runner and the review capture set `FAYLO_FX_PROVIDER_REFRESH=disabled`, so the Dashboard's Estimated net worth total uses cached rates only and never calls Frankfurter during tests; the review scenario's seeded rates supply the captured rates.
 
 The isolated commands refuse any workdir whose `supabase/config.toml` is not `faylo-test`. Do not add `FAYLO_SUPABASE_WORKDIR` to CI, and do not use `--linked` with any of these commands.
 
@@ -242,7 +242,7 @@ FAYLO_MOCKUP_PATH=/path/to/Faylo-Polished.html npm run review:capture
 - Output goes to the gitignored `artifacts/review-captures/`: `app-dashboard-<size>-viewport.png`, `app-dashboard-<size>-full.png`, `app-dashboard-<size>-figures.txt`, and the matching `mockup-<size>-*.png`, plus `next-dev.log`.
 - The isolated stack is left running between runs so the next run is quick. Stop it with `npm run test:stack:stop`.
 
-Issue #9 browser regressions cover authenticated budgets, month coverage, transaction-summary invariants, current tracked assets remaining current during historical navigation, the separate investment ledger label, and 390px mobile layout. Cash flow browser regressions (#66) use synthetic stored-snapshot fixtures. They assert the month income and expense totals, the daily running-total table, the unresolved-day and incomplete-total labels, the keyboard-inspectable chart group, and the 390px fit, with desktop and mobile screenshots. No live financial data is used.
+Issue #9 browser regressions cover authenticated budgets, month coverage, transaction-summary invariants, current Estimated net worth remaining current during historical navigation, the separate investment ledger label, and 390px mobile layout. Cash flow browser regressions (#66) use synthetic stored-snapshot fixtures. They assert the month income and expense totals, the daily running-total table, the unresolved-day and incomplete-total labels, the keyboard-inspectable chart group, and the 390px fit, with desktop and mobile screenshots. No live financial data is used.
 
 The test suite verifies provider-response parsing, transaction posting, and FX snapshot storage separately; it does not exercise the complete `post_transaction` → automatic resolver → Frankfurter HTTP lookup → snapshot persistence path. Deterministic end-to-end coverage would require provider transport injection or external HTTP interception in the Next.js server test process, so this issue records the gap rather than adding test-only networking infrastructure.
 

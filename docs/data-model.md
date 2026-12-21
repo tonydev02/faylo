@@ -244,7 +244,7 @@ Posting from a draft must be atomic and idempotent; a repeated confirmation cann
 2. **Historical limits**: before an account's opening date, account-based history is incomplete and the account is left out of the Estimated net worth line. The line reconstructs past daily balances at today's rates, so it is not a historical valuation at the rates of the time. Monthly reports use separate coverage labels.
 3. **Investment valuations are manually updated**: stale snapshots can misrepresent current market value. Show `valued_on` and stale-data warnings. Planned (#11): valuations and gold prices are owner-entered; their staleness rules are in the Investment valuations and gold section.
 4. **FX rates are reference data**: reported JPY-equivalent value may differ from actual bank execution and settlement fees. Keep manual override support and original monetary values. Estimated net worth uses the latest daily rate, so its JPY value moves with the rate rather than a fixed historical rate.
-5. **Net-worth language**: the total is labelled **Estimated net worth** (renamed from Tracked Assets by #11, planned), with its explicit exclusions until liabilities are modeled: unpaid card balances are excluded, and stale values and accounts with no value yet are listed in the ⚠ box.
+5. **Net-worth language**: the total is labelled **Estimated net worth** (renamed from Tracked Assets by #106), with its explicit exclusions until liabilities are modeled: unpaid card balances are excluded, and stale values and accounts with no value yet are listed in the ⚠ box.
 
 ## 6. Core invariants to test
 
