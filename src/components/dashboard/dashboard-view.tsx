@@ -5,9 +5,10 @@ import { Amount, AmountVisibilityRoot } from "@/components/dashboard/amount-visi
 import { MonthSelect } from "@/components/dashboard/month-select";
 import { TrackedAssetsCard } from "@/components/dashboard/tracked-assets-card";
 import { AccountShareBar } from "@/components/dashboard/account-share-bar";
-import { formatEffectiveBalance } from "@/lib/accounts/presentation";
+import { formatEffectiveBalance, formatOpeningDate } from "@/lib/accounts/presentation";
 import { formatMoney } from "@/lib/accounts/money";
 import type { TrackedAccount } from "@/lib/accounts/repository";
+import type { InvestmentAccountState } from "@/lib/investments/repository";
 import {
   compareNativeTotals,
   previousMonthStart,
@@ -46,8 +47,10 @@ export type DashboardViewProps = {
   unresolvedCurrencies: string[] | null;
   categoryRows: MonthlyCategorySpending[] | null;
   accounts: TrackedAccount[] | null;
-  // Tracked Assets view (#68); null when account balances are unavailable.
+  // Estimated net worth view (#68, investments #108); null when account balances are unavailable.
   trackedAssets: TrackedAssetsView | null;
+  // Investment values (#107): null when the value read failed. Used for the excluded investment accounts only.
+  investments: InvestmentAccountState[] | null;
   // Tracked Assets line for 7D, 30D and 90D (#70); null when the daily history is unavailable.
   trackedLines: TrackedAssetLine[] | null;
   recentTransactions: TransactionRecord[] | null;
@@ -303,20 +306,9 @@ function MonthlySummaryCard({
   );
 }
 
-function NativeAccountRows({ accounts, timezone }: { accounts: TrackedAccount[]; timezone: string }) {
-  return (
-      <ul className="mt-3 divide-y divide-border">
-      {accounts.map((account) => <li className="flex min-h-[64px] items-center justify-between gap-4 py-3" key={account.id}>
-        <div className="min-w-0"><Link className="break-words text-[13px] font-medium leading-4 text-ink underline decoration-border underline-offset-4 hover:text-mint" href={`/accounts/${account.id}`}>{account.name}</Link><p className="mt-1 text-[11px] capitalize leading-4 text-muted">{account.accountKind} · {account.currencyCode} · as of {formatRecordingTime(account.asOf, timezone)}</p></div>
-        <p className="shrink-0 text-right text-[15px] font-medium tabular-nums text-ink">{account.balance === null ? formatEffectiveBalance(null, account.currencyCode) : <Amount>{formatEffectiveBalance(account.balance, account.currencyCode)}</Amount>}</p>
-      </li>)}
-    </ul>
-  );
-}
-
 const ACCOUNT_GRID = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] sm:gap-x-6";
 const ACCOUNT_ROW = `${ACCOUNT_GRID} min-h-[60px] py-3 sm:min-h-[64px]`;
-const GROUP_LABEL: Record<"bank" | "cash", string> = { bank: "Bank", cash: "Cash" };
+const GROUP_LABEL: Record<"bank" | "cash" | "investment", string> = { bank: "Bank", cash: "Cash", investment: "Investments" };
 
 // A dash for a value that is not available. The reason is read by screen readers only.
 function Unavailable({ reason }: { reason: string }) {
@@ -331,15 +323,20 @@ function Unavailable({ reason }: { reason: string }) {
 function reasonFor(status: AccountTableRow["status"]): string {
   if (status === "rate-missing") return "rate missing";
   if (status === "balance-unavailable") return "balance unavailable";
+  if (status === "no-value") return "no value yet";
+  if (status === "value-unavailable") return "value unavailable";
   return "unavailable";
 }
 
-function ValueCell({ jpyValue, reason }: { jpyValue: string | null; reason: string }) {
+// emptyText is shown in place of a dash when the account has a known state with no amount (an investment with no value).
+function ValueCell({ jpyValue, reason, emptyText }: { jpyValue: string | null; reason: string; emptyText?: string }) {
   return (
     <span className="block min-w-0 text-right">
       <span className="sr-only">Value in JPY: </span>
       <span className="block text-[15px] font-medium tabular-nums text-ink sm:text-[17px]">
-        {jpyValue === null ? <Unavailable reason={reason} /> : <Amount>{formatMoney(jpyValue, "JPY")}</Amount>}
+        {jpyValue !== null
+          ? <Amount>{formatMoney(jpyValue, "JPY")}</Amount>
+          : emptyText ? <span className="text-[13px] font-normal text-muted">{emptyText}</span> : <Unavailable reason={reason} />}
       </span>
     </span>
   );
@@ -366,19 +363,23 @@ function ShareCell({ sharePercent, reason }: { sharePercent: string | null; reas
   );
 }
 
+// A stale value still counts; the chip says so, and is distinct from a stale exchange rate (footer and Rate details).
 function AccountTableRowItem({ row }: { row: AccountTableRow }) {
   const reason = reasonFor(row.status);
-  const holdings = row.nativeBalance === null
-    ? <Unavailable reason="balance unavailable" />
-    : <Amount>{formatMoney(row.nativeBalance, row.currencyCode)}</Amount>;
+  const noValue = row.status === "no-value";
+  // The value cell carries the visible "No value yet"; the holdings cell only says there is nothing to show.
+  const holdings = row.nativeBalance !== null
+    ? <Amount>{formatMoney(row.nativeBalance, row.currencyCode)}</Amount>
+    : <Unavailable reason={reason} />;
   return (
     <li className={ACCOUNT_ROW}>
       <span className="block min-w-0">
         <Link className="break-words text-[14px] font-medium leading-5 text-ink underline decoration-border underline-offset-4 hover:text-mint sm:text-[15px]" href={`/accounts/${row.id}`}>{row.name}</Link>
+        {row.stale && <span className="investment-stale-chip ml-2">Stale value</span>}
         <span className="mt-0.5 block text-[12px] leading-4 text-muted sm:hidden">{holdings}</span>
       </span>
       <HoldingsCell>{holdings}</HoldingsCell>
-      <ValueCell jpyValue={row.jpyValue} reason={reason} />
+      <ValueCell emptyText={noValue ? "No value yet" : undefined} jpyValue={row.jpyValue} reason={reason} />
       <ShareCell sharePercent={row.sharePercent} reason={reason} />
     </li>
   );
@@ -386,14 +387,17 @@ function AccountTableRowItem({ row }: { row: AccountTableRow }) {
 
 function AccountTableGroupItem({ group }: { group: AccountTableGroup }) {
   const count = `${group.accountCount} ${group.accountCount === 1 ? "account" : "accounts"}`;
-  const excluded = group.excludedCount > 0 ? ` · ${group.excludedCount} excluded` : "";
+  const noValue = group.noValueCount > 0 ? ` · ${group.noValueCount} no value` : "";
+  const otherExcluded = group.excludedCount - group.noValueCount;
+  const excluded = otherExcluded > 0 ? ` · ${otherExcluded} excluded` : "";
   const reason = group.rows.every((row) => row.status === "rate-missing") ? "rate missing" : "unavailable";
   return (
-    <details className="group border-t border-border">
+    // Investments opens by default, as in the approved Net-Worth mockup; Bank and Cash stay closed.
+    <details className="group border-t border-border" open={group.kind === "investment"}>
       <summary className="block cursor-pointer list-none rounded-[8px] text-ink hover:text-mint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint [&::-webkit-details-marker]:hidden">
         <span className={ACCOUNT_ROW}>
           <span className="flex min-w-0 items-center gap-2">
-            <span className="text-[15px] font-medium sm:text-[16px]">{`${GROUP_LABEL[group.kind]} · ${count}${excluded}`}</span>
+            <span className="text-[15px] font-medium sm:text-[16px]">{`${GROUP_LABEL[group.kind]} · ${count}${noValue}${excluded}`}</span>
             <svg aria-hidden="true" className="size-4 shrink-0 text-muted transition-transform group-open:rotate-180" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24">
               <path d="M6 9l6 6 6-6" />
             </svg>
@@ -419,7 +423,7 @@ function RateDetails({ view }: { view: TrackedAssetsView }) {
       <ul className="mt-1 grid gap-1">
         {view.rates.map((rate) => (
           <li key={rate.currencyCode}>
-            {rate.currencyCode} · 1 {rate.currencyCode} = <Amount>{`¥${formatRateDecimal(rate.rate)}`}</Amount> · {formatTransactionDate(rate.effectiveOn)}{rate.stale ? " · stale, more than 7 days old" : ""}
+            {rate.currencyCode} · 1 {rate.currencyCode} = <Amount>{`¥${formatRateDecimal(rate.rate)}`}</Amount> · {formatTransactionDate(rate.effectiveOn)}{rate.stale ? " · stale rate, more than 7 days old" : ""}
           </li>
         ))}
         {view.exclusions.map((exclusion) => (
@@ -430,12 +434,80 @@ function RateDetails({ view }: { view: TrackedAssetsView }) {
   );
 }
 
-function AccountsCard({ accounts, timezone, trackedAssets }: { accounts: TrackedAccount[] | null; timezone: string; trackedAssets: TrackedAssetsView | null }) {
+// Excluded accounts (include in net worth off), listed under the card. A bank or cash row shows its ledger balance; an
+// investment row shows its typed value or "No value yet", never its contributions (#108).
+type ExcludedRow = {
+  id: string;
+  name: string;
+  currencyCode: string;
+  kind: TrackedAccount["accountKind"];
+  amount: string | null;
+  meta: string;
+  noValue: boolean;
+};
+
+function excludedRows(
+  accounts: TrackedAccount[],
+  investments: InvestmentAccountState[] | null,
+  timezone: string,
+): ExcludedRow[] {
+  const stateById = new Map((investments ?? []).map((state) => [state.accountId, state]));
+  return accounts.map((account): ExcludedRow => {
+    if (account.accountKind !== "investment") {
+      return {
+        id: account.id,
+        name: account.name,
+        currencyCode: account.currencyCode,
+        kind: account.accountKind,
+        amount: account.balance,
+        meta: `${account.accountKind} · ${account.currencyCode} · as of ${formatRecordingTime(account.asOf, timezone)}`,
+        noValue: false,
+      };
+    }
+    if (investments === null) {
+      return { id: account.id, name: account.name, currencyCode: account.currencyCode, kind: "investment", amount: null, meta: "investment · value unavailable", noValue: false };
+    }
+    const state = stateById.get(account.id);
+    const hasValue = state !== undefined && state.hasValue && state.balance !== null;
+    return {
+      id: account.id,
+      name: account.name,
+      currencyCode: account.currencyCode,
+      kind: "investment",
+      amount: hasValue ? state.balance : null,
+      meta: hasValue && state.valuedOn !== null
+        ? `investment · ${account.currencyCode} · value ${formatOpeningDate(state.valuedOn)}`
+        : `investment · ${account.currencyCode} · no value yet`,
+      noValue: !hasValue,
+    };
+  });
+}
+
+function ExcludedAccountRows({ rows }: { rows: ExcludedRow[] }) {
+  return (
+    <ul className="mt-3 divide-y divide-border">
+      {rows.map((row) => <li className="flex min-h-[64px] items-center justify-between gap-4 py-3" key={row.id}>
+        <div className="min-w-0"><Link className="break-words text-[13px] font-medium leading-4 text-ink underline decoration-border underline-offset-4 hover:text-mint" href={`/accounts/${row.id}`}>{row.name}</Link><p className="mt-1 text-[11px] capitalize leading-4 text-muted">{row.meta}</p></div>
+        <p className="shrink-0 text-right text-[15px] font-medium tabular-nums text-ink">
+          {row.amount === null
+            ? <span className="text-[13px] font-normal text-muted">{row.kind === "investment" ? (row.noValue ? "No value yet" : "Value unavailable") : formatEffectiveBalance(null, row.currencyCode)}</span>
+            : <Amount>{formatEffectiveBalance(row.amount, row.currencyCode)}</Amount>}
+        </p>
+      </li>)}
+    </ul>
+  );
+}
+
+function AccountsCard({ accounts, timezone, trackedAssets, investments }: {
+  accounts: TrackedAccount[] | null;
+  timezone: string;
+  trackedAssets: TrackedAssetsView | null;
+  investments: InvestmentAccountState[] | null;
+}) {
   if (accounts === null || trackedAssets === null) return <section className={CARD}><p className="account-form-message" role="alert">Accounts are unavailable. Check the account balance projection migration.</p></section>;
   const active = accounts.filter((account) => account.status === "active");
-  const investments = active.filter((account) => account.accountKind === "investment");
-  const excludedNonInvestments = active.filter((account) => account.accountKind !== "investment" && !account.includeInAssets);
-  // Bank and Cash rows come only from the Tracked assets view, so totals and shares match its card exactly.
+  const excluded = excludedRows(active.filter((account) => !account.includeInAssets), investments, timezone);
+  // Bank, Cash and Investments rows come only from the Estimated net worth view, so totals and shares match its card.
   const groups = buildAccountTableGroups(trackedAssets);
   return (
     <section aria-labelledby="accounts-title" className={CARD}>
@@ -464,7 +536,7 @@ function AccountsCard({ accounts, timezone, trackedAssets }: { accounts: Tracked
                   <span className="hidden sm:block" />
                   <span className="block text-right text-[20px] font-semibold tabular-nums text-ink">
                     <span className="sr-only">Value in JPY: </span>
-                    {trackedAssets.total.jpyValue === null
+                    {trackedAssets.total.jpyValue === null || trackedAssets.investmentsUnavailable
                       ? <Unavailable reason="unavailable" />
                       : <Amount>{formatMoney(trackedAssets.total.jpyValue, "JPY")}</Amount>}
                   </span>
@@ -474,20 +546,14 @@ function AccountsCard({ accounts, timezone, trackedAssets }: { accounts: Tracked
               </div>
             </div>
           ) : (
-            <p className={`mt-4 ${EMPTY_BOX}`}>No bank or cash accounts are included in net worth.</p>
+            <p className={`mt-4 ${EMPTY_BOX}`}>No accounts are included in net worth.</p>
           )}
         </>
       )}
-      {investments.length > 0 && (
-        <div className="mt-5">
-          <p className="text-[12px] font-medium text-ink">Investments · contributions, not market value</p>
-          <NativeAccountRows accounts={investments} timezone={timezone} />
-        </div>
-      )}
-      {excludedNonInvestments.length > 0 && (
+      {excluded.length > 0 && (
         <div className="mt-5 border-t border-border pt-4">
-          <p className="text-[12px] font-medium text-ink">Other bank and cash accounts · excluded from net worth</p>
-          <NativeAccountRows accounts={excludedNonInvestments} timezone={timezone} />
+          <p className="text-[12px] font-medium text-ink">Other accounts · excluded from net worth</p>
+          <ExcludedAccountRows rows={excluded} />
         </div>
       )}
     </section>
@@ -511,6 +577,7 @@ export function DashboardView(props: DashboardViewProps) {
     unresolvedCurrencies,
     categoryRows,
     accounts,
+    investments,
     trackedAssets,
     trackedLines,
     recentTransactions,
@@ -542,7 +609,7 @@ export function DashboardView(props: DashboardViewProps) {
           <GridCell wide><RecentActivityCard recentFxToday={recentFxToday} recentTransactions={recentTransactions} /></GridCell>
           <GridCell><BudgetProgressCard categoryRows={categoryRows} periodKey={period?.periodKey ?? null} /></GridCell>
 
-          <div className="h-full min-w-0 lg:col-span-12"><AccountsCard accounts={accounts} timezone={timezone} trackedAssets={trackedAssets} /></div>
+          <div className="h-full min-w-0 lg:col-span-12"><AccountsCard accounts={accounts} investments={investments} timezone={timezone} trackedAssets={trackedAssets} /></div>
         </div>
 
         <footer className="flex flex-col gap-2 border-t border-border pt-5 text-[11px] leading-5 text-muted sm:flex-row sm:items-center sm:justify-between">

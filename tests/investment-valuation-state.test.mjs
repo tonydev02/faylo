@@ -6,6 +6,7 @@ import {
   investmentValueState,
   isValuationStale,
   localDateIn,
+  valuationRowKey,
 } from "../src/lib/investments/valuation-state.ts";
 
 test("a valuation is stale only after more than 30 days in the owner's timezone", () => {
@@ -54,4 +55,12 @@ test("a valued account reports its balance and marks stale values", () => {
     "2026-12-21",
   );
   assert.equal(old.stale, true);
+});
+
+test("a valuation row's key changes on every save, so an edit with no changes closes the edit form (#107 leftover)", () => {
+  const saved = { id: "v1", valuedOn: "2026-12-15", valueAmount: "1182400", updatedAt: "2026-12-22T01:00:00.000001+00:00" };
+  const sameValues = { ...saved, updatedAt: "2026-12-22T01:05:00.000001+00:00" };
+  assert.equal(valuationRowKey(saved), valuationRowKey({ ...saved }), "an unchanged row keeps its key while it is shown");
+  assert.notEqual(valuationRowKey(saved), valuationRowKey(sameValues), "a save with no changes still remounts the row closed");
+  assert.notEqual(valuationRowKey(saved), valuationRowKey({ ...saved, id: "v2" }));
 });

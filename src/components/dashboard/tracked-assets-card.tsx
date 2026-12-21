@@ -54,11 +54,11 @@ function NoteDetails({ notes }: { notes: string[] }) {
 export function TrackedAssetsCard({ view, lines }: { view: TrackedAssetsView | null; lines: TrackedAssetLine[] | null }) {
   // Bars are normalised over the segments shown; the table shares below stay over the converted total.
   const widths = view ? allocationBarWidths(view.allocation) : [];
-  const hasTotal = view !== null && view.total.jpyValue !== null;
+  const hasTotal = view !== null && view.total.jpyValue !== null && !view.investmentsUnavailable;
   const title = (
     <div className="flex min-w-0 flex-wrap items-center gap-1">
       <h2 className={`${TITLE} sm:whitespace-nowrap`} id="tracked-assets-title">Estimated net worth</h2>
-      <NetWorthNotes />
+      <NetWorthNotes notes={view ? view.notes : []} />
       <AmountVisibilityToggle />
     </div>
   );
@@ -76,12 +76,15 @@ export function TrackedAssetsCard({ view, lines }: { view: TrackedAssetsView | n
       <>
         <div className="relative flex items-start justify-between gap-3">{title}</div>
         <p className="mt-4 text-[13px] leading-5 text-muted">
-          No included bank or cash accounts. <Link className="font-medium text-mint underline underline-offset-4" href="/accounts/new">Add an account</Link>
+          No accounts are included in net worth. <Link className="font-medium text-mint underline underline-offset-4" href="/accounts/new">Add an account</Link>
         </p>
       </>
     );
   } else {
-    const total = (
+    // When the investment values cannot be read, no total is shown rather than one that leaves investments out (#108).
+    const total = view.investmentsUnavailable ? (
+      <p className="account-form-message mt-4" role="alert">Investment values are unavailable, so the total is not shown. Try reloading the Dashboard.</p>
+    ) : (
       <p className="mt-4 flex items-baseline gap-2 text-[36px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-ink sm:text-[52px]">
         {view.total.jpyValue === null
           ? <span><span aria-hidden="true">—</span><span className="sr-only">Total unavailable</span></span>
@@ -94,7 +97,9 @@ export function TrackedAssetsCard({ view, lines }: { view: TrackedAssetsView | n
       ...(view.unavailableBalanceCount > 0
         ? [`${view.unavailableBalanceCount} included ${view.unavailableBalanceCount === 1 ? "balance is" : "balances are"} unavailable; totals omit ${view.unavailableBalanceCount === 1 ? "it" : "them"}.`]
         : []),
-      ...(chartAvailable ? [] : [hasTotal ? "Balance history is unavailable." : "Line not shown: no included balance has a rate yet."]),
+      ...(chartAvailable ? [] : [view.investmentsUnavailable
+        ? "The line is not shown while investment values are unavailable."
+        : hasTotal ? "Balance history is unavailable." : "Line not shown: no included balance has a rate yet."]),
     ];
     const notes = (
       <>
@@ -150,7 +155,7 @@ export function TrackedAssetsCard({ view, lines }: { view: TrackedAssetsView | n
             Latest daily rates to JPY
             {view.rates.map((rate) => (
               <span className="whitespace-nowrap" key={rate.currencyCode}>
-                {" · "}{rate.currencyCode} {formatTransactionDate(rate.effectiveOn)}{rate.stale ? " (stale)" : ""}
+                {" · "}{rate.currencyCode} {formatTransactionDate(rate.effectiveOn)}{rate.stale ? " (stale rate)" : ""}
               </span>
             ))}
           </>

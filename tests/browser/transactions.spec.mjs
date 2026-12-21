@@ -69,14 +69,17 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   const trackedAssets = page.getByRole("region", { name: "Estimated net worth" });
   const accountsRegion = page.getByRole("region", { name: "Accounts" });
   await expect(trackedAssets.getByTestId("tracked-assets-total")).toHaveText("¥100,000");
-  await expect(accountsRegion.getByText("Investments · contributions, not market value", { exact: true })).toBeVisible();
-  await expect(accountsRegion.getByText("¥50,000", { exact: true })).toBeVisible();
+  // The investment account has contributions but no typed value: its ledger amount is never shown as its value (#108).
+  await expect(accountsRegion.getByText("Investments · 1 account · 1 no value", { exact: true })).toBeVisible();
+  await expect(accountsRegion.getByText("No value yet", { exact: true })).toBeVisible();
+  await expect(accountsRegion.getByText("¥50,000", { exact: true })).toHaveCount(0);
   await expect(trackedAssets.getByText("¥150,000", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Monthly summary" }).getByText("No posted income or spending this period.", { exact: true })).toBeVisible();
   await page.goto("/?month=2000-01");
   await expect(trackedAssets.getByTestId("tracked-assets-total")).toHaveText("¥100,000");
   await expect(trackedAssets).toContainText("Latest balances");
-  await expect(accountsRegion.getByText(/as of/).first()).toBeVisible();
+  // Investment rows no longer show an as-of time (the approved mockup): the Cash group summary stands in for the account list.
+  await expect(accountsRegion.getByText(/^Cash · \d+ accounts?/)).toBeVisible();
   await expect(page.getByRole("region", { name: "Monthly summary" }).getByText("Insufficient tracking history.", { exact: true })).toBeVisible();
   await page.goto("/categories");
   const emptyCategoryList = page.getByRole("region", { name: "Category list" });

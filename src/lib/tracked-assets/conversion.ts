@@ -3,8 +3,8 @@ import { percentOf } from "../percent.ts";
 import { multiplyDecimalAndRoundToInteger } from "../transactions/fx-decimal.ts";
 import { CALENDAR_DATE_PATTERN, CURRENCY_CODE_PATTERN } from "../validation-patterns.ts";
 
-// Pure Tracked Assets conversion (R1.2, #68). Reused by the Accounts table (#69) and the line (#70).
-// Balances and rates are exact decimal strings. Each account is rounded to whole yen (ties away from zero)
+// Pure Estimated net worth conversion (R1.2, #68; investments from #108). Reused by the Accounts table (#69) and the line
+// (#70). Balances and rates are exact decimal strings. Each account is rounded to whole yen (ties away from zero)
 // and totals and groups are sums of those rounded account values, so every displayed figure adds up.
 
 export const STALE_AFTER_DAYS = 7;
@@ -15,16 +15,22 @@ export type TrackedAssetAccount = {
   name: string;
   accountKind: "bank" | "cash" | "investment";
   currencyCode: string;
+  // The native amount that counts: a bank or cash balance, or an investment's current value (its latest typed value plus
+  // later posted movements). Null when there is none: a bank balance before its opening date, or an investment with no
+  // value yet. Contributions never stand in for an investment value.
   balance: string | null;
+  // Investment only: the date of the latest typed value, and whether it is over 30 days old (computed by #107).
+  valuedOn?: string | null;
+  stale?: boolean;
   status: "active" | "archived";
   includeInAssets: boolean;
 };
 
-// The one rule for which accounts Tracked Assets counts: active bank or cash accounts marked for inclusion.
-// Investments show as contributions and never count. The SQL account filter in
-// supabase/migrations/20261218090000_tracked_asset_daily_balances.sql must stay in step with this predicate.
-export function isTrackedAssetAccount(account: Pick<TrackedAssetAccount, "status" | "includeInAssets" | "accountKind">): boolean {
-  return account.status === "active" && account.includeInAssets && account.accountKind !== "investment";
+// The one rule for which accounts Estimated net worth counts: active accounts marked Include in net worth. Investment
+// accounts count only once they have a value (see the status of each account in the view). The SQL account filters in
+// the daily balance migrations must stay in step with this predicate.
+export function isNetWorthAccount(account: Pick<TrackedAssetAccount, "status" | "includeInAssets">): boolean {
+  return account.status === "active" && account.includeInAssets;
 }
 
 export type TrackedAssetRateInput = {
@@ -41,12 +47,19 @@ export type TrackedAssetRate = {
   stale: boolean;
 };
 
-export type TrackedAssetAccountStatus = "converted" | "rate-missing" | "balance-unavailable";
+// "no-value": an included investment account with no typed value yet. "value-unavailable": the investment values could
+// not be read, so the account cannot be converted and the total is not shown.
+export type TrackedAssetAccountStatus =
+  | "converted"
+  | "rate-missing"
+  | "balance-unavailable"
+  | "no-value"
+  | "value-unavailable";
 
 export type TrackedAssetAccountView = {
   id: string;
   name: string;
-  kind: "bank" | "cash";
+  kind: "bank" | "cash" | "investment";
   currencyCode: string;
   nativeBalance: string | null;
   // Whole-yen value, null when the rate or the balance is missing. Never shown as zero.
@@ -55,7 +68,22 @@ export type TrackedAssetAccountView = {
   sharePercent: string | null;
   rate: TrackedAssetRate | null;
   status: TrackedAssetAccountStatus;
+  // Investment only: the latest value's date, and whether that value is stale. A stale value still counts.
+  valuedOn: string | null;
+  stale: boolean;
 };
+
+// One line of the notes box for a value: a stale value, or an included investment account with no value yet.
+export type TrackedAssetNote = {
+  accountId: string;
+  kind: "stale-value" | "no-value";
+  text: string;
+};
+
+// A note's React key. Built from the account id, so two accounts with the same name keep distinct keys.
+export function netWorthNoteKey(note: TrackedAssetNote): string {
+  return `${note.kind}:${note.accountId}`;
+}
 
 export type AllocationSegment =
   | { kind: "account"; id: string; name: string; jpyValue: string; sharePercent: string }
@@ -63,8 +91,13 @@ export type AllocationSegment =
 
 export type TrackedAssetsView = {
   accounts: TrackedAssetAccountView[];
-  groups: { kind: "bank" | "cash"; accountCount: number; convertedCount: number; jpyValue: string | null }[];
+  // One group per kind that has included accounts (bank and cash always, investment when it has any).
+  groups: { kind: "bank" | "cash" | "investment"; accountCount: number; convertedCount: number; jpyValue: string | null }[];
+  // Null when the total cannot be shown: no included account converts, or the investment values could not be read.
   total: { jpyValue: string | null; convertedCount: number; includedCount: number };
+  // True when the investment values could not be read while an included investment account exists. No total is shown.
+  investmentsUnavailable: boolean;
+  notes: TrackedAssetNote[];
   // Native balances left out of the total because no rate exists; one entry per currency.
   exclusions: { currencyCode: string; nativeAmount: string; accountCount: number }[];
   unavailableBalanceCount: number;
@@ -74,7 +107,7 @@ export type TrackedAssetsView = {
   allocation: AllocationSegment[];
 };
 
-type IncludedAccount = TrackedAssetAccount & { accountKind: "bank" | "cash" };
+type IncludedAccount = TrackedAssetAccount;
 type Converted = { account: IncludedAccount; value: bigint; rate: TrackedAssetRate };
 
 const JPY = "JPY";
@@ -92,6 +125,16 @@ export function isRateStale(effectiveOn: string, today: string): boolean {
 }
 
 
+// Dates in the notes read as "Nov 12", the way the line's axis does. Pure: the date is a calendar date, not an instant.
+const NOTE_DATE = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+
+function compareNotes(left: TrackedAssetNote, right: TrackedAssetNote, names: Map<string, string>): number {
+  const leftName = names.get(left.accountId) ?? "";
+  const rightName = names.get(right.accountId) ?? "";
+  if (leftName !== rightName) return leftName.localeCompare(rightName);
+  return left.accountId.localeCompare(right.accountId);
+}
+
 function compareConverted(left: Converted, right: Converted): number {
   if (left.value !== right.value) return left.value > right.value ? -1 : 1;
   if (left.account.name !== right.account.name) return left.account.name.localeCompare(right.account.name);
@@ -102,6 +145,9 @@ export function convertTrackedAssets(input: {
   accounts: readonly TrackedAssetAccount[];
   rates: readonly TrackedAssetRateInput[];
   today: string;
+  // Set when the investment values could not be read: investment accounts are then not converted, and the total and
+  // allocation are not shown, so no total silently leaves investments out.
+  investmentsUnavailable?: boolean;
 }): TrackedAssetsView {
   if (!CALENDAR_DATE_PATTERN.test(input.today)) throw new RangeError("Tracked Assets need an owner-local date.");
 
@@ -116,9 +162,9 @@ export function convertTrackedAssets(input: {
     });
   }
 
-  const included = input.accounts.filter(
-    (account): account is IncludedAccount => isTrackedAssetAccount(account),
-  );
+  const included = input.accounts.filter((account): account is IncludedAccount => isNetWorthAccount(account));
+  const investmentsUnavailable = input.investmentsUnavailable === true
+    && included.some((account) => account.accountKind === "investment");
 
   const converted: Converted[] = [];
   const unconverted: { account: IncludedAccount; status: TrackedAssetAccountStatus; rate: TrackedAssetRate | null }[] = [];
@@ -126,8 +172,14 @@ export function convertTrackedAssets(input: {
     const rate: TrackedAssetRate | null = account.currencyCode === JPY
       ? { currencyCode: JPY, rate: "1", effectiveOn: input.today, stale: false }
       : rateByCurrency.get(account.currencyCode) ?? null;
-    if (account.balance === null) {
-      unconverted.push({ account, status: "balance-unavailable", rate });
+    if (account.accountKind === "investment" && investmentsUnavailable) {
+      unconverted.push({ account, status: "value-unavailable", rate: null });
+    } else if (account.balance === null) {
+      unconverted.push({
+        account,
+        status: account.accountKind === "investment" ? "no-value" : "balance-unavailable",
+        rate,
+      });
     } else if (rate === null) {
       unconverted.push({ account, status: "rate-missing", rate: null });
     } else {
@@ -139,6 +191,8 @@ export function convertTrackedAssets(input: {
   const convertedById = new Map(converted.map((entry) => [entry.account.id, entry]));
 
   const accounts: TrackedAssetAccountView[] = included.map((account) => {
+    const valuedOn = account.accountKind === "investment" ? account.valuedOn ?? null : null;
+    const stale = account.accountKind === "investment" && account.stale === true;
     const entry = convertedById.get(account.id);
     if (entry) {
       return {
@@ -148,9 +202,12 @@ export function convertTrackedAssets(input: {
         currencyCode: account.currencyCode,
         nativeBalance: account.balance,
         jpyValue: entry.value.toString(),
-        sharePercent: percentOf(entry.value, total),
+        // Shares are over the total, so none is shown while the total is unavailable.
+        sharePercent: investmentsUnavailable ? null : percentOf(entry.value, total),
         rate: entry.rate,
         status: "converted",
+        valuedOn,
+        stale,
       };
     }
     const pending = unconverted.find((item) => item.account.id === account.id);
@@ -164,6 +221,8 @@ export function convertTrackedAssets(input: {
       sharePercent: null,
       rate: pending?.rate ?? null,
       status: pending?.status ?? "rate-missing",
+      valuedOn,
+      stale,
     };
   });
 
@@ -180,17 +239,21 @@ export function convertTrackedAssets(input: {
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([currencyCode, value]) => ({ currencyCode, ...value }));
 
-  const groups = (["bank", "cash"] as const).map((kind) => {
-    const members = included.filter((account) => account.accountKind === kind);
-    const memberConverted = converted.filter((entry) => entry.account.accountKind === kind);
-    const sum = memberConverted.reduce((accumulator, entry) => accumulator + entry.value, BigInt(0));
-    return {
-      kind,
-      accountCount: members.length,
-      convertedCount: memberConverted.length,
-      jpyValue: memberConverted.length === 0 ? (members.length === 0 ? "0" : null) : sum.toString(),
-    };
-  });
+  const groups = (["bank", "cash", "investment"] as const)
+    .filter((kind) => kind !== "investment" || included.some((account) => account.accountKind === "investment"))
+    .map((kind) => {
+      const members = included.filter((account) => account.accountKind === kind);
+      const memberConverted = converted.filter((entry) => entry.account.accountKind === kind);
+      const sum = memberConverted.reduce((accumulator, entry) => accumulator + entry.value, BigInt(0));
+      return {
+        kind,
+        accountCount: members.length,
+        convertedCount: memberConverted.length,
+        jpyValue: investmentsUnavailable && kind === "investment"
+          ? null
+          : memberConverted.length === 0 ? (members.length === 0 ? "0" : null) : sum.toString(),
+      };
+    });
 
   // Foreign-currency rates that converted at least one included account, keyed by currency, for the rate footer.
   const usedForeignRates = new Map<string, TrackedAssetRate>();
@@ -218,19 +281,43 @@ export function convertTrackedAssets(input: {
     });
   }
 
+  // Notes for investment values: a stale value still counts, and an account with no value is left out and said so.
+  // A failed read shows no notes, because the total itself is unavailable.
+  const names = new Map(included.map((account) => [account.id, account.name]));
+  const notes: TrackedAssetNote[] = [];
+  if (!investmentsUnavailable) {
+    for (const account of included) {
+      if (account.accountKind !== "investment") continue;
+      if (account.balance === null) {
+        notes.push({ accountId: account.id, kind: "no-value", text: `${account.name}: no value yet, not counted` });
+      } else if (account.stale === true && account.valuedOn) {
+        notes.push({
+          accountId: account.id,
+          kind: "stale-value",
+          text: `${account.name}: value last updated ${NOTE_DATE.format(new Date(`${account.valuedOn}T00:00:00Z`))}`,
+        });
+      }
+    }
+    notes.sort((left, right) => compareNotes(left, right, names));
+  }
+
   return {
     accounts,
     groups,
     total: {
-      jpyValue: converted.length > 0 ? total.toString() : included.length === 0 ? "0" : null,
+      jpyValue: investmentsUnavailable
+        ? null
+        : converted.length > 0 ? total.toString() : included.length === 0 ? "0" : null,
       convertedCount: converted.length,
       includedCount: included.length,
     },
+    investmentsUnavailable,
+    notes,
     exclusions,
     unavailableBalanceCount: unconverted.filter((item) => item.status === "balance-unavailable").length,
     isPartial: exclusions.length > 0,
     rates,
-    allocation: total === BigInt(0) ? [] : allocation,
+    allocation: total === BigInt(0) || investmentsUnavailable ? [] : allocation,
   };
 }
 

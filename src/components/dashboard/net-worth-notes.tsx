@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useReducer, useRef, type PointerEvent } from "react";
 import { CLOSED_NOTES, reduceNotes } from "@/lib/dashboard/net-worth-notes";
+import { netWorthNoteKey, type TrackedAssetNote } from "@/lib/tracked-assets/conversion";
 
 // The ⚠ notes disclosure beside the Estimated net worth title (#106, design-system.md). Mouse hover opens the box;
 // a click pins or toggles it; a tap toggles it on phones. Escape moves focus back to the button only when the box was open.
@@ -11,7 +12,8 @@ import { CLOSED_NOTES, reduceNotes } from "@/lib/dashboard/net-worth-notes";
 const NET_WORTH_NOTE = "Excludes unpaid card balances.";
 const HOVER_GRACE_MS = 150;
 
-export function NetWorthNotes() {
+// `notes` are the per-account lines after the caveat: stale values and investment accounts with no value yet (#108).
+export function NetWorthNotes({ notes }: { notes: readonly TrackedAssetNote[] }) {
   const [state, dispatch] = useReducer(reduceNotes, CLOSED_NOTES);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -86,7 +88,10 @@ export function NetWorthNotes() {
         onPointerLeave={onPointerLeave}
         ref={boxRef}
       >
-        {NET_WORTH_NOTE}
+        <ul className="grid gap-1.5">
+          <li>{NET_WORTH_NOTE}</li>
+          {notes.map((note) => <li key={netWorthNoteKey(note)}>{note.text}</li>)}
+        </ul>
       </div>
     </>
   );

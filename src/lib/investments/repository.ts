@@ -23,6 +23,7 @@ export type InvestmentValuation = {
   id: string;
   valuedOn: string;
   valueAmount: string;
+  updatedAt: string;
 };
 
 type ServiceResult<T> = { ok: true; value: T } | { ok: false; kind: "unavailable" | "not-found" };
@@ -108,18 +109,32 @@ export async function listInvestmentValuations(ownerId: string, accountId: strin
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase
       .from("investment_valuations")
-      .select("id, valued_on, value_amount::text")
+      .select("id, valued_on, value_amount::text, updated_at")
       .eq("user_id", ownerId)
       .eq("account_id", accountId)
       .order("valued_on", { ascending: false });
     if (error || !Array.isArray(data)) return { ok: false, kind: "unavailable" };
-    const rows = data.map((row) => ({ id: row.id, valued_on: row.valued_on, value_amount: row.value_amount }));
+    const rows = data.map((row) => ({
+      id: row.id,
+      valued_on: row.valued_on,
+      value_amount: row.value_amount,
+      updated_at: row.updated_at,
+    }));
     if (!rows.every((row) => typeof row.id === "string" && UUID_PATTERN.test(row.id)
       && typeof row.valued_on === "string" && DATE_ONLY_PATTERN.test(row.valued_on)
-      && typeof row.value_amount === "string" && AMOUNT_TEXT_PATTERN.test(row.value_amount))) {
+      && typeof row.value_amount === "string" && AMOUNT_TEXT_PATTERN.test(row.value_amount)
+      && typeof row.updated_at === "string" && row.updated_at.length > 0)) {
       return { ok: false, kind: "unavailable" };
     }
-    return { ok: true, value: rows.map((row) => ({ id: row.id, valuedOn: row.valued_on, valueAmount: row.value_amount })) };
+    return {
+      ok: true,
+      value: rows.map((row) => ({
+        id: row.id,
+        valuedOn: row.valued_on,
+        valueAmount: row.value_amount,
+        updatedAt: row.updated_at,
+      })),
+    };
   } catch {
     return { ok: false, kind: "unavailable" };
   }
