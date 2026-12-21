@@ -5,21 +5,28 @@ import { AppShell } from "@/components/app-shell";
 import { SettingsDraftGuard } from "@/components/settings/settings-draft-guard";
 import { ReportingPeriodForm } from "@/components/settings/reporting-period-form";
 import type { TrackedAccount } from "@/lib/accounts/repository";
+import type { ReportingPeriodCandidate } from "@/lib/dashboard/reporting-period";
+import type { ReportingPeriodSettings } from "@/lib/dashboard/repository";
 import type { TransactionPaymentMethod } from "@/lib/transactions/repository";
+
+// The reporting period inputs (#101, #102) read on the server; null when they could not be read.
+export type ReportingPeriodInputs = {
+  settings: ReportingPeriodSettings;
+  candidates: ReportingPeriodCandidate[];
+  missingHolidayYears: number[];
+};
 
 type SettingsContentProps = {
   accounts: TrackedAccount[] | null;
   email: string | null;
   paymentMethods: TransactionPaymentMethod[] | null;
   notice: "methodCreated" | "methodSaved" | "methodArchived" | null;
-  // The saved reporting period start day (#101); null when it could not be read.
   periodSaved: boolean;
-  periodStartDay: number | null;
-  periodToday: string;
+  reportingPeriod: ReportingPeriodInputs | null;
   timezone: string;
 };
 
-export function SettingsContent({ accounts, email, paymentMethods, notice, periodSaved, periodStartDay, periodToday, timezone }: SettingsContentProps) {
+export function SettingsContent({ accounts, email, paymentMethods, notice, periodSaved, reportingPeriod, timezone }: SettingsContentProps) {
   return (
     <div className="settings-page">
       <header className="settings-page-header">
@@ -46,10 +53,10 @@ export function SettingsContent({ accounts, email, paymentMethods, notice, perio
         <div className="reporting-period">
           <h3>Reporting period</h3>
           <p>Each period runs from one paycheck to the next. Transactions keep their real dates.</p>
-          {periodSaved && <p className="settings-notice" role="status">Reporting period saved. Every period now follows the new start day.</p>}
-          {periodStartDay === null
+          {periodSaved && <p className="settings-notice" role="status">Reporting period saved. Every period now follows the new settings.</p>}
+          {reportingPeriod === null
             ? <p className="settings-error" role="alert">Reporting period settings are unavailable. Try again later.</p>
-            : <ReportingPeriodForm key={periodStartDay} savedStartDay={periodStartDay} today={periodToday} />}
+            : <ReportingPeriodForm key={`${reportingPeriod.settings.startDay}-${reportingPeriod.settings.shift}`} saved={reportingPeriod.settings} candidates={reportingPeriod.candidates} missingHolidayYears={reportingPeriod.missingHolidayYears} />}
         </div>
       </section>
 
@@ -84,11 +91,11 @@ export function SettingsContent({ accounts, email, paymentMethods, notice, perio
   );
 }
 
-export function SettingsWorkspace({ accounts, email, paymentMethods, notice, periodSaved, periodStartDay, periodToday, timezone, resetDraftKey }: SettingsContentProps & { resetDraftKey: string | null }) {
+export function SettingsWorkspace({ accounts, email, paymentMethods, notice, periodSaved, reportingPeriod, timezone, resetDraftKey }: SettingsContentProps & { resetDraftKey: string | null }) {
   return (
     <AppShell activeSection="settings">
       <SettingsDraftGuard resetDraftKey={resetDraftKey}>
-        <SettingsContent accounts={accounts} email={email} notice={notice} paymentMethods={paymentMethods} periodSaved={periodSaved} periodStartDay={periodStartDay} periodToday={periodToday} timezone={timezone} />
+        <SettingsContent accounts={accounts} email={email} notice={notice} paymentMethods={paymentMethods} periodSaved={periodSaved} reportingPeriod={reportingPeriod} timezone={timezone} />
       </SettingsDraftGuard>
     </AppShell>
   );

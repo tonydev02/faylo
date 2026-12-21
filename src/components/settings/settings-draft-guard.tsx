@@ -73,7 +73,9 @@ function restoreForm(form: HTMLFormElement, values: DraftValue[]) {
     controlsByName.set(control.name, controls);
   }
 
-  const selects: HTMLSelectElement[] = [];
+  // Selects, checkboxes and radios are announced with a native change event after they are restored, so listeners on
+  // the form (React state included) see the restored values.
+  const announced: FormValueControl[] = [];
   for (const saved of values) {
     const control = controlsByName.get(saved.name)?.[saved.index];
     if (!control || !("value" in control)) continue;
@@ -84,9 +86,11 @@ function restoreForm(form: HTMLFormElement, values: DraftValue[]) {
     } else {
       control.value = Array.isArray(saved.value) ? saved.value[0] ?? "" : saved.value;
     }
-    if (control instanceof HTMLSelectElement) selects.push(control);
+    if (control instanceof HTMLSelectElement || (control instanceof HTMLInputElement && ["checkbox", "radio"].includes(control.type))) {
+      announced.push(control);
+    }
   }
-  for (const select of selects) select.dispatchEvent(new Event("change", { bubbles: true }));
+  for (const control of announced) control.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
 // Forgets one form's unsaved draft (for example a section's own Discard button) without touching the other drafts.

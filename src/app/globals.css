@@ -3688,3 +3688,35 @@ button:disabled {
   border-color: #174a39;
   background: #174a39;
 }
+
+.reporting-period-shift {
+  margin: 0;
+  border: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.reporting-period-shift legend {
+  padding: 0;
+  margin-bottom: 8px;
+}
+
+.reporting-period-shift label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: #f1f3f2;
+  font-size: 13px;
+}
+
+.reporting-period-note {
+  margin: 0;
+  border-left: 2px solid var(--color-amber-border);
+  padding-left: 12px;
+  color: var(--color-amber);
+  font-size: 13px;
+  line-height: 1.5;
+}

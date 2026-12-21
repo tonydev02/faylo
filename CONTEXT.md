@@ -68,5 +68,5 @@ The identifier of a reporting period: the first calendar day of the month the pe
 _Avoid_: Year-month string, month label
 
 **Business day**:
-A day that is not a Saturday, Sunday, listed Japanese national holiday, or Dec 31 / Jan 2 / Jan 3. Used only to move a reporting period's start when the shift is enabled (coming in a later ticket). Transactions always keep their real dates.
+A day that is not a Saturday, Sunday, listed Japanese national holiday, or Dec 31 / Jan 2 / Jan 3. Used only to move a reporting period's start back when the owner's shift is `previous_business_day` (#102). Transactions always keep their real dates.
 _Avoid_: Booking date, shifted day

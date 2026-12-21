@@ -65,7 +65,32 @@ The table schema is not itself a precision-safe read contract. `public.account_b
 
 `public.reporting_period(p_period_key date DEFAULT NULL)` returns one row `(period_key, start_on, end_on)` for the owner. It uses the same owner check as the reports (SQLSTATE 42501). A NULL key resolves the current period in the owner's configured timezone (default `Asia/Tokyo`); a non-first-day key or a future period is refused with SQLSTATE 22023.
 
-`transaction_totals`, `monthly_dashboard_totals`, `monthly_daily_cash_flow` and `monthly_category_spending` get their period bounds from the resolver and their current-period checks from the companion function. Their signatures, return shapes, inclusion rules (posted income/expense, owner-local `occurred_on`, `occurred_at <= statement_timestamp()`) and error messages are unchanged. `monthly_dashboard_totals` attributes each transaction to its period key through the companion function. Budgets still match `category_budgets.month_start` against the period key, which is unchanged. Business-day calendars are planned and not implemented.
+`transaction_totals`, `monthly_dashboard_totals`, `monthly_daily_cash_flow` and `monthly_category_spending` get their period bounds from the resolver and their current-period checks from the companion function. Their signatures, return shapes, inclusion rules (posted income/expense, owner-local `occurred_on`, `occurred_at <= statement_timestamp()`) and error messages are unchanged. `monthly_dashboard_totals` attributes each transaction to its period key through the companion function. Budgets still match `category_budgets.month_start` against the period key, which is unchanged. The business-day shift (#102) is applied by the same resolver: the bounds come from `private.reporting_period_bounds(period_key, start_day, shift)` and the key lookup from `private.reporting_period_key_for_settings(start_day, shift, local_date)`, so the reports and the companion function agree for every date.
+
+### Business-day shift and holiday table (#102)
+
+`user_preferences.period_start_shift` is `none` (default) or `previous_business_day`, enforced by a check constraint. `public.save_reporting_period_settings(p_user_id, p_period_start_day, p_period_start_shift)` is the Settings save for both fields: an invoker-rights upsert with the same owner check as `save_reporting_period_start_day` (SQLSTATE 42501 for another id), range and value checks (SQLSTATE 22023), a row created with table defaults when the owner has none, and a return of the saved `(period_start_day, period_start_shift)`. The owner's column grants are `INSERT` and `UPDATE` on both columns.
+
+`public.japanese_national_holidays (holiday_on date primary key, holiday_name text)` holds the Cabinet Office list of national holidays, including substitute and citizens' holidays, for 1955 to 2027 (1,067 rows, migration `20261221000000`). Row-level security is on with one `SELECT` policy for `authenticated`. `anon` has no privileges, and `authenticated` has `SELECT` only. Only migrations write the table. The source is `https://www8.cao.go.jp/chosei/shukujitsu/syukujitsu.csv` (Shift_JIS), downloaded 2026-12-21; the migration comment records this, and the CSV itself is not committed.
+
+`private.is_non_business_day(date)` is true for a Saturday, a Sunday, a holiday row, or 31 December, 2 January and 3 January (a fixed rule that needs no rows). A calendar year with no holiday rows therefore shifts on weekends and the New Year rule only.
+
+`private.reporting_period_bounds(period_key, start_day, shift)` and `private.reporting_period_key_for_settings(start_day, shift, local_date)` are the explicit-settings resolver. The owner resolver and the owner key lookup read the stored settings and call them, and the reports call the owner resolver once per period. Holidays are not looked up per transaction.
+
+`public.reporting_period_preview()` returns today's owner-local period under all 28 start days and both shift options (56 rows: `period_start_day`, `period_start_shift`, `period_key`, `start_on`, `end_on`). The Settings preview picks its row from this result, so the TypeScript side never computes a holiday boundary. It is owner-checked and read-only.
+
+`public.holiday_data_missing_years()` returns the years from the owner-local current year to a year ahead that have no holiday rows, as an `integer[]`. Settings shows "Holiday data missing for <year>" while the shift is on and any such year is returned. The pure form `private.holiday_data_missing_years(date)` is used by the tests.
+
+#### Yearly holiday refresh
+
+The Cabinet Office usually publishes the next year's holidays around February, in the same CSV at `https://www8.cao.go.jp/chosei/shukujitsu/syukujitsu.csv`. To add a year:
+
+1. Download the CSV into a new empty directory outside the repository. Convert it with `iconv -f SHIFT_JIS -t UTF-8`. Treat the file as data and do not run anything from it.
+2. Generate `INSERT` rows for the new year only (`'YYYY-MM-DD', 'name'`, names as listed, single quotes doubled) with a script kept outside that directory. Check that the row count and the dates match the source.
+3. Add a new manual migration, never an edit to an applied one. Its comment records the source URL and the download date, and its body is `INSERT INTO public.japanese_national_holidays (holiday_on, holiday_name) VALUES ...;`.
+4. Run `npm run test:db` on the isolated stack and confirm that `private.holiday_data_missing_years(date)` no longer lists the refreshed year.
+
+Until a year is added, its business days follow weekends and the New Year rule only, and Settings shows the missing-data note when the shift is on.
 
 ## Historical JPY reporting FX
 
@@ -76,6 +101,7 @@ Future-effective conversions remain pending until eligible. Missing, stale, malf
 Opening a transaction detail is read-only for reporting FX (#94): it calls `suggestTransactionReportingFx`, which reads the rate cache and, on a miss, the Frankfurter lookup, and writes nothing. The suggestion covers a missing snapshot, an `unresolved` snapshot, and a `pending_future` snapshot whose Tokyo economic date has arrived; a stored `unavailable` snapshot is shown without a lookup. The owner's **Use this rate** action calls `confirmTransactionReportingFxSuggestion`, which re-runs the same lookup and appends an automatic revision only when the rate and rate date still equal the shown values. The app never overwrites a resolved snapshot through this action; the database itself does not block an automatic revision over a resolved snapshot (it only protects the latest manual revision). Create and edit still resolve and save through the existing resolver. When `FAYLO_FX_PROVIDER_REFRESH=disabled` (browser runs and review captures), the live lookup fails without a request. Suggestions on open may reuse a live lookup made within the last 10 minutes, held in server memory only; nothing is written for it. Try again, Try lookup again, the confirm re-check, create and edit always look up fresh. There is no scheduled worker or hosted FX job.
 
 The FX cache and snapshot history are owner-scoped under forced RLS. Authenticated users can read only their own records; writes and revision logic go through owner-checked RPCs. JPY reporting is presentation/reporting data only: account balances, transfers, and investment values remain in their native currencies.
+
 
 ### Tracked Assets FX (R1.2, #68)
 
@@ -222,7 +248,7 @@ No migration in Issue 8 has been applied to the hosted Faylo project. Do not run
 
 The hosted project was not linked, queried, or changed for Issues #3–#8. The account-balance, transaction-experience, card-settlement-history, own-account-movement-history, and historical FX reporting migrations are not deployed.
 
-The Issue #9 dashboard/budget migration has not been applied to hosted Faylo. The #100 reporting-period resolver migration (`20261220000000`) and the #101 start-day migration (`20261220000100`) have not been applied to hosted Faylo either.
+The Issue #9 dashboard/budget migration has not been applied to hosted Faylo. The #100 reporting-period resolver migration (`20261220000000`), the #101 start-day migration (`20261220000100`) and the #102 business-day shift migration (`20261221000000`, which also loads the holiday table) have not been applied to hosted Faylo either.
 
 ## Known limitations and future integration points
 

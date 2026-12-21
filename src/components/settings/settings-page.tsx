@@ -1,7 +1,6 @@
-import { dateInTimezone } from "@/lib/transactions/presentation";
 import { requireOwner } from "@/lib/auth/server";
 import { getUserTimezone, listTransactionSetup } from "@/lib/transactions/repository";
-import { getReportingPeriodStartDay } from "@/lib/dashboard/repository";
+import { getHolidayDataMissingYears, getReportingPeriodSettings, listReportingPeriodCandidates } from "@/lib/dashboard/repository";
 import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { SettingsContent, SettingsWorkspace } from "@/components/settings/settings-workspace";
 
@@ -37,22 +36,26 @@ function methodDraftKey(query: SearchParams, token: string): string | null {
 
 export async function SettingsPage({ presentation, searchParams }: { presentation: Presentation; searchParams?: Promise<SearchParams> }) {
   const owner = await requireOwner();
-  const [setup, timezone, periodStart, query] = await Promise.all([
+  const [setup, timezone, settings, candidates, missingYears, query] = await Promise.all([
     listTransactionSetup(owner.id),
     getUserTimezone(owner.id),
-    getReportingPeriodStartDay(owner.id),
+    getReportingPeriodSettings(owner.id),
+    listReportingPeriodCandidates(owner.id),
+    getHolidayDataMissingYears(owner.id),
     searchParams ?? Promise.resolve({}),
   ]);
   const accounts = setup.ok ? setup.value.accounts : null;
   const paymentMethods = setup.ok ? setup.value.paymentMethods : null;
+  const reportingPeriod = settings.ok && candidates.ok && missingYears.ok
+    ? { settings: settings.value, candidates: candidates.value, missingHolidayYears: missingYears.value }
+    : null;
   const content = {
     accounts,
     email: owner.email,
     notice: methodNotice(query),
     paymentMethods,
     periodSaved: scalar(query, "periodSaved") === "1",
-    periodStartDay: periodStart.ok ? periodStart.value : null,
-    periodToday: dateInTimezone(new Date(), timezone),
+    reportingPeriod,
     timezone,
   } as const;
   const draftResetKey = resetDraftKey(query);

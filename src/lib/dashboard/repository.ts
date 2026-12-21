@@ -3,7 +3,16 @@ import "server-only";
 import { createSupabaseServerClient } from "@/lib/auth/server";
 import type { DailyCashFlowRow } from "@/lib/dashboard/cash-flow";
 import { unresolvedCurrencyCodes, type UnresolvedRow } from "@/lib/dashboard/monthly-summary";
-import { DEFAULT_PERIOD_START_DAY, PERIOD_START_DAY_MAX, PERIOD_START_DAY_MIN, type ReportingPeriod } from "@/lib/dashboard/reporting-period";
+import {
+  DEFAULT_PERIOD_START_DAY,
+  DEFAULT_PERIOD_START_SHIFT,
+  PERIOD_START_DAY_MAX,
+  PERIOD_START_DAY_MIN,
+  parsePeriodStartShift,
+  type PeriodStartShift,
+  type ReportingPeriod,
+  type ReportingPeriodCandidate,
+} from "@/lib/dashboard/reporting-period";
 import { listTransactions } from "@/lib/transactions/repository";
 import { CALENDAR_DATE_PATTERN, MONTH_START_PATTERN } from "@/lib/validation-patterns";
 
@@ -204,6 +213,14 @@ function parseDailyCashFlow(value: unknown, period: ReportingPeriod): DailyCashF
   };
 }
 
+function parseReportingPeriodCandidate(value: unknown): ReportingPeriodCandidate | null {
+  if (!isObject(value)) return null;
+  const period = parseReportingPeriod(value);
+  const shift = parsePeriodStartShift(value.period_start_shift);
+  if (period === null || !shift.ok || typeof value.period_start_day !== "number" || !Number.isSafeInteger(value.period_start_day)) return null;
+  return { ...period, periodStartDay: value.period_start_day, periodStartShift: shift.value };
+}
+
 function parseReportingPeriod(value: unknown): ReportingPeriod | null {
   if (!isObject(value)) return null;
   const row = value;
@@ -341,34 +358,76 @@ export async function listUnresolvedMonthlyCurrencies(
   return { ok: false, kind: "unavailable" };
 }
 
-// The owner's reporting period start day (#101). A missing preference row means the default day.
-export async function getReportingPeriodStartDay(ownerId: string): Promise<DashboardServiceResult<number>> {
+export type ReportingPeriodSettings = { startDay: number; shift: PeriodStartShift };
+
+// The owner's reporting period settings (#101, #102). A missing preference row means the defaults.
+export async function getReportingPeriodSettings(ownerId: string): Promise<DashboardServiceResult<ReportingPeriodSettings>> {
   if (!UUID_PATTERN.test(ownerId)) return { ok: false, kind: "rejected" };
   try {
     const supabase = await createSupabaseServerClient();
-    const { data, error } = await supabase.from("user_preferences").select("period_start_day").eq("user_id", ownerId).maybeSingle();
+    const { data, error } = await supabase
+      .from("user_preferences")
+      .select("period_start_day, period_start_shift")
+      .eq("user_id", ownerId)
+      .maybeSingle();
     if (error) return { ok: false, kind: "unavailable" };
-    const day = data === null ? DEFAULT_PERIOD_START_DAY : data.period_start_day;
-    if (typeof day !== "number" || !Number.isSafeInteger(day) || day < PERIOD_START_DAY_MIN || day > PERIOD_START_DAY_MAX) {
+    const startDay = data === null ? DEFAULT_PERIOD_START_DAY : data.period_start_day;
+    const shift = data === null ? DEFAULT_PERIOD_START_SHIFT : data.period_start_shift;
+    const parsedShift = parsePeriodStartShift(shift);
+    if (typeof startDay !== "number" || !Number.isSafeInteger(startDay) || startDay < PERIOD_START_DAY_MIN || startDay > PERIOD_START_DAY_MAX || !parsedShift.ok) {
       return { ok: false, kind: "unavailable" };
     }
-    return { ok: true, value: day };
+    return { ok: true, value: { startDay, shift: parsedShift.value } };
   } catch {
     return { ok: false, kind: "unavailable" };
   }
 }
 
-// Saves the start day through the owner's own preference row (RLS and the column check constraint apply).
-export async function saveReportingPeriodStartDay(ownerId: string, day: number): Promise<DashboardServiceResult<null>> {
-  if (!UUID_PATTERN.test(ownerId) || !Number.isSafeInteger(day) || day < PERIOD_START_DAY_MIN || day > PERIOD_START_DAY_MAX) {
+// Saves both settings through the owner-checked database upsert. The database validates the values again.
+export async function saveReportingPeriodSettings(ownerId: string, settings: ReportingPeriodSettings): Promise<DashboardServiceResult<null>> {
+  if (!UUID_PATTERN.test(ownerId) || !Number.isSafeInteger(settings.startDay) || settings.startDay < PERIOD_START_DAY_MIN || settings.startDay > PERIOD_START_DAY_MAX) {
     return { ok: false, kind: "rejected", field: "periodStartDay" };
   }
   try {
     const supabase = await createSupabaseServerClient();
-    // Owner-checked upsert in the database: creates the preference row for an owner who has none yet.
-    const { data, error } = await supabase.rpc("save_reporting_period_start_day", { p_user_id: ownerId, p_period_start_day: day });
-    if (error || data !== day) return { ok: false, kind: "unavailable" };
+    const { data, error } = await supabase.rpc("save_reporting_period_settings", {
+      p_user_id: ownerId,
+      p_period_start_day: settings.startDay,
+      p_period_start_shift: settings.shift,
+    });
+    const saved = Array.isArray(data) && data.length === 1 ? data[0] : null;
+    if (error || saved === null || saved.period_start_day !== settings.startDay || saved.period_start_shift !== settings.shift) {
+      return { ok: false, kind: "unavailable" };
+    }
     return { ok: true, value: null };
+  } catch {
+    return { ok: false, kind: "unavailable" };
+  }
+}
+
+// The Settings preview candidates: today's period under each start day and shift option, resolved by the database.
+export async function listReportingPeriodCandidates(ownerId: string): Promise<DashboardServiceResult<ReportingPeriodCandidate[]>> {
+  if (!UUID_PATTERN.test(ownerId)) return { ok: false, kind: "rejected" };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc("reporting_period_preview");
+    if (error || !Array.isArray(data)) return { ok: false, kind: "unavailable" };
+    const candidates = data.map(parseReportingPeriodCandidate);
+    if (candidates.some((candidate) => candidate === null)) return { ok: false, kind: "unavailable" };
+    return { ok: true, value: candidates as ReportingPeriodCandidate[] };
+  } catch {
+    return { ok: false, kind: "unavailable" };
+  }
+}
+
+// Years from now until a year ahead with no holiday rows (#102). Only read when the shift is on.
+export async function getHolidayDataMissingYears(ownerId: string): Promise<DashboardServiceResult<number[]>> {
+  if (!UUID_PATTERN.test(ownerId)) return { ok: false, kind: "rejected" };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc("holiday_data_missing_years");
+    if (error || !Array.isArray(data) || !data.every((year) => Number.isSafeInteger(year))) return { ok: false, kind: "unavailable" };
+    return { ok: true, value: data as number[] };
   } catch {
     return { ok: false, kind: "unavailable" };
   }
