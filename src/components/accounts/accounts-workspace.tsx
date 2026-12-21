@@ -2,14 +2,16 @@ import Link from "next/link";
 import { AppShell, Icon } from "@/components/app-shell";
 import { AccountForm } from "@/components/accounts/account-form";
 import { AccountSettingsForm, ArchiveAccountForm, DeleteAccountForm } from "@/components/accounts/account-settings-form";
+import { InvestmentValueForm, ValuationHistoryRow } from "@/components/accounts/investment-value-forms";
 import { MasterDetailFrame } from "@/components/master-detail-frame";
 import type { AccountMovement, AccountMovementResult } from "@/lib/accounts/movement-history";
 import type { TrackedAccount } from "@/lib/accounts/repository";
 import { formatBalanceAsOf, formatEffectiveBalance, formatOpeningDate } from "@/lib/accounts/presentation";
 import { formatMoney, supportedCurrencies } from "@/lib/accounts/money";
+import type { InvestmentAccountState, InvestmentValuation } from "@/lib/investments/repository";
 import { formatSignedAmount, formatTransactionDate } from "@/lib/transactions/presentation";
 
-type Notice = "created" | "saved" | "archived" | "deleted" | null;
+type Notice = "created" | "saved" | "archived" | "deleted" | "value-saved" | "value-deleted" | null;
 type Props = {
   email: string | null;
   ownerId: string;
@@ -20,6 +22,9 @@ type Props = {
   movements: AccountMovementResult | null;
   defaultDate: string;
   notice: Notice;
+  // Investment values (#107). null when the value read failed; the valuation history is loaded for the selected account only.
+  investments: InvestmentAccountState[] | null;
+  valuations: InvestmentValuation[] | null;
 };
 
 const KIND_LABELS = { bank: "Bank", cash: "Cash", investment: "Investment ledger" } as const;
@@ -28,6 +33,8 @@ const NOTICE_TEXT = {
   saved: "Account changes saved.",
   archived: "Account archived. Its balance remains visible and read-only.",
   deleted: "Unused account deleted.",
+  "value-saved": "Value saved. The balance uses the latest value and later transfers.",
+  "value-deleted": "Value deleted. The balance now uses the remaining values.",
 } as const;
 
 function accountsHref(selectedId?: string | null, state?: "create" | "edit"): string {
@@ -47,7 +54,31 @@ function formatBalanceAsOfDate(value: string): string {
   }).format(new Date(value));
 }
 
-function AccountRow({ account, selected }: { account: TrackedAccount; selected: boolean }) {
+function StaleChip() {
+  return <span className="investment-stale-chip">Stale</span>;
+}
+
+// Investment rows show the current value (or "No value yet") instead of the ledger balance (#107).
+function InvestmentRowBalance({ account, state, unavailable }: { account: TrackedAccount; state: InvestmentAccountState | undefined; unavailable: boolean }) {
+  if (unavailable || !state) return <><span>—</span><span>Value unavailable</span></>;
+  // Without a value the ledger balance stays visible as a labelled ledger figure. It is never shown as the value.
+  const ledger = account.balance === null ? null : <span className="investment-ledger-note">Ledger balance {formatMoney(account.balance, account.currencyCode)}</span>;
+  if (!state.hasValue || state.balance === null || state.valuedOn === null) return <><span>—</span><span>No value yet</span>{ledger}</>;
+  return (
+    <>
+      <strong>{formatMoney(state.balance, account.currencyCode)}</strong>
+      <span>Value {formatOpeningDate(state.valuedOn)}{state.stale && <> <StaleChip /></>}</span>
+    </>
+  );
+}
+
+function AccountRow({ account, selected, investment, investmentsUnavailable }: {
+  account: TrackedAccount;
+  selected: boolean;
+  investment?: InvestmentAccountState;
+  investmentsUnavailable: boolean;
+}) {
+  const isInvestment = account.accountKind === "investment";
   return (
     <li>
       <Link
@@ -63,28 +94,46 @@ function AccountRow({ account, selected }: { account: TrackedAccount; selected: 
           <span className="account-workspace-row-meta">{KIND_LABELS[account.accountKind]} · {account.currencyCode}{account.status === "archived" ? " · Archived" : ""}</span>
         </span>
         <span className="account-workspace-row-balance">
-          {formatEffectiveBalance(account.balance, account.currencyCode)}
-          <span title={account.balance === null ? undefined : `As of ${formatBalanceAsOf(account.asOf)}`}>
-            {account.balance === null ? `From ${formatOpeningDate(account.openingAsOf)}` : `As of ${formatBalanceAsOfDate(account.asOf)}`}
-          </span>
+          {isInvestment ? <InvestmentRowBalance account={account} state={investment} unavailable={investmentsUnavailable} /> : <>
+            {formatEffectiveBalance(account.balance, account.currencyCode)}
+            <span title={account.balance === null ? undefined : `As of ${formatBalanceAsOf(account.asOf)}`}>
+              {account.balance === null ? `From ${formatOpeningDate(account.openingAsOf)}` : `As of ${formatBalanceAsOfDate(account.asOf)}`}
+            </span>
+          </>}
         </span>
       </Link>
     </li>
   );
 }
 
-function AccountGroup({ title, accounts, selectedId }: { title: string; accounts: TrackedAccount[]; selectedId: string | null }) {
+function AccountGroup({ title, accounts, selectedId, investments, investmentsUnavailable }: {
+  title: string;
+  accounts: TrackedAccount[];
+  selectedId: string | null;
+  investments: Map<string, InvestmentAccountState>;
+  investmentsUnavailable: boolean;
+}) {
   return (
     <section className="account-workspace-group" aria-label={title}>
       <h2>{title}<span>{accounts.length}</span></h2>
       {accounts.length === 0 ? <p className="account-workspace-group-empty">No {title.toLowerCase()} yet.</p> : (
-        <ul>{accounts.map((account) => <AccountRow account={account} key={account.id} selected={account.id === selectedId} />)}</ul>
+        <ul>{accounts.map((account) => (
+          <AccountRow
+            account={account}
+            investment={investments.get(account.id)}
+            investmentsUnavailable={investmentsUnavailable}
+            key={account.id}
+            selected={account.id === selectedId}
+          />
+        ))}</ul>
       )}
     </section>
   );
 }
 
-function AccountsList({ accounts, selectedId, creating, notice }: Pick<Props, "accounts" | "selectedId" | "creating" | "notice">) {
+function AccountsList({ accounts, selectedId, creating, notice, investmentStates }: Pick<Props, "accounts" | "selectedId" | "creating" | "notice"> & { investmentStates: InvestmentAccountState[] | null }) {
+  const investmentMap = new Map((investmentStates ?? []).map((state) => [state.accountId, state]));
+  const investmentsUnavailable = investmentStates === null;
   const active = accounts?.filter((account) => account.status === "active") ?? [];
   const archived = accounts?.filter((account) => account.status === "archived") ?? [];
   const bankCash = active.filter((account) => account.accountKind !== "investment");
@@ -122,13 +171,13 @@ function AccountsList({ accounts, selectedId, creating, notice }: Pick<Props, "a
           </div>
         ) : (
           <>
-            <AccountGroup accounts={bankCash} selectedId={selectedId} title="Bank & cash" />
-            <AccountGroup accounts={investments} selectedId={selectedId} title="Investment ledgers" />
+            <AccountGroup accounts={bankCash} investments={investmentMap} investmentsUnavailable={investmentsUnavailable} selectedId={selectedId} title="Bank & cash" />
+            <AccountGroup accounts={investments} investments={investmentMap} investmentsUnavailable={investmentsUnavailable} selectedId={selectedId} title="Investment ledgers" />
             {archived.length > 0 && <>
-              <AccountGroup accounts={archivedBankCash} selectedId={selectedId} title="Archived bank & cash" />
-              <AccountGroup accounts={archivedInvestments} selectedId={selectedId} title="Archived investment ledgers" />
+              <AccountGroup accounts={archivedBankCash} investments={investmentMap} investmentsUnavailable={investmentsUnavailable} selectedId={selectedId} title="Archived bank & cash" />
+              <AccountGroup accounts={archivedInvestments} investments={investmentMap} investmentsUnavailable={investmentsUnavailable} selectedId={selectedId} title="Archived investment ledgers" />
             </>}
-            <p className="account-workspace-footnote">Balances remain separate by currency. Investment ledger balances are not market valuations.</p>
+            <p className="account-workspace-footnote">Balances remain separate by currency. Investment values are typed in by hand, not live prices.</p>
           </>
         )}
       </div>
@@ -176,6 +225,142 @@ function AccountMovementRow({ movement, accounts, asOf }: { movement: AccountMov
   );
 }
 
+const MOVEMENT_LABELS: Record<AccountMovement["kind"], string> = {
+  income: "Income",
+  expense: "Expense",
+  transfer: "Transfer",
+  card_settlement: "Card settlement",
+  balance_adjustment: "Balance adjustment",
+};
+
+// Value history, newest first: typed values (editable while the account is active) and posted movements (read-only).
+function InvestmentHistory({ account, valuations, movements, archived }: {
+  account: TrackedAccount;
+  valuations: InvestmentValuation[];
+  movements: AccountMovementResult | null;
+  archived: boolean;
+}) {
+  const movementRows = movements?.ok ? movements.value.filter((movement) => movement.status === "posted") : [];
+  const items = [
+    // Same-day order: the value sits above the transfer. The key includes the saved values so an edited row remounts closed.
+    ...valuations.map((valuation) => ({ date: valuation.valuedOn, order: 0, key: `value:${valuation.id}:${valuation.valuedOn}:${valuation.valueAmount}`, valuation })),
+    ...movementRows.map((movement) => ({ date: movement.occurredOn, order: 1, key: `movement:${movement.transactionId}:${movement.recordedAt}`, movement })),
+  ].sort((left, right) => (right.date === left.date ? left.order - right.order : right.date.localeCompare(left.date)));
+
+  return (
+    <>
+      {movements && !movements.ok && <p className="account-movements-alert" role="alert">Transfers could not be loaded. The values above are unchanged.</p>}
+      <ol className="account-movement-list">
+        {items.map((item) => "valuation" in item ? (
+          <ValuationHistoryRow
+            accountId={account.id}
+            archived={archived}
+            currencyCode={account.currencyCode}
+            key={item.key}
+            valuationId={item.valuation.id}
+            valueAmount={item.valuation.valueAmount}
+            valuedOn={item.valuation.valuedOn}
+          />
+        ) : (
+          <li className="is-transfer" key={item.key}>
+            <div className="account-movement-main">
+              <strong>{formatTransactionDate(item.movement.occurredOn)}</strong>
+              <span>{item.movement.kind === "transfer" ? (item.movement.amount.startsWith("-") ? "Transfer out" : "Transfer in") : MOVEMENT_LABELS[item.movement.kind]}</span>
+            </div>
+            <div className="account-movement-value">
+              <strong>{formatSignedAmount(item.movement.amount, item.movement.currencyCode)}</strong>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </>
+  );
+}
+
+// Inspector for an investment account (#107): current value, update or first value, and value history.
+function InvestmentInspectorView({ props, account }: { props: Props; account: TrackedAccount }) {
+  const closeHref = accountsHref();
+  const state = props.investments?.find((candidate) => candidate.accountId === account.id);
+  const archived = account.status === "archived";
+  // Transfers since the value are shown only when there are some; a zero sum is not a transfer.
+  const hasTransfersSince = Boolean(state?.transfersSince) && Number(state?.transfersSince) !== 0;
+  const notice = props.notice ? <p className="account-workspace-notice" role="status">{NOTICE_TEXT[props.notice]}</p> : null;
+
+  return (
+    <div className="account-inspector-scroll">
+      <header className="account-inspector-header">
+        <div>
+          <p>Investment · {account.currencyCode}{archived ? " · archived" : ""}</p>
+          <h2 data-inspector-heading tabIndex={-1}>{account.name}</h2>
+        </div>
+        <Link aria-label="Close account inspector" className="account-inspector-close" data-confirm-discard="true" href={closeHref} scroll={false}><span aria-hidden="true">×</span></Link>
+      </header>
+      {notice}
+      {!state ? (
+        <p className="account-movements-alert" role="alert">Investment values could not be loaded. Try again after the account service is available.</p>
+      ) : (
+        <>
+          <section aria-label="Current account value" className="account-inspector-balance">
+            <p>Current value</p>
+            {state.hasValue && state.balance !== null && state.valuedOn !== null ? (
+              <>
+                <strong>{formatMoney(state.balance, account.currencyCode)}</strong>
+                <span>Value as of {formatOpeningDate(state.valuedOn)}{hasTransfersSince && " · + transfers since"}</span>
+              </>
+            ) : (
+              <>
+                <strong>No value yet</strong>
+                <span>Contributions are not a value. Add a first value to track this account.</span>
+              </>
+            )}
+            {state.stale && <span className="investment-stale-note"><StaleChip /> The latest value is more than 30 days old.</span>}
+          </section>
+          {!archived && (state.hasValue ? (
+            <section aria-labelledby="investment-update-title" className="account-inspector-section">
+              <h3 id="investment-update-title">Update value</h3>
+              <InvestmentValueForm accountId={account.id} currencyCode={account.currencyCode} defaultDate={state.localToday} firstValue={false} />
+            </section>
+          ) : (
+            <section aria-labelledby="investment-first-title" className="account-inspector-section">
+              <h3 id="investment-first-title">First value</h3>
+              <InvestmentValueForm accountId={account.id} currencyCode={account.currencyCode} defaultDate={state.localToday} firstValue />
+            </section>
+          ))}
+          {state.hasValue && (
+            <section aria-labelledby="investment-history-title" className="account-inspector-movements">
+              <h3 id="investment-history-title">Value history</h3>
+              {props.valuations === null ? (
+                <p className="account-movements-alert" role="alert">Value history could not be loaded. Try again after the account service is available.</p>
+              ) : (
+                <InvestmentHistory account={account} archived={archived} movements={props.movements} valuations={props.valuations} />
+              )}
+            </section>
+          )}
+          <section aria-label="Account actions" className="account-inspector-actions">
+            <h3>Record a movement</h3>
+            {!archived ? <div>
+              <Link href="/transactions?create=transfer" scroll={false}>Transfer</Link>
+              <Link href="/transactions?create=adjustment" scroll={false}>Adjust balance</Link>
+            </div> : <p>This account is archived and cannot receive new activity.</p>}
+          </section>
+          <details className="account-inspector-settings">
+            <summary><span>Account settings</span><span>Rename, archive, or delete</span></summary>
+            <Link className="account-settings-edit-link" data-confirm-discard="true" href={accountsHref(account.id, "edit")} scroll={false}>Edit account details</Link>
+            <dl>
+              <div><dt>Opening balance</dt><dd>{formatMoney(account.openingBalance, account.currencyCode)}</dd></div>
+              <div><dt>Opening date</dt><dd>{formatOpeningDate(account.openingAsOf)}</dd></div>
+              <div><dt>Account type</dt><dd>{KIND_LABELS[account.accountKind]}</dd></div>
+              {state.investedSoFar !== null && state.investedSoFarOn !== null && (
+                <div><dt>Invested so far</dt><dd>{formatMoney(state.investedSoFar, account.currencyCode)} from {formatOpeningDate(state.investedSoFarOn)}</dd></div>
+              )}
+            </dl>
+          </details>
+        </>
+      )}
+    </div>
+  );
+}
+
 function AccountInspector({ props, account }: { props: Props; account: TrackedAccount | null }) {
   const closeHref = accountsHref();
   const selectedHref = accountsHref(account?.id);
@@ -210,6 +395,8 @@ function AccountInspector({ props, account }: { props: Props; account: TrackedAc
     </div>
   );
 
+  if (account.accountKind === "investment") return <InvestmentInspectorView account={account} key={account.id} props={props} />;
+
   return (
     <div className="account-inspector-scroll">
       <header className="account-inspector-header"><div><p>{KIND_LABELS[account.accountKind]} · {account.currencyCode}{account.status === "archived" ? " · archived" : ""}</p><h2 data-inspector-heading tabIndex={-1}>{account.name}</h2></div><Link aria-label="Close account inspector" className="account-inspector-close" data-confirm-discard="true" href={closeHref} scroll={false}><span aria-hidden="true">×</span></Link></header>
@@ -218,8 +405,7 @@ function AccountInspector({ props, account }: { props: Props; account: TrackedAc
         <p>Current native-currency balance</p>
         <strong>{formatEffectiveBalance(account.balance, account.currencyCode)}</strong>
         <span>{account.balance === null ? `Tracking begins ${formatOpeningDate(account.openingAsOf)}` : `As of ${formatBalanceAsOf(account.asOf)}`}</span>
-        {account.accountKind !== "investment" && <small>{account.includeInAssets ? "Included in net worth · native currency only" : "Excluded from net worth"}</small>}
-        {account.accountKind === "investment" && <small className="account-investment-note">Ledger balance from its opening snapshot and posted account entries. No market valuation is stored.</small>}
+        <small>{account.includeInAssets ? "Included in net worth · native currency only" : "Excluded from net worth"}</small>
       </section>
       <section aria-labelledby="account-movements-title" className="account-inspector-movements">
         <div className="account-inspector-section-heading"><div><p>Latest recorded activity · up to 50 rows</p><h3 id="account-movements-title">Actual movements</h3></div><Link href="/transactions" scroll={false}>All transactions</Link></div>
@@ -241,7 +427,6 @@ function AccountInspector({ props, account }: { props: Props; account: TrackedAc
           <div><dt>Opening date</dt><dd>{formatOpeningDate(account.openingAsOf)}</dd></div>
           <div><dt>Account type</dt><dd>{KIND_LABELS[account.accountKind]}</dd></div>
         </dl>
-        {account.accountKind === "investment" && <p className="account-investment-note">This is a ledger balance from the opening snapshot and posted movements, not a market valuation. Valuation tracking is not available here.</p>}
       </details>
     </div>
   );
@@ -250,7 +435,7 @@ function AccountInspector({ props, account }: { props: Props; account: TrackedAc
 export function AccountsWorkspace(props: Props) {
   const account = props.accounts?.find((candidate) => candidate.id === props.selectedId) ?? null;
   const inspectorOpen = Boolean(props.selectedId || props.creating);
-  const list = <AccountsList accounts={props.accounts} creating={props.creating} notice={props.notice} selectedId={props.selectedId} />;
+  const list = <AccountsList accounts={props.accounts} creating={props.creating} investmentStates={props.investments} notice={props.notice} selectedId={props.selectedId} />;
   const inspector = <AccountInspector account={account} props={props} />;
   return (
     <AppShell activeSection="accounts" showAddTransaction>
