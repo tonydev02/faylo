@@ -202,6 +202,45 @@ async function postUnavailableFxExpense(request, token, { categoryId, occurredOn
   });
 }
 
+// Net worth notes (#106): the open box must sit inside the viewport with no sideways scroll, and the title must not be
+// covered by the period buttons at 320px. Opens the box by click (pinned) so the measurement does not depend on hover.
+async function assertNotesBoxFits(page, card, width, label) {
+  const button = card.getByRole("button", { name: "Net worth notes" });
+  if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
+  const panel = page.locator(`[id="${await button.getAttribute("aria-controls")}"]`);
+  await expect(panel).toBeVisible();
+  const panelBox = await panel.boundingBox();
+  assert.ok(panelBox && panelBox.x >= 0 && panelBox.x + panelBox.width <= width, `the notes box fits inside ${width}px ${label} (x ${panelBox?.x}, right ${panelBox ? panelBox.x + panelBox.width : "?"})`);
+  const dimensions = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, viewportWidth: window.innerWidth }));
+  assert.ok(dimensions.scrollWidth <= dimensions.viewportWidth, `the notes box open at ${width}px ${label} overflows by ${dimensions.scrollWidth - dimensions.viewportWidth}px`);
+  await button.click();
+  await expect(button).toHaveAttribute("aria-expanded", "false");
+}
+
+async function assertTitleNotCovered(card) {
+  const heading = card.getByRole("heading", { name: "Estimated net worth", exact: true });
+  const period = card.getByRole("group", { name: "Estimated net worth period" });
+  await expect(heading).toBeVisible();
+  const [headingRect, periodRect] = await Promise.all([heading.boundingBox(), period.boundingBox()]);
+  assert.ok(headingRect && periodRect);
+  const covered = headingRect.x < periodRect.x + periodRect.width && periodRect.x < headingRect.x + headingRect.width
+    && headingRect.y < periodRect.y + periodRect.height && periodRect.y < headingRect.y + headingRect.height;
+  assert.equal(covered, false, "the Estimated net worth title is not covered by the period buttons");
+}
+
+// Runs first in this file, while the owner has no accounts: the empty-state card keeps the ⚠ button beside the title.
+test("the Estimated net worth notes box fits an account-less Dashboard at 390 and 320px", async ({ page }) => {
+  for (const [width, height] of [[390, 844], [320, 740]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/");
+    const card = page.getByRole("region", { name: "Estimated net worth", exact: true });
+    await expect(card.getByText("No included bank or cash accounts.", { exact: false })).toBeVisible();
+    await assertNotesBoxFits(page, card, width, "account-less");
+    // No period buttons in this state, so the title only has to stay visible.
+    await expect(card.getByRole("heading", { name: "Estimated net worth", exact: true })).toBeVisible();
+  }
+});
+
 test("Dashboard hierarchy and financial states render with local synthetic fixtures", async ({ page, browser, request }) => {
   const authState = JSON.parse(await readFile(path.resolve(process.cwd(), AUTH_STATE_PATH), "utf8"));
   const cookie = authState.cookies.find((item) => item.value.startsWith("base64-"));
@@ -608,18 +647,28 @@ test("the Estimated net worth notes box opens on hover, pins on click, closes wi
   await expect(phoneButton).toHaveAttribute("aria-expanded", "false");
   await phoneContext.close();
 
-  // Layout: the box stays inside the viewport at 1440, 390 and 320px, and the page does not scroll sideways.
-  for (const [width, height] of [[1440, 900], [390, 844], [320, 740]]) {
+  // Desktop: the open box is clear of the total, a click inside it keeps it open, and the period buttons still work.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  const desktopButton = card.getByRole("button", { name: "Net worth notes" });
+  await desktopButton.click();
+  const desktopPanel = page.locator(`[id="${await desktopButton.getAttribute("aria-controls")}"]`);
+  await expect(desktopPanel).toBeVisible();
+  const [panelRect, totalRect] = await Promise.all([desktopPanel.boundingBox(), card.getByTestId("tracked-assets-total").boundingBox()]);
+  assert.ok(panelRect && totalRect);
+  const overlapsTotal = panelRect.x < totalRect.x + totalRect.width && totalRect.x < panelRect.x + panelRect.width
+    && panelRect.y < totalRect.y + totalRect.height && totalRect.y < panelRect.y + panelRect.height;
+  assert.equal(overlapsTotal, false, "on desktop the open notes box does not cover the total");
+  await desktopPanel.getByText("Excludes unpaid card balances.", { exact: true }).click();
+  await expect(desktopButton).toHaveAttribute("aria-expanded", "true");
+  await card.getByRole("group", { name: "Estimated net worth period" }).getByRole("button", { name: "7D" }).click();
+  await expect(card.getByRole("button", { name: "7D" })).toHaveAttribute("aria-pressed", "true");
+
+  // Layout: the open box stays inside the viewport and the page does not scroll sideways at 1440, 440, 390 and 320px.
+  for (const [width, height] of [[1440, 900], [440, 900], [390, 844], [320, 740]]) {
     await page.setViewportSize({ width, height });
     await page.goto("/");
-    const button = page.getByRole("region", { name: "Estimated net worth", exact: true }).getByRole("button", { name: "Net worth notes" });
-    await button.click();
-    const panel = page.locator(`[id="${await button.getAttribute("aria-controls")}"]`);
-    await expect(panel).toBeVisible();
-    const panelBox = await panel.boundingBox();
-    assert.ok(panelBox && panelBox.x >= 0 && panelBox.x + panelBox.width <= width, `the notes box fits inside ${width}px`);
-    const dimensions = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, viewportWidth: window.innerWidth }));
-    assert.ok(dimensions.scrollWidth <= dimensions.viewportWidth, `Estimated net worth with the notes open overflows at ${width}px by ${dimensions.scrollWidth - dimensions.viewportWidth}px`);
-    await button.click();
+    await assertNotesBoxFits(page, card, width, "with accounts");
+    if (width === 320) await assertTitleNotCovered(card);
   }
 });
