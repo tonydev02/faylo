@@ -17,6 +17,8 @@ export type InvestmentAccountState = InvestmentValueState & {
   investedSoFarOn: string | null;
   valuationId: string | null;
   localToday: string;
+  // The as-of instant of the value read. The cost read takes the same instant, so a gain and its value share one moment.
+  asOf: string;
 };
 
 export type InvestmentValuation = {
@@ -44,6 +46,7 @@ type RawInvestmentAccount = {
   transfers_since: string | null;
   balance: string | null;
   local_today: string;
+  as_of: string;
 };
 
 function isNullableAmount(value: unknown): value is string | null {
@@ -68,7 +71,8 @@ function isRawInvestmentAccount(value: unknown): value is RawInvestmentAccount {
     && isNullableAmount(row.value_amount)
     && isNullableAmount(row.transfers_since)
     && isNullableAmount(row.balance)
-    && typeof row.local_today === "string" && DATE_ONLY_PATTERN.test(row.local_today);
+    && typeof row.local_today === "string" && DATE_ONLY_PATTERN.test(row.local_today)
+    && typeof row.as_of === "string" && !Number.isNaN(Date.parse(row.as_of));
 }
 
 function mapInvestmentAccount(row: RawInvestmentAccount): InvestmentAccountState {
@@ -86,6 +90,7 @@ function mapInvestmentAccount(row: RawInvestmentAccount): InvestmentAccountState
     investedSoFarOn: row.invested_so_far_on,
     valuationId: row.valuation_id,
     localToday: row.local_today,
+    asOf: row.as_of,
   };
 }
 
@@ -202,6 +207,60 @@ export async function deleteInvestmentValuation(ownerId: string, valuationId: st
   try {
     const supabase = await createSupabaseServerClient();
     const { error } = await supabase.rpc("delete_investment_valuation", { p_valuation_id: valuationId });
+    return error ? mutationFailure(error) : { ok: true };
+  } catch {
+    return { ok: false, kind: "unavailable" };
+  }
+}
+
+// The cost of every investment account the owner has, read in the database at the given as-of instant (#109): invested
+// so far plus posted transfers after its date, up to that instant. Keyed by account id; the cost is null when invested so
+// far is unknown. An account missing from the result is an unavailable read, not a zero cost.
+export async function listInvestmentCosts(
+  ownerId: string,
+  asOf: string,
+): Promise<ServiceResult<Map<string, string | null>>> {
+  if (!UUID_PATTERN.test(ownerId) || Number.isNaN(Date.parse(asOf))) return { ok: false, kind: "unavailable" };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc("investment_account_costs", { p_as_of: asOf });
+    if (error || !Array.isArray(data) || !data.every(isRawInvestmentCost)) return { ok: false, kind: "unavailable" };
+    return { ok: true, value: new Map(data.map((row) => [row.account_id, row.cost])) };
+  } catch {
+    return { ok: false, kind: "unavailable" };
+  }
+}
+
+type RawInvestmentCost = {
+  account_id: string;
+  invested_so_far: string | null;
+  cost: string | null;
+  as_of: string;
+};
+
+function isRawInvestmentCost(value: unknown): value is RawInvestmentCost {
+  if (typeof value !== "object" || value === null) return false;
+  const row = value as Record<string, unknown>;
+  return typeof row.account_id === "string" && UUID_PATTERN.test(row.account_id)
+    && isNullableAmount(row.invested_so_far)
+    && isNullableAmount(row.cost)
+    && typeof row.as_of === "string" && !Number.isNaN(Date.parse(row.as_of));
+}
+
+// Sets or corrects an investment account's invested so far and its date (#109). The database repeats every rule.
+export async function setInvestedSoFar(
+  ownerId: string,
+  accountId: string,
+  input: { investedSoFar: string; investedSoFarOn: string },
+): Promise<InvestmentMutationResult> {
+  if (!UUID_PATTERN.test(ownerId) || !UUID_PATTERN.test(accountId)) return { ok: false, kind: "not-found" };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { error } = await supabase.rpc("set_investment_invested_so_far", {
+      p_account_id: accountId,
+      p_invested_so_far: input.investedSoFar,
+      p_invested_so_far_on: input.investedSoFarOn,
+    });
     return error ? mutationFailure(error) : { ok: true };
   } catch {
     return { ok: false, kind: "unavailable" };

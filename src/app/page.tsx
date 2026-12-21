@@ -21,6 +21,7 @@ import { buildTrackedAssetLine, TRACKED_ASSET_LINE_WINDOWS } from "@/lib/tracked
 import { loadNetWorthDailyBalances } from "@/lib/tracked-assets/balance-history";
 import { loadTrackedAssetRates } from "@/lib/tracked-assets/rate-refresh";
 import { listInvestmentAccountStates } from "@/lib/investments/repository";
+import { readInvestmentGains } from "@/lib/investments/gain-read";
 
 export const dynamic = "force-dynamic";
 
@@ -36,18 +37,26 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
   const cookieStore = await cookies();
   const amountsHidden = amountsHiddenFromCookie(cookieStore.get(AMOUNT_VISIBILITY_COOKIE)?.value);
   const today = dateInTimezone(new Date(), timezone);
-  // Estimated net worth (#68) converts only the included accounts' amounts, so only their currencies need a rate.
-  // The rate refresh waits only for the account setup it depends on and runs alongside the other queries.
   const setupPromise = listTransactionSetup(owner.id);
-  const trackedRatesPromise = setupPromise.then((setup) => setup.ok ? loadTrackedAssetRates({
-    currencyCodes: setup.value.accounts
-      .filter(isNetWorthAccount)
-      .map((account) => account.currencyCode),
+  // Investment values (#107, #108): the current value of every investment account, read with the same formula as the line.
+  const investmentStatesPromise = listInvestmentAccountStates(owner.id);
+  // One rate read per render (#109 review M1). Estimated net worth (#68) converts only the included accounts' amounts, and
+  // an investment gain's JPY reference needs the rate of every investment currency, excluded rows included. Both use this
+  // single read, so a value, a total and a gain on one render never disagree on the rate. It waits only for the setup and
+  // the investment states it depends on and runs alongside the other queries.
+  const trackedRatesPromise = Promise.all([setupPromise, investmentStatesPromise]).then(([setup, investments]) => setup.ok ? loadTrackedAssetRates({
+    currencyCodes: [
+      ...setup.value.accounts.filter(isNetWorthAccount).map((account) => account.currencyCode),
+      ...(investments.ok ? investments.value.map((state) => state.currencyCode) : []),
+    ],
     today,
     timezone,
   }) : []);
-  // Investment values (#107, #108): the current value of every investment account, read with the same formula as the line.
-  const investmentStatesPromise = listInvestmentAccountStates(owner.id);
+  // Investment gain (#109): each investment account's cost and gain. The cost is read at the as-of instant that the value
+  // read returned, and a foreign gain's JPY reference uses the rate from the one read above (#108).
+  const investmentGainsPromise = Promise.all([investmentStatesPromise, trackedRatesPromise]).then(([result, rates]) => result.ok
+    ? readInvestmentGains(owner.id, result.value, rates)
+    : null);
   // The Estimated net worth line (#70, #108) reads one owner-scoped daily history for 90 days; 7D and 30D are sliced from it.
   const trackedHistoryPromise = loadNetWorthDailyBalances(today);
   // Reporting periods (#101): the recent list gives the current period and the picker; every bound comes from the database.
@@ -71,13 +80,14 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
       listMonthlyDailyCashFlow(owner.id, selectedPeriod),
       listMonthlyCategorySpending(owner.id, selectedPeriod.periodKey),
     ]);
-  const [periodData, setupResult, historyResult, trackedRates, trackedHistory, investmentResult] = await Promise.all([
+  const [periodData, setupResult, historyResult, trackedRates, trackedHistory, investmentResult, investmentGains] = await Promise.all([
     periodDataPromise,
     setupPromise,
     listTransactions(owner.id, RECENT_ACTIVITY_FILTERS, 1),
     trackedRatesPromise,
     trackedHistoryPromise,
     investmentStatesPromise,
+    investmentGainsPromise,
   ]);
   const totalsResult = periodData?.[0] ?? null;
   const dailyResult = periodData?.[1] ?? null;
@@ -112,6 +122,7 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
   return <DashboardView
     accounts={setupResult.ok ? setupResult.value.accounts : null}
     investments={investmentStates}
+    investmentGains={investmentGains}
     trackedAssets={trackedAssets}
     trackedLines={trackedLines}
     categoryRows={categoryResult !== null && categoryResult.ok ? categoryResult.value : null}

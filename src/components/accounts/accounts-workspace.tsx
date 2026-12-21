@@ -2,17 +2,19 @@ import Link from "next/link";
 import { AppShell, Icon } from "@/components/app-shell";
 import { AccountForm } from "@/components/accounts/account-form";
 import { AccountSettingsForm, ArchiveAccountForm, DeleteAccountForm } from "@/components/accounts/account-settings-form";
-import { InvestmentValueForm, ValuationHistoryRow } from "@/components/accounts/investment-value-forms";
+import { InvestedSoFarForm, InvestmentValueForm, ValuationHistoryRow } from "@/components/accounts/investment-value-forms";
 import { MasterDetailFrame } from "@/components/master-detail-frame";
 import type { AccountMovement, AccountMovementResult } from "@/lib/accounts/movement-history";
 import type { TrackedAccount } from "@/lib/accounts/repository";
 import { formatBalanceAsOf, formatEffectiveBalance, formatOpeningDate } from "@/lib/accounts/presentation";
 import { formatMoney, supportedCurrencies } from "@/lib/accounts/money";
+import { InspectorGainValue } from "@/components/investments/gain-text";
+import type { AccountGain } from "@/lib/investments/gain";
 import type { InvestmentAccountState, InvestmentValuation } from "@/lib/investments/repository";
 import { valuationRowKey } from "@/lib/investments/valuation-state.ts";
 import { formatSignedAmount, formatTransactionDate } from "@/lib/transactions/presentation";
 
-type Notice = "created" | "saved" | "archived" | "deleted" | "value-saved" | "value-deleted" | null;
+type Notice = "created" | "saved" | "archived" | "deleted" | "value-saved" | "value-deleted" | "invested-saved" | null;
 type Props = {
   email: string | null;
   ownerId: string;
@@ -26,6 +28,10 @@ type Props = {
   // Investment values (#107). null when the value read failed; the valuation history is loaded for the selected account only.
   investments: InvestmentAccountState[] | null;
   valuations: InvestmentValuation[] | null;
+  // Investment gain (#109) for the selected account: its cost and gain, or "unavailable" when the cost could not be read.
+  investmentGain: AccountGain | "unavailable" | null;
+  // True when the owner is setting invested so far from the inspector (?invested=1).
+  investing: boolean;
 };
 
 const KIND_LABELS = { bank: "Bank", cash: "Cash", investment: "Investment ledger" } as const;
@@ -36,13 +42,15 @@ const NOTICE_TEXT = {
   deleted: "Unused account deleted.",
   "value-saved": "Value saved. The balance uses the latest value and later transfers.",
   "value-deleted": "Value deleted. The balance now uses the remaining values.",
+  "invested-saved": "Invested so far saved. Gain now uses this cost.",
 } as const;
 
-function accountsHref(selectedId?: string | null, state?: "create" | "edit"): string {
+function accountsHref(selectedId?: string | null, state?: "create" | "edit" | "invested"): string {
   const query = new URLSearchParams();
   if (selectedId) query.set("selected", selectedId);
   if (state === "create") query.set("create", "account");
   if (state === "edit") query.set("edit", "1");
+  if (state === "invested") query.set("invested", "1");
   return `/accounts${query.size ? `?${query.toString()}` : ""}`;
 }
 
@@ -278,6 +286,28 @@ function InvestmentHistory({ account, valuations, movements, archived }: {
   );
 }
 
+// The Gain row of the inspector's facts (#109): the gain, or the reason there is none. An account with no invested so far
+// links to add it, unless it is archived (archived accounts are read-only), where the row reads "Not yet known".
+function InspectorGainRow({ archived, gain, investedHref }: { archived: boolean; gain: AccountGain; investedHref: string }) {
+  if (gain.gain !== null) {
+    return <div><dt className="gain-label">Gain</dt><dd><InspectorGainValue gain={gain.gain} /></dd></div>;
+  }
+  if (gain.nonPositiveCost) {
+    return <div><dt className="gain-label">Gain</dt><dd className="investment-fact-muted">Gain not shown when cost is zero or less</dd></div>;
+  }
+  if (gain.needsInvestedSoFar) {
+    return (
+      <div>
+        <dt className="gain-label">Gain</dt>
+        <dd>{archived
+          ? <span className="investment-fact-muted">Not yet known</span>
+          : <Link className="investment-fact-link" href={investedHref} scroll={false}>Add invested so far to see gain</Link>}</dd>
+      </div>
+    );
+  }
+  return null;
+}
+
 // Inspector for an investment account (#107): current value, update or first value, and value history.
 function InvestmentInspectorView({ props, account }: { props: Props; account: TrackedAccount }) {
   const closeHref = accountsHref();
@@ -286,6 +316,8 @@ function InvestmentInspectorView({ props, account }: { props: Props; account: Tr
   // Transfers since the value are shown only when there are some; a zero sum is not a transfer.
   const hasTransfersSince = Boolean(state?.transfersSince) && Number(state?.transfersSince) !== 0;
   const notice = props.notice ? <p className="account-workspace-notice" role="status">{NOTICE_TEXT[props.notice]}</p> : null;
+  const gainState = props.investmentGain;
+  const investedHref = accountsHref(account.id, "invested");
 
   return (
     <div className="account-inspector-scroll">
@@ -315,7 +347,32 @@ function InvestmentInspectorView({ props, account }: { props: Props; account: Tr
               </>
             )}
             {state.stale && <span className="investment-stale-note"><StaleChip /> The latest value is more than 30 days old.</span>}
+            {state.hasValue && gainState !== null && (
+              <dl className="investment-facts">
+                <div>
+                  <dt>Cost</dt>
+                  {gainState === "unavailable"
+                    ? <dd className="investment-fact-muted">Unavailable</dd>
+                    : gainState.cost === null
+                      ? <dd className="investment-fact-muted">Not yet known</dd>
+                      : <dd>{formatMoney(gainState.cost, account.currencyCode)}</dd>}
+                </div>
+                {gainState !== "unavailable" && <InspectorGainRow archived={archived} gain={gainState} investedHref={investedHref} />}
+              </dl>
+            )}
           </section>
+          {!archived && props.investing && (
+            <section aria-labelledby="invested-so-far-title" className="account-inspector-section">
+              <h3 id="invested-so-far-title">Invested so far</h3>
+              <InvestedSoFarForm
+                accountId={account.id}
+                currencyCode={account.currencyCode}
+                defaultDate={state.localToday}
+                investedSoFar={state.investedSoFar}
+                investedSoFarOn={state.investedSoFarOn}
+              />
+            </section>
+          )}
           {!archived && (state.hasValue ? (
             <section aria-labelledby="investment-update-title" className="account-inspector-section">
               <h3 id="investment-update-title">Update value</h3>
@@ -356,6 +413,7 @@ function InvestmentInspectorView({ props, account }: { props: Props; account: Tr
                 <div><dt>Invested so far</dt><dd>{formatMoney(state.investedSoFar, account.currencyCode)} from {formatOpeningDate(state.investedSoFarOn)}</dd></div>
               )}
             </dl>
+            {!archived && <Link className="account-settings-edit-link" href={investedHref} scroll={false}>{state.investedSoFar === null ? "Add invested so far" : "Change invested so far"}</Link>}
           </details>
         </>
       )}

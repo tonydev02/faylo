@@ -14,9 +14,15 @@ import {
   deleteInvestmentValuation,
   listInvestmentAccountStates,
   recordInvestmentValuation,
+  setInvestedSoFar,
   updateInvestmentValuation,
 } from "@/lib/investments/repository";
-import { validateInvestmentValueInput, type InvestmentValueFormState } from "@/lib/investments/validation";
+import {
+  validateInvestedSoFarInput,
+  validateInvestmentValueInput,
+  type InvestmentValueErrors,
+  type InvestmentValueFormState,
+} from "@/lib/investments/validation";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -237,4 +243,50 @@ export async function deleteInvestmentValueAction(
   revalidatePath("/");
   revalidatePath("/accounts");
   redirect(`/accounts?selected=${accountId}&notice=value-deleted${listScrollQuery(formData)}`);
+}
+
+// Says which field is wrong, for the field errors of the invested-so-far form (#109).
+function investedSoFarInputMessage(errors: InvestmentValueErrors): string {
+  if (errors.investedSoFar && errors.investedSoFarOn) return "Review the amount invested so far and its date.";
+  if (errors.investedSoFarOn) return "Review the invested-on date: enter a real date, not after today.";
+  return "Review the amount invested so far: digits only, for example 1000000.";
+}
+
+// Maps a failed invested-so-far save to a sentence about the amount or the date. The database message decides which.
+function investedSoFarFailureMessage(result: { kind: string; message?: string }): string {
+  if (result.kind === "not-found") return "This account is no longer available.";
+  if (result.kind === "rejected" && /date/.test(result.message ?? "")) {
+    return "The invested-so-far date must be a real date, not after today.";
+  }
+  if (result.kind === "rejected" && /amount|precision/.test(result.message ?? "")) {
+    return "The amount invested so far must be zero or more, using the currency's precision (whole yen for JPY).";
+  }
+  if (result.kind === "rejected") return "Invested so far could not be saved. Check the account and try again.";
+  return "Invested so far could not be saved. Try again.";
+}
+
+// Invested so far (#109): set or corrected after the first valuation. The same owner and active-investment checks apply.
+export async function saveInvestedSoFarAction(
+  _previousState: InvestmentValueFormState,
+  formData: FormData,
+): Promise<InvestmentValueFormState> {
+  const owner = await requireOwner();
+  const accountId = stringField(formData, "accountId") ?? "";
+  if (!UUID_PATTERN.test(accountId)) return { message: "This account could not be found." };
+
+  const account = await investmentAccountForOwner(owner.id, accountId);
+  if (!account.ok) return { message: account.message };
+
+  const validation = validateInvestedSoFarInput(
+    { investedSoFar: stringField(formData, "investedSoFar"), investedSoFarOn: stringField(formData, "investedSoFarOn") },
+    account.account.localToday,
+  );
+  if (!validation.ok) return { message: investedSoFarInputMessage(validation.errors), errors: validation.errors };
+
+  const result = await setInvestedSoFar(owner.id, accountId, validation.value);
+  if (!result.ok) return { message: investedSoFarFailureMessage(result) };
+
+  revalidatePath("/");
+  revalidatePath("/accounts");
+  redirect(`/accounts?selected=${accountId}&notice=invested-saved${listScrollQuery(formData)}`);
 }

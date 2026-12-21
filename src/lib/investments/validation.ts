@@ -1,7 +1,7 @@
 // Form validation for investment valuations (#107). The database is the authority on dates, currency scale and
 // ownership; this layer gives the owner a field-level message before the request is sent.
 
-export type InvestmentValueField = "valuedOn" | "value" | "investedSoFar";
+export type InvestmentValueField = "valuedOn" | "value" | "investedSoFar" | "investedSoFarOn";
 export type InvestmentValueErrors = Partial<Record<InvestmentValueField, string>>;
 export type InvestmentValueFormState = { message?: string; errors?: InvestmentValueErrors };
 
@@ -60,4 +60,34 @@ export function validateInvestmentValueInput(
 
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return { ok: true, value: { valuedOn, value, investedSoFar } };
+}
+
+// Invested so far, set after the first valuation (#109). Both the amount and its date are required.
+export type InvestedSoFarInput = { investedSoFar: string; investedSoFarOn: string };
+export type InvestedSoFarValidation =
+  | { ok: true; value: InvestedSoFarInput }
+  | { ok: false; errors: InvestmentValueErrors };
+
+export function validateInvestedSoFarInput(
+  fields: { investedSoFar: unknown; investedSoFarOn: unknown },
+  localToday: string,
+): InvestedSoFarValidation {
+  const errors: InvestmentValueErrors = {};
+
+  const rawAmount = typeof fields.investedSoFar === "string" ? normalizeAmountInput(fields.investedSoFar) : "";
+  if (rawAmount.length === 0) {
+    errors.investedSoFar = "Enter the amount invested so far.";
+  } else if (!AMOUNT_PATTERN.test(rawAmount)) {
+    errors.investedSoFar = "Use digits only, for example 1000000.";
+  }
+
+  const investedSoFarOn = typeof fields.investedSoFarOn === "string" ? fields.investedSoFarOn : "";
+  if (!isValidLocalDate(investedSoFarOn)) {
+    errors.investedSoFarOn = "Enter a real calendar date.";
+  } else if (investedSoFarOn > localToday) {
+    errors.investedSoFarOn = "The date cannot be after today.";
+  }
+
+  if (Object.keys(errors).length > 0) return { ok: false, errors };
+  return { ok: true, value: { investedSoFar: rawAmount, investedSoFarOn } };
 }

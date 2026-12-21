@@ -3774,3 +3774,76 @@ button:disabled {
   color: var(--color-muted);
   font-size: 12px;
 }
+
+/* Investment gain and loss (#109): mint for a gain, clay for a loss, muted for the "Gain" label. The sign is in the text. */
+.gain {
+  color: var(--color-mint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.gain.is-loss {
+  color: var(--color-clay);
+}
+
+.gain.is-flat {
+  color: var(--color-muted);
+}
+
+/* With amounts hidden (#68), a gain keeps no mint or clay: the hidden amount reveals no sign by colour. */
+[data-amounts-hidden="true"] .gain,
+[data-amounts-hidden="true"] .gain.is-loss {
+  color: var(--color-muted);
+}
+
+.gain-label {
+  color: var(--color-muted);
+}
+
+.gain-line {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.investment-facts {
+  margin-top: 12px;
+}
+
+.investment-facts > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.investment-facts dt {
+  font-size: 12px;
+  color: var(--color-muted);
+}
+
+.investment-facts dd {
+  min-width: 0;
+  text-align: right;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+}
+
+.investment-facts dd .gain {
+  font-size: 13px;
+}
+
+.investment-fact-muted {
+  color: var(--color-muted);
+}
+
+.investment-fact-link {
+  color: var(--color-mint);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}

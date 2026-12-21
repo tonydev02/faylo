@@ -7,7 +7,7 @@ export type CurrencyAmount = { currencyCode: string; amount: string };
 
 const DECIMAL_AMOUNT = /^(-?)(0|[1-9][0-9]*)(?:\.([0-9]+))?$/;
 
-function amountToMinorUnits(amount: string, currencyCode: string): bigint {
+export function amountToMinorUnits(amount: string, currencyCode: string): bigint {
   const fractionDigits = currencyFractionDigits(currencyCode);
   const match = DECIMAL_AMOUNT.exec(amount);
   if (fractionDigits === null || !match) throw new Error("Cannot aggregate an invalid currency amount.");
@@ -20,7 +20,7 @@ function amountToMinorUnits(amount: string, currencyCode: string): bigint {
   return sign === "-" && minor !== BigInt(0) ? -minor : minor;
 }
 
-function minorUnitsToAmount(minor: bigint, currencyCode: string): string {
+export function minorUnitsToAmount(minor: bigint, currencyCode: string): string {
   const fractionDigits = currencyFractionDigits(currencyCode);
   if (fractionDigits === null) throw new Error("Cannot format an invalid currency amount.");
   const negative = minor < BigInt(0);
