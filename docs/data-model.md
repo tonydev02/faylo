@@ -33,7 +33,7 @@
 - `opening_balance_minor` (or exact decimal in native units)
 - `opening_as_of` date (the baseline from which transactions are tracked; no time-of-day)
 - `include_in_assets` boolean default true (the **Include in net worth** setting)
-- Planned (#11), investment accounts only: nullable `invested_so_far_minor` and `invested_so_far_on`; optional, set at setup, with the first valuation, or later from the account settings that the gain link opens (#109). Blank means no gain is shown.
+- Investment accounts only (built, #107): nullable `invested_so_far` (exact decimal) and `invested_so_far_on`; optional, set with the first valuation, or later from the account settings that the gain link opens (#109). Blank means no gain is shown.
 - `status`: `active` | `archived`
 - `created_at`, `updated_at`
 
@@ -146,10 +146,10 @@ Initial budgets apply only to expenses assigned directly to that exact category.
 
 Scheduling must not post a real transaction automatically; mark a due item as recorded only through an explicit posting action (manually or in a later approved workflow).
 
-**`investment_valuations`** (renamed from `valuation_snapshots`) — planned (#11); not built
+**`investment_valuations`** (built, #107; see [Database](database.md))
 - `id` UUID PK, `user_id` FK, `account_id` FK (account type must be investment)
-- `total_value_minor`, `currency_code` matching account
-- `valued_on` (local date), `source` (e.g. manual), `note`, `created_at`
+- `value_amount` (exact decimal), `currency_code` matching account
+- `valued_on` (local date), `note`, `created_at`, `updated_at`; one valuation per account and local date
 
 An investment valuation is an **absolute total**; it is not income, expense, or a cash transfer. Avoid representing portfolio market changes as salary/expense.
 
