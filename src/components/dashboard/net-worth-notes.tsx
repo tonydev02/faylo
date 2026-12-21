@@ -5,12 +5,17 @@ import { CLOSED_NOTES, reduceNotes } from "@/lib/dashboard/net-worth-notes";
 
 // The ⚠ notes disclosure beside the Estimated net worth title (#106, design-system.md). Mouse hover opens the box;
 // a click pins or toggles it; a tap toggles it on phones. Escape moves focus back to the button only when the box was open.
+// The box is positioned against the card's header row (the row must be `relative`), right-aligned under it, so it stays
+// inside the card at every width and never covers the total on desktop. Leaving the button or the box starts a short
+// grace period, so the pointer can cross the gap onto the box without closing it.
 const NET_WORTH_NOTE = "Excludes unpaid card balances.";
+const HOVER_GRACE_MS = 150;
 
 export function NetWorthNotes() {
   const [state, dispatch] = useReducer(reduceNotes, CLOSED_NOTES);
-  const wrapRef = useRef<HTMLSpanElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const graceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const boxId = useId();
   const { open } = state;
 
@@ -23,7 +28,9 @@ export function NetWorthNotes() {
       buttonRef.current?.focus();
     }
     function onDocumentClick(event: MouseEvent) {
-      if (!wrapRef.current?.contains(event.target as Node)) dispatch({ type: "outsideClick" });
+      const target = event.target as Node;
+      if (buttonRef.current?.contains(target) || boxRef.current?.contains(target)) return;
+      dispatch({ type: "outsideClick" });
     }
     document.addEventListener("keydown", onKeyDown);
     document.addEventListener("click", onDocumentClick);
@@ -33,22 +40,36 @@ export function NetWorthNotes() {
     };
   }, [open]);
 
+  useEffect(() => () => {
+    if (graceTimer.current !== null) clearTimeout(graceTimer.current);
+  }, []);
+
   // Touch and pen never open the box on hover: a tap arrives only as a click.
-  function onPointerEnter(event: PointerEvent<HTMLSpanElement>) {
-    if (event.pointerType === "mouse") dispatch({ type: "pointerEnter" });
+  function onPointerEnter(event: PointerEvent<HTMLElement>) {
+    if (event.pointerType !== "mouse") return;
+    if (graceTimer.current !== null) clearTimeout(graceTimer.current);
+    graceTimer.current = null;
+    dispatch({ type: "pointerEnter" });
   }
-  function onPointerLeave(event: PointerEvent<HTMLSpanElement>) {
-    if (event.pointerType === "mouse") dispatch({ type: "pointerLeave" });
+  function onPointerLeave(event: PointerEvent<HTMLElement>) {
+    if (event.pointerType !== "mouse") return;
+    dispatch({ type: "pointerLeave" });
+    graceTimer.current = setTimeout(() => {
+      graceTimer.current = null;
+      dispatch({ type: "hoverEnd" });
+    }, HOVER_GRACE_MS);
   }
 
   return (
-    <span className="relative inline-flex" onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave} ref={wrapRef}>
+    <>
       <button
         aria-controls={boxId}
         aria-expanded={open}
         aria-label="Net worth notes"
         className="inline-flex size-11 shrink-0 items-center justify-center rounded-[10px] text-amber hover:bg-raised"
         onClick={() => dispatch({ type: "buttonClick" })}
+        onPointerEnter={onPointerEnter}
+        onPointerLeave={onPointerLeave}
         ref={buttonRef}
         type="button"
       >
@@ -57,11 +78,16 @@ export function NetWorthNotes() {
           <path d="M12 9.5v4.5M12 16.8v.2" />
         </svg>
       </button>
-      {/* The outer box carries the top padding that bridges the button and the box, so the pointer can move between them. */}
-      {/* The title comes first in its row, so the button sits near the card's left edge at every width: the box opens to its right. */}
-      <span className="absolute left-0 top-full z-10 block w-[min(17.5rem,calc(100vw-3.5rem))] pt-2" hidden={!open} id={boxId}>
-        <span className="block rounded-[10px] border border-border bg-surface px-3.5 py-3 text-[12px] leading-5 text-ink">{NET_WORTH_NOTE}</span>
-      </span>
-    </span>
+      <div
+        className="absolute right-0 top-full z-10 mt-2 w-[min(17.5rem,100%)] rounded-[10px] border border-border bg-surface px-3.5 py-3 text-[12px] leading-5 text-ink"
+        hidden={!open}
+        id={boxId}
+        onPointerEnter={onPointerEnter}
+        onPointerLeave={onPointerLeave}
+        ref={boxRef}
+      >
+        {NET_WORTH_NOTE}
+      </div>
+    </>
   );
 }
