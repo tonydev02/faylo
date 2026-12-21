@@ -80,6 +80,11 @@ export type TrackedAssetNote = {
   text: string;
 };
 
+// A note's React key. Built from the account id, so two accounts with the same name keep distinct keys.
+export function netWorthNoteKey(note: TrackedAssetNote): string {
+  return `${note.kind}:${note.accountId}`;
+}
+
 export type AllocationSegment =
   | { kind: "account"; id: string; name: string; jpyValue: string; sharePercent: string }
   | { kind: "other"; accountCount: number; jpyValue: string; sharePercent: string };

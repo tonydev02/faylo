@@ -3,7 +3,7 @@ import test from "node:test";
 import { buildAccountTableGroups } from "../src/lib/tracked-assets/account-table.ts";
 import { buildTrackedAssetLine, parseInvestmentDailyBalanceRows } from "../src/lib/tracked-assets/balance-line.ts";
 import { buildNetWorthAccounts } from "../src/lib/tracked-assets/net-worth-accounts.ts";
-import { convertTrackedAssets } from "../src/lib/tracked-assets/conversion.ts";
+import { convertTrackedAssets, netWorthNoteKey } from "../src/lib/tracked-assets/conversion.ts";
 
 // Issue #108: investment values in Estimated net worth. Synthetic accounts and amounts only.
 const TODAY = "2026-12-18";
@@ -198,6 +198,23 @@ test("buildNetWorthAccounts takes an investment's value from the value read, nev
   assert.equal(sbi.balance, null, "contributions never stand in for a value");
   assert.equal(brokerage.balance, "430000", "the typed value plus later movements is the value");
   assert.equal(brokerage.valuedOn, "2026-12-17");
+});
+
+test("two included investments with the same name and no value each get a note, with distinct keys", () => {
+  const view = convertTrackedAssets({
+    today: TODAY,
+    rates: RATES,
+    accounts: [
+      investment({ id: "p", name: "Brokerage", balance: null, valuedOn: null }),
+      investment({ id: "q", name: "Brokerage", balance: null, valuedOn: null }),
+    ],
+  });
+  assert.deepEqual(view.notes.map((note) => note.text), [
+    "Brokerage: no value yet, not counted",
+    "Brokerage: no value yet, not counted",
+  ]);
+  const keys = view.notes.map(netWorthNoteKey);
+  assert.equal(new Set(keys).size, 2, "each note needs its own React key");
 });
 
 test("notes list stale values and no-value accounts by account name, and skip accounts that are not included", () => {

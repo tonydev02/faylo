@@ -58,7 +58,7 @@ export function TrackedAssetsCard({ view, lines }: { view: TrackedAssetsView | n
   const title = (
     <div className="flex min-w-0 flex-wrap items-center gap-1">
       <h2 className={`${TITLE} sm:whitespace-nowrap`} id="tracked-assets-title">Estimated net worth</h2>
-      <NetWorthNotes notes={view ? view.notes.map((note) => note.text) : []} />
+      <NetWorthNotes notes={view ? view.notes : []} />
       <AmountVisibilityToggle />
     </div>
   );
