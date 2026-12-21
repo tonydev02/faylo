@@ -61,7 +61,9 @@ function StaleChip() {
 // Investment rows show the current value (or "No value yet") instead of the ledger balance (#107).
 function InvestmentRowBalance({ account, state, unavailable }: { account: TrackedAccount; state: InvestmentAccountState | undefined; unavailable: boolean }) {
   if (unavailable || !state) return <><span>—</span><span>Value unavailable</span></>;
-  if (!state.hasValue || state.balance === null || state.valuedOn === null) return <><span>—</span><span>No value yet</span></>;
+  // Without a value the ledger balance stays visible as a labelled ledger figure. It is never shown as the value.
+  const ledger = account.balance === null ? null : <span className="investment-ledger-note">Ledger {formatMoney(account.balance, account.currencyCode)}</span>;
+  if (!state.hasValue || state.balance === null || state.valuedOn === null) return <><span>—</span><span>No value yet</span>{ledger}</>;
   return (
     <>
       <span>{formatMoney(state.balance, account.currencyCode)}</span>

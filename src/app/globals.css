@@ -3768,3 +3768,8 @@ button:disabled {
 .investment-history-edit {
   padding-block: 12px;
 }
+
+.investment-ledger-note {
+  color: var(--color-muted);
+  font-size: 12px;
+}
