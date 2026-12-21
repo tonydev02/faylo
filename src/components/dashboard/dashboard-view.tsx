@@ -367,9 +367,10 @@ function ShareCell({ sharePercent, reason }: { sharePercent: string | null; reas
 function AccountTableRowItem({ row }: { row: AccountTableRow }) {
   const reason = reasonFor(row.status);
   const noValue = row.status === "no-value";
+  // The value cell carries the visible "No value yet"; the holdings cell only says there is nothing to show.
   const holdings = row.nativeBalance !== null
     ? <Amount>{formatMoney(row.nativeBalance, row.currencyCode)}</Amount>
-    : noValue ? <span>No value yet</span> : <Unavailable reason={reason} />;
+    : <Unavailable reason={reason} />;
   return (
     <li className={ACCOUNT_ROW}>
       <span className="block min-w-0">
