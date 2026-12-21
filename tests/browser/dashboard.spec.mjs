@@ -234,7 +234,7 @@ test("the Estimated net worth notes box fits an account-less Dashboard at 390 an
     await page.setViewportSize({ width, height });
     await page.goto("/");
     const card = page.getByRole("region", { name: "Estimated net worth", exact: true });
-    await expect(card.getByText("No included bank or cash accounts.", { exact: false })).toBeVisible();
+    await expect(card.getByText("No accounts are included in net worth.", { exact: false })).toBeVisible();
     await assertNotesBoxFits(page, card, width, "account-less");
     // No period buttons in this state, so the title only has to stay visible.
     await expect(card.getByRole("heading", { name: "Estimated net worth", exact: true })).toBeVisible();
@@ -318,7 +318,8 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   // No rates are cached in this fixture: USD and VND are excluded from the total, with their amounts stated.
   await expect(trackedAssets).toContainText("Excludes $2,500.00, ₫30,000,000 · rate missing");
   const accountsRegion = page.getByRole("region", { name: "Accounts" });
-  await expect(accountsRegion.getByText("Investments · contributions, not market value", { exact: true })).toBeVisible();
+  // The investment account has no value yet: it is in the Investments group, counted in no figure (#108).
+  await expect(accountsRegion.getByText("Investments · 1 account · 1 no value", { exact: true })).toBeVisible();
   // Accounts table (#69): Bank and Cash groups are disclosures; the USD and VND wallets have no rate, so Cash lists them as excluded.
   await expect(accountsRegion.getByText("Bank · 1 account", { exact: true })).toBeVisible();
   const cashGroup = accountsRegion.locator("details").filter({ hasText: "Cash · 2 accounts · 2 excluded" });
