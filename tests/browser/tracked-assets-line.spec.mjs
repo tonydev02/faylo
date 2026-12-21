@@ -18,17 +18,17 @@ test("the Tracked assets line shows its windows, marks an account added inside t
   await page.getByRole("button", { name: "Create account" }).click();
 
   await page.goto("/");
-  const card = page.getByRole("region", { name: "Tracked assets", exact: true });
+  const card = page.getByRole("region", { name: "Estimated net worth", exact: true });
   await expect(card.getByTestId("tracked-assets-total")).toHaveText("¥12,345");
 
   // The three windows are offered with 30D selected by default, and the basis is labelled.
-  const periods = card.getByRole("group", { name: "Tracked assets period" });
+  const periods = card.getByRole("group", { name: "Estimated net worth period" });
   await expect(periods.getByRole("button", { name: "30D", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(periods.getByRole("button", { name: "7D", exact: true })).toHaveAttribute("aria-pressed", "false");
   await expect(card.getByText("Balances at today's rates")).toBeVisible();
 
   // The text alternative lists each day, and the day the account joined is marked.
-  const table = card.getByRole("table", { name: /Tracked assets by day, 30D, at today's rates/ });
+  const table = card.getByRole("table", { name: /Estimated net worth by day, 30D, at today's rates/ });
   await expect(table.getByRole("row", { name: /Account added/ })).toHaveCount(1);
   await expect(table.getByRole("cell", { name: "¥12,345" }).last()).toBeAttached();
 
@@ -38,7 +38,7 @@ test("the Tracked assets line shows its windows, marks an account added inside t
   await expect(card.getByText("Past 7 days")).toBeVisible();
 
   // Keyboard inspection: focus the chart, move to earlier days, and the live readout announces the day.
-  const chart = card.getByRole("group", { name: /Tracked assets balance by day, 7D, at today's rates/ });
+  const chart = card.getByRole("group", { name: /Estimated net worth balance by day, 7D, at today's rates/ });
   await chart.focus();
   await page.keyboard.press("ArrowLeft");
   const readout = card.locator('[aria-live="polite"]').filter({ hasText: "¥" });
