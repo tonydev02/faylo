@@ -124,7 +124,9 @@ INSERT INTO public.accounts (id, user_id, name, account_kind, currency_code, ope
 VALUES
   ('f1091000-0000-4000-8000-000000000006', 'f1090000-0000-4000-8000-000000000001', 'Cost SBI', 'investment', 'JPY', 0, '2026-09-01', true, 'active', 1000000, '2026-10-01'),
   ('f1091000-0000-4000-8000-000000000007', 'f1090000-0000-4000-8000-000000000001', 'Cost unknown', 'investment', 'JPY', 0, '2026-09-01', true, 'active', NULL, NULL),
-  ('f1091000-0000-4000-8000-000000000008', 'f1090000-0000-4000-8000-000000000001', 'Cost bank', 'bank', 'JPY', 0, '2026-09-01', true, 'active', NULL, NULL);
+  ('f1091000-0000-4000-8000-000000000008', 'f1090000-0000-4000-8000-000000000001', 'Cost bank', 'bank', 'JPY', 0, '2026-09-01', true, 'active', NULL, NULL),
+  -- Another user's investment account with a cost, so the owner's cross-user check below cannot pass only because it is empty.
+  ('f1091000-0000-4000-8000-000000000009', 'f1090000-0000-4000-8000-000000000002', 'Cost other user', 'investment', 'JPY', 0, '2026-09-01', true, 'active', 500000, '2026-10-01');
 
 INSERT INTO public.transactions (id, user_id, idempotency_key, transaction_kind, occurred_at, occurred_on, status, voided_at, voided_by, void_reason)
 VALUES
@@ -206,6 +208,13 @@ SELECT extensions.is(
    WHERE account_id = 'f1091000-0000-4000-8000-000000000008'),
   0,
   'a bank account has no cost row'
+);
+
+-- The owner reads none of another user's cost rows through the cost base, even for an account that has a cost.
+SELECT extensions.is(
+  (SELECT count(*)::integer FROM private.investment_cost_base('f1090000-0000-4000-8000-000000000002', '2026-12-22 12:00+09')),
+  0,
+  'the owner reads none of another user''s cost rows through the cost base'
 );
 
 -- Another signed-in user is not the owner: refused, and the cost base returns none of the owner's rows.
