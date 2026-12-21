@@ -5,7 +5,7 @@ import { listAccounts } from "@/lib/accounts/repository";
 import { getUserTimezone } from "@/lib/transactions/repository";
 import { requireOwner } from "@/lib/auth/server";
 import { listInvestmentAccountStates, listInvestmentValuations } from "@/lib/investments/repository";
-import { readInvestmentGains } from "@/lib/investments/gain-read";
+import { readInspectorGain } from "@/lib/investments/gain-read";
 
 // Owner-gated: never prerender. A static build would bake in the redirect taken when config is missing at build time.
 export const dynamic = "force-dynamic";
@@ -21,7 +21,7 @@ function scalar(query: SearchParams, key: string): string {
 
 export default async function AccountsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const owner = await requireOwner();
-  const [result, query, investmentStates] = await Promise.all([listAccounts(owner.id), searchParams, listInvestmentAccountStates(owner.id)]);
+  const [result, query, investmentStates, timezone] = await Promise.all([listAccounts(owner.id), searchParams, listInvestmentAccountStates(owner.id), getUserTimezone(owner.id)]);
   const requestedId = scalar(query, "selected");
   const selectedId = requestedId && UUID_PATTERN.test(requestedId) ? requestedId : null;
   const creating = scalar(query, "create") === "account";
@@ -31,7 +31,7 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
   const valuations = account?.accountKind === "investment" ? await listInvestmentValuations(owner.id, account.id) : null;
   // The inspector's gain (#109) covers the selected investment account only.
   const selectedState = investmentStates.ok ? investmentStates.value.find((state) => state.accountId === selectedId) ?? null : null;
-  const selectedGains = selectedState ? await readInvestmentGains(owner.id, [selectedState], await getUserTimezone(owner.id)) : null;
+  const selectedGains = selectedState ? await readInspectorGain(owner.id, selectedState, timezone) : null;
   const investmentGain = selectedState === null ? null : selectedGains?.get(selectedState.accountId) ?? "unavailable";
 
   return <AccountsWorkspace

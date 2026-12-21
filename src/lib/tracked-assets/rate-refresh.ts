@@ -5,16 +5,19 @@ import { refreshTrackedAssetRates, type FoundLookup } from "./rate-refresh-core.
 import type { TrackedAssetRateInput } from "./conversion.ts";
 
 // Server wiring for the Tracked Assets rate refresh. The logic lives in rate-refresh-core.ts and is unit tested there.
+// refresh: false reads the cached rates only, with no claim and no provider request. The Accounts pages use it, so they show
+// the rate the Dashboard last stored (#109 review S1).
 export async function loadTrackedAssetRates(input: {
   currencyCodes: readonly string[];
   today: string;
   timezone: string;
+  refresh?: boolean;
 }): Promise<TrackedAssetRateInput[]> {
   try {
     const supabase = await createSupabaseServerClient();
-    return await refreshTrackedAssetRates(input, {
+    return await refreshTrackedAssetRates({ currencyCodes: input.currencyCodes, today: input.today, timezone: input.timezone }, {
       // FAYLO_FX_PROVIDER_REFRESH=disabled is set by the browser runner and review captures so tests never call Frankfurter.
-      refreshEnabled: process.env.FAYLO_FX_PROVIDER_REFRESH !== "disabled",
+      refreshEnabled: input.refresh !== false && process.env.FAYLO_FX_PROVIDER_REFRESH !== "disabled",
       readLatestCachedRates: async (currencyCodes) => {
         const { data, error } = await supabase.rpc("get_latest_reporting_fx_rates", { p_base_currencies: [...currencyCodes] });
         if (error) throw error;

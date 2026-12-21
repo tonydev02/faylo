@@ -1,6 +1,8 @@
 import "server-only";
 
+import { dateInTimezone } from "@/lib/transactions/presentation";
 import type { TrackedAssetRateInput } from "@/lib/tracked-assets/conversion";
+import { loadTrackedAssetRates } from "@/lib/tracked-assets/rate-refresh";
 import { accountGainsForAccounts, type AccountGain } from "./gain.ts";
 import { listInvestmentCosts, type InvestmentAccountState } from "./repository.ts";
 
@@ -17,4 +19,20 @@ export async function readInvestmentGains(
   const costs = await listInvestmentCosts(ownerId, states[0].asOf);
   if (!costs.ok) return null;
   return accountGainsForAccounts(states, costs.value, rates);
+}
+
+// The inspector's gain for one investment account on an Accounts page (#109). It reads the cached rate only and never
+// refreshes it (#109 review S1), so Accounts shows the rate the Dashboard last stored.
+export async function readInspectorGain(
+  ownerId: string,
+  state: InvestmentAccountState,
+  timezone: string,
+): Promise<Map<string, AccountGain> | null> {
+  const rates = await loadTrackedAssetRates({
+    currencyCodes: [state.currencyCode],
+    today: dateInTimezone(new Date(), timezone),
+    timezone,
+    refresh: false,
+  });
+  return readInvestmentGains(ownerId, [state], rates);
 }
