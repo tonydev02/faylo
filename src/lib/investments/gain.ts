@@ -1,111 +1,115 @@
-import { addMoney, subtractMoney } from "../money.ts";
+import { addMoney, amountToMinorUnits, minorUnitsToAmount } from "../money.ts";
 import { percentOf } from "../percent.ts";
+import { multiplyDecimalAndRoundToInteger } from "../transactions/fx-decimal.ts";
 
-// Pure gain and loss rules for investment accounts (#109). Amounts are exact decimal strings in the account currency;
-// dates are owner-local YYYY-MM-DD strings and instants are ISO strings. Gain is shown in JPY only.
+// Pure gain and loss rules for investment accounts (#109). Amounts are exact decimal strings. The cost is computed by the
+// database (investment_account_costs): invested so far plus posted transfers after its date, up to the as-of instant.
+// Gain = value minus cost in the account currency. The percentage is the gain over the cost, truncated (percentOf).
+// A foreign gain also has a JPY reference: its native gain times the account's rate, rounded to whole yen exactly as
+// Estimated net worth converts a value (#108). The rate is the current one, so FX moves on the cost are not separated out.
 
-// One account entry on a transaction, as read for the cost. Only the fields the cost rule uses.
-export type CostEntry = {
-  amount: string;
-  transactionKind: string;
-  status: string;
-  occurredOn: string;
-  occurredAt: string;
-};
-
-export type AccountCostInput = {
+export type GainAmount = {
   currencyCode: string;
-  investedSoFar: string | null;
-  investedSoFarOn: string | null;
+  // Signed gain in the account currency, as an exact decimal ("-42600", "200.00").
+  amount: string;
+  // Unsigned magnitude over the cost, two decimals, truncated. The sign is carried by amount.
+  percent: string;
+  // Signed gain in whole yen, the JPY reference of a foreign gain. Null when there is no rate. Equal to amount for JPY.
+  jpyAmount: string | null;
 };
 
-export type GainAmount = { amount: string; percent: string };
+export type AccountGainInput = {
+  currencyCode: string;
+  // Null until the first valuation.
+  value: string | null;
+  // Null when invested so far is unknown. Otherwise the database cost, which may be zero or negative.
+  cost: string | null;
+  // JPY per one unit of the currency, from the same rate source as Estimated net worth. Null when there is no rate.
+  // Ignored for JPY.
+  rate: string | null;
+};
 
 export type AccountGain = {
-  // Null when invested so far is unknown.
+  // The cost in the account currency, normalised to its precision; null when invested so far is unknown.
   cost: string | null;
-  // Null whenever the gain must not be shown: no value, unknown or non-positive cost, or a currency other than JPY.
+  // The JPY rate the account's gain uses: "1" for JPY, the given rate for a foreign currency, null when there is none.
+  rate: string | null;
+  // Shown only with a value and a cost above zero.
   gain: GainAmount | null;
-  // True when the only thing missing for a gain is the invested-so-far amount (JPY account with a value).
+  // A value with no cost yet: the inspector links to add invested so far.
   needsInvestedSoFar: boolean;
+  // A value with a cost of zero or less: no gain or percentage is shown, and the inspector says why.
+  nonPositiveCost: boolean;
 };
 
-// Cost = invested so far + posted transfers after its date, up to the as-of instant. A transfer dated on the invested
-// date is already inside the invested amount, so it is not counted again. Entries are signed: in positive, out negative.
-export function investmentCost(account: AccountCostInput, entries: readonly CostEntry[], asOf: string): string | null {
-  if (account.investedSoFar === null || account.investedSoFarOn === null) return null;
-  const asOfMs = Date.parse(asOf);
-  let cost = account.investedSoFar;
-  for (const entry of entries) {
-    const counts = entry.status === "posted"
-      && entry.transactionKind === "transfer"
-      && entry.occurredOn > account.investedSoFarOn
-      && Date.parse(entry.occurredAt) <= asOfMs;
-    if (counts) cost = addMoney(cost, entry.amount, account.currencyCode);
-  }
-  return cost;
+const ZERO = BigInt(0);
+
+// JPY is its own rate.
+function rateFor(currencyCode: string, rate: string | null): string | null {
+  return currencyCode === "JPY" ? "1" : rate;
 }
 
-export type AccountGainInput = AccountCostInput & {
-  value: string | null;
-  entries: readonly CostEntry[];
-  asOf: string;
-};
+// The percentage of a gain over a positive cost, both in minor units. Only called with a positive cost.
+function percentFor(gainMinor: bigint, costMinor: bigint): string {
+  const magnitude = gainMinor < ZERO ? -gainMinor : gainMinor;
+  const percent = percentOf(magnitude, costMinor);
+  if (percent === null) throw new RangeError("A gain needs a positive cost.");
+  return percent;
+}
+
+function gainOfAccount(currencyCode: string, valueMinor: bigint, costMinor: bigint, rate: string | null): GainAmount {
+  const gainMinor = valueMinor - costMinor;
+  const amount = minorUnitsToAmount(gainMinor, currencyCode);
+  return {
+    currencyCode,
+    amount,
+    percent: percentFor(gainMinor, costMinor),
+    jpyAmount: rate === null ? null : multiplyDecimalAndRoundToInteger(amount, rate),
+  };
+}
 
 export function accountGain(input: AccountGainInput): AccountGain {
-  const cost = investmentCost(input, input.entries, input.asOf);
-  const needsInvestedSoFar = input.investedSoFar === null && input.value !== null && input.currencyCode === "JPY";
-  return { cost, gain: gainOf(input.currencyCode, input.value, cost), needsInvestedSoFar };
+  const rate = rateFor(input.currencyCode, input.rate);
+  if (input.cost === null) {
+    return { cost: null, rate, gain: null, needsInvestedSoFar: input.value !== null, nonPositiveCost: false };
+  }
+  const cost = addMoney(input.cost, "0", input.currencyCode);
+  const costMinor = amountToMinorUnits(cost, input.currencyCode);
+  const positive = costMinor > ZERO;
+  const gain = input.value !== null && positive
+    ? gainOfAccount(input.currencyCode, amountToMinorUnits(input.value, input.currencyCode), costMinor, rate)
+    : null;
+  return {
+    cost,
+    rate,
+    gain,
+    needsInvestedSoFar: false,
+    nonPositiveCost: input.value !== null && !positive,
+  };
 }
 
-// The gain of one value over one cost. Shown only for JPY, with a value and a cost above zero.
-function gainOf(currencyCode: string, value: string | null, cost: string | null): GainAmount | null {
-  if (currencyCode !== "JPY" || value === null || cost === null) return null;
-  if (BigInt(cost) <= BigInt(0)) return null;
-  const amount = subtractMoney(value, cost, currencyCode);
-  const percent = percentOf(BigInt(amount), BigInt(cost));
-  return percent === null ? null : { amount, percent };
-}
-
-export type GroupMember = {
-  currencyCode: string;
-  // Null for an account with no value; such an account is left out of the group.
-  value: string | null;
-  // Null when the cost is unknown.
-  cost: string | null;
-};
-
-// The Investments group gain over the valued members. Hidden (null) when any valued member has an unknown cost, a
-// non-positive cost or a currency other than JPY, so the group never shows a figure that leaves one account out.
-export function groupGain(members: readonly GroupMember[]): GainAmount | null {
-  let value: string | null = null;
-  let cost: string | null = null;
+// The Investments group gain (#109), in whole yen. Each valued account's gain and cost are converted at its rate and
+// rounded; the group gain is the sum of the rounded gains and its percentage is that sum over the sum of the rounded costs.
+// Hidden (null) when a valued account has no cost or no rate, or when the summed cost is zero or less. A valued account with
+// a zero or negative cost still counts in both sums.
+export function groupGain(members: readonly AccountGainInput[]): GainAmount | null {
+  let gainSum = ZERO;
+  let costSum = ZERO;
+  let valuedCount = 0;
   for (const member of members) {
     if (member.value === null) continue;
-    if (member.currencyCode !== "JPY" || member.cost === null || BigInt(member.cost) <= BigInt(0)) return null;
-    value = value === null ? member.value : addMoney(value, member.value, "JPY");
-    cost = cost === null ? member.cost : addMoney(cost, member.cost, "JPY");
+    const rate = rateFor(member.currencyCode, member.rate);
+    if (member.cost === null || rate === null) return null;
+    const cost = addMoney(member.cost, "0", member.currencyCode);
+    const nativeGain = minorUnitsToAmount(
+      amountToMinorUnits(member.value, member.currencyCode) - amountToMinorUnits(cost, member.currencyCode),
+      member.currencyCode,
+    );
+    gainSum += BigInt(multiplyDecimalAndRoundToInteger(nativeGain, rate));
+    costSum += BigInt(multiplyDecimalAndRoundToInteger(cost, rate));
+    valuedCount += 1;
   }
-  return gainOf("JPY", value, cost);
-}
-
-export type InvestmentGainState = AccountCostInput & { accountId: string; value: string | null };
-
-// The gain of every investment account, keyed by account id. Each account reads only its own entries.
-export function accountGainsById(
-  states: readonly InvestmentGainState[],
-  entries: readonly (CostEntry & { accountId: string })[],
-  asOf: string,
-): Map<string, AccountGain> {
-  return new Map(states.map((state) => [
-    state.accountId,
-    accountGain({
-      currencyCode: state.currencyCode,
-      investedSoFar: state.investedSoFar,
-      investedSoFarOn: state.investedSoFarOn,
-      value: state.value,
-      entries: entries.filter((entry) => entry.accountId === state.accountId),
-      asOf,
-    }),
-  ]));
+  if (valuedCount === 0 || costSum <= ZERO) return null;
+  const amount = gainSum.toString();
+  return { currencyCode: "JPY", amount, percent: percentFor(gainSum, costSum), jpyAmount: amount };
 }

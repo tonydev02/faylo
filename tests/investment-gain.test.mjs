@@ -1,159 +1,148 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { accountGain, accountGainsById, groupGain, investmentCost } from "../src/lib/investments/gain.ts";
+import { accountGain, groupGain } from "../src/lib/investments/gain.ts";
 
-// Issue #109: account-level gain and loss. Cost = invested so far + posted transfers after its date, up to the as-of
-// instant. Gain = current value - cost, shown in JPY only, with % = gain / cost (truncated by percentOf).
+// Issue #109: account and group gain. The cost arrives from the database (invested so far plus posted transfers after its
+// date, up to the as-of instant), as exact decimal text. Gain = value minus cost in the account currency; the percentage is
+// gain over cost, truncated. A foreign gain also gets a JPY reference: native gain times the account's rate, rounded to
+// whole yen as #108 converts a value. The Investments group sums the rounded JPY gains and JPY costs.
 
-const ASOF = "2026-12-22T12:00:00+09:00";
-
-function transfer(amount, occurredOn, overrides = {}) {
-  return {
-    amount,
-    transactionKind: "transfer",
-    status: "posted",
-    occurredOn,
-    occurredAt: `${occurredOn}T10:00:00+09:00`,
-    ...overrides,
-  };
-}
-
-// SBI Securities sample from the approved mockup: invested 1,000,000 on Oct 1; transfers in of 50,000 and 30,000 since.
-const SBI_INVESTED = { investedSoFar: "1000000", investedSoFarOn: "2026-10-01" };
-const SBI_ENTRIES = [transfer("50000", "2026-11-25"), transfer("30000", "2026-12-18")];
-
-test("SBI sample: cost is invested so far plus transfers in, and the gain is +132,400 (+12.25%)", () => {
-  assert.equal(investmentCost({ currencyCode: "JPY", ...SBI_INVESTED }, SBI_ENTRIES, ASOF), "1080000");
-  assert.deepEqual(
-    accountGain({ currencyCode: "JPY", value: "1212400", ...SBI_INVESTED, entries: SBI_ENTRIES, asOf: ASOF }),
-    { cost: "1080000", gain: { amount: "132400", percent: "12.25" }, needsInvestedSoFar: false },
-  );
-});
-
-test("loss: value 1,037,400 against cost 1,080,000 is -42,600 (-3.94%)", () => {
-  assert.deepEqual(
-    accountGain({ currencyCode: "JPY", value: "1037400", ...SBI_INVESTED, entries: SBI_ENTRIES, asOf: ASOF }),
-    { cost: "1080000", gain: { amount: "-42600", percent: "-3.94" }, needsInvestedSoFar: false },
-  );
-});
-
-test("a transfer out after the invested date reduces cost", () => {
-  const entries = [...SBI_ENTRIES, transfer("-20000", "2026-12-01")];
-  assert.equal(investmentCost({ currencyCode: "JPY", ...SBI_INVESTED }, entries, ASOF), "1060000");
-});
-
-test("a transfer dated on the invested-so-far date is not counted again", () => {
-  const entries = [...SBI_ENTRIES, transfer("5000", "2026-10-01")];
-  assert.equal(investmentCost({ currencyCode: "JPY", ...SBI_INVESTED }, entries, ASOF), "1080000");
-});
-
-test("only posted transfers after the invested date and up to the as-of instant count", () => {
-  const entries = [
-    ...SBI_ENTRIES,
-    transfer("7000", "2026-12-05", { status: "voided" }),
-    transfer("9000", "2026-12-06", { transactionKind: "income" }),
-    transfer("11000", "2026-12-22", { occurredAt: "2026-12-22T13:00:00+09:00" }),
-  ];
-  assert.equal(investmentCost({ currencyCode: "JPY", ...SBI_INVESTED }, entries, ASOF), "1080000");
-});
-
-test("unknown invested so far means unknown cost, no gain, and the link to add it", () => {
-  const account = { currencyCode: "JPY", investedSoFar: null, investedSoFarOn: null };
-  assert.equal(investmentCost(account, SBI_ENTRIES, ASOF), null);
-  assert.deepEqual(
-    accountGain({ ...account, value: "1212400", entries: SBI_ENTRIES, asOf: ASOF }),
-    { cost: null, gain: null, needsInvestedSoFar: true },
-  );
-});
-
-test("no value means no gain, and the link is not offered", () => {
-  assert.deepEqual(
-    accountGain({ currencyCode: "JPY", value: null, ...SBI_INVESTED, entries: SBI_ENTRIES, asOf: ASOF }),
-    { cost: "1080000", gain: null, needsInvestedSoFar: false },
-  );
-});
-
-test("a zero or negative cost shows no gain", () => {
-  const zeroCost = accountGain({ currencyCode: "JPY", value: "500000", investedSoFar: "0", investedSoFarOn: "2026-10-01", entries: [], asOf: ASOF });
-  assert.deepEqual(zeroCost, { cost: "0", gain: null, needsInvestedSoFar: false });
-
-  const negativeCost = accountGain({
-    currencyCode: "JPY",
-    value: "500000",
-    investedSoFar: "10000",
-    investedSoFarOn: "2026-10-01",
-    entries: [transfer("-30000", "2026-11-01")],
-    asOf: ASOF,
+test("SBI sample: cost 1,080,000 and value 1,212,400 give +132,400 (+12.25%)", () => {
+  assert.deepEqual(accountGain({ currencyCode: "JPY", value: "1212400", cost: "1080000", rate: null }), {
+    cost: "1080000",
+    rate: "1",
+    gain: { currencyCode: "JPY", amount: "132400", percent: "12.25", jpyAmount: "132400" },
+    needsInvestedSoFar: false,
+    nonPositiveCost: false,
   });
-  assert.deepEqual(negativeCost, { cost: "-20000", gain: null, needsInvestedSoFar: false });
 });
 
-test("a non-JPY account shows no gain, while its cost can still be read", () => {
-  const result = accountGain({
+test("loss: value 1,037,400 against cost 1,080,000 is -42,600 (3.94% unsigned, the sign is in amount)", () => {
+  const result = accountGain({ currencyCode: "JPY", value: "1037400", cost: "1080000", rate: null });
+  assert.equal(result.gain?.amount, "-42600");
+  assert.equal(result.gain?.percent, "3.94");
+});
+
+test("a decimal JPY cost is normalised through minor units and does not throw (1000000.0)", () => {
+  const result = accountGain({ currencyCode: "JPY", value: "1212400", cost: "1000000.0", rate: null });
+  assert.equal(result.cost, "1000000");
+  assert.deepEqual(result.gain, { currencyCode: "JPY", amount: "212400", percent: "21.24", jpyAmount: "212400" });
+});
+
+test("a decimal USD cost is normalised to the currency precision (12.5 becomes 12.50)", () => {
+  const result = accountGain({ currencyCode: "USD", value: "15", cost: "12.5", rate: "151.42" });
+  assert.equal(result.cost, "12.50");
+  assert.deepEqual(result.gain, { currencyCode: "USD", amount: "2.50", percent: "20.00", jpyAmount: "379" });
+});
+
+test("a foreign gain shows native gain and percent, with the JPY reference at the account rate", () => {
+  assert.deepEqual(accountGain({ currencyCode: "USD", value: "1200", cost: "1000", rate: "151.42" }).gain, {
     currencyCode: "USD",
-    value: "12000.00",
-    investedSoFar: "10000.00",
-    investedSoFarOn: "2026-10-01",
-    entries: [],
-    asOf: ASOF,
+    amount: "200.00",
+    percent: "20.00",
+    jpyAmount: "30284",
   });
-  assert.deepEqual(result, { cost: "10000.00", gain: null, needsInvestedSoFar: false });
 });
 
-test("a non-JPY account with no invested so far is not sent to the link, because no gain can show", () => {
-  const result = accountGain({ currencyCode: "USD", value: "12000", investedSoFar: null, investedSoFarOn: null, entries: [], asOf: ASOF });
+test("a foreign gain with no rate shows its native gain and no JPY reference", () => {
+  assert.deepEqual(accountGain({ currencyCode: "USD", value: "1200", cost: "1000", rate: null }).gain, {
+    currencyCode: "USD",
+    amount: "200.00",
+    percent: "20.00",
+    jpyAmount: null,
+  });
+});
+
+test("a gain of -1 yen on a cost of 1,000,000 keeps its sign with a 0.00 percentage", () => {
+  assert.deepEqual(accountGain({ currencyCode: "JPY", value: "999999", cost: "1000000", rate: null }).gain, {
+    currencyCode: "JPY",
+    amount: "-1",
+    percent: "0.00",
+    jpyAmount: "-1",
+  });
+});
+
+test("unknown invested so far means unknown cost, no gain, and the link when there is a value", () => {
+  assert.deepEqual(accountGain({ currencyCode: "JPY", value: "1212400", cost: null, rate: null }), {
+    cost: null,
+    rate: "1",
+    gain: null,
+    needsInvestedSoFar: true,
+    nonPositiveCost: false,
+  });
+  assert.equal(accountGain({ currencyCode: "USD", value: "1200", cost: null, rate: "151.42" }).needsInvestedSoFar, true);
+});
+
+test("no value means no gain, no link and no zero-cost note", () => {
+  assert.deepEqual(accountGain({ currencyCode: "JPY", value: null, cost: "1080000", rate: null }), {
+    cost: "1080000",
+    rate: "1",
+    gain: null,
+    needsInvestedSoFar: false,
+    nonPositiveCost: false,
+  });
+});
+
+test("a zero or negative cost shows no gain and no percentage, and says so", () => {
+  const zero = accountGain({ currencyCode: "JPY", value: "500000", cost: "0", rate: null });
+  assert.equal(zero.gain, null);
+  assert.equal(zero.nonPositiveCost, true);
+  const negative = accountGain({ currencyCode: "JPY", value: "500000", cost: "-20000", rate: null });
+  assert.equal(negative.cost, "-20000");
+  assert.equal(negative.gain, null);
+  assert.equal(negative.nonPositiveCost, true);
+});
+
+test("a foreign account with no rate and a known cost still shows its native gain", () => {
+  const result = accountGain({ currencyCode: "USD", value: "12000.00", cost: "10000.00", rate: null });
+  assert.equal(result.gain?.amount, "2000.00");
   assert.equal(result.needsInvestedSoFar, false);
-  assert.equal(result.gain, null);
 });
 
-test("group gain sums only valued accounts, with a percentage of their combined cost", () => {
-  const group = groupGain([
-    { currencyCode: "JPY", value: "1212400", cost: "1080000" },
-    { currencyCode: "JPY", value: "891000", cost: "720000" },
-    { currencyCode: "JPY", value: null, cost: null },
-  ]);
-  assert.deepEqual(group, { amount: "303400", percent: "16.85" });
+test("group gain: JPY accounts sum to whole yen, and the percentage is over their combined cost", () => {
+  assert.deepEqual(groupGain([
+    { currencyCode: "JPY", value: "1212400", cost: "1080000", rate: null },
+    { currencyCode: "JPY", value: "891000", cost: "720000", rate: null },
+    { currencyCode: "JPY", value: null, cost: null, rate: null },
+  ]), { currencyCode: "JPY", amount: "303400", percent: "16.85", jpyAmount: "303400" });
 });
 
-test("group gain is hidden when any valued account has unknown cost, non-positive cost or a non-JPY currency", () => {
+test("group gain: a mixed JPY and USD group converts each USD gain and cost at its rate and rounds them", () => {
+  // JPY gain 132,400 + USD gain 200.00 x 151.42 = 30,284; JPY cost 1,080,000 + USD cost 1,000 x 151.42 = 151,420.
+  assert.deepEqual(groupGain([
+    { currencyCode: "JPY", value: "1212400", cost: "1080000", rate: null },
+    { currencyCode: "USD", value: "1200", cost: "1000", rate: "151.42" },
+  ]), { currencyCode: "JPY", amount: "162684", percent: "13.21", jpyAmount: "162684" });
+});
+
+test("group gain is hidden when a valued account has no cost, a valued foreign account has no rate, or the cost is zero", () => {
   assert.equal(groupGain([
-    { currencyCode: "JPY", value: "1212400", cost: "1080000" },
-    { currencyCode: "JPY", value: "420000", cost: null },
+    { currencyCode: "JPY", value: "1212400", cost: "1080000", rate: null },
+    { currencyCode: "JPY", value: "420000", cost: null, rate: null },
   ]), null, "unknown cost");
   assert.equal(groupGain([
-    { currencyCode: "JPY", value: "1212400", cost: "1080000" },
-    { currencyCode: "JPY", value: "420000", cost: "0" },
-  ]), null, "non-positive cost");
-  assert.equal(groupGain([
-    { currencyCode: "JPY", value: "1212400", cost: "1080000" },
-    { currencyCode: "USD", value: "12000", cost: "10000" },
-  ]), null, "non-JPY currency");
+    { currencyCode: "JPY", value: "1212400", cost: "1080000", rate: null },
+    { currencyCode: "USD", value: "1200", cost: "1000", rate: null },
+  ]), null, "foreign account with no rate");
+  assert.equal(groupGain([{ currencyCode: "JPY", value: "500000", cost: "0", rate: null }]), null, "zero total cost");
+  assert.equal(groupGain([{ currencyCode: "JPY", value: "500000", cost: "-20000", rate: null }]), null, "negative total cost");
+});
+
+test("group gain: a valued account with a zero cost still counts in both sums", () => {
+  assert.deepEqual(groupGain([
+    { currencyCode: "JPY", value: "500000", cost: "0", rate: null },
+    { currencyCode: "JPY", value: "1212400", cost: "1080000", rate: null },
+  ]), { currencyCode: "JPY", amount: "632400", percent: "58.55", jpyAmount: "632400" });
 });
 
 test("an account with no value is left out of the group, so its unknown cost does not hide the group gain", () => {
   assert.deepEqual(groupGain([
-    { currencyCode: "JPY", value: "1212400", cost: "1080000" },
-    { currencyCode: "JPY", value: null, cost: null },
-  ]), { amount: "132400", percent: "12.25" });
+    { currencyCode: "JPY", value: "1212400", cost: "1080000", rate: null },
+    { currencyCode: "JPY", value: null, cost: null, rate: null },
+  ]), { currencyCode: "JPY", amount: "132400", percent: "12.25", jpyAmount: "132400" });
 });
 
 test("no valued accounts means no group gain", () => {
-  assert.equal(groupGain([{ currencyCode: "JPY", value: null, cost: null }]), null);
+  assert.equal(groupGain([{ currencyCode: "JPY", value: null, cost: null, rate: null }]), null);
   assert.equal(groupGain([]), null);
-});
-
-test("each account's cost reads only its own entries", () => {
-  const gains = accountGainsById(
-    [
-      { accountId: "sbi", currencyCode: "JPY", value: "1212400", ...SBI_INVESTED },
-      { accountId: "brokerage", currencyCode: "JPY", value: "420000", investedSoFar: "400000", investedSoFarOn: "2026-10-01" },
-    ],
-    [
-      ...SBI_ENTRIES.map((entry) => ({ ...entry, accountId: "sbi" })),
-      { ...transfer("9000", "2026-12-10"), accountId: "brokerage" },
-    ],
-    ASOF,
-  );
-  assert.deepEqual(gains.get("sbi"), { cost: "1080000", gain: { amount: "132400", percent: "12.25" }, needsInvestedSoFar: false });
-  assert.deepEqual(gains.get("brokerage"), { cost: "409000", gain: { amount: "11000", percent: "2.68" }, needsInvestedSoFar: false });
 });
