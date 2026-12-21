@@ -9,6 +9,8 @@ import { formatEffectiveBalance, formatOpeningDate } from "@/lib/accounts/presen
 import { formatMoney } from "@/lib/accounts/money";
 import type { TrackedAccount } from "@/lib/accounts/repository";
 import type { InvestmentAccountState } from "@/lib/investments/repository";
+import { groupGain, type AccountGain, type GainAmount } from "@/lib/investments/gain";
+import { DashboardGainLine } from "@/components/investments/gain-text";
 import {
   compareNativeTotals,
   previousMonthStart,
@@ -51,6 +53,8 @@ export type DashboardViewProps = {
   trackedAssets: TrackedAssetsView | null;
   // Investment values (#107): null when the value read failed. Used for the excluded investment accounts only.
   investments: InvestmentAccountState[] | null;
+  // Investment gain (#109) per investment account; null when the cost entries could not be read, so no gain is shown.
+  investmentGains: Map<string, AccountGain> | null;
   // Tracked Assets line for 7D, 30D and 90D (#70); null when the daily history is unavailable.
   trackedLines: TrackedAssetLine[] | null;
   recentTransactions: TransactionRecord[] | null;
@@ -329,7 +333,8 @@ function reasonFor(status: AccountTableRow["status"]): string {
 }
 
 // emptyText is shown in place of a dash when the account has a known state with no amount (an investment with no value).
-function ValueCell({ jpyValue, reason, emptyText }: { jpyValue: string | null; reason: string; emptyText?: string }) {
+// gain (#109) sits under the value, in the same cell, and is hidden with the amounts it sits beside.
+function ValueCell({ jpyValue, reason, emptyText, gain }: { jpyValue: string | null; reason: string; emptyText?: string; gain?: GainAmount | null }) {
   return (
     <span className="block min-w-0 text-right">
       <span className="sr-only">Value in JPY: </span>
@@ -338,6 +343,7 @@ function ValueCell({ jpyValue, reason, emptyText }: { jpyValue: string | null; r
           ? <Amount>{formatMoney(jpyValue, "JPY")}</Amount>
           : emptyText ? <span className="text-[13px] font-normal text-muted">{emptyText}</span> : <Unavailable reason={reason} />}
       </span>
+      {gain && <DashboardGainLine gain={gain} />}
     </span>
   );
 }
@@ -364,7 +370,7 @@ function ShareCell({ sharePercent, reason }: { sharePercent: string | null; reas
 }
 
 // A stale value still counts; the chip says so, and is distinct from a stale exchange rate (footer and Rate details).
-function AccountTableRowItem({ row }: { row: AccountTableRow }) {
+function AccountTableRowItem({ row, gain }: { row: AccountTableRow; gain: GainAmount | null }) {
   const reason = reasonFor(row.status);
   const noValue = row.status === "no-value";
   // The value cell carries the visible "No value yet"; the holdings cell only says there is nothing to show.
@@ -379,13 +385,13 @@ function AccountTableRowItem({ row }: { row: AccountTableRow }) {
         <span className="mt-0.5 block text-[12px] leading-4 text-muted sm:hidden">{holdings}</span>
       </span>
       <HoldingsCell>{holdings}</HoldingsCell>
-      <ValueCell emptyText={noValue ? "No value yet" : undefined} jpyValue={row.jpyValue} reason={reason} />
+      <ValueCell emptyText={noValue ? "No value yet" : undefined} gain={gain} jpyValue={row.jpyValue} reason={reason} />
       <ShareCell sharePercent={row.sharePercent} reason={reason} />
     </li>
   );
 }
 
-function AccountTableGroupItem({ group }: { group: AccountTableGroup }) {
+function AccountTableGroupItem({ group, gains, groupGainAmount }: { group: AccountTableGroup; gains: Map<string, AccountGain> | null; groupGainAmount: GainAmount | null }) {
   const count = `${group.accountCount} ${group.accountCount === 1 ? "account" : "accounts"}`;
   const noValue = group.noValueCount > 0 ? ` · ${group.noValueCount} no value` : "";
   const otherExcluded = group.excludedCount - group.noValueCount;
@@ -403,15 +409,26 @@ function AccountTableGroupItem({ group }: { group: AccountTableGroup }) {
             </svg>
           </span>
           <HoldingsCell>{group.currencies.join(" / ")}</HoldingsCell>
-          <ValueCell jpyValue={group.jpyValue} reason={reason} />
+          <ValueCell gain={groupGainAmount} jpyValue={group.jpyValue} reason={reason} />
           <ShareCell sharePercent={group.sharePercent} reason={reason} />
         </span>
       </summary>
       <ul className="pb-1 pl-3">
-        {group.rows.map((row) => <AccountTableRowItem key={row.id} row={row} />)}
+        {group.rows.map((row) => <AccountTableRowItem gain={gains?.get(row.id)?.gain ?? null} key={row.id} row={row} />)}
       </ul>
     </details>
   );
+}
+
+// The Investments group gain (#109): over the investment accounts that have a value. Null (hidden) when the gains are
+// unavailable or any valued account's cost is unknown, non-positive or not JPY.
+function investmentGroupGain(group: AccountTableGroup, gains: Map<string, AccountGain> | null): GainAmount | null {
+  if (group.kind !== "investment" || gains === null) return null;
+  return groupGain(group.rows.map((row) => ({
+    currencyCode: row.currencyCode,
+    value: row.nativeBalance,
+    cost: gains.get(row.id)?.cost ?? null,
+  })));
 }
 
 // Rate details under the grand row: each rate with its date (stale marked), and currencies left out for a missing rate.
@@ -444,12 +461,14 @@ type ExcludedRow = {
   amount: string | null;
   meta: string;
   noValue: boolean;
+  gain: GainAmount | null;
 };
 
 function excludedRows(
   accounts: TrackedAccount[],
   investments: InvestmentAccountState[] | null,
   timezone: string,
+  gains: Map<string, AccountGain> | null,
 ): ExcludedRow[] {
   const stateById = new Map((investments ?? []).map((state) => [state.accountId, state]));
   return accounts.map((account): ExcludedRow => {
@@ -462,10 +481,11 @@ function excludedRows(
         amount: account.balance,
         meta: `${account.accountKind} · ${account.currencyCode} · as of ${formatRecordingTime(account.asOf, timezone)}`,
         noValue: false,
+        gain: null,
       };
     }
     if (investments === null) {
-      return { id: account.id, name: account.name, currencyCode: account.currencyCode, kind: "investment", amount: null, meta: "investment · value unavailable", noValue: false };
+      return { id: account.id, name: account.name, currencyCode: account.currencyCode, kind: "investment", amount: null, meta: "investment · value unavailable", noValue: false, gain: null };
     }
     const state = stateById.get(account.id);
     const hasValue = state !== undefined && state.hasValue && state.balance !== null;
@@ -479,6 +499,7 @@ function excludedRows(
         ? `investment · ${account.currencyCode} · value ${formatOpeningDate(state.valuedOn)}`
         : `investment · ${account.currencyCode} · no value yet`,
       noValue: !hasValue,
+      gain: hasValue ? gains?.get(account.id)?.gain ?? null : null,
     };
   });
 }
@@ -492,21 +513,23 @@ function ExcludedAccountRows({ rows }: { rows: ExcludedRow[] }) {
           {row.amount === null
             ? <span className="text-[13px] font-normal text-muted">{row.kind === "investment" ? (row.noValue ? "No value yet" : "Value unavailable") : formatEffectiveBalance(null, row.currencyCode)}</span>
             : <Amount>{formatEffectiveBalance(row.amount, row.currencyCode)}</Amount>}
+          {row.gain && <DashboardGainLine gain={row.gain} />}
         </p>
       </li>)}
     </ul>
   );
 }
 
-function AccountsCard({ accounts, timezone, trackedAssets, investments }: {
+function AccountsCard({ accounts, timezone, trackedAssets, investments, investmentGains }: {
   accounts: TrackedAccount[] | null;
   timezone: string;
   trackedAssets: TrackedAssetsView | null;
   investments: InvestmentAccountState[] | null;
+  investmentGains: Map<string, AccountGain> | null;
 }) {
   if (accounts === null || trackedAssets === null) return <section className={CARD}><p className="account-form-message" role="alert">Accounts are unavailable. Check the account balance projection migration.</p></section>;
   const active = accounts.filter((account) => account.status === "active");
-  const excluded = excludedRows(active.filter((account) => !account.includeInAssets), investments, timezone);
+  const excluded = excludedRows(active.filter((account) => !account.includeInAssets), investments, timezone, investmentGains);
   // Bank, Cash and Investments rows come only from the Estimated net worth view, so totals and shares match its card.
   const groups = buildAccountTableGroups(trackedAssets);
   return (
@@ -529,7 +552,7 @@ function AccountsCard({ accounts, timezone, trackedAssets, investments }: {
                 <span className="text-right">Value in JPY</span>
                 <span className="hidden text-right sm:block">Asset share</span>
               </div>
-              {groups.map((group) => <AccountTableGroupItem group={group} key={group.kind} />)}
+              {groups.map((group) => <AccountTableGroupItem gains={investmentGains} group={group} groupGainAmount={investmentGroupGain(group, investmentGains)} key={group.kind} />)}
               <div className="border-t border-border pt-3">
                 <div className={`${ACCOUNT_GRID} py-1`}>
                   <span className="text-[14px] font-medium text-ink">Estimated net worth</span>
@@ -578,6 +601,7 @@ export function DashboardView(props: DashboardViewProps) {
     categoryRows,
     accounts,
     investments,
+    investmentGains,
     trackedAssets,
     trackedLines,
     recentTransactions,
@@ -609,7 +633,7 @@ export function DashboardView(props: DashboardViewProps) {
           <GridCell wide><RecentActivityCard recentFxToday={recentFxToday} recentTransactions={recentTransactions} /></GridCell>
           <GridCell><BudgetProgressCard categoryRows={categoryRows} periodKey={period?.periodKey ?? null} /></GridCell>
 
-          <div className="h-full min-w-0 lg:col-span-12"><AccountsCard accounts={accounts} investments={investments} timezone={timezone} trackedAssets={trackedAssets} /></div>
+          <div className="h-full min-w-0 lg:col-span-12"><AccountsCard accounts={accounts} investmentGains={investmentGains} investments={investments} timezone={timezone} trackedAssets={trackedAssets} /></div>
         </div>
 
         <footer className="flex flex-col gap-2 border-t border-border pt-5 text-[11px] leading-5 text-muted sm:flex-row sm:items-center sm:justify-between">

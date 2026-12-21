@@ -21,6 +21,7 @@ import { buildTrackedAssetLine, TRACKED_ASSET_LINE_WINDOWS } from "@/lib/tracked
 import { loadNetWorthDailyBalances } from "@/lib/tracked-assets/balance-history";
 import { loadTrackedAssetRates } from "@/lib/tracked-assets/rate-refresh";
 import { listInvestmentAccountStates } from "@/lib/investments/repository";
+import { readInvestmentGains } from "@/lib/investments/gain-read";
 
 export const dynamic = "force-dynamic";
 
@@ -48,6 +49,10 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
   }) : []);
   // Investment values (#107, #108): the current value of every investment account, read with the same formula as the line.
   const investmentStatesPromise = listInvestmentAccountStates(owner.id);
+  // Investment gain (#109): each investment account's cost and gain, read with the same as-of instant as its value.
+  const investmentGainsPromise = investmentStatesPromise.then((result) => result.ok
+    ? readInvestmentGains(owner.id, result.value, new Date().toISOString())
+    : null);
   // The Estimated net worth line (#70, #108) reads one owner-scoped daily history for 90 days; 7D and 30D are sliced from it.
   const trackedHistoryPromise = loadNetWorthDailyBalances(today);
   // Reporting periods (#101): the recent list gives the current period and the picker; every bound comes from the database.
@@ -71,13 +76,14 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
       listMonthlyDailyCashFlow(owner.id, selectedPeriod),
       listMonthlyCategorySpending(owner.id, selectedPeriod.periodKey),
     ]);
-  const [periodData, setupResult, historyResult, trackedRates, trackedHistory, investmentResult] = await Promise.all([
+  const [periodData, setupResult, historyResult, trackedRates, trackedHistory, investmentResult, investmentGains] = await Promise.all([
     periodDataPromise,
     setupPromise,
     listTransactions(owner.id, RECENT_ACTIVITY_FILTERS, 1),
     trackedRatesPromise,
     trackedHistoryPromise,
     investmentStatesPromise,
+    investmentGainsPromise,
   ]);
   const totalsResult = periodData?.[0] ?? null;
   const dailyResult = periodData?.[1] ?? null;
@@ -112,6 +118,7 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
   return <DashboardView
     accounts={setupResult.ok ? setupResult.value.accounts : null}
     investments={investmentStates}
+    investmentGains={investmentGains}
     trackedAssets={trackedAssets}
     trackedLines={trackedLines}
     categoryRows={categoryResult !== null && categoryResult.ok ? categoryResult.value : null}
