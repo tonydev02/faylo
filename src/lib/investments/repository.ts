@@ -253,10 +253,13 @@ export async function listInvestmentCostEntries(
       .in("account_id", [...accountIds])
       .eq("transactions.status", "posted")
       .eq("transactions.transaction_kind", "transfer");
-    if (error || !Array.isArray(data) || !data.every(isRawCostEntry)) return { ok: false, kind: "unavailable" };
+    // The client infers the embedded transaction as a list; PostgREST returns one row for this many-to-one join, so the
+    // result is narrowed from unknown by the guard instead.
+    const rows: unknown = data;
+    if (error || !Array.isArray(rows) || !rows.every(isRawCostEntry)) return { ok: false, kind: "unavailable" };
     return {
       ok: true,
-      value: data.map((row) => ({
+      value: rows.map((row) => ({
         accountId: row.account_id,
         amount: row.amount,
         transactionKind: row.transactions.transaction_kind,
