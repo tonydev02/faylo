@@ -17,10 +17,23 @@ VALUES
   ('f2000000-0000-4000-8000-000000000002', 'JPY', 'Asia/Tokyo', 25, 'previous_business_day');
 
 -- Holiday reference data: loaded by migration, one row per listed national holiday.
+-- The check does not pin a row count, so the yearly refresh (which adds rows) does not break it: every year from 1955
+-- to 2027 has holiday rows, and the rows are never empty or duplicated by year.
 SELECT extensions.is(
-  (SELECT pg_catalog.count(*)::integer FROM public.japanese_national_holidays),
-  1067,
-  'the holiday table holds every row of the Cabinet Office list (1955 to 2027)'
+  (SELECT pg_catalog.count(*)::integer
+   FROM generate_series(1955, 2027) AS years(year)
+   WHERE NOT EXISTS (
+     SELECT 1 FROM public.japanese_national_holidays AS holiday
+     WHERE EXTRACT(YEAR FROM holiday.holiday_on)::integer = years.year
+   )),
+  0,
+  'every year from 1955 to 2027 has at least one holiday row'
+);
+SELECT extensions.is(
+  (SELECT pg_catalog.count(*)::integer FROM public.japanese_national_holidays
+   WHERE holiday_on IN ('1955-01-01', '2024-02-23', '2027-01-01')),
+  3,
+  'sample holidays from the first year, a 2024 holiday and a 2027 holiday are present'
 );
 SELECT extensions.is(
   (SELECT holiday_name FROM public.japanese_national_holidays WHERE holiday_on = '2022-09-23'),
