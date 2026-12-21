@@ -9,6 +9,7 @@ import type { TrackedAccount } from "@/lib/accounts/repository";
 import { formatBalanceAsOf, formatEffectiveBalance, formatOpeningDate } from "@/lib/accounts/presentation";
 import { formatMoney, supportedCurrencies } from "@/lib/accounts/money";
 import type { InvestmentAccountState, InvestmentValuation } from "@/lib/investments/repository";
+import { valuationRowKey } from "@/lib/investments/valuation-state.ts";
 import { formatSignedAmount, formatTransactionDate } from "@/lib/transactions/presentation";
 
 type Notice = "created" | "saved" | "archived" | "deleted" | "value-saved" | "value-deleted" | null;
@@ -242,8 +243,8 @@ function InvestmentHistory({ account, valuations, movements, archived }: {
 }) {
   const movementRows = movements?.ok ? movements.value.filter((movement) => movement.status === "posted") : [];
   const items = [
-    // Same-day order: the value sits above the transfer. The key includes the saved values so an edited row remounts closed.
-    ...valuations.map((valuation) => ({ date: valuation.valuedOn, order: 0, key: `value:${valuation.id}:${valuation.valuedOn}:${valuation.valueAmount}`, valuation })),
+    // Same-day order: the value sits above the transfer. The key changes on every save, so an edited row remounts closed.
+    ...valuations.map((valuation) => ({ date: valuation.valuedOn, order: 0, key: valuationRowKey(valuation), valuation })),
     ...movementRows.map((movement) => ({ date: movement.occurredOn, order: 1, key: `movement:${movement.transactionId}:${movement.recordedAt}`, movement })),
   ].sort((left, right) => (right.date === left.date ? left.order - right.order : right.date.localeCompare(left.date)));
 
@@ -350,6 +351,7 @@ function InvestmentInspectorView({ props, account }: { props: Props; account: Tr
               <div><dt>Opening balance</dt><dd>{formatMoney(account.openingBalance, account.currencyCode)}</dd></div>
               <div><dt>Opening date</dt><dd>{formatOpeningDate(account.openingAsOf)}</dd></div>
               <div><dt>Account type</dt><dd>{KIND_LABELS[account.accountKind]}</dd></div>
+              <div><dt>Include in net worth</dt><dd>{account.includeInAssets ? "On" : "Off"}</dd></div>
               {state.investedSoFar !== null && state.investedSoFarOn !== null && (
                 <div><dt>Invested so far</dt><dd>{formatMoney(state.investedSoFar, account.currencyCode)} from {formatOpeningDate(state.investedSoFarOn)}</dd></div>
               )}

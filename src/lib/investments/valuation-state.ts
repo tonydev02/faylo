@@ -41,6 +41,12 @@ export function isValuationStale(valuedOn: string | null, localToday: string): b
   return daysBetweenLocalDates(valuedOn, localToday) > STALE_AFTER_DAYS;
 }
 
+// Key for one row of the valuation history. Every save changes updated_at, even when no value changed, so a row remounts
+// closed after any save, including one with no changes. Keying on the values alone left the edit form open in that case.
+export function valuationRowKey(valuation: { id: string; updatedAt: string }): string {
+  return `value:${valuation.id}:${valuation.updatedAt}`;
+}
+
 // An account with no valuation has no value. Contributions and the opening snapshot never provide one.
 export function investmentValueState(input: InvestmentValueInput, localToday: string): InvestmentValueState {
   const hasValue = input.valuedOn !== null && input.balance !== null;
