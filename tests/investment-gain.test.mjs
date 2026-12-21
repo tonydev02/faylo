@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { accountGain, groupGain } from "../src/lib/investments/gain.ts";
+import { accountGain, accountGainsForAccounts, groupGain } from "../src/lib/investments/gain.ts";
 
 // Issue #109: account and group gain. The cost arrives from the database (invested so far plus posted transfers after its
 // date, up to the as-of instant), as exact decimal text. Gain = value minus cost in the account currency; the percentage is
@@ -145,4 +145,46 @@ test("an account with no value is left out of the group, so its unknown cost doe
 test("no valued accounts means no group gain", () => {
   assert.equal(groupGain([{ currencyCode: "JPY", value: null, cost: null, rate: null }]), null);
   assert.equal(groupGain([]), null);
+});
+
+// Issue #109 review (M1): one rate read per Dashboard render. The gains take the rates they are given and fetch nothing, so
+// the value, net worth and gain of a render all use the same rate. accountGainsForAccounts is synchronous: it has no seam
+// through which a rate could be loaded.
+const usdState = (accountId, balance = "1200") => ({ accountId, currencyCode: "USD", hasValue: true, balance });
+
+test("M1: the gain's JPY reference uses the rate it is given, not another rate for the same currency", () => {
+  const gains = accountGainsForAccounts([usdState("a1")], new Map([["a1", "1000"]]), [{ currencyCode: "USD", rate: "151.42" }]);
+  assert.equal(gains.get("a1").rate, "151.42");
+  assert.equal(gains.get("a1").gain.jpyAmount, "30284");
+  const other = accountGainsForAccounts([usdState("a1")], new Map([["a1", "1000"]]), [{ currencyCode: "USD", rate: "150.00" }]);
+  assert.equal(other.get("a1").gain.jpyAmount, "30000");
+});
+
+test("M1: a foreign account with no rate in the given list shows its native gain and no JPY reference", () => {
+  const gains = accountGainsForAccounts([usdState("a1")], new Map([["a1", "1000"]]), []);
+  assert.equal(gains.get("a1").rate, null);
+  assert.deepEqual(gains.get("a1").gain, { currencyCode: "USD", amount: "200.00", percent: "20.00", jpyAmount: null });
+});
+
+test("M1: a JPY account ignores the given rates", () => {
+  const gains = accountGainsForAccounts(
+    [{ accountId: "j1", currencyCode: "JPY", hasValue: true, balance: "1212400" }],
+    new Map([["j1", "1080000"]]),
+    [{ currencyCode: "JPY", rate: "9" }],
+  );
+  assert.equal(gains.get("j1").gain.jpyAmount, "132400");
+});
+
+test("M1: an account with no cost row makes the whole set unavailable, so no partial gains are shown", () => {
+  assert.equal(accountGainsForAccounts([usdState("a1"), usdState("a2")], new Map([["a1", "1000"]]), [{ currencyCode: "USD", rate: "150" }]), null);
+});
+
+test("M1: an account with no value has no gain, and its cost still has to be present", () => {
+  const gains = accountGainsForAccounts(
+    [{ accountId: "a1", currencyCode: "USD", hasValue: false, balance: null }],
+    new Map([["a1", null]]),
+    [],
+  );
+  assert.equal(gains.get("a1").gain, null);
+  assert.equal(gains.get("a1").needsInvestedSoFar, false);
 });

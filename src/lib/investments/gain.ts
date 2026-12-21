@@ -113,3 +113,31 @@ export function groupGain(members: readonly AccountGainInput[]): GainAmount | nu
   const amount = gainSum.toString();
   return { currencyCode: "JPY", amount, percent: percentFor(gainSum, costSum), jpyAmount: amount };
 }
+
+// The gain of each investment account (#109), keyed by account id. Pure: the costs and the rates come in as arguments, so a
+// render's value, net worth and gain all use the one rate read it was given (#109 review M1). Null when an account has no
+// cost row, so callers show no gain rather than a partial one.
+export type GainAccountState = {
+  accountId: string;
+  currencyCode: string;
+  hasValue: boolean;
+  balance: string | null;
+};
+
+export function accountGainsForAccounts(
+  states: readonly GainAccountState[],
+  costs: ReadonlyMap<string, string | null>,
+  rates: readonly { currencyCode: string; rate: string }[],
+): Map<string, AccountGain> | null {
+  const gains = new Map<string, AccountGain>();
+  for (const state of states) {
+    if (!costs.has(state.accountId)) return null;
+    gains.set(state.accountId, accountGain({
+      currencyCode: state.currencyCode,
+      value: state.hasValue ? state.balance : null,
+      cost: costs.get(state.accountId) ?? null,
+      rate: rates.find((rate) => rate.currencyCode === state.currencyCode)?.rate ?? null,
+    }));
+  }
+  return gains;
+}
