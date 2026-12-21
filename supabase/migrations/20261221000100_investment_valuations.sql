@@ -221,8 +221,16 @@ BEGIN
   END IF;
   v_value := p_value::numeric;
 
+  -- An invested-so-far date that matched this valuation's old date follows it when the date changes.
+  IF v_account.invested_so_far_on = v_valuation.valued_on AND p_valued_on <> v_valuation.valued_on THEN
+    UPDATE public.accounts
+    SET invested_so_far_on = p_valued_on
+    WHERE user_id = v_user_id AND id = v_account.id;
+  END IF;
+
+  -- A missing note keeps the stored note; the owner clears it by editing it to a note of its own.
   UPDATE public.investment_valuations
-  SET valued_on = p_valued_on, value_amount = v_value, note = p_note
+  SET valued_on = p_valued_on, value_amount = v_value, note = COALESCE(p_note, note)
   WHERE user_id = v_user_id AND id = p_valuation_id;
   RETURN p_valuation_id;
 END;

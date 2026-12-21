@@ -17,7 +17,11 @@ VALUES
   ('f1071000-0000-4000-8000-000000000002', 'f1070000-0000-4000-8000-000000000001', 'Valuation bank', 'bank', 'JPY', 1000000, '2026-11-01', true, 'active'),
   ('f1071000-0000-4000-8000-000000000003', 'f1070000-0000-4000-8000-000000000001', 'Valuation brokerage', 'investment', 'JPY', 0, '2026-11-01', true, 'active'),
   ('f1071000-0000-4000-8000-000000000004', 'f1070000-0000-4000-8000-000000000001', 'Valuation archived', 'investment', 'JPY', 0, '2026-11-01', true, 'archived'),
-  ('f1071000-0000-4000-8000-000000000005', 'f1070000-0000-4000-8000-000000000002', 'Other owner investment', 'investment', 'JPY', 0, '2026-11-01', true, 'active');
+  ('f1071000-0000-4000-8000-000000000005', 'f1070000-0000-4000-8000-000000000002', 'Other owner investment', 'investment', 'JPY', 0, '2026-11-01', true, 'active'),
+  ('f1071000-0000-4000-8000-000000000006', 'f1070000-0000-4000-8000-000000000001', 'Valuation withdrawal', 'investment', 'JPY', 0, '2026-11-01', true, 'active'),
+  ('f1071000-0000-4000-8000-000000000007', 'f1070000-0000-4000-8000-000000000001', 'Valuation Los Angeles', 'investment', 'JPY', 0, '2026-11-01', true, 'active'),
+  ('f1071000-0000-4000-8000-000000000008', 'f1070000-0000-4000-8000-000000000001', 'Valuation invested same day', 'investment', 'JPY', 0, '2026-11-01', true, 'active'),
+  ('f1071000-0000-4000-8000-000000000009', 'f1070000-0000-4000-8000-000000000001', 'Valuation invested other day', 'investment', 'JPY', 0, '2026-11-01', true, 'active');
 
 -- Table and function shape: owner-scoped RLS, no direct writes, authenticated-only RPCs.
 SELECT extensions.ok(
@@ -188,6 +192,116 @@ SELECT extensions.throws_ok(
   '23514', NULL,
   'a negative invested-so-far amount is refused'
 );
+
+-- Owner-side behaviour added in review: a voided transfer and a withdrawal, the note on edit, the invested-so-far date
+-- when the first valuation moves, and an owner whose timezone puts the local date away from the UTC date.
+SELECT public.record_investment_valuation('f1071000-0000-4000-8000-000000000006', '2026-12-10', '500000');
+SELECT public.post_transaction(
+  'f1072000-0000-4000-8000-000000000005', 'transfer', '2026-12-12', NULL, NULL, NULL, NULL,
+  pg_catalog.jsonb_build_array(
+    pg_catalog.jsonb_build_object('account_id', 'f1071000-0000-4000-8000-000000000002', 'amount', '-20000', 'currency_code', 'JPY'),
+    pg_catalog.jsonb_build_object('account_id', 'f1071000-0000-4000-8000-000000000006', 'amount', '20000', 'currency_code', 'JPY')
+  ), 'manual', 'Transfer in before the voided one'
+);
+SELECT public.post_transaction(
+  'f1072000-0000-4000-8000-000000000006', 'transfer', '2026-12-13', NULL, NULL, NULL, NULL,
+  pg_catalog.jsonb_build_array(
+    pg_catalog.jsonb_build_object('account_id', 'f1071000-0000-4000-8000-000000000002', 'amount', '-7000', 'currency_code', 'JPY'),
+    pg_catalog.jsonb_build_object('account_id', 'f1071000-0000-4000-8000-000000000006', 'amount', '7000', 'currency_code', 'JPY')
+  ), 'manual', 'Transfer later voided'
+);
+SELECT public.void_transaction(
+  (SELECT id FROM public.transactions WHERE idempotency_key = 'f1072000-0000-4000-8000-000000000006'),
+  'Synthetic voided investment transfer'
+);
+SELECT public.post_transaction(
+  'f1072000-0000-4000-8000-000000000007', 'transfer', '2026-12-14', NULL, NULL, NULL, NULL,
+  pg_catalog.jsonb_build_array(
+    pg_catalog.jsonb_build_object('account_id', 'f1071000-0000-4000-8000-000000000006', 'amount', '-5000', 'currency_code', 'JPY'),
+    pg_catalog.jsonb_build_object('account_id', 'f1071000-0000-4000-8000-000000000002', 'amount', '5000', 'currency_code', 'JPY')
+  ), 'manual', 'Withdrawal from the investment account'
+);
+SELECT extensions.is(
+  (SELECT balance || '|' || transfers_since FROM public.investment_account_values('2026-12-20 12:00+09') WHERE account_id = 'f1071000-0000-4000-8000-000000000006'),
+  '515000|15000',
+  'a voided transfer is left out and a withdrawal reduces the value, after the valuation date'
+);
+
+-- Note: an edit without a note keeps the stored note; an edit with a note replaces it.
+SELECT public.record_investment_valuation('f1071000-0000-4000-8000-000000000008', '2026-12-02', '300000', '250000', NULL, 'Broker statement');
+SELECT extensions.is(
+  (SELECT invested_so_far_on::text FROM public.accounts WHERE id = 'f1071000-0000-4000-8000-000000000008'),
+  '2026-12-02',
+  'the invested-so-far date defaults to the first valuation date'
+);
+SELECT public.update_investment_valuation(
+  (SELECT id FROM public.investment_valuations WHERE account_id = 'f1071000-0000-4000-8000-000000000008'),
+  '2026-12-03', '310000', NULL
+);
+SELECT extensions.is(
+  (SELECT note || '|' || value_amount FROM public.investment_valuations WHERE account_id = 'f1071000-0000-4000-8000-000000000008'),
+  'Broker statement|310000',
+  'editing a value without a note keeps the stored note'
+);
+SELECT public.update_investment_valuation(
+  (SELECT id FROM public.investment_valuations WHERE account_id = 'f1071000-0000-4000-8000-000000000008'),
+  '2026-12-03', '310000', 'Corrected note'
+);
+SELECT extensions.is(
+  (SELECT note FROM public.investment_valuations WHERE account_id = 'f1071000-0000-4000-8000-000000000008'),
+  'Corrected note',
+  'editing a value with a note replaces the stored note'
+);
+
+-- Invested so far follows the first valuation when it has the same date, and stays put when the dates differ.
+SELECT public.update_investment_valuation(
+  (SELECT id FROM public.investment_valuations WHERE account_id = 'f1071000-0000-4000-8000-000000000008'),
+  '2026-12-04', '310000', 'Corrected note'
+);
+SELECT extensions.is(
+  (SELECT invested_so_far_on::text FROM public.accounts WHERE id = 'f1071000-0000-4000-8000-000000000008'),
+  '2026-12-04',
+  'editing the first valuation date moves an invested-so-far date that matched it'
+);
+SELECT public.record_investment_valuation('f1071000-0000-4000-8000-000000000009', '2026-12-02', '300000', '250000', '2026-11-20');
+SELECT public.update_investment_valuation(
+  (SELECT id FROM public.investment_valuations WHERE account_id = 'f1071000-0000-4000-8000-000000000009'),
+  '2026-12-04', '300000', NULL
+);
+SELECT extensions.is(
+  (SELECT invested_so_far_on::text FROM public.accounts WHERE id = 'f1071000-0000-4000-8000-000000000009'),
+  '2026-11-20',
+  'editing the first valuation date leaves an invested-so-far date that differs from it'
+);
+
+-- An owner in Los Angeles: the valuation and entry local dates are used, not the UTC dates.
+UPDATE public.user_preferences SET timezone = 'America/Los_Angeles' WHERE user_id = auth.uid();
+SELECT public.record_investment_valuation('f1071000-0000-4000-8000-000000000007', '2026-12-15', '100000');
+SELECT public.post_transaction(
+  'f1072000-0000-4000-8000-000000000008', 'transfer', '2026-12-15', NULL, NULL, NULL, NULL,
+  pg_catalog.jsonb_build_array(
+    pg_catalog.jsonb_build_object('account_id', 'f1071000-0000-4000-8000-000000000002', 'amount', '-3000', 'currency_code', 'JPY'),
+    pg_catalog.jsonb_build_object('account_id', 'f1071000-0000-4000-8000-000000000007', 'amount', '3000', 'currency_code', 'JPY')
+  ), 'manual', 'Entry on the valuation day in Los Angeles', NULL, NULL, '2026-12-16 06:00+00'
+);
+SELECT public.post_transaction(
+  'f1072000-0000-4000-8000-000000000009', 'transfer', '2026-12-16', NULL, NULL, NULL, NULL,
+  pg_catalog.jsonb_build_array(
+    pg_catalog.jsonb_build_object('account_id', 'f1071000-0000-4000-8000-000000000002', 'amount', '-4000', 'currency_code', 'JPY'),
+    pg_catalog.jsonb_build_object('account_id', 'f1071000-0000-4000-8000-000000000007', 'amount', '4000', 'currency_code', 'JPY')
+  ), 'manual', 'Entry on the next day in Los Angeles', NULL, NULL, '2026-12-16 10:00+00'
+);
+SELECT extensions.is(
+  (SELECT local_today::text FROM public.investment_account_values('2026-12-16 12:00+00') WHERE account_id = 'f1071000-0000-4000-8000-000000000007'),
+  (SELECT (pg_catalog.statement_timestamp() AT TIME ZONE 'America/Los_Angeles')::date::text),
+  'the owner local date is read in the owner timezone, not UTC'
+);
+SELECT extensions.is(
+  (SELECT balance || '|' || transfers_since FROM public.investment_account_values('2026-12-16 12:00+00') WHERE account_id = 'f1071000-0000-4000-8000-000000000007'),
+  '104000|4000',
+  'an entry on the valuation local date is not counted, even when its UTC date is later'
+);
+UPDATE public.user_preferences SET timezone = 'Asia/Tokyo' WHERE user_id = auth.uid();
 
 -- Owner isolation and refusal for the other owner (authenticated but not the allowlisted owner).
 RESET ROLE;
