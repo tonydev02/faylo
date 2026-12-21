@@ -11,7 +11,8 @@ import { CLOSED_NOTES, reduceNotes } from "@/lib/dashboard/net-worth-notes";
 const NET_WORTH_NOTE = "Excludes unpaid card balances.";
 const HOVER_GRACE_MS = 150;
 
-export function NetWorthNotes() {
+// `notes` are the per-account lines after the caveat: stale values and investment accounts with no value yet (#108).
+export function NetWorthNotes({ notes }: { notes: readonly string[] }) {
   const [state, dispatch] = useReducer(reduceNotes, CLOSED_NOTES);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -86,7 +87,10 @@ export function NetWorthNotes() {
         onPointerLeave={onPointerLeave}
         ref={boxRef}
       >
-        {NET_WORTH_NOTE}
+        <ul className="grid gap-1.5">
+          <li>{NET_WORTH_NOTE}</li>
+          {notes.map((note) => <li key={note}>{note}</li>)}
+        </ul>
       </div>
     </>
   );

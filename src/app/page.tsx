@@ -15,10 +15,12 @@ import { requireOwner } from "@/lib/auth/server";
 import { dateInTimezone } from "@/lib/transactions/presentation";
 import { getUserTimezone, listTransactionSetup, listTransactions, type TransactionFilters } from "@/lib/transactions/repository";
 import { tokyoDateToday } from "@/lib/transactions/fx-types";
-import { convertTrackedAssets, isTrackedAssetAccount } from "@/lib/tracked-assets/conversion.ts";
+import { convertTrackedAssets, isNetWorthAccount } from "@/lib/tracked-assets/conversion.ts";
+import { buildNetWorthAccounts } from "@/lib/tracked-assets/net-worth-accounts.ts";
 import { buildTrackedAssetLine, TRACKED_ASSET_LINE_WINDOWS } from "@/lib/tracked-assets/balance-line.ts";
-import { loadTrackedAssetDailyBalances } from "@/lib/tracked-assets/balance-history";
+import { loadNetWorthDailyBalances } from "@/lib/tracked-assets/balance-history";
 import { loadTrackedAssetRates } from "@/lib/tracked-assets/rate-refresh";
+import { listInvestmentAccountStates } from "@/lib/investments/repository";
 
 export const dynamic = "force-dynamic";
 
@@ -34,18 +36,20 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
   const cookieStore = await cookies();
   const amountsHidden = amountsHiddenFromCookie(cookieStore.get(AMOUNT_VISIBILITY_COOKIE)?.value);
   const today = dateInTimezone(new Date(), timezone);
-  // Tracked Assets (#68) converts only included bank and cash balances, so only their currencies need a rate.
+  // Estimated net worth (#68) converts only the included accounts' amounts, so only their currencies need a rate.
   // The rate refresh waits only for the account setup it depends on and runs alongside the other queries.
   const setupPromise = listTransactionSetup(owner.id);
   const trackedRatesPromise = setupPromise.then((setup) => setup.ok ? loadTrackedAssetRates({
     currencyCodes: setup.value.accounts
-      .filter(isTrackedAssetAccount)
+      .filter(isNetWorthAccount)
       .map((account) => account.currencyCode),
     today,
     timezone,
   }) : []);
-  // The Tracked Assets line (#70) reads one owner-scoped daily history for 90 days; 7D and 30D are sliced from it.
-  const trackedHistoryPromise = loadTrackedAssetDailyBalances(today);
+  // Investment values (#107, #108): the current value of every investment account, read with the same formula as the line.
+  const investmentStatesPromise = listInvestmentAccountStates(owner.id);
+  // The Estimated net worth line (#70, #108) reads one owner-scoped daily history for 90 days; 7D and 30D are sliced from it.
+  const trackedHistoryPromise = loadNetWorthDailyBalances(today);
   // Reporting periods (#101): the recent list gives the current period and the picker; every bound comes from the database.
   const periodsResult = await listReportingPeriods(owner.id, 12);
   const periods = periodsResult.ok ? periodsResult.value : [];
@@ -67,19 +71,27 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
       listMonthlyDailyCashFlow(owner.id, selectedPeriod),
       listMonthlyCategorySpending(owner.id, selectedPeriod.periodKey),
     ]);
-  const [periodData, setupResult, historyResult, trackedRates, trackedHistory] = await Promise.all([
+  const [periodData, setupResult, historyResult, trackedRates, trackedHistory, investmentResult] = await Promise.all([
     periodDataPromise,
     setupPromise,
     listTransactions(owner.id, RECENT_ACTIVITY_FILTERS, 1),
     trackedRatesPromise,
     trackedHistoryPromise,
+    investmentStatesPromise,
   ]);
   const totalsResult = periodData?.[0] ?? null;
   const dailyResult = periodData?.[1] ?? null;
   const categoryResult = periodData?.[2] ?? null;
 
-  const trackedAccounts = setupResult.ok ? setupResult.value.accounts : null;
-  const trackedAssets = trackedAccounts === null ? null : convertTrackedAssets({ accounts: trackedAccounts, rates: trackedRates, today });
+  const investmentStates = investmentResult.ok ? investmentResult.value : null;
+  // A failed investment read is passed on, not skipped: the total is then unavailable instead of leaving investments out.
+  const netWorth = setupResult.ok ? buildNetWorthAccounts(setupResult.value.accounts, investmentStates) : null;
+  const trackedAssets = netWorth === null ? null : convertTrackedAssets({
+    accounts: netWorth.accounts,
+    rates: trackedRates,
+    today,
+    investmentsUnavailable: netWorth.investmentsUnavailable,
+  });
   // Accounts the card total leaves out are left out of the line too, so the line's last day agrees with the total.
   const trackedExcludedIds = trackedAssets === null ? [] : trackedAssets.accounts.filter((account) => account.status !== "converted").map((account) => account.id);
   const trackedLines = trackedHistory === null ? null : TRACKED_ASSET_LINE_WINDOWS.map((days) => buildTrackedAssetLine({
@@ -99,6 +111,7 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
   // Period selection scopes monthly reports; this setup lookup returns the latest account projections.
   return <DashboardView
     accounts={setupResult.ok ? setupResult.value.accounts : null}
+    investments={investmentStates}
     trackedAssets={trackedAssets}
     trackedLines={trackedLines}
     categoryRows={categoryResult !== null && categoryResult.ok ? categoryResult.value : null}
