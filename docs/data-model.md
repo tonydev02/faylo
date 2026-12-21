@@ -33,7 +33,7 @@
 - `opening_balance_minor` (or exact decimal in native units)
 - `opening_as_of` date (the baseline from which transactions are tracked; no time-of-day)
 - `include_in_assets` boolean default true (the **Include in net worth** setting)
-- Investment accounts only (built, #107): nullable `invested_so_far` (exact decimal) and `invested_so_far_on`; optional, set with the first valuation, or later from the account settings that the gain link opens (#109). Blank means no gain is shown.
+- Investment accounts only (built, #107): nullable `invested_so_far` (exact decimal) and `invested_so_far_on`; optional, set with the first valuation, or later with **Add invested so far** (the gain link under a value) or **Change invested so far** (account settings), both opening the invested-so-far form on the account inspector (#109). Blank means no gain is shown.
 - `status`: `active` | `archived`
 - `created_at`, `updated_at`
 
@@ -155,12 +155,15 @@ An investment valuation is an **absolute total**; it is not income, expense, or 
 
 ### Investment valuations and gold
 
-Investment valuations are built (#107) and counted in the Estimated net worth total and line (#108). Gold is planned (#110, #111), and its rules below are the plan. Values are owner-entered only; there are no live prices. Gain and loss (#109) is planned.
+Investment valuations are built (#107) and counted in the Estimated net worth total and line (#108). Investment gain and loss are built (#109). Gold is planned (#110, #111), and its rules below are the plan. Values are owner-entered only; there are no live prices.
 
-**Investment accounts** (built, #107, #108). Each investment account keeps a valuation history (`investment_valuations`, above). Optional invested-so-far (`invested_so_far_minor`, `invested_so_far_on`) sets the cost base.
+**Investment accounts** (built, #107, #108, #109). Each investment account keeps a valuation history (`investment_valuations`, above). Optional invested-so-far (`invested_so_far`, `invested_so_far_on`) sets the cost base.
 
-- Cost = invested so far + transfers in − transfers out dated after the invested-so-far date. Transfers dated on that date are already in the invested-so-far amount and are not counted again. With no invested-so-far amount, cost is unknown and no gain is shown.
-- Example (#109 sample): cost ¥1,080,000 and value ¥1,212,400 give gain +¥132,400 (+12.25%); a value of ¥1,037,400 gives −¥42,600 (−3.94%).
+- Cost = invested so far + posted transfers in − posted transfers out dated after the invested-so-far date and at or before the as-of instant of the read. Transfers dated on that date are already in the invested-so-far amount and are not counted again. Voided transactions and non-transfer entries never count. With no invested-so-far amount, cost is unknown and no gain is shown. The cost is computed in SQL (`investment_account_costs`, next to the value formula) at the same as-of instant as the value it sits beside.
+- Gain = current value − cost, in the account's currency. The percentage is the native gain over the native cost, truncated (the shared percentage rule). A zero or negative cost shows no gain and no percentage, and the inspector says why.
+- A foreign-currency account shows its native gain and percentage, then a yen reference: the native gain times the account's current rate, rounded to whole yen, the same rate and rounding Estimated net worth uses for its value (#108). The rate is today's, so FX moves on the cost are not separated out. With no rate, only the native gain shows.
+- The Investments group gain sums each valued account's rounded yen gain and rounded yen cost; its percentage is the summed gain over the summed cost. It is hidden when a valued account has no cost or no rate, or when the summed cost is zero or less. An account with no value is left out.
+- Example (#109 sample): cost ¥1,080,000 and value ¥1,212,400 give gain +¥132,400 (+12.25%); a value of ¥1,037,400 gives −¥42,600 (−3.94%). Foreign example: $1,200 value on a $1,000 cost at 151.42 gives +$200.00 · +20.00% · ≈ +¥30,284.
 
 **Gold accounts.** Account type `gold`, JPY only, one purity per account, grams only. `gold_entries` rows have one of four kinds:
 
@@ -263,7 +266,7 @@ Posting from a draft must be atomic and idempotent; a repeated confirmation cann
 - Manual override explanation, effective date, rate, revision, request idempotency, and prior audit history are preserved; concurrent automatic resolution cannot overwrite a manual revision.
 - Estimated net worth (R1.2, #61, as Tracked Assets): a currency with no rate at all is excluded with the exclusion stated, never zero; a rate more than seven calendar days old is still used and marked stale (unlike transaction snapshots, which reject it); an account is left out before its opening date.
 - Planned (#11): selling more gold than is held is refused; a transfer into or out of a gold account never changes its value; an account with no valuation or price is left out of the total and line.
-- An investment valuation supersedes the earlier one from its date (#107, #108); transfers after the invested-so-far date change cost once (cost is #109, planned).
+- An investment valuation supersedes the earlier one from its date (#107, #108); transfers after the invested-so-far date change cost once (#109).
 
 ## 7. Future-compatible changes, without implementing them now
 
