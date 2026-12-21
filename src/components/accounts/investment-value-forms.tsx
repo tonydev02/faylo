@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { type RefObject, useActionState, useLayoutEffect, useRef, useState } from "react";
 import {
   deleteInvestmentValueAction,
@@ -321,9 +322,12 @@ export function InvestedSoFarForm({
         </div>
       </div>
 
-      <button className={SUBMIT_CLASS} disabled={pending} type="submit">
-        {pending ? "Saving…" : "Save invested so far"}
-      </button>
+      <div className="flex flex-wrap items-center gap-3">
+        <button className={SUBMIT_CLASS} disabled={pending} type="submit">
+          {pending ? "Saving…" : "Save invested so far"}
+        </button>
+        <Link className={ICON_BUTTON_CLASS} data-confirm-discard="true" href={`/accounts?selected=${accountId}`} scroll={false}>Cancel</Link>
+      </div>
     </form>
   );
 }

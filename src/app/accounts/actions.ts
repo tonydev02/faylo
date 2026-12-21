@@ -20,6 +20,7 @@ import {
 import {
   validateInvestedSoFarInput,
   validateInvestmentValueInput,
+  type InvestmentValueErrors,
   type InvestmentValueFormState,
 } from "@/lib/investments/validation";
 
@@ -244,6 +245,26 @@ export async function deleteInvestmentValueAction(
   redirect(`/accounts?selected=${accountId}&notice=value-deleted${listScrollQuery(formData)}`);
 }
 
+// Says which field is wrong, for the field errors of the invested-so-far form (#109).
+function investedSoFarInputMessage(errors: InvestmentValueErrors): string {
+  if (errors.investedSoFar && errors.investedSoFarOn) return "Review the amount invested so far and its date.";
+  if (errors.investedSoFarOn) return "Review the invested-on date: enter a real date, not after today.";
+  return "Review the amount invested so far: digits only, for example 1000000.";
+}
+
+// Maps a failed invested-so-far save to a sentence about the amount or the date. The database message decides which.
+function investedSoFarFailureMessage(result: { kind: string; message?: string }): string {
+  if (result.kind === "not-found") return "This account is no longer available.";
+  if (result.kind === "rejected" && /date/.test(result.message ?? "")) {
+    return "The invested-so-far date must be a real date, not after today.";
+  }
+  if (result.kind === "rejected" && /amount|precision/.test(result.message ?? "")) {
+    return "The amount invested so far must be zero or more, using the currency's precision (whole yen for JPY).";
+  }
+  if (result.kind === "rejected") return "Invested so far could not be saved. Check the account and try again.";
+  return "Invested so far could not be saved. Try again.";
+}
+
 // Invested so far (#109): set or corrected after the first valuation. The same owner and active-investment checks apply.
 export async function saveInvestedSoFarAction(
   _previousState: InvestmentValueFormState,
@@ -260,10 +281,10 @@ export async function saveInvestedSoFarAction(
     { investedSoFar: stringField(formData, "investedSoFar"), investedSoFarOn: stringField(formData, "investedSoFarOn") },
     account.account.localToday,
   );
-  if (!validation.ok) return { message: "Review the highlighted amount.", errors: validation.errors };
+  if (!validation.ok) return { message: investedSoFarInputMessage(validation.errors), errors: validation.errors };
 
   const result = await setInvestedSoFar(owner.id, accountId, validation.value);
-  if (!result.ok) return { message: valuationFailureMessage(result) };
+  if (!result.ok) return { message: investedSoFarFailureMessage(result) };
 
   revalidatePath("/");
   revalidatePath("/accounts");
