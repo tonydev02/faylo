@@ -58,7 +58,8 @@ export function NetWorthNotes() {
         </svg>
       </button>
       {/* The outer box carries the top padding that bridges the button and the box, so the pointer can move between them. */}
-      <span className="absolute right-0 top-full z-10 block w-[min(17.5rem,calc(100vw-2rem))] pt-2" hidden={!open} id={boxId}>
+      {/* The title comes first in its row, so the button sits near the card's left edge at every width: the box opens to its right. */}
+      <span className="absolute left-0 top-full z-10 block w-[min(17.5rem,calc(100vw-3.5rem))] pt-2" hidden={!open} id={boxId}>
         <span className="block rounded-[10px] border border-border bg-surface px-3.5 py-3 text-[12px] leading-5 text-ink">{NET_WORTH_NOTE}</span>
       </span>
     </span>
