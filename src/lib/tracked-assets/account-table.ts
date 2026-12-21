@@ -1,26 +1,31 @@
 import { percentOf } from "../percent.ts";
 import type { TrackedAssetAccountStatus, TrackedAssetsView } from "./conversion.ts";
 
-// Bank and Cash groups for the Dashboard Accounts table (R1.2, #69). Every number is read from the Tracked Assets view
-// (#68) or derived with percentOf, so the table cannot drift from the Tracked assets card.
+// Bank, Cash and Investments groups for the Dashboard Accounts table (R1.2, #69; Investments #108). Every number is read
+// from the net worth view (#68) or derived with percentOf, so the table cannot drift from the Estimated net worth card.
 
 export type AccountTableRow = {
   id: string;
   name: string;
-  kind: "bank" | "cash";
+  kind: "bank" | "cash" | "investment";
   currencyCode: string;
+  // For an investment, its current value; null when it has none.
   nativeBalance: string | null;
   // Whole-yen value and share of the converted total; null when the account is not converted.
   jpyValue: string | null;
   sharePercent: string | null;
   status: TrackedAssetAccountStatus;
+  valuedOn: string | null;
+  stale: boolean;
 };
 
 export type AccountTableGroup = {
-  kind: "bank" | "cash";
+  kind: "bank" | "cash" | "investment";
   accountCount: number;
   // Members left out of the group value because no rate or balance is available.
   excludedCount: number;
+  // Investment accounts with no typed value yet (a subset of excludedCount).
+  noValueCount: number;
   // Distinct currencies held by the group's accounts, sorted.
   currencies: string[];
   // Sum of the converted members, as #68 computes it; null only when no member converted.
@@ -55,6 +60,8 @@ export function buildAccountTableGroups(view: TrackedAssetsView): AccountTableGr
           jpyValue: account.jpyValue,
           sharePercent: account.sharePercent,
           status: account.status,
+          valuedOn: account.valuedOn,
+          stale: account.stale,
         }))
         .sort(compareRows);
       const jpyValue = group.jpyValue;
@@ -62,6 +69,7 @@ export function buildAccountTableGroups(view: TrackedAssetsView): AccountTableGr
         kind: group.kind,
         accountCount: group.accountCount,
         excludedCount: group.accountCount - group.convertedCount,
+        noValueCount: view.accounts.filter((account) => account.kind === group.kind && account.status === "no-value").length,
         currencies: [...new Set(rows.map((row) => row.currencyCode))].sort(),
         jpyValue,
         sharePercent: jpyValue !== null && total !== null ? percentOf(BigInt(jpyValue), BigInt(total)) : null,

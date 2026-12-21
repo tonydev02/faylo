@@ -111,19 +111,20 @@ test("a rate exactly seven days old is fresh, eight days old is stale but still 
   assert.equal(view.isPartial, false);
 });
 
-test("investment accounts, archived accounts and accounts not marked for inclusion stay out of the total", () => {
+test("archived accounts and accounts not marked for inclusion stay out of the total; an investment without a value is listed but left out (#108)", () => {
   const view = convertTrackedAssets({
     today: TODAY,
     rates: RATES,
     accounts: [
       bank({ id: "in", balance: "1000" }),
-      bank({ id: "inv", accountKind: "investment", balance: "999999" }),
+      bank({ id: "inv", accountKind: "investment", balance: null }),
       bank({ id: "old", status: "archived", balance: "999999" }),
       bank({ id: "excl", includeInAssets: false, balance: "999999" }),
     ],
   });
   assert.equal(view.total.jpyValue, "1000");
-  assert.deepEqual(view.accounts.map((account) => account.id), ["in"]);
+  assert.deepEqual(view.accounts.map((account) => account.id), ["in", "inv"]);
+  assert.equal(view.accounts.find((account) => account.id === "inv").status, "no-value");
 });
 
 test("a missing balance is excluded with a count rather than shown as zero", () => {

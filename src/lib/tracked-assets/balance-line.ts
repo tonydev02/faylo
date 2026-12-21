@@ -3,17 +3,20 @@ import { percentOf } from "../percent.ts";
 import type { TrackedAssetRateInput } from "./conversion.ts";
 import { CALENDAR_DATE_PATTERN, CURRENCY_CODE_PATTERN } from "../validation-patterns.ts";
 
-// Tracked Assets line (R1.2, #70). Daily balances come from the owner-scoped RPC tracked_asset_daily_balances, one row
-// per included account per owner-local day on or after its opening date, carrying the opening balance too. Every day
+// Estimated net worth line (R1.2, #70; investments #108). Daily balances come from two owner-scoped RPCs:
+// tracked_asset_daily_balances (bank and cash, one row per account per day from its opening date) and
+// investment_account_daily_balances (one row per valued investment account per day from its first valuation). Every day
 // is converted at today's rate per currency and each account is rounded to whole yen, the same rule as the total in
 // conversion.ts, so the last point equals the card total. Pure: no I/O.
 
 export type DailyBalanceRow = {
   accountId: string;
-  accountKind: "bank" | "cash";
+  accountKind: "bank" | "cash" | "investment";
   currencyCode: string;
+  // The day the account joins the line: its opening date, or for an investment its first valuation's date (#108).
   openingAsOf: string;
-  // Exact decimal string: the immutable opening snapshot, in the account's native currency.
+  // Exact decimal string: the value the account brings in on that day, in its native currency. For bank and cash, the
+  // immutable opening snapshot; for an investment, its first valuation (contributions never count).
   openingBalance: string;
   balanceDate: string;
   // Exact decimal string in the account's native currency.
@@ -125,7 +128,32 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 const ISO_DATE = (value: unknown): value is string => typeof value === "string" && CALENDAR_DATE_PATTERN.test(value)
   && !Number.isNaN(Date.parse(`${value}T00:00:00Z`));
 
-// Parses the RPC response. Any malformed row rejects the whole response (null), so a partial line is never drawn.
+// Parses the investment RPC response (#108). Same rule: any malformed row rejects the whole response (null).
+export function parseInvestmentDailyBalanceRows(value: unknown): DailyBalanceRow[] | null {
+  if (!Array.isArray(value)) return null;
+  const rows: DailyBalanceRow[] = [];
+  for (const item of value) {
+    if (typeof item !== "object" || item === null) return null;
+    const record = item as Record<string, unknown>;
+    if (typeof record.account_id !== "string" || !UUID_PATTERN.test(record.account_id)) return null;
+    if (typeof record.currency_code !== "string" || !CURRENCY_CODE_PATTERN.test(record.currency_code)) return null;
+    if (!ISO_DATE(record.joined_on) || !ISO_DATE(record.balance_date)) return null;
+    if (typeof record.joining_balance !== "string" || !DECIMAL_PATTERN.test(record.joining_balance)) return null;
+    if (typeof record.balance !== "string" || !DECIMAL_PATTERN.test(record.balance)) return null;
+    rows.push({
+      accountId: record.account_id,
+      accountKind: "investment",
+      currencyCode: record.currency_code,
+      openingAsOf: record.joined_on,
+      openingBalance: record.joining_balance,
+      balanceDate: record.balance_date,
+      balance: record.balance,
+    });
+  }
+  return rows;
+}
+
+// Parses the bank and cash RPC response. Any malformed row rejects the whole response (null), so a partial line is never drawn.
 export function parseDailyBalanceRows(value: unknown): DailyBalanceRow[] | null {
   if (!Array.isArray(value)) return null;
   const rows: DailyBalanceRow[] = [];
