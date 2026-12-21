@@ -364,8 +364,7 @@ function ShareCell({ sharePercent, reason }: { sharePercent: string | null; reas
 }
 
 // A stale value still counts; the chip says so, and is distinct from a stale exchange rate (footer and Rate details).
-// asOf is the account-level as-of time: shown for investment rows, as before #108 (the Accounts card keeps it).
-function AccountTableRowItem({ row, asOf }: { row: AccountTableRow; asOf?: string }) {
+function AccountTableRowItem({ row }: { row: AccountTableRow }) {
   const reason = reasonFor(row.status);
   const noValue = row.status === "no-value";
   // The value cell carries the visible "No value yet"; the holdings cell only says there is nothing to show.
@@ -377,7 +376,6 @@ function AccountTableRowItem({ row, asOf }: { row: AccountTableRow; asOf?: strin
       <span className="block min-w-0">
         <Link className="break-words text-[14px] font-medium leading-5 text-ink underline decoration-border underline-offset-4 hover:text-mint sm:text-[15px]" href={`/accounts/${row.id}`}>{row.name}</Link>
         {row.stale && <span className="investment-stale-chip ml-2">Stale value</span>}
-        {row.kind === "investment" && asOf && <span className="block text-[12px] leading-4 text-muted">{`investment · ${row.currencyCode} · as of ${asOf}`}</span>}
         <span className="mt-0.5 block text-[12px] leading-4 text-muted sm:hidden">{holdings}</span>
       </span>
       <HoldingsCell>{holdings}</HoldingsCell>
@@ -387,7 +385,7 @@ function AccountTableRowItem({ row, asOf }: { row: AccountTableRow; asOf?: strin
   );
 }
 
-function AccountTableGroupItem({ group, asOfById }: { group: AccountTableGroup; asOfById: Map<string, string> }) {
+function AccountTableGroupItem({ group }: { group: AccountTableGroup }) {
   const count = `${group.accountCount} ${group.accountCount === 1 ? "account" : "accounts"}`;
   const noValue = group.noValueCount > 0 ? ` · ${group.noValueCount} no value` : "";
   const otherExcluded = group.excludedCount - group.noValueCount;
@@ -410,7 +408,7 @@ function AccountTableGroupItem({ group, asOfById }: { group: AccountTableGroup; 
         </span>
       </summary>
       <ul className="pb-1 pl-3">
-        {group.rows.map((row) => <AccountTableRowItem asOf={asOfById.get(row.id)} key={row.id} row={row} />)}
+        {group.rows.map((row) => <AccountTableRowItem key={row.id} row={row} />)}
       </ul>
     </details>
   );
@@ -511,7 +509,6 @@ function AccountsCard({ accounts, timezone, trackedAssets, investments }: {
   const excluded = excludedRows(active.filter((account) => !account.includeInAssets), investments, timezone);
   // Bank, Cash and Investments rows come only from the Estimated net worth view, so totals and shares match its card.
   const groups = buildAccountTableGroups(trackedAssets);
-  const asOfById = new Map(active.map((account) => [account.id, formatRecordingTime(account.asOf, timezone)]));
   return (
     <section aria-labelledby="accounts-title" className={CARD}>
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -532,7 +529,7 @@ function AccountsCard({ accounts, timezone, trackedAssets, investments }: {
                 <span className="text-right">Value in JPY</span>
                 <span className="hidden text-right sm:block">Asset share</span>
               </div>
-              {groups.map((group) => <AccountTableGroupItem asOfById={asOfById} group={group} key={group.kind} />)}
+              {groups.map((group) => <AccountTableGroupItem group={group} key={group.kind} />)}
               <div className="border-t border-border pt-3">
                 <div className={`${ACCOUNT_GRID} py-1`}>
                   <span className="text-[14px] font-medium text-ink">Estimated net worth</span>

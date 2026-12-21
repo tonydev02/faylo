@@ -78,7 +78,8 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await page.goto("/?month=2000-01");
   await expect(trackedAssets.getByTestId("tracked-assets-total")).toHaveText("¥100,000");
   await expect(trackedAssets).toContainText("Latest balances");
-  await expect(accountsRegion.getByText(/as of/).first()).toBeVisible();
+  // Investment rows no longer show an as-of time (the approved mockup): the Cash group summary stands in for the account list.
+  await expect(accountsRegion.getByText(/^Cash · \d+ accounts?/)).toBeVisible();
   await expect(page.getByRole("region", { name: "Monthly summary" }).getByText("Insufficient tracking history.", { exact: true })).toBeVisible();
   await page.goto("/categories");
   const emptyCategoryList = page.getByRole("region", { name: "Category list" });
