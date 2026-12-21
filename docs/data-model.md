@@ -1,6 +1,6 @@
 # Faylo — Initial Data Model v0.2
 
-**Status:** Conceptual PostgreSQL schema for design review, with current database semantics noted where implemented. This model includes opening balances, payment-method-only credit cards, manual investment valuations, and reference FX overrides. R1.2 (#61) is implemented: the rules below describe its shipped behaviour, and `docs/database.md` describes the implemented database state.
+**Status:** Conceptual PostgreSQL schema for design review, with current database semantics noted where implemented. This model includes opening balances, payment-method-only credit cards, manual investment valuations, and reference FX overrides. R1.2 (#61) is implemented: the rules below describe its shipped behaviour, and `docs/database.md` describes the implemented database state. The #11 additions (investment valuations with invested-so-far, gold accounts and gold entries, and the Estimated net worth total) are marked **planned** and are not built.
 
 ## 1. Modeling approach
 
@@ -28,11 +28,12 @@
 **`accounts`**
 - `id` UUID PK, `user_id` FK
 - `name`
-- `type`: `bank` | `cash` | `investment`
+- `type`: `bank` | `cash` | `investment` | `gold` (`gold` planned, #11; JPY only)
 - `currency_code` (e.g. JPY/VND/USD)
 - `opening_balance_minor` (or exact decimal in native units)
 - `opening_as_of` date (the baseline from which transactions are tracked; no time-of-day)
-- `include_in_assets` boolean default true
+- `include_in_assets` boolean default true (the **Include in net worth** setting)
+- Planned (#11), investment accounts only: nullable `invested_so_far_minor` and `invested_so_far_on`; optional, set at setup or with the first valuation. Blank means no gain is shown.
 - `status`: `active` | `archived`
 - `created_at`, `updated_at`
 
@@ -48,7 +49,7 @@
 
 **Balance formula, bank/cash:** At an as-of instant on or after the opening boundary, `opening_balance + SUM(account_entries)` for posted transactions with `occurred_on >= opening_as_of` and `occurred_at <= as_of`.
 
-**Balance formula, investment:** Latest manual valuation snapshot at or before `as_of` (or opening balance) + account entries whose parent transaction occurred after that snapshot and no later than `as_of`. The cutoff is strict (`occurred_at > valued_at`); an entry at the exact snapshot instant is treated as already reflected in the absolute snapshot. Until manual valuations ship (deferred, #61), investment accounts show ledger contributions and are excluded from the Tracked Assets total.
+**Balance formula, investment (planned, #11):** Latest valuation at or before `as_of` + posted account entries whose parent transaction occurred after that valuation and no later than `as_of`. The cutoff is strict (`occurred_at > valued_at`); an entry at the exact valuation instant is already reflected in the absolute valuation. Before the first valuation the account has no value; contributions are never used as a placeholder. Staleness, gain and the other rules are in [Investment valuations and gold](#investment-valuations-and-gold-planned-11) below.
 
 ### Payment methods (no tracked credit-card balances)
 
@@ -109,7 +110,7 @@ Corrections preserve the original as a voided audit record and post a new replac
 - Required idempotency key and request fingerprint, `created_at`
 - Owner-scoped RLS, composite owner/transaction FK, unique revision and idempotency constraints, append-only trigger. The latest revision is the reporting value; history remains inspectable.
 
-Only posted income/expense transactions receive reporting FX. Original transaction amount/currency and account entries never change. JPY-native events use an exact rate-one identity snapshot. For foreign currency, Frankfurter v2 is the sole initial provider; select the latest direct base-currency-to-JPY observation on or before the transaction's `occurred_on`, and reject a quote more than seven calendar days older. Preserve the quote's actual effective date. For transaction reporting, do not substitute a current rate or chain through another currency; the Tracked Assets total uses its own daily-rate rule (see Account balances below).
+Only posted income/expense transactions receive reporting FX. Original transaction amount/currency and account entries never change. JPY-native events use an exact rate-one identity snapshot. For foreign currency, Frankfurter v2 is the sole initial provider; select the latest direct base-currency-to-JPY observation on or before the transaction's `occurred_on`, and reject a quote more than seven calendar days older. Preserve the quote's actual effective date. For transaction reporting, do not substitute a current rate or chain through another currency; the Estimated net worth total uses its own daily-rate rule (see Account balances below).
 
 Future-effective foreign-currency events remain `pending_future` and do not trigger a lookup before their economic date begins in `Asia/Tokyo`. An eligible event with no observation in the seven-day window is `unavailable`; transient provider/storage errors remain retryable as `unresolved`. Neither state is zero. Manual overrides require a positive exact decimal, an effective date no earlier than seven days before the economic date and no later than that date, and a non-empty explanation. Each save appends an audited revision; a later automatic resolver cannot replace a latest manual revision. Transaction-row locks, unique revisions, idempotency keys, and request fingerprints serialize concurrent changes and make retries safe.
 
@@ -119,7 +120,7 @@ The conversion multiplies exact PostgreSQL `numeric` values and rounds each tran
 
 `monthly_dashboard_totals(month_start, month_count)` returns posted income/expense per owner-local `occurred_on` month, with the existing `occurred_at <= statement_timestamp()` economic cutoff. It preserves transactions before later account-opening dates and labels each period `fully_tracked`, `partial_account_coverage`, or `insufficient_history`; empty periods are explicit rows. `monthly_daily_cash_flow(month_start)` (R1.2, #66) feeds the Dashboard Cash flow card. It returns the same posted, owner-local, `occurred_at <= statement_timestamp()` inclusion per day: resolved JPY running totals are built client-side, a day with an unresolved conversion is marked and breaks the line rather than counting as zero, and the current month stops at today. The completed-month trend chart, deferred with the analytics page (#61), uses only these stored JPY snapshot aggregates: incomplete FX totals and insufficient-history periods are not plotted, unresolved amounts are never zero, and a zero-activity bar appears only with fully tracked coverage. Partial coverage is labeled; a dashed break marks an adjacent period that is not comparable. Only adjacent completed periods with matching account-coverage signatures and complete JPY values are comparable. The current month is labeled month-to-date in the text alternative and excluded from completed-month bars; exact values, FX state, and coverage remain available there.
 
-Account balances remain in native currency in the ledger. **Tracked Assets** (R1.2, #61) is the one JPY view of balances: each active bank/cash account marked for inclusion gets a JPY value, as do the Bank and Cash group values and the total. These are computed from the latest available as-of projection and the latest stored daily rate per currency (`fx_rate_cache`). Asset shares and the allocation bar are computed over the converted total only. A rate whose `effective_on` is more than seven calendar days before today in the owner's configured timezone is **still used and marked stale**; only a missing rate causes exclusion. This differs from the transaction snapshot rule, which rejects a quote more than seven days older. A currency with no rate at all is excluded, the exclusion is stated, and its account shows the native amount with "—" for JPY value and share; it is never zero. The total does not depend on the selected reporting month. The Tracked Assets line reconstructs each past day from account entries and opening dates, converting every day at today's rate and labelling it "at today's rates"; an account is excluded before its opening date. An account whose current balance cannot be loaded is left out of the line as well as the total, so the last day agrees with the card. The line's change figure leaves out the converted opening balance of an account that joins inside the window, so a same-day funding transfer from another tracked account nets to zero. Investment ledger balances are displayed separately as contributions and are not market valuations or part of the total. The total is never labelled net worth.
+Account balances remain in native currency in the ledger. **Estimated net worth** (called Tracked Assets in R1.2, #61) is the one JPY view of balances: each active bank/cash account marked for inclusion, and each valued investment or gold account (#11, planned), gets a JPY value, as do the Bank, Cash and Investments group values and the total. These are computed from the latest available as-of projection and the latest stored daily rate per currency (`fx_rate_cache`). Asset shares and the allocation bar are computed over the converted total only. A rate whose `effective_on` is more than seven calendar days before today in the owner's configured timezone is **still used and marked stale**; only a missing rate causes exclusion. This differs from the transaction snapshot rule, which rejects a quote more than seven days older. A currency with no rate at all is excluded, the exclusion is stated, and its account shows the native amount with "—" for JPY value and share; it is never zero. The total does not depend on the selected reporting month. The Estimated net worth line reconstructs each past day from account entries and opening dates, converting every day at today's rate and labelling it "at today's rates"; an account is excluded before its opening date (for investment and gold accounts, before its first value; planned, #11), and each past day uses the latest value on or before that day. An account whose current balance cannot be loaded is left out of the line as well as the total, so the last day agrees with the card. The line's change figure leaves out the converted opening balance of an account that joins inside the window, so a same-day funding transfer from another tracked account nets to zero. Investment ledger balances are contributions, not valuations, and are never used as an account's value. The total is labelled **Estimated net worth** and carries the ⚠ caveat set out in [Requirements](requirements.md) section 5.
 
 ### Reporting periods (#100, #101, #102)
 
@@ -145,12 +146,43 @@ Initial budgets apply only to expenses assigned directly to that exact category.
 
 Scheduling must not post a real transaction automatically; mark a due item as recorded only through an explicit posting action (manually or in a later approved workflow).
 
-**`investment_valuations`** (renamed from `valuation_snapshots`) — deferred (R1.2, #61); no valuation entry exists in R1.2
+**`investment_valuations`** (renamed from `valuation_snapshots`) — planned (#11); not built
 - `id` UUID PK, `user_id` FK, `account_id` FK (account type must be investment)
 - `total_value_minor`, `currency_code` matching account
 - `valued_at`, `source` (e.g. manual), `note`, `created_at`
 
 An investment valuation is an **absolute total**; it is not income, expense, or a cash transfer. Avoid representing portfolio market changes as salary/expense.
+
+### Investment valuations and gold (planned, #11)
+
+Planned and not built. Values are owner-entered only; there are no live prices.
+
+**Investment accounts.** Each investment account keeps a valuation history (`investment_valuations`, above). Optional invested-so-far (`invested_so_far_minor`, `invested_so_far_on`) sets the cost base.
+
+- Cost = invested so far + transfers in − transfers out posted after the invested-so-far date. With no invested-so-far amount, cost is unknown and no gain is shown.
+- Example (#109 sample): cost ¥1,080,000 and value ¥1,212,400 give gain +¥132,400 (+12.25%); a value of ¥1,037,400 gives −¥42,600 (−3.94%).
+
+**Gold accounts.** Account type `gold`, JPY only, one purity per account, grams only. `gold_entries` rows have one of four kinds:
+
+- `starting`: date, grams, optional total paid (JPY).
+- `buy`: date, grams, optional total paid (JPY).
+- `sell`: date, grams. Refused when it would sell more grams than are held at that point.
+- `price`: date, price per gram (JPY).
+
+Gold entries are not account entries. A buy or sell moves no money; a buy's bank transfer is recorded separately as a transfer, and there is no "Paid from" shortcut in this scope. Transfers into or out of a gold account move money in the ledger but never change its value.
+
+- Grams held = starting + buys − sells, up to the date.
+- Value = grams held × latest price per gram on or before the as-of date. With no price yet there is no value.
+- Cost = total paid on starting holding and buys. Each sell removes grams sold × average cost per gram at that point (average = cost ÷ grams held before the sale). A starting holding or buy on or before the as-of date with no total paid makes cost unknown.
+- Example (#111 sample): 50 g for ¥550,000 and 20 g for ¥290,000 is 70 g costing ¥840,000, an average of ¥12,000 per g. Selling 10 g removes ¥120,000, leaving ¥720,000.
+
+**Gain (both kinds).** Gain = value − cost; % = gain ÷ cost, formatted by the shared truncating formatter. Gain is shown only when cost is known.
+
+**No value yet, staleness and edits.**
+
+- An account with no value yet (no valuation for an investment account, no price for gold) is left out of the total, the line and the shares, and is listed in the ⚠ box. Its contributions or grams never stand in for a value.
+- A value is stale when the latest valuation (investment) or latest price update (gold; buys and sells do not count) is more than 30 days old in the owner's timezone. A stale account stays in the total, is marked stale and is listed in the ⚠ box.
+- Editing or deleting a valuation or gold entry recomputes value, gain and the line from that date.
 
 ### Telegram (M3)
 
@@ -178,7 +210,7 @@ Posting from a draft must be atomic and idempotent; a repeated confirmation cann
 - `transactions` -> optional `categories`, optional `payment_methods`.
 - A correction links one voided original transaction to one posted replacement and retains its reason as immutable audit history.
 - `account_entries` -> exactly one `accounts` record.
-- `accounts` of type investment -> zero or more absolute `investment_valuations`.
+- `accounts` of type investment -> zero or more absolute `investment_valuations`; of type gold -> zero or more `gold_entries` (planned, #11).
 - `budgets` -> one category per month, initially stored in JPY.
 - `transaction_drafts` -> at most one posted transaction.
 - Record/account ownership must be validated across FKs (no cross-user linking).
@@ -194,9 +226,9 @@ Posting from a draft must be atomic and idempotent; a repeated confirmation cann
 - Buy ¥10,000 groceries by credit card: `expense` ¥10,000, payment method `credit_card`, **zero account entries**.
 - Month's expense total rises ¥10,000; bank balance unchanged.
 - Later pay card bill ¥10,000: `card_settlement`, bank entry −¥10,000, no expense category.
-- Month's expense total **does not** rise again. No tracked outstanding card payable; tracked-asset total can temporarily overstate true net worth before settlement.
+- Month's expense total **does not** rise again. No tracked outstanding card payable; Estimated net worth total can temporarily overstate true net worth before settlement.
 
-### Example C: bank-to-investment contribution and valuation (valuation step deferred, #61)
+### Example C: bank-to-investment contribution and valuation (valuation step planned, #11)
 - Transfer ¥50,000 from bank to investment account: bank entry −¥50,000; investment entry +¥50,000; not spending.
 - Broker reports total investment value ¥630,000 at a later timestamp: save `investment_valuations.total_value = ¥630,000`.
 - Display from that snapshot until a later entry/valuation changes it; **do not add the earlier ¥50,000 again**.
@@ -209,10 +241,10 @@ Posting from a draft must be atomic and idempotent; a repeated confirmation cann
 ## 5. Important limitations / UI disclosures
 
 1. **No real credit-card liability ledger**: no precise outstanding card debt, true net worth, due statements, or liability-aware future cashflow from card purchases. A future `card_balances`/`liabilities` feature would be a deliberate scope expansion.
-2. **Historical limits**: before an account's opening date, account-based history is incomplete and the account is left out of the Tracked Assets line. The line reconstructs past daily balances at today's rates, so it is not a historical valuation at the rates of the time. Monthly reports use separate coverage labels.
-3. **Investment valuations are manually updated**: stale snapshots can misrepresent current market value. Show `valued_at` and stale-data warnings. No valuations are entered in R1.2 (deferred, #61).
-4. **FX rates are reference data**: reported JPY-equivalent value may differ from actual bank execution and settlement fees. Keep manual override support and original monetary values. Tracked Assets uses the latest daily rate, so its JPY value moves with the rate rather than a fixed historical rate.
-5. **Net-worth language**: present **Tracked Assets** by default; **Estimated Net Worth** only with explicit exclusions until liabilities are modeled. R1.2 (#61) never labels the Tracked Assets total as net worth; Estimated Net Worth is not built in R1.2.
+2. **Historical limits**: before an account's opening date, account-based history is incomplete and the account is left out of the Estimated net worth line. The line reconstructs past daily balances at today's rates, so it is not a historical valuation at the rates of the time. Monthly reports use separate coverage labels.
+3. **Investment valuations are manually updated**: stale snapshots can misrepresent current market value. Show `valued_at` and stale-data warnings. Planned (#11): valuations and gold prices are owner-entered and stale after 30 days.
+4. **FX rates are reference data**: reported JPY-equivalent value may differ from actual bank execution and settlement fees. Keep manual override support and original monetary values. Estimated net worth uses the latest daily rate, so its JPY value moves with the rate rather than a fixed historical rate.
+5. **Net-worth language**: the total is labelled **Estimated net worth** (renamed from Tracked Assets by #11, planned), with its explicit exclusions until liabilities are modeled: unpaid card balances are excluded, and stale values and accounts with no value yet are listed in the ⚠ box.
 
 ## 6. Core invariants to test
 
@@ -229,7 +261,9 @@ Posting from a draft must be atomic and idempotent; a repeated confirmation cann
 - Provider observations older than seven calendar days or later than the transaction date are rejected; no current-rate substitution is permitted for transaction reporting.
 - Exact per-transaction JPY rounding occurs before monthly summation. Native currency groups are unchanged; only included non-resolved snapshots contribute to the incomplete count.
 - Manual override explanation, effective date, rate, revision, request idempotency, and prior audit history are preserved; concurrent automatic resolution cannot overwrite a manual revision.
-- Tracked Assets (R1.2, #61): a currency with no rate at all is excluded with the exclusion stated, never zero; a rate more than seven calendar days old is still used and marked stale (unlike transaction snapshots, which reject it); an account is left out before its opening date.
+- Estimated net worth (R1.2, #61, as Tracked Assets): a currency with no rate at all is excluded with the exclusion stated, never zero; a rate more than seven calendar days old is still used and marked stale (unlike transaction snapshots, which reject it); an account is left out before its opening date.
+- Planned (#11): selling more gold than is held is refused; a transfer into or out of a gold account never changes its value; an account with no valuation or price is left out of the total and line.
+- Planned (#11): an investment valuation supersedes the earlier one from its date; transfers after the invested-so-far date change cost once.
 
 ## 7. Future-compatible changes, without implementing them now
 
