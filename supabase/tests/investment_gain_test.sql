@@ -116,6 +116,115 @@ SELECT extensions.lives_ok(
   'a USD amount at two fraction digits is accepted'
 );
 
+-- Cost read (#109): the cost is invested so far plus posted transfers dated after its date, up to the as-of instant.
+-- The fixtures below are inserted as the table owner, so the table constraints still apply but the posting function does
+-- not. Synthetic amounts and identities only.
+RESET ROLE;
+INSERT INTO public.accounts (id, user_id, name, account_kind, currency_code, opening_balance, opening_as_of, include_in_assets, status, invested_so_far, invested_so_far_on)
+VALUES
+  ('f1091000-0000-4000-8000-000000000006', 'f1090000-0000-4000-8000-000000000001', 'Cost SBI', 'investment', 'JPY', 0, '2026-09-01', true, 'active', 1000000, '2026-10-01'),
+  ('f1091000-0000-4000-8000-000000000007', 'f1090000-0000-4000-8000-000000000001', 'Cost unknown', 'investment', 'JPY', 0, '2026-09-01', true, 'active', NULL, NULL),
+  ('f1091000-0000-4000-8000-000000000008', 'f1090000-0000-4000-8000-000000000001', 'Cost bank', 'bank', 'JPY', 0, '2026-09-01', true, 'active', NULL, NULL);
+
+INSERT INTO public.transactions (id, user_id, idempotency_key, transaction_kind, occurred_at, occurred_on, status, voided_at, voided_by, void_reason)
+VALUES
+  -- Posted transfer after the invested date: counts, into the investment account.
+  ('f1092000-0000-4000-8000-000000000001', 'f1090000-0000-4000-8000-000000000001', 'f1093000-0000-4000-8000-000000000001', 'transfer', '2026-11-01 10:00+09', '2026-11-01', 'posted', NULL, NULL, NULL),
+  -- Posted transfer after the invested date: counts, out of the investment account.
+  ('f1092000-0000-4000-8000-000000000002', 'f1090000-0000-4000-8000-000000000001', 'f1093000-0000-4000-8000-000000000002', 'transfer', '2026-11-05 10:00+09', '2026-11-05', 'posted', NULL, NULL, NULL),
+  -- Dated on the invested-so-far date: already inside the invested amount, not counted again.
+  ('f1092000-0000-4000-8000-000000000003', 'f1090000-0000-4000-8000-000000000001', 'f1093000-0000-4000-8000-000000000003', 'transfer', '2026-10-01 09:00+09', '2026-10-01', 'posted', NULL, NULL, NULL),
+  -- Voided: not counted.
+  ('f1092000-0000-4000-8000-000000000004', 'f1090000-0000-4000-8000-000000000001', 'f1093000-0000-4000-8000-000000000004', 'transfer', '2026-11-10 10:00+09', '2026-11-10', 'voided', '2026-11-11 10:00+09', 'f1090000-0000-4000-8000-000000000001', 'synthetic void for the cost read'),
+  -- Posted, but after the as-of instant of the read below: not counted.
+  ('f1092000-0000-4000-8000-000000000005', 'f1090000-0000-4000-8000-000000000001', 'f1093000-0000-4000-8000-000000000005', 'transfer', '2026-12-23 09:00+09', '2026-12-23', 'posted', NULL, NULL, NULL);
+
+-- A balance adjustment is not a transfer: it can sit on an investment account, and the cost read ignores it.
+INSERT INTO public.transactions (id, user_id, idempotency_key, transaction_kind, occurred_at, occurred_on, amount, currency_code, adjustment_reason, status)
+VALUES
+  ('f1092000-0000-4000-8000-000000000006', 'f1090000-0000-4000-8000-000000000001', 'f1093000-0000-4000-8000-000000000006', 'balance_adjustment', '2026-11-20 10:00+09', '2026-11-20', 5000, 'JPY', 'synthetic adjustment', 'posted');
+
+INSERT INTO public.account_entries (user_id, transaction_id, account_id, amount, currency_code)
+VALUES
+  ('f1090000-0000-4000-8000-000000000001', 'f1092000-0000-4000-8000-000000000001', 'f1091000-0000-4000-8000-000000000006', 100000, 'JPY'),
+  ('f1090000-0000-4000-8000-000000000001', 'f1092000-0000-4000-8000-000000000001', 'f1091000-0000-4000-8000-000000000008', -100000, 'JPY'),
+  ('f1090000-0000-4000-8000-000000000001', 'f1092000-0000-4000-8000-000000000002', 'f1091000-0000-4000-8000-000000000006', -30000, 'JPY'),
+  ('f1090000-0000-4000-8000-000000000001', 'f1092000-0000-4000-8000-000000000002', 'f1091000-0000-4000-8000-000000000008', 30000, 'JPY'),
+  ('f1090000-0000-4000-8000-000000000001', 'f1092000-0000-4000-8000-000000000003', 'f1091000-0000-4000-8000-000000000006', 50000, 'JPY'),
+  ('f1090000-0000-4000-8000-000000000001', 'f1092000-0000-4000-8000-000000000003', 'f1091000-0000-4000-8000-000000000008', -50000, 'JPY'),
+  ('f1090000-0000-4000-8000-000000000001', 'f1092000-0000-4000-8000-000000000004', 'f1091000-0000-4000-8000-000000000006', 9999, 'JPY'),
+  ('f1090000-0000-4000-8000-000000000001', 'f1092000-0000-4000-8000-000000000004', 'f1091000-0000-4000-8000-000000000008', -9999, 'JPY'),
+  ('f1090000-0000-4000-8000-000000000001', 'f1092000-0000-4000-8000-000000000005', 'f1091000-0000-4000-8000-000000000006', 70000, 'JPY'),
+  ('f1090000-0000-4000-8000-000000000001', 'f1092000-0000-4000-8000-000000000005', 'f1091000-0000-4000-8000-000000000008', -70000, 'JPY'),
+  ('f1090000-0000-4000-8000-000000000001', 'f1092000-0000-4000-8000-000000000006', 'f1091000-0000-4000-8000-000000000006', 5000, 'JPY');
+
+SELECT extensions.ok(
+  NOT pg_catalog.has_function_privilege('anon', 'public.investment_account_costs(timestamptz)', 'EXECUTE')
+  AND pg_catalog.has_function_privilege('authenticated', 'public.investment_account_costs(timestamptz)', 'EXECUTE'),
+  'investment_account_costs is executable by authenticated only'
+);
+
+SET LOCAL ROLE authenticated;
+SELECT extensions.is(
+  (SELECT cost::numeric FROM public.investment_account_costs('2026-12-22 12:00+09')
+   WHERE account_id = 'f1091000-0000-4000-8000-000000000006'),
+  1070000::numeric,
+  'the cost is invested so far plus the posted transfer in and out after its date, and nothing else'
+);
+SELECT extensions.is(
+  (SELECT cost::numeric FROM public.investment_account_costs('2026-11-02 00:00+09')
+   WHERE account_id = 'f1091000-0000-4000-8000-000000000006'),
+  1100000::numeric,
+  'a transfer occurring after the as-of instant is not counted'
+);
+SELECT extensions.is(
+  (SELECT invested_so_far FROM public.investment_account_costs('2026-12-22 12:00+09')
+   WHERE account_id = 'f1091000-0000-4000-8000-000000000006'),
+  '1000000',
+  'the cost read returns the invested-so-far amount as stored'
+);
+SELECT extensions.is(
+  (SELECT as_of FROM public.investment_account_costs('2026-12-22 12:00+09')
+   WHERE account_id = 'f1091000-0000-4000-8000-000000000006'),
+  '2026-12-22 12:00+09'::timestamptz,
+  'the cost read reports the as-of instant it was given'
+);
+SELECT extensions.is(
+  (SELECT cost FROM public.investment_account_costs('2026-12-22 12:00+09')
+   WHERE account_id = 'f1091000-0000-4000-8000-000000000007'),
+  NULL::text,
+  'an investment account with no invested so far has no cost'
+);
+SELECT extensions.is(
+  (SELECT count(*)::integer FROM public.investment_account_costs('2026-12-22 12:00+09')
+   WHERE account_id = 'f1091000-0000-4000-8000-000000000004'),
+  0,
+  'the other owner''s account has no cost row for this owner'
+);
+SELECT extensions.is(
+  (SELECT count(*)::integer FROM public.investment_account_costs('2026-12-22 12:00+09')
+   WHERE account_id = 'f1091000-0000-4000-8000-000000000008'),
+  0,
+  'a bank account has no cost row'
+);
+
+-- Another signed-in user is not the owner: refused, and the cost base returns none of the owner's rows.
+RESET ROLE;
+SET LOCAL request.jwt.claim.sub = 'f1090000-0000-4000-8000-000000000002';
+SET LOCAL request.jwt.claims = '{"sub":"f1090000-0000-4000-8000-000000000002","role":"authenticated"}';
+SET LOCAL ROLE authenticated;
+SELECT extensions.throws_ok(
+  $$SELECT * FROM public.investment_account_costs('2026-12-22 12:00+09')$$,
+  '42501',
+  'database owner authorization required',
+  'a signed-in user who is not the owner cannot read investment costs'
+);
+SELECT extensions.is(
+  (SELECT count(*)::integer FROM private.investment_cost_base('f1090000-0000-4000-8000-000000000001', '2026-12-22 12:00+09')),
+  0,
+  'another user reads none of the owner''s cost rows through the cost base'
+);
+
 -- Access: a signed-out caller is refused before the owner check runs.
 RESET ROLE;
 SET LOCAL ROLE anon;
@@ -124,6 +233,12 @@ SELECT extensions.throws_ok(
   '42501',
   'permission denied for function set_investment_invested_so_far',
   'a signed-out caller cannot set invested so far'
+);
+SELECT extensions.throws_ok(
+  $$SELECT * FROM public.investment_account_costs('2026-12-22 12:00+09')$$,
+  '42501',
+  'permission denied for function investment_account_costs',
+  'a signed-out caller cannot read investment costs'
 );
 RESET ROLE;
 
