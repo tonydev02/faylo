@@ -61,11 +61,9 @@ async function saveFirstValue(page, accountId, { valuedOn, value }) {
   await expect(page).toHaveURL(/notice=value-saved/);
 }
 
-// The Investments group is a closed disclosure on each page load; opening it shows its account rows.
-async function openInvestments(page) {
-  const group = page.getByRole("region", { name: "Accounts", exact: true }).locator("details").filter({ hasText: "Investments · " });
-  await group.locator("summary").click();
-  return group;
+// The Investments group opens by default (as in the approved mockup), so its rows are in view on load.
+function investmentsGroup(page) {
+  return page.getByRole("region", { name: "Accounts", exact: true }).locator("details").filter({ hasText: "Investments · " });
 }
 
 function accountRow(scope, name) {
@@ -96,8 +94,8 @@ for (const viewport of VIEWPORTS) {
       await expect(table.getByRole("row", { name: /Account added/ }).first()).toBeAttached();
 
       // The Investments group sits in the Accounts table with the value, and on a phone the holdings show under the name.
-      const group = await openInvestments(page);
-      await expect(group).toBeVisible();
+      const group = investmentsGroup(page);
+      await expect(group).toHaveAttribute("open", "");
       const row = accountRow(group, sbiName);
       await expect(row).toContainText(yen(1182400));
       if (viewport.width < 640) await expect(row.locator(".sm\\:hidden").first()).toContainText(yen(1182400));
@@ -109,7 +107,7 @@ for (const viewport of VIEWPORTS) {
       expected += 500000;
       await page.goto("/");
       await expect(card.getByTestId("tracked-assets-total")).toHaveText(yen(expected));
-      const staleRow = accountRow(await openInvestments(page), staleName);
+      const staleRow = accountRow(investmentsGroup(page), staleName);
       await expect(staleRow).toContainText("Stale value");
       await expect(staleRow).toContainText(yen(500000));
 
@@ -118,7 +116,7 @@ for (const viewport of VIEWPORTS) {
       expect(noValueId).toBeTruthy();
       await page.goto("/");
       await expect(card.getByTestId("tracked-assets-total")).toHaveText(yen(expected));
-      await expect(accountRow(await openInvestments(page), noValueName)).toContainText("No value yet");
+      await expect(accountRow(investmentsGroup(page), noValueName)).toContainText("No value yet");
 
       // The notes box lists the stale value and the account with no value, after the existing caveat.
       await card.getByRole("button", { name: "Net worth notes" }).click();
@@ -152,7 +150,7 @@ for (const viewport of VIEWPORTS) {
       await expect(page).toHaveURL(/notice=saved/);
       await page.goto("/");
       await expect(card.getByTestId("tracked-assets-total")).toHaveText(yen(before + 300000));
-      await expect(accountRow(await openInvestments(page), excludedName)).toContainText(yen(300000));
+      await expect(accountRow(investmentsGroup(page), excludedName)).toContainText(yen(300000));
     });
 
     test("saving an edited value with no changes closes the edit form", async ({ page }) => {
