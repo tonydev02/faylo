@@ -52,7 +52,7 @@ Numbers: every Dashboard percentage uses the one shared formatter, two decimals 
 
 The approved Net-Worth mockup is the visual target (local review artifact, not committed; its values are labelled sample data). Requirements for what is shown are in [Requirements](requirements.md).
 
-- **Gain** is a small, muted "Gain" label above or beside a value such as `+¥132,400 · +12.25%`. A positive value is mint with a "+" sign; a negative value is clay with a "−" sign. No arrows, badges or sparklines. Gain never appears on the Estimated net worth headline. Gain must read clean and quiet, not like a trading app.
+- **Gain** is a small, muted "Gain" label above or beside a value such as `+¥132,400 · +12.25%`. A positive value is mint with a "+" sign; a negative value is clay with a "−" sign. No arrows, badges or sparklines. Gain stays off the Estimated net worth headline (rule in [Requirements](requirements.md) §3). Gain must read clean and quiet, not like a trading app.
 - **⚠ notes disclosure** (Estimated net worth): a small amber ⚠ button beside the title. It has a 44px target and `aria-label="Net worth notes"`, `aria-expanded`, and `aria-controls` pointing to the box. On desktop the box opens on hover and stays open while the pointer moves onto it; a click pins or toggles it; Escape and an outside click close it. Escape moves focus back to the button only when the box was open. On phone a tap toggles the box.
 - **Buttons**: the Accounts page keeps two mint buttons (Add account, Save), as the app does today. The header Add transaction button stays forest.
 - **Investments rows**: on phone, holdings sit under the account name.
