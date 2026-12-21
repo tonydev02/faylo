@@ -460,7 +460,7 @@ function AccountsCard({ accounts, timezone, trackedAssets }: { accounts: Tracked
               {groups.map((group) => <AccountTableGroupItem group={group} key={group.kind} />)}
               <div className="border-t border-border pt-3">
                 <div className={`${ACCOUNT_GRID} py-1`}>
-                  <span className="text-[14px] font-medium text-ink">Tracked assets</span>
+                  <span className="text-[14px] font-medium text-ink">Estimated net worth</span>
                   <span className="hidden sm:block" />
                   <span className="block text-right text-[20px] font-semibold tabular-nums text-ink">
                     <span className="sr-only">Value in JPY: </span>
@@ -474,7 +474,7 @@ function AccountsCard({ accounts, timezone, trackedAssets }: { accounts: Tracked
               </div>
             </div>
           ) : (
-            <p className={`mt-4 ${EMPTY_BOX}`}>No bank or cash accounts are included in tracked assets.</p>
+            <p className={`mt-4 ${EMPTY_BOX}`}>No bank or cash accounts are included in net worth.</p>
           )}
         </>
       )}
@@ -486,7 +486,7 @@ function AccountsCard({ accounts, timezone, trackedAssets }: { accounts: Tracked
       )}
       {excludedNonInvestments.length > 0 && (
         <div className="mt-5 border-t border-border pt-4">
-          <p className="text-[12px] font-medium text-ink">Other bank and cash accounts · excluded from tracked assets</p>
+          <p className="text-[12px] font-medium text-ink">Other bank and cash accounts · excluded from net worth</p>
           <NativeAccountRows accounts={excludedNonInvestments} timezone={timezone} />
         </div>
       )}
@@ -547,7 +547,7 @@ export function DashboardView(props: DashboardViewProps) {
 
         <footer className="flex flex-col gap-2 border-t border-border pt-5 text-[11px] leading-5 text-muted sm:flex-row sm:items-center sm:justify-between">
           <span>Faylo private workspace</span>
-          <span>Card settlements reduce cash, not spending. Outstanding card balances are not tracked; tracked assets can overstate net worth.</span>
+          <span>Card settlements reduce cash, not spending.</span>
         </footer>
       </div>
     </AppShell>

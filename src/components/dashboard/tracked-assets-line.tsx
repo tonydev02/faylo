@@ -72,7 +72,7 @@ export function TrackedAssetsLine({ line, exclusions }: { line: TrackedAssetLine
   const midIndex = Math.floor(lastIndex / 2);
   const windowName = `${line.days}D`;
   const excludedCodes = exclusions.map((exclusion) => exclusion.currencyCode).join(", ");
-  const label = `Tracked assets balance by day, ${windowName}, at today's rates${excludedCodes ? `, excludes ${excludedCodes} (rate missing)` : ""}. Use arrow keys to inspect days.`;
+  const label = `Estimated net worth balance by day, ${windowName}, at today's rates${excludedCodes ? `, excludes ${excludedCodes} (rate missing)` : ""}. Use arrow keys to inspect days.`;
 
   const indexFromClientX = (clientX: number, left: number) => {
     const ratio = (clientX - left - plotLeft) / (plotRight - plotLeft);
@@ -163,7 +163,7 @@ export function TrackedAssetsLine({ line, exclusions }: { line: TrackedAssetLine
 
       <div className="sr-only">
       <table className="sr-only">
-        <caption>Tracked assets by day, {windowName}, at today&apos;s rates{excludedCodes ? `, excludes ${excludedCodes} (rate missing)` : ""}</caption>
+        <caption>Estimated net worth by day, {windowName}, at today&apos;s rates{excludedCodes ? `, excludes ${excludedCodes} (rate missing)` : ""}</caption>
         <thead>
           <tr>
             <th scope="col">Date</th>

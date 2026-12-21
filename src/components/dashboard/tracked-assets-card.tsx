@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Amount, AmountVisibilityToggle } from "@/components/dashboard/amount-visibility";
+import { NetWorthNotes } from "@/components/dashboard/net-worth-notes";
 import { TrackedAssetsWindows } from "@/components/dashboard/tracked-assets-windows";
 import { formatMoney } from "@/lib/accounts/money";
 import { formatTransactionDate } from "@/lib/transactions/presentation";
@@ -55,8 +56,9 @@ export function TrackedAssetsCard({ view, lines }: { view: TrackedAssetsView | n
   const widths = view ? allocationBarWidths(view.allocation) : [];
   const hasTotal = view !== null && view.total.jpyValue !== null;
   const title = (
-    <div className="flex min-w-0 items-center gap-1">
-      <h2 className={`${TITLE} whitespace-nowrap`} id="tracked-assets-title">Tracked assets</h2>
+    <div className="flex min-w-0 flex-wrap items-center gap-1">
+      <h2 className={`${TITLE} whitespace-nowrap`} id="tracked-assets-title">Estimated net worth</h2>
+      <NetWorthNotes />
       <AmountVisibilityToggle />
     </div>
   );

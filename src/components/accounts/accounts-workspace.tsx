@@ -218,7 +218,7 @@ function AccountInspector({ props, account }: { props: Props; account: TrackedAc
         <p>Current native-currency balance</p>
         <strong>{formatEffectiveBalance(account.balance, account.currencyCode)}</strong>
         <span>{account.balance === null ? `Tracking begins ${formatOpeningDate(account.openingAsOf)}` : `As of ${formatBalanceAsOf(account.asOf)}`}</span>
-        <small>{account.includeInAssets ? "Included in tracked assets · native currency only" : "Excluded from tracked assets"}</small>
+        <small>{account.includeInAssets ? "Included in net worth · native currency only" : "Excluded from net worth"}</small>
         {account.accountKind === "investment" && <small className="account-investment-note">Ledger balance from its opening snapshot and posted account entries. No market valuation is stored.</small>}
       </section>
       <section aria-labelledby="account-movements-title" className="account-inspector-movements">
