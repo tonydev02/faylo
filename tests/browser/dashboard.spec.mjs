@@ -551,8 +551,11 @@ test("the Estimated net worth notes box opens on hover, pins on click, closes wi
   await notesButton.click();
   await expect(notesButton).toHaveAttribute("aria-expanded", "false");
   await expect(noteBox).toBeHidden();
+  // Leaving and re-entering the button is a fresh hover, so the box opens again.
   await page.getByText("Faylo private workspace", { exact: true }).hover();
   await notesButton.hover();
+  await expect(notesButton).toHaveAttribute("aria-expanded", "true");
+  await page.getByText("Faylo private workspace", { exact: true }).hover();
   await expect(notesButton).toHaveAttribute("aria-expanded", "false");
 
   // Keyboard: Enter and Space open the box; Escape closes it and returns focus to the button.
