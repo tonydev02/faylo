@@ -1,0 +1,63 @@
+// Form validation for investment valuations (#107). The database is the authority on dates, currency scale and
+// ownership; this layer gives the owner a field-level message before the request is sent.
+
+export type InvestmentValueField = "valuedOn" | "value" | "investedSoFar";
+export type InvestmentValueErrors = Partial<Record<InvestmentValueField, string>>;
+export type InvestmentValueFormState = { message?: string; errors?: InvestmentValueErrors };
+
+export type InvestmentValueInput = {
+  valuedOn: string;
+  value: string;
+  investedSoFar: string | null;
+};
+
+export type InvestmentValueValidation =
+  | { ok: true; value: InvestmentValueInput }
+  | { ok: false; errors: InvestmentValueErrors };
+
+const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+const AMOUNT_PATTERN = /^\d+(?:\.\d+)?$/;
+
+export function isValidLocalDate(value: string): boolean {
+  const match = DATE_PATTERN.exec(value);
+  if (!match) return false;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
+// Commas and spaces are typed by people; they are removed before the digits are checked.
+export function normalizeAmountInput(value: string): string {
+  return value.replace(/[,\s]/g, "");
+}
+
+export function validateInvestmentValueInput(
+  fields: { valuedOn: unknown; value: unknown; investedSoFar?: unknown },
+  localToday: string,
+): InvestmentValueValidation {
+  const errors: InvestmentValueErrors = {};
+
+  const valuedOn = typeof fields.valuedOn === "string" ? fields.valuedOn : "";
+  if (!isValidLocalDate(valuedOn)) {
+    errors.valuedOn = "Enter a real calendar date.";
+  } else if (valuedOn > localToday) {
+    errors.valuedOn = "A value cannot be dated after today.";
+  }
+
+  const value = typeof fields.value === "string" ? normalizeAmountInput(fields.value) : "";
+  if (value.length === 0) {
+    errors.value = "Enter the account value.";
+  } else if (!AMOUNT_PATTERN.test(value)) {
+    errors.value = "Use digits only, for example 1182400.";
+  }
+
+  const rawInvested = typeof fields.investedSoFar === "string" ? normalizeAmountInput(fields.investedSoFar) : "";
+  let investedSoFar: string | null = null;
+  if (rawInvested.length > 0) {
+    if (AMOUNT_PATTERN.test(rawInvested)) investedSoFar = rawInvested;
+    else errors.investedSoFar = "Use digits only, for example 1000000, or leave it blank.";
+  }
+
+  if (Object.keys(errors).length > 0) return { ok: false, errors };
+  return { ok: true, value: { valuedOn, value, investedSoFar } };
+}
