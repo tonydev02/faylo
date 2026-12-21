@@ -286,6 +286,28 @@ function InvestmentHistory({ account, valuations, movements, archived }: {
   );
 }
 
+// The Gain row of the inspector's facts (#109): the gain, or the reason there is none. An account with no invested so far
+// links to add it, unless it is archived (archived accounts are read-only), where the row reads "Not yet known".
+function InspectorGainRow({ archived, gain, investedHref }: { archived: boolean; gain: AccountGain; investedHref: string }) {
+  if (gain.gain !== null) {
+    return <div><dt className="gain-label">Gain</dt><dd><InspectorGainValue gain={gain.gain} /></dd></div>;
+  }
+  if (gain.nonPositiveCost) {
+    return <div><dt className="gain-label">Gain</dt><dd className="investment-fact-muted">Gain not shown when cost is zero or less</dd></div>;
+  }
+  if (gain.needsInvestedSoFar) {
+    return (
+      <div>
+        <dt className="gain-label">Gain</dt>
+        <dd>{archived
+          ? <span className="investment-fact-muted">Not yet known</span>
+          : <Link className="investment-fact-link" href={investedHref} scroll={false}>Add invested so far to see gain</Link>}</dd>
+      </div>
+    );
+  }
+  return null;
+}
+
 // Inspector for an investment account (#107): current value, update or first value, and value history.
 function InvestmentInspectorView({ props, account }: { props: Props; account: TrackedAccount }) {
   const closeHref = accountsHref();
@@ -335,18 +357,7 @@ function InvestmentInspectorView({ props, account }: { props: Props; account: Tr
                       ? <dd className="investment-fact-muted">Not yet known</dd>
                       : <dd>{formatMoney(gainState.cost, account.currencyCode)}</dd>}
                 </div>
-                {gainState !== "unavailable" && gainState.gain !== null && (
-                  <div>
-                    <dt className="gain-label">Gain</dt>
-                    <dd><InspectorGainValue gain={gainState.gain} /></dd>
-                  </div>
-                )}
-                {gainState !== "unavailable" && gainState.gain === null && gainState.needsInvestedSoFar && (
-                  <div>
-                    <dt className="gain-label">Gain</dt>
-                    <dd><Link className="investment-fact-link" href={investedHref} scroll={false}>Add invested so far to see gain</Link></dd>
-                  </div>
-                )}
+                {gainState !== "unavailable" && <InspectorGainRow archived={archived} gain={gainState} investedHref={investedHref} />}
               </dl>
             )}
           </section>
