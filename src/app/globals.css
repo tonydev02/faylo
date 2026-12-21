@@ -3790,6 +3790,12 @@ button:disabled {
   color: var(--color-muted);
 }
 
+/* With amounts hidden (#68), a gain keeps no mint or clay: the hidden amount reveals no sign by colour. */
+[data-amounts-hidden="true"] .gain,
+[data-amounts-hidden="true"] .gain.is-loss {
+  color: var(--color-muted);
+}
+
 .gain-label {
   color: var(--color-muted);
 }

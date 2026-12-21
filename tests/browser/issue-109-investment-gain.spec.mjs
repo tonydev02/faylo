@@ -2,10 +2,9 @@ import { expect, test } from "@playwright/test";
 
 // Investment gain and loss (#109) at 1440×900 and 390×844: the Accounts inspector rows (Value, Cost, Gain), the link that
 // opens the invested-so-far setting and its save, the Dashboard gain line under each investment value, the Investments
-// group gain, the amount-visibility toggle hiding gain, and the group gain hidden while a valued account has no cost.
-// Synthetic accounts and amounts only. One owner serves this whole file, and the tests run in order, so the group gain is
-// checked by its change from the value before each step. Every net-worth investment created here has a known cost, except
-// in the final test, which is the only one that expects the group gain to be hidden.
+// group gain, and the amount-visibility toggle hiding gain (text and colour). Synthetic accounts and amounts only. One
+// owner serves this whole file, and the tests run in order. The group gain is read by its change from the value before
+// each step; a missing group gain line fails a test unless the test expects none.
 
 const VIEWPORTS = [
   { label: "desktop", width: 1440, height: 900 },
@@ -21,8 +20,9 @@ function yen(amount) {
   return `¥${amount.toLocaleString("en-US")}`;
 }
 
-// "+¥200,000" or "−¥42,600": the sign is always shown, with the Unicode minus sign for losses.
+// "+¥200,000", "−¥42,600", or "¥0" for zero: the sign is always shown for a change, with the Unicode minus for losses.
 function signedYen(amount) {
+  if (amount === 0) return yen(0);
   return `${amount < 0 ? "−" : "+"}${yen(Math.abs(amount))}`;
 }
 
@@ -63,15 +63,24 @@ function accountRow(scope, name) {
   return scope.locator("li").filter({ hasText: name });
 }
 
-// The Investments group gain in yen, signed; 0 when the group shows no gain (no valued investment yet).
+// The Investments group gain in yen, signed: the number, or null when the Dashboard shows no group gain line. A page with
+// more than one group gain line fails the test; no line is never read as zero here.
 async function readGroupGain(page) {
   await page.goto("/");
   const line = investmentsGroup(page).locator("summary .gain-line");
-  if (await line.count() === 0) return 0;
-  const match = /([+−])¥([\d,]+)/.exec(await line.first().innerText());
-  if (!match) return 0;
+  const count = await line.count();
+  if (count === 0) return null;
+  expect(count, "one Investments group gain line").toBe(1);
+  const match = /([+−])?¥([\d,]+)/.exec(await line.innerText());
+  expect(match, "the group gain line shows a yen amount").not.toBeNull();
   const amount = Number(match[2].replace(/,/g, ""));
   return match[1] === "−" ? -amount : amount;
+}
+
+async function requireGroupGain(page) {
+  const value = await readGroupGain(page);
+  expect(value, "the Investments group shows a gain line").not.toBeNull();
+  return value;
 }
 
 for (const viewport of VIEWPORTS) {
@@ -111,7 +120,8 @@ for (const viewport of VIEWPORTS) {
     test("the Dashboard shows the gain under the value and moves the Investments group gain by it", async ({ page }) => {
       const suffix = `${viewport.label}-${Date.now()}`;
       const gainName = `109 gain ${suffix}`;
-      const before = await readGroupGain(page);
+      // The first gain test of this owner may find no group gain line yet; then the group gain is zero before this account.
+      const before = (await readGroupGain(page)) ?? 0;
 
       const accountId = await createAccount(page, { name: gainName, openingDate: tokyoDaysAgo(90) });
       await saveFirstValue(page, accountId, { valuedOn: tokyoDaysAgo(3), value: "1000000" });
@@ -123,14 +133,14 @@ for (const viewport of VIEWPORTS) {
       await expect(card.getByText("Gain", { exact: true })).toHaveCount(0);
       await expect(accountRow(investmentsGroup(page), gainName)).toContainText("+¥200,000 · +25.00%");
 
-      const after = await readGroupGain(page);
+      const after = await requireGroupGain(page);
       expect(after - before).toBe(200000);
       await expect(investmentsGroup(page).locator("summary .gain-line")).toContainText(signedYen(after));
     });
 
     test("a loss shows a clay minus sign and a negative percentage on the row and the group", async ({ page }) => {
       const lossName = `109 loss ${viewport.label}-${Date.now()}`;
-      const before = await readGroupGain(page);
+      const before = await requireGroupGain(page);
 
       const accountId = await createAccount(page, { name: lossName, openingDate: tokyoDaysAgo(90) });
       await saveFirstValue(page, accountId, { valuedOn: tokyoDaysAgo(3), value: "1037400" });
@@ -141,12 +151,12 @@ for (const viewport of VIEWPORTS) {
       await expect(row).toContainText("−¥42,600 · −3.94%");
       await expect(row.locator(".gain.is-loss")).toHaveCount(1);
 
-      const after = await readGroupGain(page);
+      const after = await requireGroupGain(page);
       expect(after - before).toBe(-42600);
       await expect(investmentsGroup(page).locator("summary .gain-line .gain")).toContainText(signedYen(after));
     });
 
-    test("the amount-visibility toggle hides the gain on the Dashboard as it hides other amounts", async ({ page }) => {
+    test("the amount-visibility toggle hides the gain on the Dashboard, text and colour, as it hides other amounts", async ({ page }) => {
       const hideName = `109 hide ${viewport.label}-${Date.now()}`;
       const accountId = await createAccount(page, { name: hideName, openingDate: tokyoDaysAgo(90) });
       await saveFirstValue(page, accountId, { valuedOn: tokyoDaysAgo(3), value: "1000000" });
@@ -155,12 +165,19 @@ for (const viewport of VIEWPORTS) {
       await page.goto("/");
       const row = accountRow(investmentsGroup(page), hideName);
       await expect(row).toContainText("+¥200,000 · +25.00%");
+      // Visible: the gain keeps its mint colour, which differs from the muted label beside it.
+      const visibleGainColor = await row.locator(".gain-line .gain").evaluate((element) => getComputedStyle(element).color);
+      const labelColor = await row.locator(".gain-line .gain-label").evaluate((element) => getComputedStyle(element).color);
+      expect(visibleGainColor).not.toBe(labelColor);
 
       await page.getByRole("button", { name: "Hide amounts" }).click();
       await expect(row).not.toContainText("+¥200,000");
       await expect(row.locator(".gain-line")).toContainText("••••");
       // The label stays visible: only the amount is hidden.
-      await expect(row.locator(".gain-label")).toHaveText("Gain");
+      await expect(row.locator(".gain-line .gain-label")).toHaveText("Gain");
+      // Hidden: the gain text takes the muted label colour, so no mint or clay shows through the hidden amount.
+      const hiddenGainColor = await row.locator(".gain-line .gain").evaluate((element) => getComputedStyle(element).color);
+      expect(hiddenGainColor).toBe(labelColor);
 
       await page.getByRole("button", { name: "Show amounts" }).click();
       await expect(row).toContainText("+¥200,000 · +25.00%");
@@ -168,14 +185,17 @@ for (const viewport of VIEWPORTS) {
   });
 }
 
-// Runs last: a valued net-worth investment with no invested so far makes the Investments group gain hidden. It stays
-// valued for the rest of this owner's run, so no other test in this file may run after it.
+// Runs last. A valued investment with no invested so far hides the Investments group gain. Each test checks that the group
+// gain line is shown before it values its account, so the hidden state comes from its own account. It then restores the
+// cost (invested so far equal to the value, a zero gain) so the next viewport starts with the group gain shown again.
 for (const viewport of VIEWPORTS) {
   test.describe(`group gain is hidden at ${viewport.width}×${viewport.height}`, () => {
     test.use({ viewport: { width: viewport.width, height: viewport.height } });
 
     test("an Investments group with a valued account that has no cost shows no group gain", async ({ page }) => {
       const noCostName = `109 no cost ${viewport.label}-${Date.now()}`;
+      await requireGroupGain(page);
+
       const accountId = await createAccount(page, { name: noCostName, openingDate: tokyoDaysAgo(90) });
       await saveFirstValue(page, accountId, { valuedOn: tokyoDaysAgo(3), value: "500000" });
 
@@ -185,6 +205,10 @@ for (const viewport of VIEWPORTS) {
       // The account's own row shows no gain, and the group shows none either.
       await expect(accountRow(group, noCostName).locator(".gain-line")).toHaveCount(0);
       await expect(group.locator("summary .gain-line")).toHaveCount(0);
+
+      await saveInvestedSoFar(page, accountId, "500000");
+      await page.goto("/");
+      await expect(investmentsGroup(page).locator("summary .gain-line")).toHaveCount(1);
     });
   });
 }
