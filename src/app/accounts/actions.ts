@@ -3,7 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireOwner } from "@/lib/auth/server";
-import { archiveActiveAccount, createAccount, deleteUnusedAccount, updateActiveAccount } from "@/lib/accounts/repository";
+import { archiveActiveAccount, createAccount, deleteUnusedAccount, getAccount, updateActiveAccount } from "@/lib/accounts/repository";
+import { dateInTimezone } from "@/lib/transactions/presentation";
+import { getUserTimezone } from "@/lib/transactions/repository";
 import {
   validateAccountDeletionRequest,
   validateAccountInput,
@@ -17,6 +19,15 @@ import {
   setInvestedSoFar,
   updateInvestmentValuation,
 } from "@/lib/investments/repository";
+import {
+  deleteGoldEntry,
+  listGoldEntries,
+  recordGoldEntry,
+  updateGoldEntry,
+  type GoldMutationResult,
+} from "@/lib/gold/repository";
+import { firstOversellDate, type GoldEntry } from "@/lib/gold/ledger";
+import { validateGoldEntryInput, type GoldEntryFormState } from "@/lib/gold/validation";
 import {
   validateInvestedSoFarInput,
   validateInvestmentValueInput,
@@ -44,12 +55,17 @@ function listScrollQuery(formData: FormData): string {
 
 export async function createAccountAction(_previousState: AccountFormState, formData: FormData): Promise<AccountFormState> {
   const owner = await requireOwner();
+  // A gold account has no opening balance: it starts with its starting holding (#110), so its baseline is zero, dated today.
+  const isGold = stringField(formData, "accountKind") === "gold";
+  const goldBaseline = isGold
+    ? { openingBalance: "0", openingAsOf: dateInTimezone(new Date(), await getUserTimezone(owner.id)) }
+    : { openingBalance: stringField(formData, "openingBalance"), openingAsOf: stringField(formData, "openingAsOf") };
   const validation = validateAccountInput({
     name: stringField(formData, "name"),
     accountKind: stringField(formData, "accountKind"),
-    currencyCode: stringField(formData, "currencyCode"),
-    openingBalance: stringField(formData, "openingBalance"),
-    openingAsOf: stringField(formData, "openingAsOf"),
+    currencyCode: isGold ? "JPY" : stringField(formData, "currencyCode"),
+    openingBalance: goldBaseline.openingBalance,
+    openingAsOf: goldBaseline.openingAsOf,
     includeInAssets: checkboxField(formData, "includeInAssets"),
   });
 
@@ -289,4 +305,102 @@ export async function saveInvestedSoFarAction(
   revalidatePath("/");
   revalidatePath("/accounts");
   redirect(`/accounts?selected=${accountId}&notice=invested-saved${listScrollQuery(formData)}`);
+}
+
+// Gold entries (#110). The account must be an active gold account of this owner. The entry is checked against the whole
+// holding before it is sent, so an oversell is refused with the date, and the database repeats the same rule.
+async function goldAccountForOwner(ownerId: string, accountId: string) {
+  const account = await getAccount(ownerId, accountId);
+  if (!account.ok) return { ok: false as const, message: "Gold entries could not be loaded. Try again." };
+  if (!account.value || account.value.accountKind !== "gold") return { ok: false as const, message: "This gold account could not be found." };
+  if (account.value.status !== "active") return { ok: false as const, message: "Archived accounts are read-only." };
+  return { ok: true as const };
+}
+
+function goldFailureMessage(result: Extract<GoldMutationResult, { ok: false }>): string {
+  if (result.kind === "not-found") return "This entry or gold account is no longer available.";
+  if (result.kind === "rejected") return result.message ?? "This entry could not be saved.";
+  return "The entry could not be saved. Try again.";
+}
+
+function holdingDateMessage(date: string): string {
+  return `Selling more grams than are held on ${date}. Check the grams and the date.`;
+}
+
+export async function saveGoldEntryAction(_previousState: GoldEntryFormState, formData: FormData): Promise<GoldEntryFormState> {
+  const owner = await requireOwner();
+  const accountId = stringField(formData, "accountId") ?? "";
+  if (!UUID_PATTERN.test(accountId)) return { message: "This account could not be found." };
+  const entryId = stringField(formData, "entryId") ?? "";
+  if (entryId && !UUID_PATTERN.test(entryId)) return { message: "This entry could not be found." };
+
+  const account = await goldAccountForOwner(owner.id, accountId);
+  if (!account.ok) return { message: account.message };
+  const entries = await listGoldEntries(owner.id, accountId);
+  if (!entries.ok) return { message: "Gold entries could not be loaded. Try again." };
+
+  // An edit keeps the stored kind; a new entry takes the kind the form posted.
+  const existing = entryId ? entries.value.find((entry) => entry.id === entryId) : undefined;
+  if (entryId && !existing) return { message: "This entry could not be found." };
+  const timezone = await getUserTimezone(owner.id);
+  const validation = validateGoldEntryInput(
+    {
+      kind: existing ? existing.kind : stringField(formData, "kind"),
+      occurredOn: stringField(formData, "occurredOn"),
+      grams: stringField(formData, "grams"),
+      pricePerGram: stringField(formData, "pricePerGram"),
+      totalPaid: stringField(formData, "totalPaid"),
+    },
+    dateInTimezone(new Date(), timezone),
+  );
+  if (!validation.ok) return { message: "Review the highlighted entry.", errors: validation.errors };
+
+  // Oversell pre-check on the whole holding as it would be after this save.
+  const candidate: GoldEntry[] = entries.value.filter((entry) => entry.id !== entryId);
+  candidate.push({
+    id: entryId || "candidate",
+    kind: validation.value.kind,
+    occurredOn: validation.value.occurredOn,
+    grams: validation.value.grams,
+    pricePerGram: validation.value.pricePerGram,
+    totalPaid: validation.value.totalPaid,
+    updatedAt: "",
+  });
+  const oversold = firstOversellDate(candidate);
+  if (oversold !== null) return { message: holdingDateMessage(oversold), errors: { grams: holdingDateMessage(oversold) } };
+
+  const result = entryId
+    ? await updateGoldEntry(owner.id, entryId, validation.value)
+    : await recordGoldEntry(owner.id, accountId, validation.value);
+  if (!result.ok) return { message: goldFailureMessage(result) };
+
+  revalidatePath("/");
+  revalidatePath("/accounts");
+  redirect(`/accounts?selected=${accountId}&notice=gold-saved${listScrollQuery(formData)}`);
+}
+
+export async function deleteGoldEntryAction(_previousState: GoldEntryFormState, formData: FormData): Promise<GoldEntryFormState> {
+  const owner = await requireOwner();
+  const accountId = stringField(formData, "accountId") ?? "";
+  const entryId = stringField(formData, "entryId") ?? "";
+  if (!UUID_PATTERN.test(accountId) || !UUID_PATTERN.test(entryId)) return { message: "This entry could not be found." };
+  if (formData.get("confirmDelete") !== "on") return { message: "Confirm that this entry will be deleted." };
+
+  const account = await goldAccountForOwner(owner.id, accountId);
+  if (!account.ok) return { message: account.message };
+  const entries = await listGoldEntries(owner.id, accountId);
+  if (!entries.ok) return { message: "Gold entries could not be loaded. Try again." };
+  if (!entries.value.some((entry) => entry.id === entryId)) return { message: "This entry could not be found." };
+
+  // Oversell pre-check: the holding without this entry must never go below zero.
+  const remaining: GoldEntry[] = entries.value.filter((entry) => entry.id !== entryId);
+  const oversold = firstOversellDate(remaining);
+  if (oversold !== null) return { message: `Deleting this entry would leave the holding short on ${oversold}. Delete the later sells first.` };
+
+  const result = await deleteGoldEntry(owner.id, entryId);
+  if (!result.ok) return { message: goldFailureMessage(result) };
+
+  revalidatePath("/");
+  revalidatePath("/accounts");
+  redirect(`/accounts?selected=${accountId}&notice=gold-deleted${listScrollQuery(formData)}`);
 }

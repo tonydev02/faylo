@@ -8,7 +8,7 @@ import { categoryPath } from "@/lib/transactions/presentation";
 import type { TransactionFormState, TransactionKind } from "@/lib/transactions/validation";
 
 type TransactionAction = (previous: TransactionFormState, formData: FormData) => Promise<TransactionFormState>;
-type MethodOption = TransactionPaymentMethod & { accountName: string | null; accountCurrency: string | null; accountKind: "bank" | "cash" | "investment" | null };
+type MethodOption = TransactionPaymentMethod & { accountName: string | null; accountCurrency: string | null; accountKind: "bank" | "cash" | "investment" | "gold" | null };
 type InitialValues = {
   transactionKind: TransactionKind;
   amount: string;
@@ -63,7 +63,7 @@ export function TransactionForm({
   const [paymentMethodId, setPaymentMethodId] = useState(initialValues?.paymentMethodId ?? "");
   const [currencyCode, setCurrencyCode] = useState(initialValues?.currencyCode ?? "JPY");
   const availableCategories = categories.filter((category) => category.kind === transactionKind && category.archivedAt === null);
-  const availableMethods = paymentMethods.filter((method) => method.archivedAt === null && (transactionKind !== "income" || method.methodKind !== "credit_card") && (transactionKind !== "expense" || method.accountKind !== "investment"));
+  const availableMethods = paymentMethods.filter((method) => method.archivedAt === null && (transactionKind !== "income" || method.methodKind !== "credit_card") && (transactionKind !== "expense" || (method.accountKind !== "investment" && method.accountKind !== "gold")));
   const selectedMethod = availableMethods.find((method) => method.id === paymentMethodId);
   const categoryError = state.errors?.categoryId;
   const paymentMethodError = state.errors?.paymentMethodId;
@@ -76,7 +76,7 @@ export function TransactionForm({
     const currentCategory = categories.find((category) => category.id === categoryId);
     if (currentCategory?.kind !== kind) setCategoryId("");
     const currentMethod = paymentMethods.find((method) => method.id === paymentMethodId);
-    if ((kind === "income" && currentMethod?.methodKind === "credit_card") || (kind === "expense" && currentMethod?.accountKind === "investment")) setPaymentMethodId("");
+    if ((kind === "income" && currentMethod?.methodKind === "credit_card") || (kind === "expense" && (currentMethod?.accountKind === "investment" || currentMethod?.accountKind === "gold"))) setPaymentMethodId("");
   }
 
   function chooseMethod(methodId: string) {

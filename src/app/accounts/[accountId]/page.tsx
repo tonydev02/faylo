@@ -7,6 +7,7 @@ import { getUserTimezone } from "@/lib/transactions/repository";
 import { requireOwner } from "@/lib/auth/server";
 import { listInvestmentAccountStates, listInvestmentValuations } from "@/lib/investments/repository";
 import { readInspectorGain } from "@/lib/investments/gain-read";
+import { listGoldEntries } from "@/lib/gold/repository";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -27,10 +28,12 @@ export default async function AccountDetailPage({
   if (result.ok && !account) notFound();
   const movements = account ? await listAccountMovements(owner.id, account.id) : null;
   const valuations = account?.accountKind === "investment" ? await listInvestmentValuations(owner.id, account.id) : null;
+  // Gold entries (#110) of the selected gold account only.
+  const goldEntries = account?.accountKind === "gold" ? await listGoldEntries(owner.id, account.id) : null;
   // The inspector's gain (#109) covers this investment account only.
   const selectedState = investmentStates.ok ? investmentStates.value.find((state) => state.accountId === accountId) ?? null : null;
-  const selectedGains = selectedState ? await readInspectorGain(owner.id, selectedState, timezone) : null;
-  const investmentGain = selectedState === null ? null : selectedGains?.get(accountId) ?? "unavailable";
+  const selectedGains = selectedState?.accountKind === "investment" ? await readInspectorGain(owner.id, selectedState, timezone) : null;
+  const investmentGain = selectedState === null || selectedState.accountKind !== "investment" ? null : selectedGains?.get(accountId) ?? "unavailable";
   const notice = query.created === "1" ? "created" : query.saved === "1" ? "saved" : null;
 
   return <AccountsWorkspace
@@ -42,6 +45,7 @@ export default async function AccountDetailPage({
     movements={movements}
     investmentGain={investmentGain}
     investing={query.invested === "1"}
+    goldEntries={goldEntries?.ok ? goldEntries.value : null}
     investments={investmentStates.ok ? investmentStates.value : null}
     notice={notice}
     ownerId={owner.id}
