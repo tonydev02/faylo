@@ -97,7 +97,7 @@ SELECT extensions.throws_ok(
   'a JPY amount with fractional yen is refused'
 );
 SELECT extensions.throws_ok(
-  $$SELECT public.set_investment_invested_so_far('f1091000-0000-4000-8000-000000000001', '1000000', '2026-10-01')$$,
+  $$SELECT public.set_investment_invested_so_far('f1091000-0000-4000-8000-000000000002', '1000000', '2026-10-01')$$,
   '22023', 'invested so far applies only to investment accounts',
   'a bank account cannot take invested so far'
 );
@@ -122,6 +122,7 @@ SET LOCAL ROLE anon;
 SELECT extensions.throws_ok(
   $$SELECT public.set_investment_invested_so_far('f1091000-0000-4000-8000-000000000001', '1000000', '2026-10-01')$$,
   '42501',
+  'permission denied for function set_investment_invested_so_far',
   'a signed-out caller cannot set invested so far'
 );
 RESET ROLE;
