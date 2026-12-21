@@ -108,8 +108,8 @@ export function AccountForm({ currencies, defaultDate }: { currencies: readonly 
         <label className="flex min-h-11 cursor-pointer items-start gap-3 text-[14px] leading-6 text-ink">
           <input className="account-checkbox mt-1" defaultChecked name="includeInAssets" type="checkbox" value="on" />
           <span>
-            <span className="block font-medium">Include in tracked assets</span>
-            <span className="block text-[13px] text-muted">Use this account when showing tracked assets. You can change this later.</span>
+            <span className="block font-medium">Include in net worth</span>
+            <span className="block text-[13px] text-muted">Use this account when showing estimated net worth. You can change this later.</span>
           </span>
         </label>
         <p className="mt-4 border-t border-border pt-4 text-[13px] leading-6 text-muted">

@@ -117,7 +117,7 @@ async function captureDashboard(browser, view, storageState, { hidden = false } 
     const page = await context.newPage();
     await page.goto(`${APP_ORIGIN}/`, { waitUntil: "load" });
     await page.getByRole("heading", { name: "Dashboard", exact: true }).waitFor();
-    await page.getByRole("region", { name: "Tracked assets" }).waitFor();
+    await page.getByRole("region", { name: "Estimated net worth" }).waitFor();
     await page.getByRole("region", { name: "Monthly summary" }).waitFor();
     await page.getByRole("region", { name: "Spending by category" }).waitFor();
     // The Next.js dev badge is development tooling, not product UI; hide it so the captures show the Dashboard.

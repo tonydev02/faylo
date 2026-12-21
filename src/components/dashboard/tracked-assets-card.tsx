@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Amount, AmountVisibilityToggle } from "@/components/dashboard/amount-visibility";
+import { NetWorthNotes } from "@/components/dashboard/net-worth-notes";
 import { TrackedAssetsWindows } from "@/components/dashboard/tracked-assets-windows";
 import { formatMoney } from "@/lib/accounts/money";
 import { formatTransactionDate } from "@/lib/transactions/presentation";
@@ -55,8 +56,9 @@ export function TrackedAssetsCard({ view, lines }: { view: TrackedAssetsView | n
   const widths = view ? allocationBarWidths(view.allocation) : [];
   const hasTotal = view !== null && view.total.jpyValue !== null;
   const title = (
-    <div className="flex min-w-0 items-center gap-1">
-      <h2 className={`${TITLE} whitespace-nowrap`} id="tracked-assets-title">Tracked assets</h2>
+    <div className="flex min-w-0 flex-wrap items-center gap-1">
+      <h2 className={`${TITLE} sm:whitespace-nowrap`} id="tracked-assets-title">Estimated net worth</h2>
+      <NetWorthNotes />
       <AmountVisibilityToggle />
     </div>
   );
@@ -65,14 +67,14 @@ export function TrackedAssetsCard({ view, lines }: { view: TrackedAssetsView | n
   if (view === null) {
     body = (
       <>
-        <div className="flex items-start justify-between gap-3">{title}</div>
+        <div className="relative flex items-start justify-between gap-3">{title}</div>
         <p className="account-form-message mt-5" role="alert">Account balances are unavailable. Check the account balance projection migration.</p>
       </>
     );
   } else if (view.total.includedCount === 0) {
     body = (
       <>
-        <div className="flex items-start justify-between gap-3">{title}</div>
+        <div className="relative flex items-start justify-between gap-3">{title}</div>
         <p className="mt-4 text-[13px] leading-5 text-muted">
           No included bank or cash accounts. <Link className="font-medium text-mint underline underline-offset-4" href="/accounts/new">Add an account</Link>
         </p>
@@ -131,7 +133,7 @@ export function TrackedAssetsCard({ view, lines }: { view: TrackedAssetsView | n
       ? <TrackedAssetsWindows allocation={allocation} exclusions={view.exclusions} lines={lines} notes={notes} title={title} total={total} />
       : (
         <>
-          <div className="flex items-start justify-between gap-3">{title}</div>
+          <div className="relative flex items-start justify-between gap-3">{title}</div>
           {total}
           {notes}
           {allocation}

@@ -42,9 +42,9 @@ export function TrackedAssetsWindows({ title, lines, exclusions, total, notes, a
 
   return (
     <>
-      <div className="flex items-start justify-between gap-3">
+      <div className="relative flex items-start justify-between gap-3">
         {title}
-        <div aria-label="Tracked assets period" className="inline-flex shrink-0 rounded-[10px] bg-raised p-0.5" role="group">
+        <div aria-label="Estimated net worth period" className="inline-flex shrink-0 rounded-[10px] bg-raised p-0.5" role="group">
           {WINDOW_DAYS.map((days) => (
             <button
               aria-pressed={line.days === days}

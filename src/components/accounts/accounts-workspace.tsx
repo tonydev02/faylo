@@ -389,7 +389,7 @@ function AccountInspector({ props, account }: { props: Props; account: TrackedAc
     <div className="account-inspector-scroll">
       <header className="account-inspector-header"><div><p>{KIND_LABELS[account.accountKind]} · settings</p><h2 data-inspector-heading tabIndex={-1}>Edit account</h2></div><Link aria-label="Close account editor" className="account-inspector-close" data-confirm-discard="true" href={selectedHref} scroll={false}><span aria-hidden="true">×</span></Link></header>
       {notice}
-      {account.status === "active" ? <AccountSettingsForm accountId={account.id} includeInAssets={account.includeInAssets} key={account.id} name={account.name} /> : <p className="account-movements-alert" role="note">Archived accounts are read-only. Their name and tracked-assets preference cannot be changed here.</p>}
+      {account.status === "active" ? <AccountSettingsForm accountId={account.id} includeInAssets={account.includeInAssets} key={account.id} name={account.name} /> : <p className="account-movements-alert" role="note">Archived accounts are read-only. Their name and net worth preference cannot be changed here.</p>}
       {account.status === "active" && <section className="account-inspector-danger"><h3>Archive account</h3><p>Keep the account and its history, but make it read-only and unavailable for new activity.</p><ArchiveAccountForm accountId={account.id} accountName={account.name} /></section>}
       <section className="account-inspector-danger"><h3>Delete unused account</h3><p>Deletion is available only when no transactions, payment methods, or other records depend on this account.</p><DeleteAccountForm accountId={account.id} accountName={account.name} /></section>
     </div>
@@ -405,7 +405,7 @@ function AccountInspector({ props, account }: { props: Props; account: TrackedAc
         <p>Current native-currency balance</p>
         <strong>{formatEffectiveBalance(account.balance, account.currencyCode)}</strong>
         <span>{account.balance === null ? `Tracking begins ${formatOpeningDate(account.openingAsOf)}` : `As of ${formatBalanceAsOf(account.asOf)}`}</span>
-        <small>{account.includeInAssets ? "Included in tracked assets · native currency only" : "Excluded from tracked assets"}</small>
+        <small>{account.includeInAssets ? "Included in net worth · native currency only" : "Excluded from net worth"}</small>
       </section>
       <section aria-labelledby="account-movements-title" className="account-inspector-movements">
         <div className="account-inspector-section-heading"><div><p>Latest recorded activity · up to 50 rows</p><h3 id="account-movements-title">Actual movements</h3></div><Link href="/transactions" scroll={false}>All transactions</Link></div>

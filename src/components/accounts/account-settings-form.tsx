@@ -52,7 +52,7 @@ export function AccountSettingsForm({
           value="on"
           checked={includeInAssetsDraft}
         />
-        <span>Include in tracked assets</span>
+        <span>Include in net worth</span>
       </label>
       {errors?.includeInAssets && <p className="account-field-error" id="include-assets-error">{errors.includeInAssets}</p>}
 

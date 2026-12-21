@@ -202,6 +202,45 @@ async function postUnavailableFxExpense(request, token, { categoryId, occurredOn
   });
 }
 
+// Net worth notes (#106): the open box must sit inside the viewport with no sideways scroll, and the title must not be
+// covered by the period buttons at 320px. Opens the box by click (pinned) so the measurement does not depend on hover.
+async function assertNotesBoxFits(page, card, width, label) {
+  const button = card.getByRole("button", { name: "Net worth notes" });
+  if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
+  const panel = page.locator(`[id="${await button.getAttribute("aria-controls")}"]`);
+  await expect(panel).toBeVisible();
+  const panelBox = await panel.boundingBox();
+  assert.ok(panelBox && panelBox.x >= 0 && panelBox.x + panelBox.width <= width, `the notes box fits inside ${width}px ${label} (x ${panelBox?.x}, right ${panelBox ? panelBox.x + panelBox.width : "?"})`);
+  const dimensions = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, viewportWidth: window.innerWidth }));
+  assert.ok(dimensions.scrollWidth <= dimensions.viewportWidth, `the notes box open at ${width}px ${label} overflows by ${dimensions.scrollWidth - dimensions.viewportWidth}px`);
+  await button.click();
+  await expect(button).toHaveAttribute("aria-expanded", "false");
+}
+
+async function assertTitleNotCovered(card) {
+  const heading = card.getByRole("heading", { name: "Estimated net worth", exact: true });
+  const period = card.getByRole("group", { name: "Estimated net worth period" });
+  await expect(heading).toBeVisible();
+  const [headingRect, periodRect] = await Promise.all([heading.boundingBox(), period.boundingBox()]);
+  assert.ok(headingRect && periodRect);
+  const covered = headingRect.x < periodRect.x + periodRect.width && periodRect.x < headingRect.x + headingRect.width
+    && headingRect.y < periodRect.y + periodRect.height && periodRect.y < headingRect.y + headingRect.height;
+  assert.equal(covered, false, "the Estimated net worth title is not covered by the period buttons");
+}
+
+// Runs first in this file, while the owner has no accounts: the empty-state card keeps the ⚠ button beside the title.
+test("the Estimated net worth notes box fits an account-less Dashboard at 390 and 320px", async ({ page }) => {
+  for (const [width, height] of [[390, 844], [320, 740]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/");
+    const card = page.getByRole("region", { name: "Estimated net worth", exact: true });
+    await expect(card.getByText("No included bank or cash accounts.", { exact: false })).toBeVisible();
+    await assertNotesBoxFits(page, card, width, "account-less");
+    // No period buttons in this state, so the title only has to stay visible.
+    await expect(card.getByRole("heading", { name: "Estimated net worth", exact: true })).toBeVisible();
+  }
+});
+
 test("Dashboard hierarchy and financial states render with local synthetic fixtures", async ({ page, browser, request }) => {
   const authState = JSON.parse(await readFile(path.resolve(process.cwd(), AUTH_STATE_PATH), "utf8"));
   const cookie = authState.cookies.find((item) => item.value.startsWith("base64-"));
@@ -275,7 +314,7 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   // R1.2 mockup header: the Spending card shows the period tag and no Manage categories link (Categories stays in the nav).
   await expect(dashboardCategoryPreview.getByRole("link", { name: "Manage categories" })).toHaveCount(0);
   await expect(dashboardCategoryPreview.locator("input, select, button")).toHaveCount(0);
-  const trackedAssets = page.getByRole("region", { name: "Tracked assets" });
+  const trackedAssets = page.getByRole("region", { name: "Estimated net worth" });
   // No rates are cached in this fixture: USD and VND are excluded from the total, with their amounts stated.
   await expect(trackedAssets).toContainText("Excludes $2,500.00, ₫30,000,000 · rate missing");
   const accountsRegion = page.getByRole("region", { name: "Accounts" });
@@ -291,7 +330,7 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   const travelRow = cashGroup.locator("li").filter({ hasText: "Travel wallet" });
   await expect(travelRow).toContainText("$2,500.00");
   await expect(travelRow).toContainText("—");
-  await expect(accountsRegion).toContainText("Tracked assets");
+  await expect(accountsRegion).toContainText("Estimated net worth");
   const categoryPreview = page.getByRole("region", { name: "Spending by category" });
   await expect(categoryPreview.locator("ul > li")).toHaveCount(5);
   // The legend names each category; it is not a link (the mockup legend highlights, it does not navigate).
@@ -335,7 +374,7 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   await capture(page, "dashboard-populated-desktop.png");
   await captureReview(page, "dashboard-populated-desktop");
   // Hidden amounts (R1.2, #68): with the eye toggle hidden, the month cards show no amounts or percentages.
-  await page.getByRole("region", { name: "Tracked assets" }).getByRole("button", { name: "Hide amounts" }).click();
+  await page.getByRole("region", { name: "Estimated net worth" }).getByRole("button", { name: "Hide amounts" }).click();
   for (const name of ["Spending by category", "Budget progress", "Recent activity", "Cash flow", "Accounts"]) {
     const card = page.getByRole("region", { name, exact: true });
     await expect(card.getByText("Amount hidden").first()).toBeAttached();
@@ -356,13 +395,13 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   const budgetBars = page.getByRole("region", { name: "Budget progress", exact: true }).getByRole("progressbar");
   await expect(budgetBars.first()).toHaveAttribute("aria-valuetext", "Amount hidden");
   await expect(budgetBars.first()).not.toHaveAttribute("aria-valuenow", /.*/);
-  await page.getByRole("region", { name: "Tracked assets" }).getByRole("button", { name: "Show amounts" }).click();
+  await page.getByRole("region", { name: "Estimated net worth" }).getByRole("button", { name: "Show amounts" }).click();
   await expect(page.getByRole("region", { name: "Budget progress", exact: true })).toContainText("¥");
   await expect(budgetBars.first()).toHaveAttribute("aria-valuenow", /^\d+$/);
   await expect(budgetBars.first()).not.toHaveAttribute("aria-valuetext", /.*/);
   await mobile.goto("/");
   await expect(mobile.getByRole("heading", { name: "Monthly summary", exact: true })).toBeVisible();
-  await expect(mobile.getByRole("heading", { name: "Tracked assets" })).toBeVisible();
+  await expect(mobile.getByRole("heading", { name: "Estimated net worth" })).toBeVisible();
   const mobileSummary = mobile.getByRole("region", { name: "Monthly summary" });
   const mobileExpenses = mobileSummary.getByText("¥563,460", { exact: true });
   const mobileIncome = mobileSummary.getByText("¥425,000", { exact: true });
@@ -370,13 +409,13 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   await expect(mobileIncome).toBeVisible();
   const [mobileSummaryBox, mobileAssetsBox] = await Promise.all([
     mobileSummary.boundingBox(),
-    mobile.getByRole("region", { name: "Tracked assets" }).boundingBox(),
+    mobile.getByRole("region", { name: "Estimated net worth" }).boundingBox(),
   ]);
   assert.ok(mobileSummaryBox && mobileAssetsBox);
   assert.ok(mobileAssetsBox.y + mobileAssetsBox.height <= mobileSummaryBox.y + 1, "on mobile the cards stack with tracked assets first");
   await expect(mobile.getByText(longCategoryName, { exact: true }).first()).toBeVisible();
   await expect(mobile.getByText("Large appliance and apartment maintenance payment", { exact: true })).toBeVisible();
-  const mobileAssets = mobile.getByRole("region", { name: "Tracked assets" });
+  const mobileAssets = mobile.getByRole("region", { name: "Estimated net worth" });
   const largeBalance = mobileAssets.getByTestId("tracked-assets-total");
   await expect(largeBalance).toHaveText("¥12,896,818");
   const longInvestmentLink = mobile.getByRole("link", { name: longInvestmentAccountName, exact: true });
@@ -470,7 +509,7 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   await captureReview(page, "dashboard-insufficient-history-desktop");
   await mobile.goto("/?month=2010-01");
   await expect(mobile.getByRole("region", { name: "Monthly summary" }).getByText("Insufficient tracking history.", { exact: true })).toBeVisible();
-  await expect(mobile.getByRole("region", { name: "Tracked assets" })).toContainText("¥12,896,818");
+  await expect(mobile.getByRole("region", { name: "Estimated net worth" })).toContainText("¥12,896,818");
   await capture(mobile, "dashboard-insufficient-history-mobile.png");
   await captureReview(mobile, "dashboard-insufficient-history-mobile");
 
@@ -508,4 +547,128 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
     }
   }
   await mobileContext.close();
+});
+
+// Net worth notes disclosure (#106): the ⚠ box opens on desktop hover, pins on click, closes with Escape or an outside
+// click, and toggles on a phone tap. Runs last in this file so its extra account cannot change earlier totals.
+test("the Estimated net worth notes box opens on hover, pins on click, closes with keyboard and tap, and fits at 320px", async ({ page, browser }) => {
+  const openingDate = shiftMonthStart(`${tokyoToday().slice(0, 7)}-01`, -1);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // Warm the first dev-server compile of the account form so the helper's URL check does not race it.
+  await page.goto("/accounts/new");
+  await expect(page.getByLabel("Account name")).toBeVisible({ timeout: 120_000 });
+  await createAccount(page, { name: "Notes wallet", kind: "bank", balance: "1000", openingDate });
+  await page.goto("/");
+
+  const card = page.getByRole("region", { name: "Estimated net worth", exact: true });
+  const notesButton = card.getByRole("button", { name: "Net worth notes" });
+  const noteBox = page.locator(`[id="${await notesButton.getAttribute("aria-controls")}"]`);
+  const noteText = noteBox.getByText("Excludes unpaid card balances.", { exact: true });
+  const footer = page.getByText("Card settlements reduce cash, not spending.", { exact: true });
+  await expect(footer).toBeVisible();
+  await expect(page.locator("body")).not.toContainText("Outstanding card balances are not tracked");
+  await expect(noteBox).toBeHidden();
+  await expect(notesButton).toHaveAttribute("aria-expanded", "false");
+  const targetBox = await notesButton.boundingBox();
+  assert.ok(targetBox && targetBox.width >= 44 && targetBox.height >= 44, "the notes button is a 44px target");
+
+  // Desktop hover: opens on hover, stays open when the pointer moves onto the box, closes when it leaves.
+  await notesButton.hover();
+  await expect(notesButton).toHaveAttribute("aria-expanded", "true");
+  await expect(noteText).toBeVisible();
+  await noteText.hover();
+  await expect(notesButton).toHaveAttribute("aria-expanded", "true");
+  await page.getByText("Faylo private workspace", { exact: true }).hover();
+  await expect(notesButton).toHaveAttribute("aria-expanded", "false");
+  await expect(noteBox).toBeHidden();
+
+  // A click pins the box: it stays open after the pointer leaves, and a second click closes it without hover reopening it.
+  await notesButton.hover();
+  await notesButton.click();
+  await page.getByText("Faylo private workspace", { exact: true }).hover();
+  await expect(notesButton).toHaveAttribute("aria-expanded", "true");
+  await notesButton.click();
+  await expect(notesButton).toHaveAttribute("aria-expanded", "false");
+  await expect(noteBox).toBeHidden();
+  // Leaving and re-entering the button is a fresh hover, so the box opens again.
+  await page.getByText("Faylo private workspace", { exact: true }).hover();
+  await notesButton.hover();
+  await expect(notesButton).toHaveAttribute("aria-expanded", "true");
+  await page.getByText("Faylo private workspace", { exact: true }).hover();
+  await expect(notesButton).toHaveAttribute("aria-expanded", "false");
+
+  // Keyboard: Enter and Space open the box; Escape closes it and returns focus to the button.
+  await page.mouse.move(0, 0);
+  await notesButton.focus();
+  await page.keyboard.press("Enter");
+  await expect(notesButton).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Escape");
+  await expect(notesButton).toHaveAttribute("aria-expanded", "false");
+  await expect(notesButton).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(notesButton).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Escape");
+  await expect(notesButton).toHaveAttribute("aria-expanded", "false");
+  // Escape on a closed box leaves focus where it was.
+  const eyeToggle = card.getByRole("button", { name: "Hide amounts" });
+  await eyeToggle.focus();
+  await page.keyboard.press("Escape");
+  await expect(eyeToggle).toBeFocused();
+
+  // An outside click closes an open box.
+  await notesButton.focus();
+  await page.keyboard.press("Enter");
+  await expect(notesButton).toHaveAttribute("aria-expanded", "true");
+  await page.getByText("Faylo private workspace", { exact: true }).click();
+  await expect(notesButton).toHaveAttribute("aria-expanded", "false");
+
+  // Phone: a tap toggles the box; touch never opens it on hover.
+  const phoneContext = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 1,
+    isMobile: true,
+    hasTouch: true,
+    storageState: path.resolve(process.cwd(), AUTH_STATE_PATH),
+  });
+  const phone = await phoneContext.newPage();
+  await phone.goto("/");
+  const phoneButton = phone.getByRole("region", { name: "Estimated net worth", exact: true }).getByRole("button", { name: "Net worth notes" });
+  const phoneBox = phone.locator(`[id="${await phoneButton.getAttribute("aria-controls")}"]`);
+  await expect(phoneBox).toBeHidden();
+  await phoneButton.tap();
+  await expect(phoneButton).toHaveAttribute("aria-expanded", "true");
+  await expect(phoneBox).toBeVisible();
+  await phoneButton.tap();
+  await expect(phoneButton).toHaveAttribute("aria-expanded", "false");
+  await expect(phoneBox).toBeHidden();
+  await phoneButton.tap();
+  await expect(phoneButton).toHaveAttribute("aria-expanded", "true");
+  await phone.getByText("Faylo private workspace", { exact: true }).tap();
+  await expect(phoneButton).toHaveAttribute("aria-expanded", "false");
+  await phoneContext.close();
+
+  // Desktop: the open box is clear of the total, a click inside it keeps it open, and the period buttons still work.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  const desktopButton = card.getByRole("button", { name: "Net worth notes" });
+  await desktopButton.click();
+  const desktopPanel = page.locator(`[id="${await desktopButton.getAttribute("aria-controls")}"]`);
+  await expect(desktopPanel).toBeVisible();
+  const [panelRect, totalRect] = await Promise.all([desktopPanel.boundingBox(), card.getByTestId("tracked-assets-total").boundingBox()]);
+  assert.ok(panelRect && totalRect);
+  const overlapsTotal = panelRect.x < totalRect.x + totalRect.width && totalRect.x < panelRect.x + panelRect.width
+    && panelRect.y < totalRect.y + totalRect.height && totalRect.y < panelRect.y + panelRect.height;
+  assert.equal(overlapsTotal, false, "on desktop the open notes box does not cover the total");
+  await desktopPanel.getByText("Excludes unpaid card balances.", { exact: true }).click();
+  await expect(desktopButton).toHaveAttribute("aria-expanded", "true");
+  await card.getByRole("group", { name: "Estimated net worth period" }).getByRole("button", { name: "7D" }).click();
+  await expect(card.getByRole("button", { name: "7D" })).toHaveAttribute("aria-pressed", "true");
+
+  // Layout: the open box stays inside the viewport and the page does not scroll sideways at 1440, 440, 390 and 320px.
+  for (const [width, height] of [[1440, 900], [440, 900], [390, 844], [320, 740]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/");
+    await assertNotesBoxFits(page, card, width, "with accounts");
+    if (width === 320) await assertTitleNotCovered(card);
+  }
 });

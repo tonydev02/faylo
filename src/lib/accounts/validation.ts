@@ -108,7 +108,7 @@ export function validateAccountInput(fields: AccountInputFields): AccountValidat
   const openingAsOf = typeof fields.openingAsOf === "string" ? fields.openingAsOf : "";
   if (!isValidDateOnly(openingAsOf)) errors.openingAsOf = "Enter a real calendar date in YYYY-MM-DD format.";
 
-  if (typeof fields.includeInAssets !== "boolean") errors.includeInAssets = "Choose whether to include this account in tracked assets.";
+  if (typeof fields.includeInAssets !== "boolean") errors.includeInAssets = "Choose whether to include this account in net worth.";
 
   if (Object.keys(errors).length > 0) return { ok: false, errors };
 
@@ -132,7 +132,7 @@ export function validateAccountUpdate(nameValue: unknown, includeInAssetsValue: 
   const name = typeof nameValue === "string" ? nameValue.trim() : "";
   if (!name) errors.name = "Enter an account name.";
   if (typeof includeInAssetsValue !== "boolean") {
-    errors.includeInAssets = "Choose whether to include this account in tracked assets.";
+    errors.includeInAssets = "Choose whether to include this account in net worth.";
   }
 
   if (Object.keys(errors).length > 0) return { ok: false, errors };

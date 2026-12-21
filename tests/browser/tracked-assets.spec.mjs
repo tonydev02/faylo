@@ -14,7 +14,7 @@ test("the Tracked assets eye toggle hides amounts on first paint and from screen
   await page.getByRole("button", { name: "Create account" }).click();
 
   await page.goto("/");
-  const card = page.getByRole("region", { name: "Tracked assets" });
+  const card = page.getByRole("region", { name: "Estimated net worth" });
   await expect(card.getByTestId("tracked-assets-total")).toHaveText("¥12,345");
 
   await card.getByRole("button", { name: "Hide amounts" }).click();
@@ -38,7 +38,7 @@ test("the Tracked assets eye toggle hides amounts on first paint and from screen
     await noScript.addCookies(await page.context().cookies());
     const firstPaint = await noScript.newPage();
     await firstPaint.goto("/");
-    const firstPaintCard = firstPaint.getByRole("region", { name: "Tracked assets" });
+    const firstPaintCard = firstPaint.getByRole("region", { name: "Estimated net worth" });
     await expect(firstPaintCard.getByRole("button", { name: "Show amounts" })).toBeAttached();
     await expect(firstPaintCard.getByText("Amount hidden", { exact: true }).first()).toBeAttached();
     const firstPaintText = await firstPaintCard.innerText();
@@ -50,12 +50,12 @@ test("the Tracked assets eye toggle hides amounts on first paint and from screen
 
   // The choice survives a reload on the same device.
   await page.reload();
-  await expect(page.getByRole("region", { name: "Tracked assets" }).getByRole("button", { name: "Show amounts" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Tracked assets" }).getByTestId("tracked-assets-total")).not.toContainText("¥12,345");
+  await expect(page.getByRole("region", { name: "Estimated net worth" }).getByRole("button", { name: "Show amounts" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Estimated net worth" }).getByTestId("tracked-assets-total")).not.toContainText("¥12,345");
 
-  await page.getByRole("region", { name: "Tracked assets" }).getByRole("button", { name: "Show amounts" }).click();
-  await expect(page.getByRole("region", { name: "Tracked assets" }).getByRole("button", { name: "Hide amounts" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Tracked assets" }).getByTestId("tracked-assets-total")).toHaveText("¥12,345");
+  await page.getByRole("region", { name: "Estimated net worth" }).getByRole("button", { name: "Show amounts" }).click();
+  await expect(page.getByRole("region", { name: "Estimated net worth" }).getByRole("button", { name: "Hide amounts" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Estimated net worth" }).getByTestId("tracked-assets-total")).toHaveText("¥12,345");
   const shown = (await page.context().cookies()).find((cookie) => cookie.name === COOKIE);
   assert.equal(shown?.value, "0");
 });
