@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { accountGain, accountGainsForAccounts, groupGain } from "../src/lib/investments/gain.ts";
+import { accountGain, accountGainsForAccounts, groupGain, investmentGroupGainFor } from "../src/lib/investments/gain.ts";
 
 // Issue #109: account and group gain. The cost arrives from the database (invested so far plus posted transfers after its
 // date, up to the as-of instant), as exact decimal text. Gain = value minus cost in the account currency; the percentage is
@@ -187,4 +187,22 @@ test("M1: an account with no value has no gain, and its cost still has to be pre
   );
   assert.equal(gains.get("a1").gain, null);
   assert.equal(gains.get("a1").needsInvestedSoFar, false);
+});
+
+// Issue #110 review item 1: a valued gold account has no cost yet (#111), so the Investments group gain is hidden rather
+// than shown over the investment accounts alone.
+test("the Investments group gain is hidden while a valued gold account has no cost", () => {
+  const gains = accountGainsForAccounts(
+    [{ accountId: "sbi", currencyCode: "JPY", hasValue: true, balance: "1212400" }],
+    new Map([["sbi", "1080000"]]),
+    [],
+  );
+  const sbiOnly = [{ id: "sbi", currencyCode: "JPY", nativeBalance: "1212400" }];
+  assert.equal(investmentGroupGainFor(sbiOnly, gains).amount, "132400");
+
+  const withGold = [...sbiOnly, { id: "gold", currencyCode: "JPY", nativeBalance: "891000" }];
+  assert.equal(investmentGroupGainFor(withGold, gains), null);
+
+  const goldNoPrice = [...sbiOnly, { id: "gold", currencyCode: "JPY", nativeBalance: null }];
+  assert.equal(investmentGroupGainFor(goldNoPrice, gains).amount, "132400", "a gold account with no value is left out");
 });

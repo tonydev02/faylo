@@ -9,7 +9,7 @@ import { formatEffectiveBalance, formatOpeningDate } from "@/lib/accounts/presen
 import { formatMoney } from "@/lib/accounts/money";
 import type { TrackedAccount } from "@/lib/accounts/repository";
 import type { InvestmentAccountState } from "@/lib/investments/repository";
-import { groupGain, type AccountGain, type GainAmount } from "@/lib/investments/gain";
+import { investmentGroupGainFor, type AccountGain, type GainAmount } from "@/lib/investments/gain";
 import { DashboardGainLine } from "@/components/investments/gain-text";
 import {
   compareNativeTotals,
@@ -420,17 +420,10 @@ function AccountTableGroupItem({ group, gains, groupGainAmount }: { group: Accou
   );
 }
 
-// The Investments group gain (#109): over the investment accounts that have a value, in whole yen. Null (hidden) when the
-// gains are unavailable, a valued account's cost or JPY rate is missing, or the group's total cost is zero or less.
+// The Investments group gain (#109, #110): every Investments row counts, so a valued gold account hides it until #111.
 function investmentGroupGain(group: AccountTableGroup, gains: Map<string, AccountGain> | null): GainAmount | null {
-  if (group.kind !== "investment" || gains === null) return null;
-  // Gold has no gain yet (#111): its rows are left out, so the group gain covers the investment accounts only.
-  return groupGain(group.rows.filter((row) => !row.isGold).map((row) => ({
-    currencyCode: row.currencyCode,
-    value: row.nativeBalance,
-    cost: gains.get(row.id)?.cost ?? null,
-    rate: gains.get(row.id)?.rate ?? null,
-  })));
+  if (group.kind !== "investment") return null;
+  return investmentGroupGainFor(group.rows, gains);
 }
 
 // Rate details under the grand row: each rate with its date (stale marked), and currencies left out for a missing rate.
