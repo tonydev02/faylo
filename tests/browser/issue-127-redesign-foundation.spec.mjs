@@ -81,17 +81,20 @@ function defineFoundationSuite(name, viewport) {
       await page.getByRole("button", { name: "Open drawer", exact: true }).click();
       const dialog = page.getByRole("dialog", { name: "Drawer check", exact: true });
       await expect(dialog).toBeVisible();
-      const box = await dialog.boundingBox();
-      assert.ok(box, "the drawer has a box");
-      if (viewport.width > 700) {
-        assert.equal(Math.round(box.width), 440, "desktop drawer is 440px wide");
-        assert.ok(Math.abs(box.x + box.width - viewport.width) < 1, "desktop drawer sits on the right edge");
-        assert.equal(Math.round(box.height), viewport.height, "desktop drawer is full height");
-      } else {
-        assert.equal(Math.round(box.width), viewport.width, "phone sheet spans the width");
-        assert.ok(Math.abs(box.y + box.height - viewport.height) < 1, "phone sheet sits on the bottom edge");
-        assert.ok(box.y > 0, "phone sheet leaves a scrim above it");
-      }
+      // The drawer slides in over 180ms, so the box is read until the transform has settled.
+      await expect(async () => {
+        const box = await dialog.boundingBox();
+        assert.ok(box, "the drawer has a box");
+        if (viewport.width > 700) {
+          assert.equal(Math.round(box.width), 440, "desktop drawer is 440px wide");
+          assert.ok(Math.abs(box.x + box.width - viewport.width) < 1, "desktop drawer sits on the right edge");
+          assert.equal(Math.round(box.height), viewport.height, "desktop drawer is full height");
+        } else {
+          assert.equal(Math.round(box.width), viewport.width, "phone sheet spans the width");
+          assert.ok(Math.abs(box.y + box.height - viewport.height) < 1, "phone sheet sits on the bottom edge");
+          assert.ok(box.y > 0, "phone sheet leaves a scrim above it");
+        }
+      }).toPass({ timeout: 5_000 });
     });
 
     test("disclosure is collapsed by default and toggles aria-expanded and its panel by mouse and keyboard", async ({ page }) => {
