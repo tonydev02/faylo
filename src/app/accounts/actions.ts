@@ -369,7 +369,8 @@ export async function saveGoldEntryAction(_previousState: GoldEntryFormState, fo
     updatedAt: "",
   });
   const oversold = firstOversellDate(candidate);
-  if (oversold !== null) return { message: holdingDateMessage(oversold), errors: { grams: holdingDateMessage(oversold) } };
+  // Shown once, beside the grams field: a form message as well would repeat it (#110 review item 14).
+  if (oversold !== null) return { errors: { grams: holdingDateMessage(oversold) } };
 
   const result = entryId
     ? await updateGoldEntry(owner.id, entryId, validation.value)
