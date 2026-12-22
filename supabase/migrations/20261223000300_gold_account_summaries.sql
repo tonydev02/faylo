@@ -27,7 +27,7 @@ BEGIN
 
   RETURN QUERY
   SELECT account.id,
-         pg_catalog.coalesce(
+         COALESCE(
            pg_catalog.sum(CASE WHEN entry.kind = 'sell' THEN -entry.grams ELSE entry.grams END)
              FILTER (WHERE entry.kind IN ('starting', 'buy', 'sell') AND entry.occurred_on <= p_day),
            0
