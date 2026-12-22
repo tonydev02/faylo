@@ -48,7 +48,7 @@ The approved Faylo-Polished mockup is the visual target (a local review artifact
 
 Numbers: every Dashboard percentage uses the one shared formatter, two decimals truncated toward zero (owner decision, 2026-12-18; see [Requirements](requirements.md)). Amounts use the existing JPY and currency formats.
 
-## Net worth, investments and gold (#11, planned)
+## Net worth, investments and gold (#11)
 
 The approved Net-Worth mockup is the visual target (local review artifact, not committed; its values are labelled sample data). Requirements for what is shown are in [Requirements](requirements.md).
 
@@ -57,6 +57,8 @@ The approved Net-Worth mockup is the visual target (local review artifact, not c
 - **Buttons**: the Accounts page keeps two mint buttons (Add account, Save), as the app does today. The header Add transaction button stays forest.
 - **Investments rows**: on phone, holdings sit under the account name.
 - **Stale value and no value** (#108): a row whose value is over 30 days old shows a small "Stale value" chip beside its name. A row with no value yet shows "No value yet" in its value cell and is listed in the ⚠ notes box. The rate marking in the footer and Rate details says "stale rate", so the two are never confused.
+- **Gold rows** (#110, mockup states `accounts-gold` to `accounts-gold-setup`): the Accounts list row reads "Gold · 60 g" (grams held), then the value in yen with "Price Nov 12" and a "Stale value" chip when the price is over 30 days old. A gold row with no entries reads "No entries yet"; with entries but no price it reads "No price yet". On the Dashboard the holdings cell of a gold row shows its grams ("60 g"), never yen. Its value cell and the Investments group follow the investment rules above.
+- **Gold inspector** (#110): the "Add entry" control (Buy, Sell, Price update) appears only once a starting holding exists; before that the inspector shows only the Starting holding form. Entries list newest first; a starting holding or buy reads "50 g · paid ¥550,000" or "20 g · no total paid". No gold gain is shown until #111 is built (the mockup's "Add buy price to see gain" link is not in the inspector yet), and the Investments group gain stays hidden while a valued gold account has no cost.
 
 ## Taste skill
 
