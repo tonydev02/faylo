@@ -2,6 +2,7 @@ import "server-only";
 
 import { createSupabaseServerClient } from "@/lib/auth/server";
 import type { GoldEntry, GoldEntryKind } from "./ledger.ts";
+import type { GoldUnknownEntry } from "./cost.ts";
 import type { GoldAccountSummary } from "./summary.ts";
 import type { GoldEntryInput } from "./validation.ts";
 
@@ -30,6 +31,7 @@ type RawGoldEntry = {
   price_per_gram: string | null;
   total_paid: string | null;
   updated_at: string;
+  created_at: string;
 };
 
 function isNullableAmount(value: unknown): value is string | null {
@@ -46,7 +48,8 @@ function isRawGoldEntry(value: unknown): value is RawGoldEntry {
     && isNullableAmount(row.grams)
     && isNullableAmount(row.price_per_gram)
     && isNullableAmount(row.total_paid)
-    && typeof row.updated_at === "string" && row.updated_at.length > 0;
+    && typeof row.updated_at === "string" && row.updated_at.length > 0
+    && typeof row.created_at === "string" && !Number.isNaN(Date.parse(row.created_at));
 }
 
 // The owner's gold entries, newest first. Pass an account id to read one account's entries only.
@@ -58,7 +61,7 @@ export async function listGoldEntries(ownerId: string, accountId?: string): Prom
     const supabase = await createSupabaseServerClient();
     let query = supabase
       .from("gold_entries")
-      .select("id, account_id, kind, occurred_on, grams::text, price_per_gram::text, total_paid::text, updated_at")
+      .select("id, account_id, kind, occurred_on, grams::text, price_per_gram::text, total_paid::text, updated_at, created_at")
       .eq("user_id", ownerId);
     if (accountId !== undefined) query = query.eq("account_id", accountId);
     const { data, error } = await query
@@ -76,7 +79,58 @@ export async function listGoldEntries(ownerId: string, accountId?: string): Prom
         pricePerGram: row.price_per_gram,
         totalPaid: row.total_paid,
         updatedAt: row.updated_at,
+        createdAt: row.created_at,
       })),
+    };
+  } catch {
+    return { ok: false, kind: "unavailable" };
+  }
+}
+
+// The cost of a gold account at an as-of instant (#111), read in the database: the cost in whole yen (null when unknown),
+// and the earliest starting holding or buy without a total paid when it is unknown.
+export type GoldAccountCost = { cost: string | null; unknownEntry: GoldUnknownEntry | null };
+
+type RawGoldCost = {
+  account_id: string;
+  cost: string | null;
+  unknown_entry_id: string | null;
+  unknown_kind: string | null;
+  unknown_on: string | null;
+  as_of: string;
+};
+
+function isRawGoldCost(value: unknown): value is RawGoldCost {
+  if (typeof value !== "object" || value === null) return false;
+  const row = value as Record<string, unknown>;
+  const unknownSet = row.unknown_entry_id !== null;
+  return typeof row.account_id === "string" && UUID_PATTERN.test(row.account_id)
+    && isNullableAmount(row.cost)
+    && (row.unknown_entry_id === null || (typeof row.unknown_entry_id === "string" && UUID_PATTERN.test(row.unknown_entry_id)))
+    && (row.unknown_kind === null || row.unknown_kind === "starting" || row.unknown_kind === "buy")
+    && (row.unknown_on === null || (typeof row.unknown_on === "string" && DATE_ONLY_PATTERN.test(row.unknown_on)))
+    // A known cost names no entry, and an unknown cost names one.
+    && (row.cost === null) === unknownSet
+    && (row.cost !== null || (row.unknown_kind !== null && row.unknown_on !== null))
+    && typeof row.as_of === "string" && !Number.isNaN(Date.parse(row.as_of));
+}
+
+// The cost of every gold account the owner has, keyed by account id, at the given as-of instant (#111). An account missing
+// from the result is an unavailable read, not a zero cost.
+export async function listGoldCosts(ownerId: string, asOf: string): Promise<ServiceResult<Map<string, GoldAccountCost>>> {
+  if (!UUID_PATTERN.test(ownerId) || Number.isNaN(Date.parse(asOf))) return { ok: false, kind: "unavailable" };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc("gold_account_costs", { p_as_of: asOf });
+    if (error || !Array.isArray(data) || !data.every(isRawGoldCost)) return { ok: false, kind: "unavailable" };
+    return {
+      ok: true,
+      value: new Map(data.map((row) => [row.account_id, {
+        cost: row.cost,
+        unknownEntry: row.unknown_entry_id === null || row.unknown_kind === null || row.unknown_on === null
+          ? null
+          : { id: row.unknown_entry_id, kind: row.unknown_kind, occurredOn: row.unknown_on } as GoldUnknownEntry,
+      }])),
     };
   } catch {
     return { ok: false, kind: "unavailable" };

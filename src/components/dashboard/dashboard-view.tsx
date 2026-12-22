@@ -10,8 +10,8 @@ import { formatMoney } from "@/lib/accounts/money";
 import type { TrackedAccount } from "@/lib/accounts/repository";
 import type { InvestmentAccountState } from "@/lib/investments/repository";
 import { investmentGroupGainFor, type AccountGain, type GainAmount } from "@/lib/investments/gain";
-import { goldGramsLabel } from "@/lib/gold/summary";
-import { DashboardGainLine } from "@/components/investments/gain-text";
+import { goldAddPriceHref, goldGramsLabel } from "@/lib/gold/summary";
+import { AddPriceGainLine, DashboardGainLine } from "@/components/investments/gain-text";
 import {
   compareNativeTotals,
   previousMonthStart,
@@ -334,8 +334,9 @@ function reasonFor(status: AccountTableRow["status"]): string {
 }
 
 // emptyText is shown in place of a dash when the account has a known state with no amount (an investment with no value).
-// gain (#109) sits under the value, in the same cell, and is hidden with the amounts it sits beside.
-function ValueCell({ jpyValue, reason, emptyText, gain }: { jpyValue: string | null; reason: string; emptyText?: string; gain?: GainAmount | null }) {
+// gain (#109) sits under the value, in the same cell, and is hidden with the amounts it sits beside. gainLink (#111) is the
+// gold row's link to add the price that the gain needs.
+function ValueCell({ jpyValue, reason, emptyText, gain, gainLink }: { jpyValue: string | null; reason: string; emptyText?: string; gain?: GainAmount | null; gainLink?: string | null }) {
   return (
     <span className="block min-w-0 text-right">
       <span className="sr-only">Value in JPY: </span>
@@ -345,6 +346,7 @@ function ValueCell({ jpyValue, reason, emptyText, gain }: { jpyValue: string | n
           : emptyText ? <span className="text-[13px] font-normal text-muted">{emptyText}</span> : <Unavailable reason={reason} />}
       </span>
       {gain && <DashboardGainLine gain={gain} />}
+      {gainLink && <AddPriceGainLine href={gainLink} />}
     </span>
   );
 }
@@ -371,7 +373,7 @@ function ShareCell({ sharePercent, reason }: { sharePercent: string | null; reas
 }
 
 // A stale value still counts; the chip says so, and is distinct from a stale exchange rate (footer and Rate details).
-function AccountTableRowItem({ row, gain }: { row: AccountTableRow; gain: GainAmount | null }) {
+function AccountTableRowItem({ row, gain, gainLink }: { row: AccountTableRow; gain: GainAmount | null; gainLink: string | null }) {
   const reason = reasonFor(row.status);
   const noValue = row.status === "no-value";
   // The value cell carries the visible "No value yet"; the holdings cell only says there is nothing to show. A gold row's
@@ -389,7 +391,7 @@ function AccountTableRowItem({ row, gain }: { row: AccountTableRow; gain: GainAm
         <span className="mt-0.5 block text-[12px] leading-4 text-muted sm:hidden">{holdings}</span>
       </span>
       <HoldingsCell>{holdings}</HoldingsCell>
-      <ValueCell emptyText={noValue ? "No value yet" : undefined} gain={gain} jpyValue={row.jpyValue} reason={reason} />
+      <ValueCell emptyText={noValue ? "No value yet" : undefined} gain={gain} gainLink={gainLink} jpyValue={row.jpyValue} reason={reason} />
       <ShareCell sharePercent={row.sharePercent} reason={reason} />
     </li>
   );
@@ -418,13 +420,22 @@ function AccountTableGroupItem({ group, gains, groupGainAmount }: { group: Accou
         </span>
       </summary>
       <ul className="pb-1 pl-3">
-        {group.rows.map((row) => <AccountTableRowItem gain={gains?.get(row.id)?.gain ?? null} key={row.id} row={row} />)}
+        {group.rows.map((row) => <AccountTableRowItem gain={gains?.get(row.id)?.gain ?? null} gainLink={row.isGold ? goldAddPriceLink(row.id, gains) : null} key={row.id} row={row} />)}
       </ul>
     </details>
   );
 }
 
-// The Investments group gain (#109, #110): every Investments row counts, so a valued gold account hides it until #111.
+// The gold row's add-price link (#111): shown only when a value is in and its cost is unknown. It goes to the earliest entry
+// without a total paid, the same target as the inspector's link.
+function goldAddPriceLink(accountId: string, gains: Map<string, AccountGain> | null): string | null {
+  const gain = gains?.get(accountId);
+  if (!gain || !gain.needsInvestedSoFar || gain.unknownEntry === null) return null;
+  return goldAddPriceHref(accountId, gain.unknownEntry.id);
+}
+
+// The Investments group gain (#109, #110, #111): every Investments row counts, gold included. A valued gold account with an
+// unknown cost hides it, and a known cost joins it.
 function investmentGroupGain(group: AccountTableGroup, gains: Map<string, AccountGain> | null): GainAmount | null {
   if (group.kind !== "investment") return null;
   return investmentGroupGainFor(group.rows, gains);
@@ -461,6 +472,8 @@ type ExcludedRow = {
   meta: string;
   noValue: boolean;
   gain: GainAmount | null;
+  // Gold rows (#111): the link that adds the price the gain needs, when the cost is unknown.
+  gainLink: string | null;
 };
 
 function excludedRows(
@@ -473,7 +486,7 @@ function excludedRows(
   return accounts.map((account): ExcludedRow => {
     // Gold accounts are valued like investments (#110): their own meta says whether a price is in.
     if (account.accountKind === "gold") {
-      if (investments === null) return { id: account.id, name: account.name, currencyCode: account.currencyCode, kind: "investment", amount: null, meta: "gold · value unavailable", noValue: false, gain: null };
+      if (investments === null) return { id: account.id, name: account.name, currencyCode: account.currencyCode, kind: "investment", amount: null, meta: "gold · value unavailable", noValue: false, gain: null, gainLink: null };
       const state = stateById.get(account.id);
       const hasValue = state !== undefined && state.hasValue && state.balance !== null;
       return {
@@ -486,7 +499,8 @@ function excludedRows(
           ? `gold · ${account.currencyCode} · price ${formatOpeningDate(state.valuedOn)}`
           : `gold · ${account.currencyCode} · no price yet`,
         noValue: !hasValue,
-        gain: null,
+        gain: hasValue ? gains?.get(account.id)?.gain ?? null : null,
+        gainLink: hasValue ? goldAddPriceLink(account.id, gains) : null,
       };
     }
     if (account.accountKind !== "investment") {
@@ -499,10 +513,11 @@ function excludedRows(
         meta: `${account.accountKind} · ${account.currencyCode} · as of ${formatRecordingTime(account.asOf, timezone)}`,
         noValue: false,
         gain: null,
+        gainLink: null,
       };
     }
     if (investments === null) {
-      return { id: account.id, name: account.name, currencyCode: account.currencyCode, kind: "investment", amount: null, meta: "investment · value unavailable", noValue: false, gain: null };
+      return { id: account.id, name: account.name, currencyCode: account.currencyCode, kind: "investment", amount: null, meta: "investment · value unavailable", noValue: false, gain: null, gainLink: null };
     }
     const state = stateById.get(account.id);
     const hasValue = state !== undefined && state.hasValue && state.balance !== null;
@@ -517,6 +532,7 @@ function excludedRows(
         : `investment · ${account.currencyCode} · no value yet`,
       noValue: !hasValue,
       gain: hasValue ? gains?.get(account.id)?.gain ?? null : null,
+      gainLink: null,
     };
   });
 }
@@ -531,6 +547,7 @@ function ExcludedAccountRows({ rows }: { rows: ExcludedRow[] }) {
             ? <span className="text-[13px] font-normal text-muted">{row.kind === "investment" ? (row.noValue ? "No value yet" : "Value unavailable") : formatEffectiveBalance(null, row.currencyCode)}</span>
             : <Amount>{formatEffectiveBalance(row.amount, row.currencyCode)}</Amount>}
           {row.gain && <DashboardGainLine gain={row.gain} />}
+          {row.gainLink && <AddPriceGainLine href={row.gainLink} />}
         </p>
       </li>)}
     </ul>

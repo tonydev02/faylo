@@ -42,10 +42,13 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
   const valuations = account?.accountKind === "investment" ? await listInvestmentValuations(owner.id, account.id) : null;
   // Gold entries (#110) of the selected gold account only.
   const goldEntries = account?.accountKind === "gold" ? await listGoldEntries(owner.id, account.id) : null;
-  // The inspector's gain (#109) covers the selected investment account only.
+  // The inspector's gain (#109, #111) covers the selected investment or gold account.
   const selectedState = investmentStates.ok ? investmentStates.value.find((state) => state.accountId === selectedId) ?? null : null;
-  const selectedGains = selectedState?.accountKind === "investment" ? await readInspectorGain(owner.id, selectedState, timezone) : null;
-  const investmentGain = selectedState === null || selectedState.accountKind !== "investment" ? null : selectedGains?.get(selectedState.accountId) ?? "unavailable";
+  const selectedGains = selectedState === null ? null : await readInspectorGain(owner.id, selectedState, timezone);
+  const investmentGain = selectedState === null ? null : selectedGains?.get(selectedState.accountId) ?? "unavailable";
+  // The gold gain's link opens one entry's edit form (#111): only a valid entry id of this page is passed on.
+  const requestedEntry = scalar(query, "entry");
+  const openGoldEntryId = requestedEntry && UUID_PATTERN.test(requestedEntry) ? requestedEntry : null;
 
   return <AccountsWorkspace
     accounts={result.ok ? result.value : null}
@@ -57,6 +60,7 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
     investmentGain={investmentGain}
     investing={scalar(query, "invested") === "1" && selectedId !== null}
     goldEntries={goldEntries?.ok ? goldEntries.value : null}
+    openGoldEntryId={openGoldEntryId}
     goldSummaries={goldSummaries.ok ? goldSummaries.value : null}
     investments={investmentStates.ok ? investmentStates.value : null}
     notice={NOTICES.includes(scalar(query, "notice")) ? scalar(query, "notice") as Notice : null}

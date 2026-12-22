@@ -1,13 +1,15 @@
 "use client";
 
-import { type RefObject, useActionState, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useActionState, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { deleteGoldEntryAction, saveGoldEntryAction } from "@/app/accounts/actions";
 import { formatMoney } from "@/lib/accounts/money";
 import { formatOpeningDate } from "@/lib/accounts/presentation";
 import type { GoldEntryRecord } from "@/lib/gold/repository";
+import { goldSellPreview } from "@/lib/gold/cost";
 import { formatGrams, type GoldEntryKind } from "@/lib/gold/ledger";
-import { goldPaidText } from "@/lib/gold/summary";
+import { goldPaidText, goldSellPreviewText } from "@/lib/gold/summary";
 import type { GoldEntryFormState } from "@/lib/gold/validation";
+import { isValidLocalDate } from "@/lib/investments/validation";
 
 // Gold entry forms (#110): a starting holding, Buy, Sell and Price update, and the Entries list with Edit and Delete.
 // Each form posts to a server action that repeats the rules; the database refuses an oversell and a bad shape.
@@ -37,34 +39,47 @@ function useKeepEntriesOnError(formRef: RefObject<HTMLFormElement | null>, submi
   }, [formRef, submitted, state]);
 }
 
-// One entry form. A new entry sends its kind; an edit (entry given) keeps the stored kind and sends the entry id.
+// One entry form. A new entry sends its kind; an edit (entry given) keeps the stored kind and sends the entry id. A sell
+// also shows the cost it removes (#111), worked out from the account's entries (the entry being edited is left out).
 export function GoldEntryForm({
   accountId,
   kind,
   defaultDate,
   entry,
+  entries,
   onCancel,
 }: {
   accountId: string;
   kind: GoldEntryKind;
   defaultDate: string;
   entry?: GoldEntryRecord;
+  entries?: readonly GoldEntryRecord[];
   onCancel?: () => void;
 }) {
   const [state, formAction, pending] = useActionState(saveGoldEntryAction, INITIAL_STATE);
   const formRef = useRef<HTMLFormElement>(null);
   const [submitted, setSubmitted] = useState<FormData | null>(null);
+  // The sell's date and grams as typed, so the preview follows them (the inputs stay uncontrolled).
+  const [sellDraft, setSellDraft] = useState({ occurredOn: entry?.occurredOn ?? defaultDate, grams: entry?.grams ?? "" });
   useKeepEntriesOnError(formRef, submitted, state);
   const idPrefix = entry ? `gold-edit-${entry.id}` : `gold-${kind}`;
   const errors = state.errors;
   const showsGrams = kind !== "price";
   const showsTotal = kind === "starting" || kind === "buy";
   const showsPrice = kind === "price";
+  const isSell = kind === "sell";
+  const sellPreview = isSell && entries && isValidLocalDate(sellDraft.occurredOn)
+    ? goldSellPreviewText(goldSellPreview(entries.filter((candidate) => candidate.id !== entry?.id), {
+      occurredOn: sellDraft.occurredOn,
+      grams: sellDraft.grams.trim(),
+    }))
+    : null;
 
   return (
     <form
       action={(formData) => {
         setSubmitted(formData);
+        if (isSell) setSellDraft({ occurredOn: String(formData.get("occurredOn") ?? ""), grams: String(formData.get("grams") ?? "") });
         formAction(formData);
       }}
       className="space-y-5"
@@ -87,6 +102,7 @@ export function GoldEntryForm({
             defaultValue={entry?.occurredOn ?? defaultDate}
             id={`${idPrefix}-date`}
             name="occurredOn"
+            onChange={isSell ? (event) => setSellDraft((draft) => ({ ...draft, occurredOn: event.currentTarget.value })) : undefined}
             required
             type="date"
           />
@@ -104,6 +120,7 @@ export function GoldEntryForm({
               id={`${idPrefix}-grams`}
               inputMode="decimal"
               name="grams"
+              onChange={isSell ? (event) => setSellDraft((draft) => ({ ...draft, grams: event.currentTarget.value })) : undefined}
               required
               type="text"
             />
@@ -130,6 +147,7 @@ export function GoldEntryForm({
           </div>
         )}
       </div>
+      {sellPreview && <p className="account-field-help" id={`${idPrefix}-cost`}>{sellPreview}</p>}
       {showsTotal && (
         <div>
           <label className="account-field-label" htmlFor={`${idPrefix}-paid`}>Total paid (¥), optional</label>
@@ -158,7 +176,7 @@ export function GoldEntryForm({
 }
 
 // Add entry: one segmented control (Buy · Sell · Price update) and the matching form.
-export function GoldAddEntry({ accountId, defaultDate }: { accountId: string; defaultDate: string }) {
+export function GoldAddEntry({ accountId, defaultDate, entries }: { accountId: string; defaultDate: string; entries: readonly GoldEntryRecord[] }) {
   const [choice, setChoice] = useState<"buy" | "sell" | "price">("buy");
   const options: { value: "buy" | "sell" | "price"; label: string }[] = [
     { value: "buy", label: "Buy" },
@@ -180,19 +198,28 @@ export function GoldAddEntry({ accountId, defaultDate }: { accountId: string; de
           </button>
         ))}
       </div>
-      <GoldEntryForm accountId={accountId} defaultDate={defaultDate} key={choice} kind={choice} />
+      <GoldEntryForm accountId={accountId} defaultDate={defaultDate} entries={entries} key={choice} kind={choice} />
     </div>
   );
 }
 
 // One row of the Entries list (newest first): Edit opens the form for that entry, Delete asks for confirmation first.
-export function GoldEntryRow({ accountId, entry, currencyCode, archived }: {
+// noPrice marks the entry that makes the gold cost unknown (#111). startEditing opens its edit form, as the add-price link
+// asks, and brings the row into view.
+export function GoldEntryRow({ accountId, entry, entries, currencyCode, archived, noPrice, startEditing }: {
   accountId: string;
   entry: GoldEntryRecord;
+  entries: readonly GoldEntryRecord[];
   currencyCode: string;
   archived: boolean;
+  noPrice: boolean;
+  startEditing: boolean;
 }) {
-  const [mode, setMode] = useState<"view" | "edit" | "delete">("view");
+  const [mode, setMode] = useState<"view" | "edit" | "delete">(startEditing ? "edit" : "view");
+  const rowRef = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (startEditing) rowRef.current?.scrollIntoView({ block: "center" });
+  }, [startEditing]);
   const [deleteState, deleteAction, deletePending] = useActionState(deleteGoldEntryAction, INITIAL_STATE);
   const dateLabel = formatOpeningDate(entry.occurredOn);
   const title = KIND_NAMES[entry.kind];
@@ -200,15 +227,15 @@ export function GoldEntryRow({ accountId, entry, currencyCode, archived }: {
 
   if (mode === "edit") {
     return (
-      <li className="investment-history-edit">
-        <GoldEntryForm accountId={accountId} defaultDate={entry.occurredOn} entry={entry} kind={entry.kind} onCancel={() => setMode("view")} />
+      <li className="investment-history-edit" ref={rowRef}>
+        <GoldEntryForm accountId={accountId} defaultDate={entry.occurredOn} entries={entries} entry={entry} kind={entry.kind} onCancel={() => setMode("view")} />
       </li>
     );
   }
 
   if (mode === "delete") {
     return (
-      <li className="investment-history-edit">
+      <li className="investment-history-edit" ref={rowRef}>
         <form action={deleteAction} className="space-y-4" data-draft-guard="true" data-draft-submit="true">
           <input name="returnScrollTop" type="hidden" value="0" />
           <input name="accountId" type="hidden" value={accountId} />
@@ -228,9 +255,12 @@ export function GoldEntryRow({ accountId, entry, currencyCode, archived }: {
   }
 
   return (
-    <li>
+    <li ref={rowRef}>
       <div className="account-movement-main">
-        <strong>{title}</strong>
+        <strong>
+          {title}
+          {noPrice && <>{" "}<span className="gold-no-price-chip">No price</span></>}
+        </strong>
         <span>{[dateLabel, entry.kind === "price" ? null : grams, goldPaidText(entry.kind, entry.totalPaid)].filter(Boolean).join(" · ")}</span>
       </div>
       <div className="account-movement-value">

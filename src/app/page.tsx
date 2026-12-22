@@ -23,7 +23,7 @@ import { loadTrackedAssetRates } from "@/lib/tracked-assets/rate-refresh";
 import { listInvestmentAccountStates } from "@/lib/investments/repository";
 import { listGoldAccountSummaries } from "@/lib/gold/repository";
 import { goldHasEntries } from "@/lib/gold/summary";
-import { readInvestmentGains } from "@/lib/investments/gain-read";
+import { investmentGainsFor, readAccountCosts } from "@/lib/investments/gain-read";
 
 export const dynamic = "force-dynamic";
 
@@ -54,10 +54,12 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
     today,
     timezone,
   }) : []);
-  // Investment gain (#109): each investment account's cost and gain. The cost is read at the as-of instant that the value
-  // read returned, and a foreign gain's JPY reference uses the rate from the one read above (#108).
-  const investmentGainsPromise = Promise.all([investmentStatesPromise, trackedRatesPromise]).then(([result, rates]) => result.ok
-    ? readInvestmentGains(owner.id, result.value, rates)
+  // Investment and gold gain (#109, #111): the costs start as soon as the investment states resolve, in parallel with the
+  // rate read above (no extra round trip). The cost is read at the as-of instant that the value read returned, and a foreign
+  // gain's JPY reference uses the rate from the one read above (#108).
+  const accountCostsPromise = investmentStatesPromise.then((result) => result.ok ? readAccountCosts(owner.id, result.value) : null);
+  const investmentGainsPromise = Promise.all([investmentStatesPromise, accountCostsPromise, trackedRatesPromise]).then(([result, costs, rates]) => result.ok && costs !== null
+    ? investmentGainsFor(result.value, costs, rates)
     : null);
   // The Estimated net worth line (#70, #108) reads one owner-scoped daily history for 90 days; 7D and 30D are sliced from it.
   const trackedHistoryPromise = loadNetWorthDailyBalances(today);

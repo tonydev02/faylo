@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { Amount } from "@/components/dashboard/amount-visibility";
+import { GOLD_ADD_PRICE_LABEL } from "@/lib/gold/summary";
 import { gainPresentation, type GainTone } from "@/lib/investments/gain-presentation";
 import type { GainAmount } from "@/lib/investments/gain";
 
@@ -21,4 +23,13 @@ export function DashboardGainLine({ gain }: { gain: GainAmount }) {
 export function InspectorGainValue({ gain }: { gain: GainAmount }) {
   const { text, tone } = gainPresentation(gain);
   return <span className={toneClass(tone)}>{text}</span>;
+}
+
+// The gold gain's link under a value with an unknown cost (#111). It goes to the entry that needs a total paid.
+export function AddPriceGainLine({ href }: { href: string }) {
+  return (
+    <span className="gain-line">
+      <Link className="gold-add-price-link" href={href} scroll={false}>{GOLD_ADD_PRICE_LABEL}</Link>
+    </span>
+  );
 }

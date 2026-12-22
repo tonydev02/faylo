@@ -3,6 +3,7 @@ import test from "node:test";
 import { accountGain } from "../src/lib/investments/gain.ts";
 import { gainPresentation } from "../src/lib/investments/gain-presentation.ts";
 import { goldCostOn, goldSellPreview, sellReduction } from "../src/lib/gold/cost.ts";
+import { goldAddPriceHref, goldSellPreviewText, goldUnknownCostText } from "../src/lib/gold/summary.ts";
 
 // Issue #111: gold cost and gain with average cost. Synthetic entries only; expected values come from the issue's sample
 // and the stated rule (round half away from zero, grams in whole milligrams), not from re-running the code under test.
@@ -178,4 +179,24 @@ test("a sell preview with an unknown cost names the earliest unknown entry befor
 test("a sell preview average is rounded for display only: 1,000 yen over 3 g is 333 per g", () => {
   const preview = goldSellPreview([starting({ grams: "3", totalPaid: "1000" })], { occurredOn: "2026-11-30", grams: "1" });
   assert.deepEqual(preview, { kind: "cost", reduction: 333n, averagePerGram: 333n });
+});
+
+test("the Sell form line reads as the mockup: Cost −¥120,000 at ¥12,000 per g avg", () => {
+  const preview = goldSellPreview(sample().filter((entry) => entry.kind !== "sell"), { occurredOn: "2026-11-30", grams: "10" });
+  assert.equal(goldSellPreviewText(preview), "Cost \u2212\u00a5120,000 at \u00a512,000 per g avg");
+});
+
+test("the unknown copy names the buy by its short date, or the starting holding", () => {
+  assert.equal(goldUnknownCostText({ id: "b", kind: "buy", occurredOn: "2026-10-20" }), "Cost unknown until the Oct 20 buy has a price");
+  assert.equal(goldUnknownCostText({ id: "s", kind: "starting", occurredOn: "2026-09-01" }), "Cost unknown until the starting holding has a price");
+  const unknown = goldSellPreview([starting({ grams: "5" })], { occurredOn: "2026-11-30", grams: "1" });
+  assert.equal(goldSellPreviewText(unknown), "Cost unknown until the starting holding has a price");
+  assert.equal(goldSellPreviewText({ kind: "none" }), null);
+});
+
+test("the add-price link opens the Accounts page with the account selected and the entry's form open", () => {
+  assert.equal(
+    goldAddPriceHref("f1111000-0000-4000-8000-000000000001", "f1112000-0000-4000-8000-000000000002"),
+    "/accounts?selected=f1111000-0000-4000-8000-000000000001&entry=f1112000-0000-4000-8000-000000000002",
+  );
 });
