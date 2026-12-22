@@ -98,7 +98,7 @@ test("Settings supports direct access, context dialog, protected drafts, and pay
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   await expect(page).toHaveURL(/\/settings$/);
   await expect(page.locator("dialog")).toBeVisible();
-  await expect(page.getByRole("region", { name: "Category list" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Categories", exact: true })).toBeVisible();
   await expect(page.locator(".app-header")).not.toContainText("Sign out");
   await expect(page.locator(".app-header")).not.toContainText("@local.test");
   await page.getByRole("link", { name: "Manage categories", exact: true }).click();
@@ -110,7 +110,7 @@ test("Settings supports direct access, context dialog, protected drafts, and pay
   await expect(page.locator("dialog")).toBeVisible();
   await page.getByRole("button", { name: "Close Settings" }).click();
   await expect(page).toHaveURL(/\/categories\?month=2026-10$/);
-  await expect(page.getByRole("region", { name: "Category list" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Categories", exact: true })).toBeVisible();
 
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   const originalScrollY = await page.evaluate(() => window.scrollY);
@@ -121,7 +121,7 @@ test("Settings supports direct access, context dialog, protected drafts, and pay
   const closeSettings = async () => {
     await page.getByRole("button", { name: "Close Settings" }).click();
     await expect(page).toHaveURL(/month=2026-10$/);
-    await expect(page.getByRole("region", { name: "Category list" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Categories", exact: true })).toBeVisible();
     expect(await page.evaluate(() => window.scrollY)).toBe(originalScrollY);
     await expect(page.getByRole("link", { name: "Payment methods", exact: true })).toBeFocused();
   };
@@ -241,7 +241,7 @@ test("Settings supports direct access, context dialog, protected drafts, and pay
   await expect(page.getByRole("link", { name: "Payment methods", exact: true })).toHaveAttribute("href", "/settings");
   await page.goto("/transactions/categories?categoryCreated=1");
   await expect(page).toHaveURL(/\/categories\?categoryCreated=1$/);
-  await expect(page.getByRole("status")).toContainText("Category added.");
+  await expect(page.getByRole("status").filter({ hasText: "Category added." })).toBeVisible();
   await page.goto("/transactions?create=expense");
   await expect(page.getByRole("link", { name: "Manage categories", exact: true })).toHaveAttribute("href", "/categories");
   await expect(page.getByRole("link", { name: "Manage payment methods", exact: true })).toHaveAttribute("href", "/settings");

@@ -447,25 +447,32 @@ test("Issue 8 historical FX reporting is authenticated, exact, auditable, and re
     limit_jpy: "25000",
   }]);
   await page.goto(`/categories?month=${currentMonthStart.slice(0, 7)}`);
-  const incompleteBudgetSummary = page.getByRole("region", { name: "Category list" }).locator(".category-summary-card").filter({ hasText: "Direct-category budgets" });
-  await expect(incompleteBudgetSummary).toContainText(/Progress is incomplete; remaining amount is not shown\./);
-  await expect(incompleteBudgetSummary.getByRole("progressbar", { name: "Direct-category budget progress" })).toHaveCount(0);
+  const incompleteBudgetSummary = page.getByRole("region", { name: "Monthly budget summary", exact: true });
+  const incompleteTotalSpent = incompleteBudgetSummary.locator(".cat-stat").filter({ hasText: "Total spent" });
+  const incompleteRemaining = incompleteBudgetSummary.locator(".cat-stat").filter({ hasText: "Remaining" });
+  await expect(incompleteBudgetSummary).toContainText(/Progress is incomplete; remaining is not shown\./);
+  // The unresolved conversion count moved from the old inspector to the Total spent card's foot.
+  await expect(incompleteTotalSpent.locator(".cat-stat-foot")).toContainText(/unresolved conversion/);
+  await expect(incompleteRemaining.locator(".cat-stat-value")).toHaveText("—");
+  await expect(incompleteBudgetSummary.getByRole("progressbar", { name: "Budget used", exact: true })).toHaveCount(0);
   await expect(incompleteBudgetSummary).not.toContainText(/¥[\d,]+ remaining/);
-  await page.locator(".category-list-row").filter({ hasText: expenseName }).click();
-  const incompleteCategoryInspector = page.getByRole("complementary", { name: "Category inspector" });
-  await expect(incompleteCategoryInspector.getByText(/unresolved conversion/)).toBeVisible();
-  await expect(incompleteCategoryInspector.getByText(/remaining amount is not shown/)).toBeVisible();
+  await page.locator(".cat-row").filter({ has: page.locator(".cat-row-name", { hasText: expenseName }) }).click();
+  const incompleteDrawer = page.getByRole("dialog", { name: expenseName, exact: true });
+  await expect(incompleteDrawer).toBeVisible();
+  // The drawer's budget note replaces the old inspector's "remaining amount is not shown" wording.
+  await expect(incompleteDrawer.getByText(/No percentage or remaining amount is shown/)).toBeVisible();
   await captureIssue36(page, "categories-budget-incomplete-desktop.png");
 
   await mobile.goto(`/categories?month=${currentMonthStart.slice(0, 7)}`);
-  const incompleteMobileBudgetSummary = mobile.getByRole("region", { name: "Category list" }).locator(".category-summary-card").filter({ hasText: "Direct-category budgets" });
-  await expect(incompleteMobileBudgetSummary).toContainText(/Progress is incomplete; remaining amount is not shown\./);
-  await expect(incompleteMobileBudgetSummary.getByRole("progressbar", { name: "Direct-category budget progress" })).toHaveCount(0);
+  const incompleteMobileBudgetSummary = mobile.getByRole("region", { name: "Monthly budget summary", exact: true });
+  await expect(incompleteMobileBudgetSummary).toContainText(/Progress is incomplete; remaining is not shown\./);
+  await expect(incompleteMobileBudgetSummary.getByRole("progressbar", { name: "Budget used", exact: true })).toHaveCount(0);
   await captureIssue36(mobile, "categories-budget-incomplete-summary-mobile.png", false);
-  await mobile.locator(".category-list-row").filter({ hasText: expenseName }).click();
-  const incompleteMobileInspector = mobile.getByRole("complementary", { name: "Category inspector" });
-  await expect(incompleteMobileInspector.getByText(/remaining amount is not shown/)).toBeVisible();
-  await incompleteMobileInspector.locator(".category-inspector-budget").scrollIntoViewIfNeeded();
+  await mobile.locator(".cat-row").filter({ has: mobile.locator(".cat-row-name", { hasText: expenseName }) }).click();
+  const incompleteMobileDrawer = mobile.getByRole("dialog", { name: expenseName, exact: true });
+  await expect(incompleteMobileDrawer).toBeVisible();
+  await expect(incompleteMobileDrawer.getByText(/No percentage or remaining amount is shown/)).toBeVisible();
+  await incompleteMobileDrawer.locator(".cat-budget-toggle").scrollIntoViewIfNeeded();
   await captureIssue36(mobile, "categories-budget-incomplete-mobile.png", false);
   const incompleteMobileDimensions = await mobile.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, viewportWidth: window.innerWidth }));
   assert.ok(incompleteMobileDimensions.scrollWidth <= incompleteMobileDimensions.viewportWidth, `incomplete budget mobile layout overflows by ${incompleteMobileDimensions.scrollWidth - incompleteMobileDimensions.viewportWidth}px`);

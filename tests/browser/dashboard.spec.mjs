@@ -161,12 +161,18 @@ async function createTransaction(page, { kind, amount, category, method, merchan
   await expect.poll(() => new URL(page.url()).searchParams.get("notice")).toBe("created");
 }
 
+function categoryRow(page, name) {
+  return page.locator(".cat-row").filter({ has: page.locator(".cat-row-name", { hasText: name }) });
+}
+
 async function createBudget(page, { categoryId, month, name, limit }) {
   await page.goto(`/categories?month=${month.slice(0, 7)}&selected=${categoryId}`);
-  const inspector = page.getByRole("complementary", { name: "Category inspector" });
-  await inspector.getByLabel("Monthly limit · JPY").fill(limit);
-  await inspector.getByRole("button", { name: "Add budget" }).click();
-  await expect(inspector.getByLabel(`${name} monthly limit in JPY`)).toHaveValue(limit);
+  const drawer = page.getByRole("dialog", { name, exact: true });
+  await expect(drawer).toBeVisible();
+  await drawer.getByRole("button", { name: "Set budget", exact: true }).click();
+  await drawer.getByLabel("Monthly limit · JPY").fill(limit);
+  await drawer.getByRole("button", { name: "Add budget", exact: true }).click();
+  await expect(drawer.getByLabel(`${name} monthly limit in JPY`)).toHaveValue(limit);
 }
 
 async function postUnavailableFxExpense(request, token, { categoryId, occurredOn }) {
@@ -448,7 +454,7 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
     await expect(page.locator("h1")).toHaveText(surface.heading);
     if (surface.name === "transactions") await expect(page.locator(".transaction-list-row").first()).toBeVisible();
     if (surface.name === "accounts") await expect(page.locator(".account-workspace-row").first()).toBeVisible();
-    if (surface.name === "categories") await expect(page.locator(".category-list-row").first()).toBeVisible();
+    if (surface.name === "categories") await expect(categoryRow(page, longCategoryName)).toBeVisible();
     await captureReview(page, `${surface.name}-populated-desktop`);
     await mobile.goto(surface.path);
     await expect(mobile.locator("h1")).toHaveText(surface.heading);
@@ -458,7 +464,7 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
       await expect(longTransaction).toHaveAccessibleName(/Large appliance and apartment maintenance payment/);
     }
     if (surface.name === "categories") {
-      const longCategory = mobile.locator(".category-list-row").filter({ hasText: longCategoryName });
+      const longCategory = categoryRow(mobile, longCategoryName);
       await expect(longCategory).toBeVisible();
       await expect(longCategory).toHaveAccessibleName(new RegExp(longCategoryName));
     }
@@ -534,14 +540,15 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
       assert.ok(dimensionsAtWidth.scrollWidth <= dimensionsAtWidth.viewportWidth, `${surface.path} overflows at ${width}px by ${dimensionsAtWidth.scrollWidth - dimensionsAtWidth.viewportWidth}px`);
       if (surface.path === "/") await assertDashboardAmountsFit(page, `Dashboard at ${width}px`);
       if (width === 390) {
-        const frame = page.locator(".master-detail-frame");
+        // The categories page (#128) has no master-detail frame; its page wrapper gets the same bottom-edge check.
+        const frame = page.locator(surface.path.startsWith("/categories") ? ".cat-page" : ".master-detail-frame");
         const mobileNav = page.locator(".mobile-nav-shell");
         if (await frame.isVisible() && await mobileNav.isVisible()) {
           const [frameBox, navBox] = await Promise.all([frame.boundingBox(), mobileNav.boundingBox()]);
           assert.ok(frameBox && navBox, `${surface.path} visible frame and navigation must have measurable bounds`);
           assert.ok(
             frameBox.y + frameBox.height <= navBox.y + 1,
-            `${surface.path} master-detail frame bottom ${frameBox.y + frameBox.height} overlaps mobile navigation starting at ${navBox.y}`,
+            `${surface.path} page frame bottom ${frameBox.y + frameBox.height} overlaps mobile navigation starting at ${navBox.y}`,
           );
         }
       }
