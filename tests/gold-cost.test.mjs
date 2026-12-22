@@ -167,6 +167,13 @@ test("a sell preview with empty or invalid grams shows no cost", () => {
   assert.deepEqual(goldSellPreview(entries, { occurredOn: "2026-11-30", grams: "1.2345" }), { kind: "none" });
 });
 
+test("a sell preview never throws during render: a broken stored entry shows no cost line", () => {
+  // A starting holding without grams breaks the rule; the pure helper throws, the preview shows nothing.
+  const broken = [starting({ id: "start", grams: null, totalPaid: "550000" })];
+  assert.deepEqual(goldSellPreview(broken, { occurredOn: "2026-11-30", grams: "10" }), { kind: "none" });
+  assert.throws(() => goldCostOn(broken, "2026-11-30"), RangeError);
+});
+
 test("a sell preview with an unknown cost names the earliest unknown entry before its date", () => {
   const entries = [starting({ id: "start", grams: "50", totalPaid: "550000" }), buy({ id: "buy", grams: "20" })];
   assert.deepEqual(goldSellPreview(entries, { occurredOn: "2026-11-30", grams: "10" }), {

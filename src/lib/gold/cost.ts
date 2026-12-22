@@ -85,6 +85,17 @@ export function goldCostOn(entries: readonly GoldEntry[], localDate: string): Go
 // (a sale recorded later sits after the sales already on that date). Nothing is shown for empty or invalid grams, for more
 // grams than are held on that date, or when the cost is unknown (the unknown entry is named instead).
 export function goldSellPreview(entries: readonly GoldEntry[], sale: { occurredOn: string; grams: string }): GoldSellPreview {
+  try {
+    return sellPreview(entries, sale);
+  } catch (error) {
+    // The form renders this during the client render: a broken invariant in the stored entries shows no cost line rather
+    // than failing the whole inspector. The pure helpers above still throw, so their tests keep the rule.
+    if (error instanceof RangeError) return { kind: "none" };
+    throw error;
+  }
+}
+
+function sellPreview(entries: readonly GoldEntry[], sale: { occurredOn: string; grams: string }): GoldSellPreview {
   const milligrams = parseGramsToMilligrams(sale.grams);
   if (milligrams === null || milligrams === BigInt(0)) return { kind: "none" };
   const before = goldCostOn(entries, sale.occurredOn);
