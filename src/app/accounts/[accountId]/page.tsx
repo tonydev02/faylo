@@ -7,7 +7,8 @@ import { getUserTimezone } from "@/lib/transactions/repository";
 import { requireOwner } from "@/lib/auth/server";
 import { listInvestmentAccountStates, listInvestmentValuations } from "@/lib/investments/repository";
 import { readInspectorGain } from "@/lib/investments/gain-read";
-import { listGoldEntries } from "@/lib/gold/repository";
+import { listGoldAccountSummaries, listGoldEntries } from "@/lib/gold/repository";
+import { dateInTimezone } from "@/lib/transactions/presentation";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -24,9 +25,12 @@ export default async function AccountDetailPage({
   const [{ accountId }, query] = await Promise.all([params, searchParams]);
   if (!UUID_PATTERN.test(accountId)) notFound();
   const [result, investmentStates, timezone] = await Promise.all([listAccounts(owner.id), listInvestmentAccountStates(owner.id), getUserTimezone(owner.id)]);
+  // Gold summaries (#110 review item 4): grams held and entry count of every gold account, for the list rows.
+  const goldSummaries = await listGoldAccountSummaries(owner.id, dateInTimezone(new Date(), timezone));
   const account = result.ok ? result.value.find((item) => item.id === accountId) ?? null : null;
   if (result.ok && !account) notFound();
-  const movements = account ? await listAccountMovements(owner.id, account.id) : null;
+  // Gold accounts show no movements: their inspector lists its entries instead (#110 review item 11).
+  const movements = account && account.accountKind !== "gold" ? await listAccountMovements(owner.id, account.id) : null;
   const valuations = account?.accountKind === "investment" ? await listInvestmentValuations(owner.id, account.id) : null;
   // Gold entries (#110) of the selected gold account only.
   const goldEntries = account?.accountKind === "gold" ? await listGoldEntries(owner.id, account.id) : null;
@@ -46,6 +50,7 @@ export default async function AccountDetailPage({
     investmentGain={investmentGain}
     investing={query.invested === "1"}
     goldEntries={goldEntries?.ok ? goldEntries.value : null}
+    goldSummaries={goldSummaries.ok ? goldSummaries.value : null}
     investments={investmentStates.ok ? investmentStates.value : null}
     notice={notice}
     ownerId={owner.id}
