@@ -21,7 +21,8 @@ import { buildTrackedAssetLine, TRACKED_ASSET_LINE_WINDOWS } from "@/lib/tracked
 import { loadNetWorthDailyBalances } from "@/lib/tracked-assets/balance-history";
 import { loadTrackedAssetRates } from "@/lib/tracked-assets/rate-refresh";
 import { listInvestmentAccountStates } from "@/lib/investments/repository";
-import { listGoldEntries } from "@/lib/gold/repository";
+import { listGoldAccountSummaries } from "@/lib/gold/repository";
+import { goldHasEntries } from "@/lib/gold/summary";
 import { readInvestmentGains } from "@/lib/investments/gain-read";
 
 export const dynamic = "force-dynamic";
@@ -81,9 +82,9 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
       listMonthlyDailyCashFlow(owner.id, selectedPeriod),
       listMonthlyCategorySpending(owner.id, selectedPeriod.periodKey),
     ]);
-  // Gold entries (#110): only whether each gold account has any entry yet, for its note in the notes box.
-  const goldEntriesPromise = listGoldEntries(owner.id);
-  const [periodData, setupResult, historyResult, trackedRates, trackedHistory, investmentResult, investmentGains, goldEntriesResult] = await Promise.all([
+  // Gold summaries (#110): only the grams held and the entry count of each gold account, never its entries.
+  const goldSummariesPromise = listGoldAccountSummaries(owner.id, today);
+  const [periodData, setupResult, historyResult, trackedRates, trackedHistory, investmentResult, investmentGains, goldSummariesResult] = await Promise.all([
     periodDataPromise,
     setupPromise,
     listTransactions(owner.id, RECENT_ACTIVITY_FILTERS, 1),
@@ -91,7 +92,7 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
     trackedHistoryPromise,
     investmentStatesPromise,
     investmentGainsPromise,
-    goldEntriesPromise,
+    goldSummariesPromise,
   ]);
   const totalsResult = periodData?.[0] ?? null;
   const dailyResult = periodData?.[1] ?? null;
@@ -99,10 +100,13 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
 
   const investmentStates = investmentResult.ok ? investmentResult.value : null;
   // A failed investment read is passed on, not skipped: the total is then unavailable instead of leaving investments out.
-  const goldWithEntries = new Set(goldEntriesResult.ok ? goldEntriesResult.value.map((entry) => entry.accountId) : []);
+  // A failed summary read leaves each gold note at "no price yet", never "no entries yet" (#110 review item 6).
+  const goldSummaries = goldSummariesResult.ok ? goldSummariesResult.value : null;
   const netWorth = setupResult.ok
     ? buildNetWorthAccounts(
-      setupResult.value.accounts.map((account) => (account.accountKind === "gold" ? { ...account, hasEntries: goldWithEntries.has(account.id) } : account)),
+      setupResult.value.accounts.map((account) => (account.accountKind === "gold"
+        ? { ...account, hasEntries: goldHasEntries(goldSummaries, account.id), grams: goldSummaries?.find((summary) => summary.accountId === account.id)?.gramsHeld ?? null }
+        : account)),
       investmentStates,
     )
     : null;

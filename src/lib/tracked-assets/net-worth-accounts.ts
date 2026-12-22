@@ -15,6 +15,8 @@ export type NetWorthSetupAccount = {
   includeInAssets: boolean;
   // Gold only (#110): whether the account has any entry yet, which decides its note when it has no price.
   hasEntries?: boolean;
+  // Gold only (#110 review item 5): the grams held today, as text.
+  grams?: string | null;
 };
 
 // One investment account's value as read by investment_account_values. balance is the value plus later movements.
@@ -43,7 +45,7 @@ export function buildNetWorthAccounts(
       currencyCode: account.currencyCode,
       status: account.status,
       includeInAssets: account.includeInAssets,
-      ...(isGold ? { isGold: true, hasEntries: account.hasEntries === true } : {}),
+      ...(isGold ? { isGold: true, hasEntries: account.hasEntries === true, grams: account.grams ?? null } : {}),
     };
     if (account.accountKind === "bank" || account.accountKind === "cash") return { ...base, balance: account.balance };
 

@@ -6,6 +6,7 @@ import { InvestedSoFarForm, InvestmentValueForm, ValuationHistoryRow } from "@/c
 import { GoldAddEntry, GoldEntryForm, GoldEntryRow } from "@/components/accounts/gold-entry-forms";
 import type { GoldEntryRecord } from "@/lib/gold/repository";
 import { gramsHeldOn, latestPriceUpdate, milligramsToGrams } from "@/lib/gold/ledger";
+import { goldGramsLabel, goldHasEntries, goldRowState, type GoldAccountSummary } from "@/lib/gold/summary";
 import { MasterDetailFrame } from "@/components/master-detail-frame";
 import type { AccountMovement, AccountMovementResult } from "@/lib/accounts/movement-history";
 import type { TrackedAccount } from "@/lib/accounts/repository";
@@ -37,6 +38,8 @@ type Props = {
   investing: boolean;
   // Gold entries (#110) of the selected gold account, newest first; null when they could not be read.
   goldEntries: GoldEntryRecord[] | null;
+  // Gold summaries (#110 review item 4): grams held and entry count of every gold account; null when the read failed.
+  goldSummaries: GoldAccountSummary[] | null;
 };
 
 const KIND_LABELS = { bank: "Bank", cash: "Cash", investment: "Investment ledger", gold: "Gold" } as const;
@@ -70,8 +73,27 @@ function formatBalanceAsOfDate(value: string): string {
   }).format(new Date(value));
 }
 
-function StaleChip() {
-  return <span className="investment-stale-chip">Stale</span>;
+function StaleChip({ label = "Stale" }: { label?: string }) {
+  return <span className="investment-stale-chip">{label}</span>;
+}
+
+// The price date on a gold row reads "Nov 12", as in the mockup.
+const GOLD_PRICE_DATE = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+
+// A gold row's balance (#110 review item 4, mockup Net-Worth.html): the value and its price date, or "No entries yet", or
+// "No price yet" when entries exist without a price. A failed summary read counts as having entries.
+function GoldRowBalance({ account, state, hasEntries }: { account: TrackedAccount; state: InvestmentAccountState | undefined; hasEntries: boolean }) {
+  const valued = Boolean(state && state.hasValue && state.balance !== null && state.valuedOn !== null);
+  const rowState = goldRowState(valued, hasEntries);
+  if (rowState === "valued" && state && state.balance !== null && state.valuedOn !== null) {
+    return (
+      <>
+        <strong>{formatMoney(state.balance, account.currencyCode)}</strong>
+        <span>Price {GOLD_PRICE_DATE.format(new Date(`${state.valuedOn}T00:00:00Z`))}{state.stale && <> <StaleChip label="Stale value" /></>}</span>
+      </>
+    );
+  }
+  return <span>{rowState === "no-entries" ? "No entries yet" : "No price yet"}</span>;
 }
 
 // Investment rows show the current value (or "No value yet") instead of the ledger balance (#107).
@@ -89,14 +111,18 @@ function InvestmentRowBalance({ account, state, unavailable }: { account: Tracke
   );
 }
 
-function AccountRow({ account, selected, investment, investmentsUnavailable }: {
+function AccountRow({ account, selected, investment, investmentsUnavailable, goldSummaries }: {
   account: TrackedAccount;
   selected: boolean;
   investment?: InvestmentAccountState;
   investmentsUnavailable: boolean;
+  goldSummaries: GoldAccountSummary[] | null;
 }) {
   // Gold accounts are valued like investments: their row shows the value from the same read (#110).
-  const isInvestment = account.accountKind === "investment" || account.accountKind === "gold";
+  const isInvestment = account.accountKind === "investment";
+  const isGold = account.accountKind === "gold";
+  const summary = goldSummaries?.find((candidate) => candidate.accountId === account.id);
+  const archivedSuffix = account.status === "archived" ? " · Archived" : "";
   return (
     <li>
       <Link
@@ -109,10 +135,14 @@ function AccountRow({ account, selected, investment, investmentsUnavailable }: {
       >
         <span className="account-workspace-row-main">
           <span className="account-workspace-row-name">{account.name}</span>
-          <span className="account-workspace-row-meta">{KIND_LABELS[account.accountKind]} · {account.currencyCode}{account.status === "archived" ? " · Archived" : ""}</span>
+          {isGold
+            ? <span className="account-workspace-row-meta">{summary ? `Gold · ${goldGramsLabel(summary.gramsHeld)}${archivedSuffix}` : `Gold${archivedSuffix}`}</span>
+            : <span className="account-workspace-row-meta">{KIND_LABELS[account.accountKind]} · {account.currencyCode}{archivedSuffix}</span>}
         </span>
         <span className="account-workspace-row-balance">
-          {isInvestment ? <InvestmentRowBalance account={account} state={investment} unavailable={investmentsUnavailable} /> : <>
+          {isGold
+            ? <GoldRowBalance account={account} hasEntries={goldHasEntries(goldSummaries, account.id)} state={investment} />
+            : isInvestment ? <InvestmentRowBalance account={account} state={investment} unavailable={investmentsUnavailable} /> : <>
             {formatEffectiveBalance(account.balance, account.currencyCode)}
             <span title={account.balance === null ? undefined : `As of ${formatBalanceAsOf(account.asOf)}`}>
               {account.balance === null ? `From ${formatOpeningDate(account.openingAsOf)}` : `As of ${formatBalanceAsOfDate(account.asOf)}`}
@@ -124,12 +154,13 @@ function AccountRow({ account, selected, investment, investmentsUnavailable }: {
   );
 }
 
-function AccountGroup({ title, accounts, selectedId, investments, investmentsUnavailable }: {
+function AccountGroup({ title, accounts, selectedId, investments, investmentsUnavailable, goldSummaries }: {
   title: string;
   accounts: TrackedAccount[];
   selectedId: string | null;
   investments: Map<string, InvestmentAccountState>;
   investmentsUnavailable: boolean;
+  goldSummaries: GoldAccountSummary[] | null;
 }) {
   return (
     <section className="account-workspace-group" aria-label={title}>
@@ -139,6 +170,7 @@ function AccountGroup({ title, accounts, selectedId, investments, investmentsUna
           <AccountRow
             account={account}
             investment={investments.get(account.id)}
+            goldSummaries={goldSummaries}
             investmentsUnavailable={investmentsUnavailable}
             key={account.id}
             selected={account.id === selectedId}
@@ -149,7 +181,7 @@ function AccountGroup({ title, accounts, selectedId, investments, investmentsUna
   );
 }
 
-function AccountsList({ accounts, selectedId, creating, notice, investmentStates }: Pick<Props, "accounts" | "selectedId" | "creating" | "notice"> & { investmentStates: InvestmentAccountState[] | null }) {
+function AccountsList({ accounts, selectedId, creating, notice, investmentStates, goldSummaries }: Pick<Props, "accounts" | "selectedId" | "creating" | "notice"> & { investmentStates: InvestmentAccountState[] | null; goldSummaries: GoldAccountSummary[] | null }) {
   const investmentMap = new Map((investmentStates ?? []).map((state) => [state.accountId, state]));
   const investmentsUnavailable = investmentStates === null;
   const active = accounts?.filter((account) => account.status === "active") ?? [];
@@ -190,11 +222,11 @@ function AccountsList({ accounts, selectedId, creating, notice, investmentStates
           </div>
         ) : (
           <>
-            <AccountGroup accounts={bankCash} investments={investmentMap} investmentsUnavailable={investmentsUnavailable} selectedId={selectedId} title="Bank & cash" />
-            <AccountGroup accounts={investments} investments={investmentMap} investmentsUnavailable={investmentsUnavailable} selectedId={selectedId} title="Investment ledgers" />
+            <AccountGroup accounts={bankCash} investments={investmentMap} goldSummaries={goldSummaries} investmentsUnavailable={investmentsUnavailable} selectedId={selectedId} title="Bank & cash" />
+            <AccountGroup accounts={investments} investments={investmentMap} goldSummaries={goldSummaries} investmentsUnavailable={investmentsUnavailable} selectedId={selectedId} title="Investment ledgers" />
             {archived.length > 0 && <>
-              <AccountGroup accounts={archivedBankCash} investments={investmentMap} investmentsUnavailable={investmentsUnavailable} selectedId={selectedId} title="Archived bank & cash" />
-              <AccountGroup accounts={archivedInvestments} investments={investmentMap} investmentsUnavailable={investmentsUnavailable} selectedId={selectedId} title="Archived investment ledgers" />
+              <AccountGroup accounts={archivedBankCash} investments={investmentMap} goldSummaries={goldSummaries} investmentsUnavailable={investmentsUnavailable} selectedId={selectedId} title="Archived bank & cash" />
+              <AccountGroup accounts={archivedInvestments} investments={investmentMap} goldSummaries={goldSummaries} investmentsUnavailable={investmentsUnavailable} selectedId={selectedId} title="Archived investment ledgers" />
             </>}
             <p className="account-workspace-footnote">Balances remain separate by currency. Investment values are typed in by hand, not live prices.</p>
           </>
@@ -517,7 +549,7 @@ function GoldInspectorBody({ account, archived, entries, state }: {
           <GoldEntryForm accountId={account.id} defaultDate={localToday} kind="starting" />
         </section>
       )}
-      {!archived && (
+      {!archived && hasStarting && (
         <section aria-labelledby="gold-add-title" className="account-inspector-section">
           <h3 id="gold-add-title">Add entry</h3>
           <GoldAddEntry accountId={account.id} defaultDate={localToday} />
@@ -612,7 +644,7 @@ function AccountInspector({ props, account }: { props: Props; account: TrackedAc
 export function AccountsWorkspace(props: Props) {
   const account = props.accounts?.find((candidate) => candidate.id === props.selectedId) ?? null;
   const inspectorOpen = Boolean(props.selectedId || props.creating);
-  const list = <AccountsList accounts={props.accounts} creating={props.creating} investmentStates={props.investments} notice={props.notice} selectedId={props.selectedId} />;
+  const list = <AccountsList accounts={props.accounts} creating={props.creating} goldSummaries={props.goldSummaries} investmentStates={props.investments} notice={props.notice} selectedId={props.selectedId} />;
   const inspector = <AccountInspector account={account} props={props} />;
   return (
     <AppShell activeSection="accounts" showAddTransaction>

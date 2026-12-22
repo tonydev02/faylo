@@ -2,6 +2,7 @@ import "server-only";
 
 import { createSupabaseServerClient } from "@/lib/auth/server";
 import type { GoldEntry, GoldEntryKind } from "./ledger.ts";
+import type { GoldAccountSummary } from "./summary.ts";
 import type { GoldEntryInput } from "./validation.ts";
 
 // Server reads and RPC writes for gold entries (#110). Row-level security limits every read to the owner; the RPCs repeat
@@ -76,6 +77,37 @@ export async function listGoldEntries(ownerId: string, accountId?: string): Prom
         totalPaid: row.total_paid,
         updatedAt: row.updated_at,
       })),
+    };
+  } catch {
+    return { ok: false, kind: "unavailable" };
+  }
+}
+
+type RawGoldAccountSummary = {
+  account_id: string;
+  grams_held: string;
+  entry_count: number;
+};
+
+function isRawGoldAccountSummary(value: unknown): value is RawGoldAccountSummary {
+  if (typeof value !== "object" || value === null) return false;
+  const row = value as Record<string, unknown>;
+  return typeof row.account_id === "string" && UUID_PATTERN.test(row.account_id)
+    && typeof row.grams_held === "string" && AMOUNT_TEXT_PATTERN.test(row.grams_held)
+    && typeof row.entry_count === "number" && Number.isInteger(row.entry_count) && row.entry_count >= 0;
+}
+
+// One summary row per gold account: the grams held on the day and the entry count (#110 review items 4 to 6). The owner
+// comes from the session inside the database function, so no page loads every entry just to count them.
+export async function listGoldAccountSummaries(ownerId: string, day: string): Promise<ServiceResult<GoldAccountSummary[]>> {
+  if (!UUID_PATTERN.test(ownerId) || !DATE_ONLY_PATTERN.test(day)) return { ok: false, kind: "unavailable" };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc("gold_account_summaries", { p_day: day });
+    if (error || !Array.isArray(data) || !data.every(isRawGoldAccountSummary)) return { ok: false, kind: "unavailable" };
+    return {
+      ok: true,
+      value: data.map((row) => ({ accountId: row.account_id, gramsHeld: row.grams_held, entryCount: row.entry_count })),
     };
   } catch {
     return { ok: false, kind: "unavailable" };

@@ -28,6 +28,7 @@ import {
 } from "@/lib/gold/repository";
 import { firstOversellDate, type GoldEntry } from "@/lib/gold/ledger";
 import { validateGoldEntryInput, type GoldEntryFormState } from "@/lib/gold/validation";
+import { findInvestmentState } from "@/lib/investments/account-lookup";
 import {
   validateInvestedSoFarInput,
   validateInvestmentValueInput,
@@ -173,7 +174,8 @@ export async function deleteAccountAction(_previousState: AccountFormState, form
 async function investmentAccountForOwner(ownerId: string, accountId: string) {
   const states = await listInvestmentAccountStates(ownerId);
   if (!states.ok) return { ok: false as const, message: "Account values could not be loaded. Try again." };
-  const account = states.value.find((candidate) => candidate.accountId === accountId);
+  // Only an investment account is found: a gold account id is refused here and goes through goldAccountForOwner (#110 item 12).
+  const account = findInvestmentState(states.value, accountId);
   if (!account) return { ok: false as const, message: "This account could not be found." };
   if (account.status !== "active") return { ok: false as const, message: "Archived accounts are read-only." };
   return { ok: true as const, account };

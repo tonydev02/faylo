@@ -27,6 +27,8 @@ export type TrackedAssetAccount = {
   // Gold only (#110): the account is valued as an investment, and says whether it has any entries yet for its note.
   isGold?: boolean;
   hasEntries?: boolean;
+  // Gold only (#110 review item 5): the grams held today, as text, for the holdings cell.
+  grams?: string | null;
 };
 
 // The one rule for which accounts Estimated net worth counts: active accounts marked Include in net worth. Investment
@@ -76,6 +78,8 @@ export type TrackedAssetAccountView = {
   stale: boolean;
   // Gold accounts are valued like investments and listed in the Investments group (#110).
   isGold: boolean;
+  // Gold only: the grams held today, for the holdings cell (#110 review item 5).
+  grams: string | null;
 };
 
 // One line of the notes box for a value: a stale value, or an included investment account with no value yet.
@@ -214,6 +218,7 @@ export function convertTrackedAssets(input: {
         valuedOn,
         stale,
         isGold: account.isGold === true,
+        grams: account.grams ?? null,
       };
     }
     const pending = unconverted.find((item) => item.account.id === account.id);
@@ -230,6 +235,7 @@ export function convertTrackedAssets(input: {
       valuedOn,
       stale,
       isGold: account.isGold === true,
+      grams: account.grams ?? null,
     };
   });
 

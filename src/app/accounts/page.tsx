@@ -6,7 +6,8 @@ import { getUserTimezone } from "@/lib/transactions/repository";
 import { requireOwner } from "@/lib/auth/server";
 import { listInvestmentAccountStates, listInvestmentValuations } from "@/lib/investments/repository";
 import { readInspectorGain } from "@/lib/investments/gain-read";
-import { listGoldEntries } from "@/lib/gold/repository";
+import { listGoldAccountSummaries, listGoldEntries } from "@/lib/gold/repository";
+import { dateInTimezone } from "@/lib/transactions/presentation";
 
 // Owner-gated: never prerender. A static build would bake in the redirect taken when config is missing at build time.
 export const dynamic = "force-dynamic";
@@ -23,12 +24,15 @@ function scalar(query: SearchParams, key: string): string {
 export default async function AccountsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const owner = await requireOwner();
   const [result, query, investmentStates, timezone] = await Promise.all([listAccounts(owner.id), searchParams, listInvestmentAccountStates(owner.id), getUserTimezone(owner.id)]);
+  // Gold summaries (#110 review item 4): grams held and entry count of each gold account, for the list rows.
+  const goldSummaries = await listGoldAccountSummaries(owner.id, dateInTimezone(new Date(), timezone));
   const requestedId = scalar(query, "selected");
   const selectedId = requestedId && UUID_PATTERN.test(requestedId) ? requestedId : null;
   const creating = scalar(query, "create") === "account";
   const editing = scalar(query, "edit") === "1" && selectedId !== null;
   const account = result.ok ? result.value.find((item) => item.id === selectedId) ?? null : null;
-  const movements = account ? await listAccountMovements(owner.id, account.id) : null;
+  // Gold accounts show no movements: their inspector lists its entries instead, so no movement read runs for them (#110 review item 11).
+  const movements = account && account.accountKind !== "gold" ? await listAccountMovements(owner.id, account.id) : null;
   const valuations = account?.accountKind === "investment" ? await listInvestmentValuations(owner.id, account.id) : null;
   // Gold entries (#110) of the selected gold account only.
   const goldEntries = account?.accountKind === "gold" ? await listGoldEntries(owner.id, account.id) : null;
@@ -47,6 +51,7 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
     investmentGain={investmentGain}
     investing={scalar(query, "invested") === "1" && selectedId !== null}
     goldEntries={goldEntries?.ok ? goldEntries.value : null}
+    goldSummaries={goldSummaries.ok ? goldSummaries.value : null}
     investments={investmentStates.ok ? investmentStates.value : null}
     notice={NOTICES.includes(scalar(query, "notice")) ? scalar(query, "notice") as Notice : null}
     ownerId={owner.id}

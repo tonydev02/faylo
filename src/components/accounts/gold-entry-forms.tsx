@@ -6,6 +6,7 @@ import { formatMoney } from "@/lib/accounts/money";
 import { formatOpeningDate } from "@/lib/accounts/presentation";
 import type { GoldEntryRecord } from "@/lib/gold/repository";
 import { formatGrams, type GoldEntryKind } from "@/lib/gold/ledger";
+import { goldPaidText } from "@/lib/gold/summary";
 import type { GoldEntryFormState } from "@/lib/gold/validation";
 
 // Gold entry forms (#110): a starting holding, Buy, Sell and Price update, and the Entries list with Edit and Delete.
@@ -230,7 +231,7 @@ export function GoldEntryRow({ accountId, entry, currencyCode, archived }: {
     <li>
       <div className="account-movement-main">
         <strong>{title}</strong>
-        <span>{dateLabel}{entry.kind === "price" ? "" : ` · ${grams}`}</span>
+        <span>{[dateLabel, entry.kind === "price" ? null : grams, goldPaidText(entry.kind, entry.totalPaid)].filter(Boolean).join(" · ")}</span>
       </div>
       <div className="account-movement-value">
         <strong>{entry.kind === "price" ? `${formatMoney(entry.pricePerGram ?? "0", currencyCode)} per g` : grams}</strong>

@@ -10,6 +10,7 @@ import { formatMoney } from "@/lib/accounts/money";
 import type { TrackedAccount } from "@/lib/accounts/repository";
 import type { InvestmentAccountState } from "@/lib/investments/repository";
 import { investmentGroupGainFor, type AccountGain, type GainAmount } from "@/lib/investments/gain";
+import { goldGramsLabel } from "@/lib/gold/summary";
 import { DashboardGainLine } from "@/components/investments/gain-text";
 import {
   compareNativeTotals,
@@ -373,10 +374,13 @@ function ShareCell({ sharePercent, reason }: { sharePercent: string | null; reas
 function AccountTableRowItem({ row, gain }: { row: AccountTableRow; gain: GainAmount | null }) {
   const reason = reasonFor(row.status);
   const noValue = row.status === "no-value";
-  // The value cell carries the visible "No value yet"; the holdings cell only says there is nothing to show.
-  const holdings = row.nativeBalance !== null
-    ? <Amount>{formatMoney(row.nativeBalance, row.currencyCode)}</Amount>
-    : <Unavailable reason={reason} />;
+  // The value cell carries the visible "No value yet"; the holdings cell only says there is nothing to show. A gold row's
+  // holdings are its grams held (#110 review item 5), never its yen value.
+  const holdings = row.isGold
+    ? (row.grams !== null ? <Amount>{goldGramsLabel(row.grams)}</Amount> : <Unavailable reason={reason} />)
+    : row.nativeBalance !== null
+      ? <Amount>{formatMoney(row.nativeBalance, row.currencyCode)}</Amount>
+      : <Unavailable reason={reason} />;
   return (
     <li className={ACCOUNT_ROW}>
       <span className="block min-w-0">

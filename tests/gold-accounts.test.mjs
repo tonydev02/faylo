@@ -14,6 +14,9 @@ import {
   milligramsToGrams,
 } from "../src/lib/gold/ledger.ts";
 import { validateGoldEntryInput } from "../src/lib/gold/validation.ts";
+import { goldGramsLabel, goldHasEntries, goldPaidText, goldRowState } from "../src/lib/gold/summary.ts";
+import { findInvestmentState } from "../src/lib/investments/account-lookup.ts";
+import { buildAccountTableGroups } from "../src/lib/tracked-assets/account-table.ts";
 
 // Issue #110: gold accounts. Synthetic accounts, grams and yen only. Expected values come from the issue's sample and
 // the stated rules, not from re-running the code under test.
@@ -186,4 +189,63 @@ test("bank rows are unaffected by a gold account in the same view", () => {
   const built = buildNetWorthAccounts(setup, []);
   assert.equal(built.accounts[0].isGold, undefined);
   assert.equal(built.accounts[0].accountKind, "bank");
+});
+
+// Issue #110 review items 4 to 6: the list, the Dashboard and the notes read grams and the entry count per account, not every
+// entry. A failed read is never reported as "no entries yet".
+test("gold summaries: the note says no price yet when entries exist, and never no entries yet when the read failed", () => {
+  const summaries = [
+    { accountId: GOLD, gramsHeld: "60.000", entryCount: 4 },
+    { accountId: GOLD_18K, gramsHeld: "0", entryCount: 0 },
+  ];
+  assert.equal(goldHasEntries(summaries, GOLD), true);
+  assert.equal(goldHasEntries(summaries, GOLD_18K), false);
+  assert.equal(goldHasEntries(null, GOLD_18K), true, "a failed read counts as having entries");
+
+  // A gold account with entries but no price: the note says no price yet.
+  const built = buildNetWorthAccounts(
+    [{ id: GOLD_18K, name: "Gold 18K", accountKind: "gold", currencyCode: "JPY", balance: "0", status: "active", includeInAssets: true, hasEntries: goldHasEntries(null, GOLD_18K) }],
+    [{ accountId: GOLD_18K, hasValue: false, balance: null, valuedOn: null, stale: false }],
+  );
+  const view = convertTrackedAssets({ accounts: built.accounts, rates: RATES, today: TODAY, investmentsUnavailable: false });
+  assert.equal(view.notes[0].text, "Gold 18K: no price yet, not counted");
+});
+
+test("gold summaries: grams read as the list and the Dashboard show them, and the row state follows the entries and the price", () => {
+  assert.equal(goldGramsLabel("60.000"), "60 g");
+  assert.equal(goldGramsLabel("1.500"), "1.5 g");
+  assert.equal(goldGramsLabel("0"), "0 g");
+  assert.equal(goldRowState(true, true), "valued");
+  assert.equal(goldRowState(false, true), "no-price");
+  assert.equal(goldRowState(false, false), "no-entries");
+  // Grams flow into the Dashboard account rows, so the holdings cell can show grams instead of yen.
+  const setup = [{ id: GOLD, name: "Gold 24K", accountKind: "gold", currencyCode: "JPY", balance: "0", status: "active", includeInAssets: true, hasEntries: true, grams: "60.000" }];
+  const built = buildNetWorthAccounts(setup, [{ accountId: GOLD, hasValue: true, balance: "891000", valuedOn: "2026-11-12", stale: true }]);
+  assert.equal(built.accounts[0].grams, "60.000");
+  const view = convertTrackedAssets({ accounts: built.accounts, rates: RATES, today: TODAY, investmentsUnavailable: false });
+  const rows = buildAccountTableGroups(view).find((group) => group.kind === "investment").rows;
+  assert.equal(rows[0].grams, "60.000");
+  assert.equal(rows[0].isGold, true);
+});
+
+// Issue #110 review item 12: the investment valuation actions find only investment accounts. A gold account id is refused
+// by them, and the gold actions have their own guard.
+test("investment actions find only investment accounts, never a gold account", () => {
+  const states = [
+    { accountId: BANK, accountKind: "investment", status: "active" },
+    { accountId: GOLD, accountKind: "gold", status: "active" },
+  ];
+  assert.equal(findInvestmentState(states, BANK).accountId, BANK);
+  assert.equal(findInvestmentState(states, GOLD), null);
+  assert.equal(findInvestmentState(states, "77777777-7777-4777-8777-777777777777"), null);
+});
+
+// Issue #110 review item 3: the Entries list shows what was paid for a starting holding or a buy, or that no total was paid.
+test("entries list: a starting holding or buy shows its total paid, or says no total paid", () => {
+  assert.equal(goldPaidText("starting", "550000"), "paid ¥550,000");
+  assert.equal(goldPaidText("buy", "290000"), "paid ¥290,000");
+  assert.equal(goldPaidText("buy", null), "no total paid");
+  assert.equal(goldPaidText("starting", null), "no total paid");
+  assert.equal(goldPaidText("sell", null), null, "a sell shows no paid text");
+  assert.equal(goldPaidText("price", null), null, "a price update shows no paid text");
 });
