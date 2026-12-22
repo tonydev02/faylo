@@ -131,6 +131,8 @@ for (const viewport of VIEWPORTS) {
       await page.goto("/");
       const row = accountRow(investmentsGroup(page), name);
       await expect(row.getByRole("link", { name: "Add buy price to see gain" })).toHaveCount(1);
+      // An unknown member hides the Investments group gain.
+      await expect(investmentsGroup(page).locator("summary .gain-line")).toHaveCount(0);
 
       // The link opens that buy's edit form; saving its total paid gives 840,000 and a gain of +¥199,500 · +23.75%.
       await page.goto(`/accounts?selected=${accountId}`);
@@ -138,6 +140,11 @@ for (const viewport of VIEWPORTS) {
       await expect(page).toHaveURL(/entry=/);
       const editForm = page.locator("li.investment-history-edit");
       await expect(editForm).toHaveCount(1);
+      // Cancel closes the form, and the same link opens it again.
+      await editForm.getByRole("button", { name: "Cancel", exact: true }).click();
+      await expect(page.locator("li.investment-history-edit")).toHaveCount(0);
+      await page.getByLabel("Current gold value").getByRole("link", { name: "Add buy price to see gain" }).click();
+      await expect(page.locator("li.investment-history-edit")).toHaveCount(1);
       await editForm.getByLabel("Total paid (¥), optional").fill("290,000");
       await editForm.getByRole("button", { name: "Save entry" }).click();
       await expect(page).toHaveURL(/notice=gold-saved/);

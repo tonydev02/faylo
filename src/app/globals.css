@@ -3848,8 +3848,8 @@ button:disabled {
   text-underline-offset: 4px;
 }
 
-/* Gold cost and gain (#111): an unknown cost reads in clay, the add-price link is muted, and the entry that needs a price
-   carries a small "No price" chip in the same clay as the unknown cost. */
+/* Gold cost and gain (#111): an unknown cost reads in clay and the add-price link is muted. The entry that needs a price
+   carries the shared stale chip (investment-stale-chip), not a clay one. */
 .investment-fact-clay {
   color: var(--color-clay);
 }
@@ -3860,16 +3860,3 @@ button:disabled {
   text-underline-offset: 4px;
 }
 
-.gold-no-price-chip {
-  display: inline-flex;
-  align-items: center;
-  min-height: 22px;
-  padding: 0 8px;
-  border: 1px solid var(--color-danger-line, var(--color-border));
-  border-radius: 999px;
-  color: var(--color-clay);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1;
-  vertical-align: middle;
-}

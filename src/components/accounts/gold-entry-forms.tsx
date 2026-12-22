@@ -1,6 +1,7 @@
 "use client";
 
 import { type RefObject, useActionState, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { deleteGoldEntryAction, saveGoldEntryAction } from "@/app/accounts/actions";
 import { formatMoney } from "@/lib/accounts/money";
 import { formatOpeningDate } from "@/lib/accounts/presentation";
@@ -223,9 +224,19 @@ export function GoldEntryRow({ accountId, entry, entries, currencyCode, archived
 }) {
   const [mode, setMode] = useState<"view" | "edit" | "delete">(startEditing ? "edit" : "view");
   const rowRef = useRef<HTMLLIElement>(null);
+  const router = useRouter();
   useEffect(() => {
     if (startEditing) rowRef.current?.scrollIntoView({ block: "center" });
   }, [startEditing]);
+  // Cancel closes the edit form and drops the entry from the address, so the inspector's link can open it again (#111).
+  function closeEdit() {
+    setMode("view");
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has("entry")) return;
+    params.delete("entry");
+    const query = params.toString();
+    router.replace(query ? `${window.location.pathname}?${query}` : window.location.pathname, { scroll: false });
+  }
   const [deleteState, deleteAction, deletePending] = useActionState(deleteGoldEntryAction, INITIAL_STATE);
   const dateLabel = formatOpeningDate(entry.occurredOn);
   const title = KIND_NAMES[entry.kind];
@@ -234,7 +245,7 @@ export function GoldEntryRow({ accountId, entry, entries, currencyCode, archived
   if (mode === "edit") {
     return (
       <li className="investment-history-edit" ref={rowRef}>
-        <GoldEntryForm accountId={accountId} defaultDate={entry.occurredOn} entries={entries} entry={entry} kind={entry.kind} onCancel={() => setMode("view")} />
+        <GoldEntryForm accountId={accountId} defaultDate={entry.occurredOn} entries={entries} entry={entry} kind={entry.kind} onCancel={closeEdit} />
       </li>
     );
   }
@@ -265,7 +276,7 @@ export function GoldEntryRow({ accountId, entry, entries, currencyCode, archived
       <div className="account-movement-main">
         <strong>
           {title}
-          {noPrice && <>{" "}<span className="gold-no-price-chip">No price</span></>}
+          {noPrice && <>{" "}<span className="investment-stale-chip gold-no-price-chip">No price</span></>}
         </strong>
         <span>{[dateLabel, entry.kind === "price" ? null : grams, goldPaidText(entry.kind, entry.totalPaid)].filter(Boolean).join(" · ")}</span>
       </div>
