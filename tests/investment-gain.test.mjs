@@ -14,6 +14,7 @@ test("SBI sample: cost 1,080,000 and value 1,212,400 give +132,400 (+12.25%)", (
     gain: { currencyCode: "JPY", amount: "132400", percent: "12.25", jpyAmount: "132400" },
     needsInvestedSoFar: false,
     nonPositiveCost: false,
+    unknownEntry: null,
   });
 });
 
@@ -69,6 +70,7 @@ test("unknown invested so far means unknown cost, no gain, and the link when the
     gain: null,
     needsInvestedSoFar: true,
     nonPositiveCost: false,
+    unknownEntry: null,
   });
   assert.equal(accountGain({ currencyCode: "USD", value: "1200", cost: null, rate: "151.42" }).needsInvestedSoFar, true);
 });
@@ -80,6 +82,7 @@ test("no value means no gain, no link and no zero-cost note", () => {
     gain: null,
     needsInvestedSoFar: false,
     nonPositiveCost: false,
+    unknownEntry: null,
   });
 });
 
@@ -189,20 +192,57 @@ test("M1: an account with no value has no gain, and its cost still has to be pre
   assert.equal(gains.get("a1").needsInvestedSoFar, false);
 });
 
-// Issue #110 review item 1: a valued gold account has no cost yet (#111), so the Investments group gain is hidden rather
-// than shown over the investment accounts alone.
-test("the Investments group gain is hidden while a valued gold account has no cost", () => {
+// Issue #110 review item 1, as amended by #111: a valued gold account joins the Investments group gain once its cost is
+// known. The sample sums to +303,400 (+16.85%) with the SBI sample: 132,400 + 171,000 over 1,080,000 + 720,000.
+test("Issue #111: a valued gold account with a known cost joins the Investments group gain", () => {
   const gains = accountGainsForAccounts(
-    [{ accountId: "sbi", currencyCode: "JPY", hasValue: true, balance: "1212400" }],
-    new Map([["sbi", "1080000"]]),
+    [
+      { accountId: "sbi", currencyCode: "JPY", hasValue: true, balance: "1212400" },
+      { accountId: "gold", currencyCode: "JPY", hasValue: true, balance: "891000" },
+    ],
+    new Map([["sbi", "1080000"], ["gold", "720000"]]),
     [],
   );
-  const sbiOnly = [{ id: "sbi", currencyCode: "JPY", nativeBalance: "1212400" }];
-  assert.equal(investmentGroupGainFor(sbiOnly, gains).amount, "132400");
+  const rows = [
+    { id: "sbi", currencyCode: "JPY", nativeBalance: "1212400" },
+    { id: "gold", currencyCode: "JPY", nativeBalance: "891000" },
+  ];
+  const group = investmentGroupGainFor(rows, gains);
+  assert.equal(group.amount, "303400");
+  assert.equal(group.percent, "16.85");
+});
 
-  const withGold = [...sbiOnly, { id: "gold", currencyCode: "JPY", nativeBalance: "891000" }];
-  assert.equal(investmentGroupGainFor(withGold, gains), null);
+// Issue #111: a valued gold account whose cost is unknown hides the group gain, and its gain carries the entry to add a
+// price to (the earliest one without a total paid).
+test("Issue #111: a valued gold account with an unknown cost hides the Investments group gain", () => {
+  const unknownEntry = { id: "buy-1", kind: "buy", occurredOn: "2026-10-20" };
+  const gains = accountGainsForAccounts(
+    [
+      { accountId: "sbi", currencyCode: "JPY", hasValue: true, balance: "1212400" },
+      { accountId: "gold", currencyCode: "JPY", hasValue: true, balance: "891000" },
+    ],
+    new Map([["sbi", "1080000"], ["gold", null]]),
+    [],
+    new Map([["gold", unknownEntry]]),
+  );
+  assert.equal(gains.get("gold").gain, null);
+  assert.deepEqual(gains.get("gold").unknownEntry, unknownEntry);
+  const rows = [
+    { id: "sbi", currencyCode: "JPY", nativeBalance: "1212400" },
+    { id: "gold", currencyCode: "JPY", nativeBalance: "891000" },
+  ];
+  assert.equal(investmentGroupGainFor(rows, gains), null);
+});
 
-  const goldNoPrice = [...sbiOnly, { id: "gold", currencyCode: "JPY", nativeBalance: null }];
-  assert.equal(investmentGroupGainFor(goldNoPrice, gains).amount, "132400", "a gold account with no value is left out");
+test("Issue #110 review item 1: a gold account with no value is left out of the group gain even with no cost", () => {
+  const gains = accountGainsForAccounts(
+    [{ accountId: "sbi", currencyCode: "JPY", hasValue: true, balance: "1212400" }, { accountId: "gold", currencyCode: "JPY", hasValue: false, balance: null }],
+    new Map([["sbi", "1080000"], ["gold", null]]),
+    [],
+  );
+  const rows = [
+    { id: "sbi", currencyCode: "JPY", nativeBalance: "1212400" },
+    { id: "gold", currencyCode: "JPY", nativeBalance: null },
+  ];
+  assert.equal(investmentGroupGainFor(rows, gains).amount, "132400", "a gold account with no value is left out");
 });

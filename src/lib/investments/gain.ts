@@ -1,9 +1,11 @@
 import { addMoney, amountToMinorUnits, minorUnitsToAmount } from "../money.ts";
 import { percentOf } from "../percent.ts";
 import { multiplyDecimalAndRoundToInteger } from "../transactions/fx-decimal.ts";
+import type { GoldUnknownEntry } from "../gold/cost.ts";
 
-// Pure gain and loss rules for investment accounts (#109). Amounts are exact decimal strings. The cost is computed by the
-// database (investment_account_costs): invested so far plus posted transfers after its date, up to the as-of instant.
+// Pure gain and loss rules for investment and gold accounts (#109, #111). Amounts are exact decimal strings. The cost is
+// computed by the database: investment_account_costs (invested so far plus posted transfers after its date, up to the
+// as-of instant) and gold_account_costs (total paid less the average cost of each sale, #111).
 // Gain = value minus cost in the account currency. The percentage is the gain over the cost, truncated (percentOf).
 // A foreign gain also has a JPY reference: its native gain times the account's rate, rounded to whole yen exactly as
 // Estimated net worth converts a value (#108). The rate is the current one, so FX moves on the cost are not separated out.
@@ -27,6 +29,8 @@ export type AccountGainInput = {
   // JPY per one unit of the currency, from the same rate source as Estimated net worth. Null when there is no rate.
   // Ignored for JPY.
   rate: string | null;
+  // Gold accounts (#111): the earliest starting holding or buy without a total paid, when the cost is unknown.
+  unknownEntry?: GoldUnknownEntry | null;
 };
 
 export type AccountGain = {
@@ -40,6 +44,8 @@ export type AccountGain = {
   needsInvestedSoFar: boolean;
   // A value with a cost of zero or less: no gain or percentage is shown, and the inspector says why.
   nonPositiveCost: boolean;
+  // Gold accounts (#111): the entry that makes the cost unknown, so the link can point at it. Null otherwise.
+  unknownEntry: GoldUnknownEntry | null;
 };
 
 const ZERO = BigInt(0);
@@ -70,8 +76,9 @@ function gainOfAccount(currencyCode: string, valueMinor: bigint, costMinor: bigi
 
 export function accountGain(input: AccountGainInput): AccountGain {
   const rate = rateFor(input.currencyCode, input.rate);
+  const unknownEntry = input.unknownEntry ?? null;
   if (input.cost === null) {
-    return { cost: null, rate, gain: null, needsInvestedSoFar: input.value !== null, nonPositiveCost: false };
+    return { cost: null, rate, gain: null, needsInvestedSoFar: input.value !== null, nonPositiveCost: false, unknownEntry };
   }
   const cost = addMoney(input.cost, "0", input.currencyCode);
   const costMinor = amountToMinorUnits(cost, input.currencyCode);
@@ -85,6 +92,7 @@ export function accountGain(input: AccountGainInput): AccountGain {
     gain,
     needsInvestedSoFar: false,
     nonPositiveCost: input.value !== null && !positive,
+    unknownEntry,
   };
 }
 
@@ -114,9 +122,9 @@ export function groupGain(members: readonly AccountGainInput[]): GainAmount | nu
   return { currencyCode: "JPY", amount, percent: percentFor(gainSum, costSum), jpyAmount: amount };
 }
 
-// The gain of each investment account (#109), keyed by account id. Pure: the costs and the rates come in as arguments, so a
-// render's value, net worth and gain all use the one rate read it was given (#109 review M1). Null when an account has no
-// cost row, so callers show no gain rather than a partial one.
+// The gain of each investment and gold account (#109, #111), keyed by account id. Pure: the costs, the unknown gold entries
+// and the rates come in as arguments, so a render's value, net worth and gain all use the one rate read it was given (#109
+// review M1). Null when an account has no cost row, so callers show no gain rather than a partial one.
 export type GainAccountState = {
   accountId: string;
   currencyCode: string;
@@ -128,6 +136,7 @@ export function accountGainsForAccounts(
   states: readonly GainAccountState[],
   costs: ReadonlyMap<string, string | null>,
   rates: readonly { currencyCode: string; rate: string }[],
+  unknownEntries: ReadonlyMap<string, GoldUnknownEntry> = new Map(),
 ): Map<string, AccountGain> | null {
   const gains = new Map<string, AccountGain>();
   for (const state of states) {
@@ -137,14 +146,15 @@ export function accountGainsForAccounts(
       value: state.hasValue ? state.balance : null,
       cost: costs.get(state.accountId) ?? null,
       rate: rates.find((rate) => rate.currencyCode === state.currencyCode)?.rate ?? null,
+      unknownEntry: unknownEntries.get(state.accountId) ?? null,
     }));
   }
   return gains;
 }
 
-// The Investments group gain over the group's rows (#109, #110). Every row counts, gold included: a valued gold account has
-// no cost until #111, so it has no gain and the group gain is hidden, as "no partial gain" requires. A row with no value is
-// left out. Null when the gains are unavailable.
+// The Investments group gain over the group's rows (#109, #110, #111). Every row counts, gold included: a valued gold account
+// with an unknown cost hides the group gain, as "no partial gain" requires. A row with no value is left out. Null when the
+// gains are unavailable.
 export function investmentGroupGainFor(
   rows: readonly { id: string; currencyCode: string; nativeBalance: string | null }[],
   gains: ReadonlyMap<string, AccountGain> | null,

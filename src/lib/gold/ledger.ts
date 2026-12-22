@@ -14,6 +14,8 @@ export type GoldEntry = {
   pricePerGram: string | null;
   totalPaid: string | null;
   updatedAt: string;
+  // Recording time; orders sells recorded on the same date (cost.ts).
+  createdAt: string;
 };
 
 const GRAM_SCALE = BigInt(1000);
