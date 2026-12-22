@@ -157,24 +157,27 @@ test("a gold account with entries but no price says no price yet, and is not cou
 });
 
 test("the line steps on price days and sell days, and not on a transfer into the account", () => {
-  // Daily rows as investment_account_daily_balances returns them for the sample: 60 g at 14,850 from the first price,
-  // a 10 g sell that lowers the value from 2026-12-03, and a new price on 2026-12-06. A transfer on 2026-12-05 adds
-  // nothing to the gold value.
+  // Daily rows as investment_account_daily_balances returns them. The gold account joins on 2026-12-01 at 60 g x 14,850 =
+  // 891,000. A 10 g sell on 2026-12-03 leaves 50 g, so the value steps to 742,500. A transfer on 2026-12-05 adds nothing to
+  // the gold value, so that day does not step. A price update of 15,000 on 2026-12-06 gives 50 g x 15,000 = 750,000.
+  const row = (balanceDate, balance) => ({ account_id: GOLD, currency_code: "JPY", joined_on: "2026-12-01", joining_balance: "891000", balance_date: balanceDate, balance });
   const rows = parseInvestmentDailyBalanceRows([
-    { account_id: GOLD, currency_code: "JPY", joined_on: "2026-12-01", joining_balance: "891000", balance_date: "2026-12-01", balance: "891000" },
-    { account_id: GOLD, currency_code: "JPY", joined_on: "2026-12-01", joining_balance: "891000", balance_date: "2026-12-02", balance: "891000" },
-    { account_id: GOLD, currency_code: "JPY", joined_on: "2026-12-01", joining_balance: "891000", balance_date: "2026-12-03", balance: "891000" },
-    { account_id: GOLD, currency_code: "JPY", joined_on: "2026-12-01", joining_balance: "891000", balance_date: "2026-12-04", balance: "891000" },
-    { account_id: GOLD, currency_code: "JPY", joined_on: "2026-12-01", joining_balance: "891000", balance_date: "2026-12-05", balance: "891000" },
-    { account_id: GOLD, currency_code: "JPY", joined_on: "2026-12-01", joining_balance: "891000", balance_date: "2026-12-06", balance: "900000" },
+    row("2026-12-01", "891000"),
+    row("2026-12-02", "891000"),
+    row("2026-12-03", "742500"),
+    row("2026-12-04", "742500"),
+    row("2026-12-05", "742500"),
+    row("2026-12-06", "750000"),
   ]);
   const line = buildTrackedAssetLine({ rows, rates: RATES, today: "2026-12-06", days: 7 });
   const valueOn = (date) => line.points.find((point) => point.date === date).jpyValue;
-  assert.equal(valueOn("2026-12-04"), "891000");
-  assert.equal(valueOn("2026-12-05"), "891000", "the transfer day does not step the line");
-  assert.equal(valueOn("2026-12-06"), "900000", "a price day steps the line");
+  assert.equal(valueOn("2026-12-02"), "891000");
+  assert.equal(valueOn("2026-12-03"), "742500", "a sell day steps the line");
+  assert.equal(valueOn("2026-12-05"), "742500", "the transfer day does not step the line");
+  assert.equal(valueOn("2026-12-06"), "750000", "a price day steps the line");
   assert.deepEqual(line.added, [{ accountId: GOLD, date: "2026-12-01", jpyValue: "891000" }]);
-  assert.equal(line.change.jpy, "9000", "the joining value is left out of the change; only the price step counts");
+  // The change leaves out the joining value of 891,000: 750,000 - 0 - 891,000.
+  assert.equal(line.change.jpy, "-141000", "the joining value is left out of the change; the sell and the price step count");
 });
 
 test("a gold account with no price is left out of the line", () => {

@@ -52,7 +52,10 @@ for (const viewport of VIEWPORTS) {
       await add.getByLabel("Date", { exact: true }).fill(tokyoDaysAgo(10));
       await add.getByLabel("Grams").fill("71");
       await add.getByRole("button", { name: "Save entry" }).click();
-      await expect(page.getByText(/Selling more grams than are held/).first()).toBeVisible();
+      // Exactly one oversell message: a single match, not the first of several (#110 review item 14).
+      const oversell = page.getByText(/Selling more grams than are held/);
+      await expect(oversell).toHaveCount(1);
+      await expect(oversell).toBeVisible();
 
       await add.getByLabel("Grams").fill("10");
       await add.getByRole("button", { name: "Save entry" }).click();

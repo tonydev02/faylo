@@ -19,6 +19,10 @@ VALUES
   ('f1101000-0000-4000-8000-000000000004', 'f1100000-0000-4000-8000-000000000002', 'Other owner gold', 'gold', 'JPY', 0, '2026-09-01', true, 'active'),
   ('f1101000-0000-4000-8000-000000000005', 'f1100000-0000-4000-8000-000000000001', 'Gold archived', 'gold', 'JPY', 0, '2026-09-01', true, 'archived');
 
+-- A gold entry of the other owner's account, inserted as the database owner: the owner's RPCs must never reach it (#110 item 13).
+INSERT INTO public.gold_entries (id, user_id, account_id, kind, occurred_on, grams, total_paid)
+VALUES ('f1102000-0000-4000-8000-000000000004', 'f1100000-0000-4000-8000-000000000002', 'f1101000-0000-4000-8000-000000000004', 'starting', '2026-09-01', 5, 10000);
+
 -- JPY only, enforced by the table as well as the RPCs.
 SELECT extensions.throws_ok(
   $$INSERT INTO public.accounts (user_id, name, account_kind, currency_code, opening_balance, opening_as_of)
@@ -157,7 +161,7 @@ SELECT extensions.is(
    FROM public.investment_account_daily_balances('2026-11-30', '2026-12-06')
    WHERE account_id = 'f1101000-0000-4000-8000-000000000001'),
   '2026-12-01=891000,2026-12-02=891000,2026-12-03=891000,2026-12-04=891000,2026-12-05=891000,2026-12-06=900000',
-  'the gold line starts on the first price day and steps on price days only'
+  'the gold line starts on the first price day and steps on price days, not on transfers'
 );
 SELECT extensions.is(
   (SELECT joined_on::text || '|' || joining_balance FROM public.investment_account_daily_balances('2026-11-30', '2026-12-06')
@@ -173,6 +177,14 @@ SELECT extensions.ok(
 
 -- Oversell after the price days: a sell of the whole holding is allowed, then earlier edits and deletes are re-checked.
 SELECT public.record_gold_entry('f1101000-0000-4000-8000-000000000001', 'sell', '2026-12-03', '60', NULL, NULL);
+-- A sell inside the window steps the line on its day: 60 g x 14,850 before it, nothing held after it.
+SELECT extensions.is(
+  (SELECT string_agg(balance_date::text || '=' || balance, ',' ORDER BY balance_date)
+   FROM public.investment_account_daily_balances('2026-12-01', '2026-12-06')
+   WHERE account_id = 'f1101000-0000-4000-8000-000000000001'),
+  '2026-12-01=891000,2026-12-02=891000,2026-12-03=0,2026-12-04=0,2026-12-05=0,2026-12-06=0',
+  'the gold line steps on a sell day'
+);
 SELECT extensions.is(
   (SELECT balance FROM public.investment_account_values('2026-12-04 12:00+09') WHERE account_id = 'f1101000-0000-4000-8000-000000000001'),
   '0',
@@ -193,6 +205,24 @@ SELECT extensions.is(
   '6',
   'a refused edit or delete changes nothing'
 );
+SELECT extensions.is(
+  (SELECT string_agg(account_id::text || '=' || grams_held || '|' || entry_count::text, ',' ORDER BY account_id)
+   FROM public.gold_account_summaries('2026-12-06')),
+  'f1101000-0000-4000-8000-000000000001=0|6,f1101000-0000-4000-8000-000000000002=0|0,f1101000-0000-4000-8000-000000000005=0|0',
+  'the summary gives grams held and the entry count of each of the owner''s gold accounts only'
+);
+
+-- An entry id of another owner's account is not found by the owner's update or delete (#110 item 13).
+SELECT extensions.throws_ok(
+  $$SELECT public.update_gold_entry('f1102000-0000-4000-8000-000000000004', '2026-09-01', '40', NULL, '550000')$$,
+  'P0002', NULL,
+  'the owner cannot update an entry of another owner''s gold account'
+);
+SELECT extensions.throws_ok(
+  $$SELECT public.delete_gold_entry('f1102000-0000-4000-8000-000000000004')$$,
+  'P0002', NULL,
+  'the owner cannot delete an entry of another owner''s gold account'
+);
 
 -- Other owners and anonymous callers get no rows and no writes.
 SET LOCAL request.jwt.claim.sub = 'f1100000-0000-4000-8000-000000000002';
@@ -211,6 +241,21 @@ SELECT extensions.throws_ok(
   $$SELECT * FROM public.investment_account_values('2026-12-02 12:00+09')$$,
   '42501', NULL,
   'a non-owner cannot read gold values'
+);
+SELECT extensions.throws_ok(
+  $$SELECT * FROM public.gold_account_summaries('2026-12-02')$$,
+  '42501', NULL,
+  'a non-owner cannot read gold account summaries'
+);
+SELECT extensions.throws_ok(
+  $$SELECT public.update_gold_entry('f1102000-0000-4000-8000-000000000004', '2026-09-01', '40', NULL, '550000')$$,
+  '42501', NULL,
+  'a non-owner cannot update a gold entry'
+);
+SELECT extensions.throws_ok(
+  $$SELECT public.delete_gold_entry('f1102000-0000-4000-8000-000000000004')$$,
+  '42501', NULL,
+  'a non-owner cannot delete a gold entry'
 );
 RESET ROLE;
 SET LOCAL ROLE anon;
