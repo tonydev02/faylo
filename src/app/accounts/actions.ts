@@ -26,8 +26,8 @@ import {
   updateGoldEntry,
   type GoldMutationResult,
 } from "@/lib/gold/repository";
-import { firstOversellDate, startingHoldingProblem, type GoldEntry, type StartingHoldingProblem } from "@/lib/gold/ledger";
-import { formatOpeningDate } from "@/lib/accounts/presentation";
+import { firstOversellDate, startingHoldingProblem, type GoldEntry } from "@/lib/gold/ledger";
+import { startingSaveMessage } from "@/lib/gold/summary";
 import { validateGoldEntryInput, type GoldEntryFormState } from "@/lib/gold/validation";
 import { findInvestmentState } from "@/lib/investments/account-lookup";
 import {
@@ -330,12 +330,6 @@ function holdingDateMessage(date: string): string {
   return `Selling more grams than are held on ${date}. Check the grams and the date.`;
 }
 
-// Decision B (#110): the starting holding is the earliest entry. Shown beside the date field on a save.
-function startingSaveMessage(problem: StartingHoldingProblem): string {
-  if (problem.kind === "missing") return "Add a starting holding before other entries.";
-  return `Entries can't be dated before the starting holding (${formatOpeningDate(problem.startingOn)}).`;
-}
-
 export async function saveGoldEntryAction(_previousState: GoldEntryFormState, formData: FormData): Promise<GoldEntryFormState> {
   const owner = await requireOwner();
   const accountId = stringField(formData, "accountId") ?? "";
@@ -376,7 +370,7 @@ export async function saveGoldEntryAction(_previousState: GoldEntryFormState, fo
     updatedAt: "",
   });
   const startingProblem = startingHoldingProblem(candidate);
-  if (startingProblem !== null) return { errors: { occurredOn: startingSaveMessage(startingProblem) } };
+  if (startingProblem !== null) return { errors: { occurredOn: startingSaveMessage(startingProblem, validation.value.kind, candidate) } };
   const oversold = firstOversellDate(candidate);
   // Shown once, beside the grams field: a form message as well would repeat it (#110 review item 14).
   if (oversold !== null) return { errors: { grams: holdingDateMessage(oversold) } };

@@ -15,7 +15,8 @@ import {
   startingHoldingProblem,
 } from "../src/lib/gold/ledger.ts";
 import { validateGoldEntryInput } from "../src/lib/gold/validation.ts";
-import { goldGramsLabel, goldHasEntries, goldPaidText, goldRowState } from "../src/lib/gold/summary.ts";
+import { readFileSync } from "node:fs";
+import { goldGramsLabel, goldHasEntries, goldInspectorSections, goldPaidText, goldRowDisplay, goldRowState, startingSaveMessage } from "../src/lib/gold/summary.ts";
 import { findInvestmentState } from "../src/lib/investments/account-lookup.ts";
 import { buildAccountTableGroups } from "../src/lib/tracked-assets/account-table.ts";
 
@@ -277,4 +278,69 @@ test("entries list: a starting holding or buy shows its total paid, or says no t
   assert.equal(goldPaidText("starting", null), "no total paid");
   assert.equal(goldPaidText("sell", null), null, "a sell shows no paid text");
   assert.equal(goldPaidText("price", null), null, "a price update shows no paid text");
+});
+
+// Issue #110 M1: a failed investment read, or a missing investment or summary state, never shows "No price yet" or "No entries yet".
+test("gold row display: a failed or missing read shows unavailable, never a no-price or no-entries claim", () => {
+  const summaryWithEntries = { accountId: GOLD, gramsHeld: "60", entryCount: 6 };
+  const summaryWithoutEntries = { accountId: GOLD_18K, gramsHeld: "0", entryCount: 0 };
+  // The investment read failed: even a valued-looking summary is unavailable.
+  assert.equal(goldRowDisplay({ investmentsUnavailable: true, hasState: true, valued: true, summary: summaryWithEntries }), "unavailable");
+  assert.equal(goldRowDisplay({ investmentsUnavailable: true, hasState: true, valued: false, summary: summaryWithEntries }), "unavailable");
+  // The account's value state is missing from the read.
+  assert.equal(goldRowDisplay({ investmentsUnavailable: false, hasState: false, valued: false, summary: summaryWithEntries }), "unavailable");
+  // The account's summary is missing (the summary read failed or has no row): not known to have no entries.
+  assert.equal(goldRowDisplay({ investmentsUnavailable: false, hasState: true, valued: false, summary: undefined }), "unavailable");
+  // With the reads in place, the states are the ones the mockup shows.
+  assert.equal(goldRowDisplay({ investmentsUnavailable: false, hasState: true, valued: true, summary: summaryWithEntries }), "valued");
+  assert.equal(goldRowDisplay({ investmentsUnavailable: false, hasState: true, valued: false, summary: summaryWithEntries }), "no-price");
+  assert.equal(goldRowDisplay({ investmentsUnavailable: false, hasState: true, valued: false, summary: summaryWithoutEntries }), "no-entries");
+});
+
+// Issue #110 S1: until a starting holding exists the gold inspector shows only the Starting holding form, not the value or entries.
+test("gold inspector sections: before a starting holding only the starting form shows", () => {
+  assert.deepEqual(goldInspectorSections({ hasStarting: false, archived: false }), {
+    valueBlock: false, startingForm: true, addEntry: false, entriesList: false,
+  });
+  assert.deepEqual(goldInspectorSections({ hasStarting: true, archived: false }), {
+    valueBlock: true, startingForm: false, addEntry: true, entriesList: true,
+  });
+  // An archived account is read-only: no forms, but the entries of a started holding still list.
+  assert.deepEqual(goldInspectorSections({ hasStarting: true, archived: true }), {
+    valueBlock: true, startingForm: false, addEntry: false, entriesList: true,
+  });
+  assert.deepEqual(goldInspectorSections({ hasStarting: false, archived: true }), {
+    valueBlock: false, startingForm: false, addEntry: false, entriesList: false,
+  });
+});
+
+// Issue #110 message change: moving the starting holding after an entry names the first entry's date.
+test("starting holding message: moving the start after an entry names the first entry's date", () => {
+  const moved = SAMPLE.map((item) => (item.id === "e1" ? { ...item, occurredOn: "2026-10-25" } : item));
+  assert.equal(
+    startingSaveMessage({ kind: "before-start", startingOn: "2026-10-25" }, "starting", moved),
+    "The starting holding must be on or before the first entry (Oct 20, 2026).",
+  );
+  // A buy dated before the starting holding keeps the entry wording.
+  const earlyBuy = [...SAMPLE, entry("b0", "buy", "2026-08-31", { grams: "1", totalPaid: "1000" })];
+  assert.equal(
+    startingSaveMessage({ kind: "before-start", startingOn: "2026-09-01" }, "buy", earlyBuy),
+    "Entries can't be dated before the starting holding (Sep 1, 2026).",
+  );
+  assert.equal(startingSaveMessage({ kind: "missing" }, "sell", SAMPLE), "Add a starting holding before other entries.");
+});
+
+// Issue #110 trigger order: Postgres fires same-timing AFTER row triggers alphabetically, so the starting-holding trigger must
+// sort before gold_entries_holdings_check for a sell before the start to get the starting-holding message.
+test("the starting-holding trigger sorts before the holdings check", () => {
+  const triggerName = (path) => {
+    const sql = readFileSync(new URL(path, import.meta.url), "utf8");
+    return /CREATE TRIGGER (\S+)\s+AFTER INSERT OR UPDATE OR DELETE ON public\.gold_entries/.exec(sql)?.[1];
+  };
+  const starting = triggerName("../supabase/migrations/20261223000400_gold_starting_holding_first.sql");
+  const holdings = triggerName("../supabase/migrations/20261223000100_gold_entries.sql");
+  assert.ok(starting, "the starting-holding trigger is defined");
+  assert.ok(holdings, "the holdings trigger is defined");
+  assert.equal(holdings, "gold_entries_holdings_check");
+  assert.ok(starting < holdings, `${starting} must sort before ${holdings}`);
 });

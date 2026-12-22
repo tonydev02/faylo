@@ -6,7 +6,7 @@ import { InvestedSoFarForm, InvestmentValueForm, ValuationHistoryRow } from "@/c
 import { GoldAddEntry, GoldEntryForm, GoldEntryRow } from "@/components/accounts/gold-entry-forms";
 import type { GoldEntryRecord } from "@/lib/gold/repository";
 import { gramsHeldOn, latestPriceUpdate, milligramsToGrams } from "@/lib/gold/ledger";
-import { goldGramsLabel, goldHasEntries, goldRowState, type GoldAccountSummary } from "@/lib/gold/summary";
+import { goldGramsLabel, goldInspectorSections, goldRowDisplay, type GoldAccountSummary } from "@/lib/gold/summary";
 import { MasterDetailFrame } from "@/components/master-detail-frame";
 import type { AccountMovement, AccountMovementResult } from "@/lib/accounts/movement-history";
 import type { TrackedAccount } from "@/lib/accounts/repository";
@@ -81,11 +81,16 @@ function StaleChip({ label = "Stale" }: { label?: string }) {
 const GOLD_PRICE_DATE = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
 // A gold row's balance (#110 review item 4, mockup Net-Worth.html): the value and its price date, or "No entries yet", or
-// "No price yet" when entries exist without a price. A failed summary read counts as having entries.
-function GoldRowBalance({ account, state, hasEntries }: { account: TrackedAccount; state: InvestmentAccountState | undefined; hasEntries: boolean }) {
+// "No price yet" when entries exist without a price. A failed or missing read shows "— / Value unavailable" (#110 review M1).
+function GoldRowBalance({ account, state, investmentsUnavailable, summary }: {
+  account: TrackedAccount;
+  state: InvestmentAccountState | undefined;
+  investmentsUnavailable: boolean;
+  summary: GoldAccountSummary | undefined;
+}) {
   const valued = Boolean(state && state.hasValue && state.balance !== null && state.valuedOn !== null);
-  const rowState = goldRowState(valued, hasEntries);
-  if (rowState === "valued" && state && state.balance !== null && state.valuedOn !== null) {
+  const display = goldRowDisplay({ investmentsUnavailable, hasState: state !== undefined, valued, summary });
+  if (display === "valued" && state && state.balance !== null && state.valuedOn !== null) {
     return (
       <>
         <strong>{formatMoney(state.balance, account.currencyCode)}</strong>
@@ -93,7 +98,8 @@ function GoldRowBalance({ account, state, hasEntries }: { account: TrackedAccoun
       </>
     );
   }
-  return <span>{rowState === "no-entries" ? "No entries yet" : "No price yet"}</span>;
+  if (display === "unavailable") return <><span>—</span><span>Value unavailable</span></>;
+  return <span>{display === "no-entries" ? "No entries yet" : "No price yet"}</span>;
 }
 
 // Investment rows show the current value (or "No value yet") instead of the ledger balance (#107).
@@ -141,7 +147,7 @@ function AccountRow({ account, selected, investment, investmentsUnavailable, gol
         </span>
         <span className="account-workspace-row-balance">
           {isGold
-            ? <GoldRowBalance account={account} hasEntries={goldHasEntries(goldSummaries, account.id)} state={investment} />
+            ? <GoldRowBalance account={account} investmentsUnavailable={investmentsUnavailable} state={investment} summary={summary} />
             : isInvestment ? <InvestmentRowBalance account={account} state={investment} unavailable={investmentsUnavailable} /> : <>
             {formatEffectiveBalance(account.balance, account.currencyCode)}
             <span title={account.balance === null ? undefined : `As of ${formatBalanceAsOf(account.asOf)}`}>
@@ -517,10 +523,12 @@ function GoldInspectorBody({ account, archived, entries, state }: {
   const latest = latestPriceUpdate(entries);
   const hasStarting = entries.some((entry) => entry.kind === "starting");
   const hasValue = state.hasValue && state.balance !== null && state.valuedOn !== null;
+  // Until a starting holding exists only the Starting holding form shows (#110 review S1, design-system gold inspector).
+  const sections = goldInspectorSections({ hasStarting, archived });
 
   return (
     <>
-      <section aria-label="Current gold value" className="account-inspector-balance">
+      {sections.valueBlock && <section aria-label="Current gold value" className="account-inspector-balance">
         <p>Current value</p>
         {hasValue ? (
           <>
@@ -542,29 +550,31 @@ function GoldInspectorBody({ account, archived, entries, state }: {
           </div>
         </dl>
         <p className="account-field-help">Transfers into or out of this account move money but do not change its value.</p>
-      </section>
-      {!archived && !hasStarting && (
+      </section>}
+      {sections.startingForm && (
         <section aria-labelledby="gold-starting-title" className="account-inspector-section">
           <h3 id="gold-starting-title">Starting holding</h3>
           <GoldEntryForm accountId={account.id} defaultDate={localToday} kind="starting" />
         </section>
       )}
-      {!archived && hasStarting && (
+      {sections.addEntry && (
         <section aria-labelledby="gold-add-title" className="account-inspector-section">
           <h3 id="gold-add-title">Add entry</h3>
           <GoldAddEntry accountId={account.id} defaultDate={localToday} />
         </section>
       )}
-      <section aria-labelledby="gold-entries-title" className="account-inspector-movements">
-        <h3 id="gold-entries-title">Entries</h3>
-        {entries.length === 0 ? (
-          <p className="account-movements-empty">No entries yet. Grams and price updates appear here, newest first.</p>
-        ) : (
-          <ol className="account-movement-list">
-            {entries.map((entry) => <GoldEntryRow accountId={account.id} archived={archived} currencyCode={account.currencyCode} entry={entry} key={`${entry.id}:${entry.updatedAt}`} />)}
-          </ol>
-        )}
-      </section>
+      {sections.entriesList && (
+        <section aria-labelledby="gold-entries-title" className="account-inspector-movements">
+          <h3 id="gold-entries-title">Entries</h3>
+          {entries.length === 0 ? (
+            <p className="account-movements-empty">No entries yet. Grams and price updates appear here, newest first.</p>
+          ) : (
+            <ol className="account-movement-list">
+              {entries.map((entry) => <GoldEntryRow accountId={account.id} archived={archived} currencyCode={account.currencyCode} entry={entry} key={`${entry.id}:${entry.updatedAt}`} />)}
+            </ol>
+          )}
+        </section>
+      )}
     </>
   );
 }
