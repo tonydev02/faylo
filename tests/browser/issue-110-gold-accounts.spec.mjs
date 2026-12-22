@@ -50,7 +50,7 @@ for (const viewport of VIEWPORTS) {
 
       await add.getByRole("button", { name: "Sell", exact: true }).click();
       await add.getByLabel("Date", { exact: true }).fill(tokyoDaysAgo(10));
-      await add.getByLabel("Grams").fill("61");
+      await add.getByLabel("Grams").fill("71");
       await add.getByRole("button", { name: "Save entry" }).click();
       await expect(page.getByText(/Selling more grams than are held/).first()).toBeVisible();
 
