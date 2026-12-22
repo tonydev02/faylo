@@ -79,15 +79,14 @@ function MobileNavigation({ activeSection }: { activeSection: AppSection }) {
   );
 }
 
+// Add transaction is always in the top bar (#127). Pages add their own add action in their page header, not here.
 export function AppShell({
   children,
   activeSection = "overview",
-  showAddTransaction = true,
   addTransactionHref = "/transactions/new",
 }: {
   children: React.ReactNode;
   activeSection?: AppSection;
-  showAddTransaction?: boolean;
   addTransactionHref?: string;
 }) {
   return (
@@ -103,19 +102,17 @@ export function AppShell({
               </div>
               <SearchForm />
               <div className="flex shrink-0 items-center gap-2 lg:gap-[18px]">
-                {showAddTransaction && (
-                  <Link
-                    aria-label="Add transaction"
-                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-mint/30 bg-forest px-3.5 text-[14px] font-semibold text-ink transition-colors hover:brightness-110 sm:px-4"
-                    data-confirm-discard="true"
-                    href={addTransactionHref}
-                    scroll={false}
-                  >
-                    <Icon className="size-4" name="plus" />
-                    <span className="hidden sm:inline">Add transaction</span>
-                    <span className="sm:hidden">Add</span>
-                  </Link>
-                )}
+                <Link
+                  aria-label="Add transaction"
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-mint/30 bg-forest px-3.5 text-[14px] font-semibold text-ink transition-colors hover:brightness-110 sm:px-4"
+                  data-confirm-discard="true"
+                  href={addTransactionHref}
+                  scroll={false}
+                >
+                  <Icon className="size-4" name="plus" />
+                  <span className="hidden sm:inline">Add transaction</span>
+                  <span className="sm:hidden">Add</span>
+                </Link>
                 <AccountMenu />
               </div>
             </div>

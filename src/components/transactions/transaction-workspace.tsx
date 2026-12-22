@@ -539,7 +539,7 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
         : <div className="transaction-inspector-empty"><div className="transaction-inspector-empty-mark"><Icon className="size-5" name="activity" /></div><p>Transaction details</p><h2 tabIndex={-1} data-inspector-heading>Select a transaction</h2><span>Choose a row to review its account impact and history.</span></div>;
 
   return (
-    <AppShell activeSection="transactions" addTransactionHref={addHref} showAddTransaction={!isCreating && !editing}>
+    <AppShell activeSection="transactions" addTransactionHref={addHref}>
       <MasterDetailFrame inspector={inspector} inspectorLabel="Transaction inspector" inspectorOpen={inspectorOpen} list={list} listLabel="Transaction list" />
     </AppShell>
   );
