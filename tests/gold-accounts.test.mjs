@@ -12,6 +12,7 @@ import {
   latestPriceOn,
   latestPriceUpdate,
   milligramsToGrams,
+  startingHoldingProblem,
 } from "../src/lib/gold/ledger.ts";
 import { validateGoldEntryInput } from "../src/lib/gold/validation.ts";
 import { goldGramsLabel, goldHasEntries, goldPaidText, goldRowState } from "../src/lib/gold/summary.ts";
@@ -95,6 +96,31 @@ test("an oversell is found on the date it happens; same-day buys count before a 
   const withoutBuy = SAMPLE.filter((item) => item.id !== "e2");
   assert.equal(firstOversellDate(withoutBuy), null);
   assert.equal(firstOversellDate([...withoutBuy, entry("s3", "sell", "2026-12-02", { grams: "45" })]), "2026-12-02");
+});
+
+test("the starting holding is the earliest entry: a buy, sell or price dated before it, or moving it after one, is refused", () => {
+  // The sample is valid: every entry is on or after the starting holding (2026-09-01).
+  assert.equal(startingHoldingProblem(SAMPLE), null);
+  // A same-day entry is allowed: only a date strictly before the starting holding is refused.
+  assert.equal(startingHoldingProblem([...SAMPLE, entry("b0", "buy", "2026-09-01", { grams: "1", totalPaid: "1000" })]), null);
+  // A buy dated before the starting holding.
+  assert.deepEqual(
+    startingHoldingProblem([...SAMPLE, entry("b0", "buy", "2026-08-31", { grams: "1", totalPaid: "1000" })]),
+    { kind: "before-start", startingOn: "2026-09-01" },
+  );
+  // A price update before the starting holding.
+  assert.deepEqual(
+    startingHoldingProblem([...SAMPLE, entry("p0", "price", "2026-08-15", { pricePerGram: "14000" })]),
+    { kind: "before-start", startingOn: "2026-09-01" },
+  );
+  // Moving the starting holding to 2026-10-25, after the 2026-10-20 buy, is refused.
+  const moved = SAMPLE.map((item) => (item.id === "e1" ? { ...item, occurredOn: "2026-10-25" } : item));
+  assert.deepEqual(startingHoldingProblem(moved), { kind: "before-start", startingOn: "2026-10-25" });
+  // Deleting the starting holding while other entries exist is refused.
+  assert.deepEqual(startingHoldingProblem(SAMPLE.filter((item) => item.id !== "e1")), { kind: "missing" });
+  // A starting holding on its own can be deleted: nothing is left that it must come before.
+  assert.equal(startingHoldingProblem([]), null);
+  assert.equal(startingHoldingProblem([SAMPLE[0]]), null);
 });
 
 test("form input: exact grams, whole yen, no future dates, and a sell has no total paid", () => {

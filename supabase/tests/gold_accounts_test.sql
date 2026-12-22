@@ -212,6 +212,53 @@ SELECT extensions.is(
   'the summary gives grams held and the entry count of each of the owner''s gold accounts only'
 );
 
+-- Decision B (#110): the starting holding is the earliest entry. Gold 18K (account 2) has no entries until here.
+SELECT extensions.throws_ok(
+  $$SELECT public.record_gold_entry('f1101000-0000-4000-8000-000000000002', 'buy', '2026-09-05', '1', NULL, '10000')$$,
+  '22023', 'entries need a starting holding first',
+  'a buy with no starting holding is refused'
+);
+SELECT public.record_gold_entry('f1101000-0000-4000-8000-000000000002', 'starting', '2026-09-10', '10', NULL, '100000');
+SELECT public.record_gold_entry('f1101000-0000-4000-8000-000000000002', 'buy', '2026-09-10', '1', NULL, '10000');
+SELECT extensions.throws_ok(
+  $$SELECT public.record_gold_entry('f1101000-0000-4000-8000-000000000002', 'buy', '2026-09-09', '1', NULL, '10000')$$,
+  '22023', 'entries cannot be dated before the starting holding',
+  'a buy dated before the starting holding is refused'
+);
+SELECT extensions.throws_ok(
+  $$SELECT public.record_gold_entry('f1101000-0000-4000-8000-000000000002', 'price', '2026-09-09', NULL, '15000', NULL)$$,
+  '22023', 'entries cannot be dated before the starting holding',
+  'a price update dated before the starting holding is refused'
+);
+SELECT extensions.throws_ok(
+  $$SELECT public.update_gold_entry((SELECT id FROM public.gold_entries WHERE account_id = 'f1101000-0000-4000-8000-000000000002' AND kind = 'starting'), '2026-09-20', '10', NULL, '100000')$$,
+  '22023', 'entries cannot be dated before the starting holding',
+  'moving the starting holding after an existing entry is refused'
+);
+SELECT extensions.throws_ok(
+  $$SELECT public.update_gold_entry((SELECT id FROM public.gold_entries WHERE account_id = 'f1101000-0000-4000-8000-000000000002' AND kind = 'buy' AND occurred_on = '2026-09-10'), '2026-09-09', '1', NULL, '10000')$$,
+  '22023', 'entries cannot be dated before the starting holding',
+  'editing an entry to before the starting holding is refused'
+);
+SELECT extensions.throws_ok(
+  $$SELECT public.delete_gold_entry((SELECT id FROM public.gold_entries WHERE account_id = 'f1101000-0000-4000-8000-000000000002' AND kind = 'starting'))$$,
+  '22023', 'the starting holding cannot be deleted while other entries exist',
+  'deleting the starting holding while other entries exist is refused'
+);
+SELECT extensions.is(
+  (SELECT count(*)::text FROM public.gold_entries WHERE account_id = 'f1101000-0000-4000-8000-000000000002'),
+  '2',
+  'refused starting-holding and entry dates change nothing'
+);
+SELECT public.update_gold_entry((SELECT id FROM public.gold_entries WHERE account_id = 'f1101000-0000-4000-8000-000000000002' AND kind = 'buy'), '2026-09-12', '1', NULL, '10000');
+SELECT public.delete_gold_entry((SELECT id FROM public.gold_entries WHERE account_id = 'f1101000-0000-4000-8000-000000000002' AND kind = 'buy'));
+SELECT public.delete_gold_entry((SELECT id FROM public.gold_entries WHERE account_id = 'f1101000-0000-4000-8000-000000000002' AND kind = 'starting'));
+SELECT extensions.is(
+  (SELECT count(*)::text FROM public.gold_entries WHERE account_id = 'f1101000-0000-4000-8000-000000000002'),
+  '0',
+  'a starting holding with no other entries can be deleted'
+);
+
 -- An entry id of another owner's account is not found by the owner's update or delete (#110 item 13).
 SELECT extensions.throws_ok(
   $$SELECT public.update_gold_entry('f1102000-0000-4000-8000-000000000004', '2026-09-01', '40', NULL, '550000')$$,

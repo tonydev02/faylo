@@ -26,7 +26,8 @@ import {
   updateGoldEntry,
   type GoldMutationResult,
 } from "@/lib/gold/repository";
-import { firstOversellDate, type GoldEntry } from "@/lib/gold/ledger";
+import { firstOversellDate, startingHoldingProblem, type GoldEntry, type StartingHoldingProblem } from "@/lib/gold/ledger";
+import { formatOpeningDate } from "@/lib/accounts/presentation";
 import { validateGoldEntryInput, type GoldEntryFormState } from "@/lib/gold/validation";
 import { findInvestmentState } from "@/lib/investments/account-lookup";
 import {
@@ -329,6 +330,12 @@ function holdingDateMessage(date: string): string {
   return `Selling more grams than are held on ${date}. Check the grams and the date.`;
 }
 
+// Decision B (#110): the starting holding is the earliest entry. Shown beside the date field on a save.
+function startingSaveMessage(problem: StartingHoldingProblem): string {
+  if (problem.kind === "missing") return "Add a starting holding before other entries.";
+  return `Entries can't be dated before the starting holding (${formatOpeningDate(problem.startingOn)}).`;
+}
+
 export async function saveGoldEntryAction(_previousState: GoldEntryFormState, formData: FormData): Promise<GoldEntryFormState> {
   const owner = await requireOwner();
   const accountId = stringField(formData, "accountId") ?? "";
@@ -368,6 +375,8 @@ export async function saveGoldEntryAction(_previousState: GoldEntryFormState, fo
     totalPaid: validation.value.totalPaid,
     updatedAt: "",
   });
+  const startingProblem = startingHoldingProblem(candidate);
+  if (startingProblem !== null) return { errors: { occurredOn: startingSaveMessage(startingProblem) } };
   const oversold = firstOversellDate(candidate);
   // Shown once, beside the grams field: a form message as well would repeat it (#110 review item 14).
   if (oversold !== null) return { errors: { grams: holdingDateMessage(oversold) } };
@@ -397,6 +406,10 @@ export async function deleteGoldEntryAction(_previousState: GoldEntryFormState, 
 
   // Oversell pre-check: the holding without this entry must never go below zero.
   const remaining: GoldEntry[] = entries.value.filter((entry) => entry.id !== entryId);
+  // Decision B (#110): the starting holding cannot go while other entries exist.
+  if (startingHoldingProblem(remaining)?.kind === "missing") {
+    return { message: "The starting holding can't be deleted while other entries exist. Delete the other entries first." };
+  }
   const oversold = firstOversellDate(remaining);
   if (oversold !== null) return { message: `Deleting this entry would leave the holding short on ${oversold}. Delete the later sells first.` };
 

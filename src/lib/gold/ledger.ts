@@ -99,3 +99,19 @@ export function firstOversellDate(entries: readonly GoldEntry[]): string | null 
   }
   return null;
 }
+
+// Decision B (#110): the starting holding is the earliest entry of the account. "missing" means other entries exist with
+// no starting holding (the starting holding was deleted or never recorded). "before-start" means an entry is dated before
+// the starting holding (a buy, sell or price, or the starting holding moved after one). Same-day entries are allowed.
+export type StartingHoldingProblem =
+  | { kind: "missing" }
+  | { kind: "before-start"; startingOn: string };
+
+export function startingHoldingProblem(entries: readonly GoldEntry[]): StartingHoldingProblem | null {
+  const others = entries.filter((entry) => entry.kind !== "starting");
+  if (others.length === 0) return null;
+  const starting = entries.find((entry) => entry.kind === "starting");
+  if (!starting) return { kind: "missing" };
+  const earliest = others.reduce((min, entry) => (entry.occurredOn < min ? entry.occurredOn : min), others[0].occurredOn);
+  return earliest < starting.occurredOn ? { kind: "before-start", startingOn: starting.occurredOn } : null;
+}
