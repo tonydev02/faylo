@@ -387,7 +387,6 @@ function CategoryDrawerBody({
   rowsAvailable,
   monthStart,
   periodText,
-  closeHref,
   notice,
 }: {
   category: TransactionCategory;
@@ -396,7 +395,6 @@ function CategoryDrawerBody({
   rowsAvailable: boolean;
   monthStart: string;
   periodText: string;
-  closeHref: string;
   notice: CategoriesWorkspaceProps["notice"];
 }) {
   const figures = category.kind === "expense" ? expenseFigures(spending, rowsAvailable) : null;
@@ -452,7 +450,6 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
     drawerTitle = selected.name;
     drawerBody = <CategoryDrawerBody
       category={selected}
-      closeHref={closeHref}
       monthStart={monthStart}
       notice={props.notice}
       parentName={selected.parentId ? categoryById.get(selected.parentId)?.name ?? null : null}
