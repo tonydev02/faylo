@@ -187,6 +187,7 @@ Gold entries are not account entries. A buy or sell moves no money; a buy's bank
 - A value is stale when the latest valuation (investment) or latest price update (gold; buys and sells do not count) is more than 30 days old in the owner's timezone. A stale account stays in the total, is marked stale and is listed in the ⚠ box.
 - Editing or deleting a valuation or gold entry recomputes value, gain and the line from that date.
 - Starting holding first (decision B, #110): the starting holding is the earliest entry of a gold account. A buy, sell or price update dated before it is refused, and so is moving the starting holding to a date after another entry. Entries on the starting holding's own date are allowed. Deleting the starting holding while other entries exist is refused; a starting holding with no other entries can be deleted. An account cannot hold entries without a starting holding. The database enforces this after every insert, update and delete (migration `20261223000400_gold_starting_holding_first.sql`), and the app repeats the check before it sends a change.
+- Opening date and transfers (decision C, #110): a gold account's opening date stays the day it was created; it is not set by the starting holding. A transfer into or out of a gold account cannot be dated before that day, because posting refuses any entry dated before an account's opening date. A buy or sell does not need a transfer: gold entries never post money, so a transfer exists only when the owner records one.
 
 ### Telegram (M3)
 
