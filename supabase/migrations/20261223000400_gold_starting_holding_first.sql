@@ -51,7 +51,7 @@ BEGIN
 END;
 $$;
 
-CREATE TRIGGER gold_entries_starting_first
+CREATE TRIGGER gold_entries_a_starting_first
 AFTER INSERT OR UPDATE OR DELETE ON public.gold_entries
 FOR EACH ROW EXECUTE FUNCTION private.assert_gold_starting_first();
 

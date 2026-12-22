@@ -259,6 +259,31 @@ SELECT extensions.is(
   'a starting holding with no other entries can be deleted'
 );
 
+-- Gold 18K (account 2) is empty again. S2 (#110): a buy inside the daily-balance window steps the line up on its day.
+SELECT public.record_gold_entry('f1101000-0000-4000-8000-000000000002', 'starting', '2026-12-01', '10', NULL, '100000');
+SELECT public.record_gold_entry('f1101000-0000-4000-8000-000000000002', 'price', '2026-12-01', NULL, '14850', NULL);
+SELECT public.record_gold_entry('f1101000-0000-4000-8000-000000000002', 'buy', '2026-12-04', '5', NULL, '75000');
+-- 10 g x 14,850 = 148,500 from the price day; 15 g x 14,850 = 222,750 from the buy on 2026-12-04.
+SELECT extensions.is(
+  (SELECT string_agg(balance_date::text || '=' || balance, ',' ORDER BY balance_date)
+   FROM public.investment_account_daily_balances('2026-12-01', '2026-12-06')
+   WHERE account_id = 'f1101000-0000-4000-8000-000000000002'),
+  '2026-12-01=148500,2026-12-02=148500,2026-12-03=148500,2026-12-04=222750,2026-12-05=222750,2026-12-06=222750',
+  'the gold line steps up on a buy day'
+);
+-- A sell dated before the starting holding gets the starting-holding message, not the oversell message (the
+-- starting-holding trigger fires before gold_entries_holdings_check, alphabetically).
+SELECT extensions.throws_ok(
+  $$SELECT public.record_gold_entry('f1101000-0000-4000-8000-000000000002', 'sell', '2026-11-30', '1', NULL, NULL)$$,
+  '22023', 'entries cannot be dated before the starting holding',
+  'a sell dated before the starting holding gets the starting-holding message'
+);
+SELECT extensions.is(
+  (SELECT count(*)::text FROM public.gold_entries WHERE account_id = 'f1101000-0000-4000-8000-000000000002'),
+  '3',
+  'the refused sell before the starting holding changes nothing'
+);
+
 -- An entry id of another owner's account is not found by the owner's update or delete (#110 item 13).
 SELECT extensions.throws_ok(
   $$SELECT public.update_gold_entry('f1102000-0000-4000-8000-000000000004', '2026-09-01', '40', NULL, '550000')$$,
