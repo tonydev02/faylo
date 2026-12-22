@@ -1,13 +1,13 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { createAccountAction } from "@/app/accounts/actions";
 import type { CurrencyOption } from "@/lib/accounts/money";
 import { ACCOUNT_KINDS } from "@/lib/accounts/account-kinds";
 import type { AccountFormState, AccountField } from "@/lib/accounts/validation";
 
 const INITIAL_STATE: AccountFormState = {};
-const KIND_LABELS = { bank: "Bank", cash: "Cash", investment: "Investment" } as const;
+const KIND_LABELS = { bank: "Bank", cash: "Cash", investment: "Investment", gold: "Gold" } as const;
 
 function FieldError({ id, message }: { id: string; message?: string }) {
   if (!message) return null;
@@ -17,6 +17,9 @@ function FieldError({ id, message }: { id: string; message?: string }) {
 export function AccountForm({ currencies, defaultDate }: { currencies: readonly CurrencyOption[]; defaultDate: string }) {
   const [state, formAction, pending] = useActionState(createAccountAction, INITIAL_STATE);
   const fieldError = (field: AccountField) => state.errors?.[field];
+  // A gold account is JPY only and starts with its holding (#110), so it has no opening balance or opening date to enter.
+  const [kind, setKind] = useState<string>("bank");
+  const isGold = kind === "gold";
 
   return (
     <form action={formAction} className="space-y-6" data-draft-guard="true" data-draft-submit="true">
@@ -44,10 +47,11 @@ export function AccountForm({ currencies, defaultDate }: { currencies: readonly 
             aria-describedby={fieldError("accountKind") ? "account-kind-error" : undefined}
             aria-invalid={Boolean(fieldError("accountKind"))}
             className="account-field-control"
-            defaultValue="bank"
             id="account-kind"
             name="accountKind"
+            onChange={(event) => setKind(event.target.value)}
             required
+            value={kind}
           >
             {ACCOUNT_KINDS.map((kind) => <option key={kind} value={kind}>{KIND_LABELS[kind]}</option>)}
           </select>
@@ -56,21 +60,29 @@ export function AccountForm({ currencies, defaultDate }: { currencies: readonly 
 
         <div>
           <label className="account-field-label" htmlFor="account-currency">Currency code</label>
-          <select
-            aria-describedby={fieldError("currencyCode") ? "account-currency-error" : undefined}
-            aria-invalid={Boolean(fieldError("currencyCode"))}
-            className="account-field-control"
-            defaultValue="JPY"
-            id="account-currency"
-            name="currencyCode"
-            required
-          >
-            {currencies.map(({ code }) => <option key={code} value={code}>{code}</option>)}
-          </select>
+          {isGold ? (
+            <>
+              <input name="currencyCode" type="hidden" value="JPY" />
+              <p className="account-field-control" id="account-currency">JPY</p>
+              <p className="account-field-help">Gold accounts are JPY only.</p>
+            </>
+          ) : (
+            <select
+              aria-describedby={fieldError("currencyCode") ? "account-currency-error" : undefined}
+              aria-invalid={Boolean(fieldError("currencyCode"))}
+              className="account-field-control"
+              defaultValue="JPY"
+              id="account-currency"
+              name="currencyCode"
+              required
+            >
+              {currencies.map(({ code }) => <option key={code} value={code}>{code}</option>)}
+            </select>
+          )}
           <FieldError id="account-currency-error" message={fieldError("currencyCode")} />
         </div>
 
-        <div>
+        {!isGold && <div>
           <label className="account-field-label" htmlFor="opening-balance">Opening balance</label>
           <input
             aria-describedby={fieldError("openingBalance") ? "opening-balance-error" : "opening-balance-help"}
@@ -85,9 +97,9 @@ export function AccountForm({ currencies, defaultDate }: { currencies: readonly 
           />
           <p className="account-field-help" id="opening-balance-help">Enter the exact amount in the selected currency. Negative balances are allowed by the current account schema.</p>
           <FieldError id="opening-balance-error" message={fieldError("openingBalance")} />
-        </div>
+        </div>}
 
-        <div>
+        {!isGold && <div>
           <label className="account-field-label" htmlFor="opening-as-of">Opening effective date</label>
           <input
             aria-describedby={fieldError("openingAsOf") ? "opening-as-of-error" : "opening-as-of-help"}
@@ -101,7 +113,7 @@ export function AccountForm({ currencies, defaultDate }: { currencies: readonly 
           />
           <p className="account-field-help" id="opening-as-of-help">Date only. Tracking starts on this date; no time of day is stored.</p>
           <FieldError id="opening-as-of-error" message={fieldError("openingAsOf")} />
-        </div>
+        </div>}
       </div>
 
       <div className="rounded-2xl border border-border bg-canvas/40 p-4 sm:p-5">
@@ -113,7 +125,9 @@ export function AccountForm({ currencies, defaultDate }: { currencies: readonly 
           </span>
         </label>
         <p className="mt-4 border-t border-border pt-4 text-[13px] leading-6 text-muted">
-          This opening balance is a starting snapshot, not income or an expense. Faylo will not create historical transactions.
+          {isGold
+            ? "A gold account is valued from grams and a price you enter. Add its starting holding after you create it."
+            : "This opening balance is a starting snapshot, not income or an expense. Faylo will not create historical transactions."}
         </p>
       </div>
 

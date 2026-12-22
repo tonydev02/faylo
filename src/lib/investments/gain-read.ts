@@ -15,10 +15,13 @@ export async function readInvestmentGains(
   states: readonly InvestmentAccountState[],
   rates: readonly TrackedAssetRateInput[],
 ): Promise<Map<string, AccountGain> | null> {
-  if (states.length === 0) return new Map();
-  const costs = await listInvestmentCosts(ownerId, states[0].asOf);
+  // Gold accounts have no gain yet (#111), so this reads investment accounts only. A valued gold account still sits in the
+  // Investments group: with no cost it hides the group gain (investmentGroupGainFor), it never shows a partial one.
+  const investments = states.filter((state) => state.accountKind === "investment");
+  if (investments.length === 0) return new Map();
+  const costs = await listInvestmentCosts(ownerId, investments[0].asOf);
   if (!costs.ok) return null;
-  return accountGainsForAccounts(states, costs.value, rates);
+  return accountGainsForAccounts(investments, costs.value, rates);
 }
 
 // The inspector's gain for one investment account on an Accounts page (#109). It reads the cached rate only and never

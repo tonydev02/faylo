@@ -141,3 +141,19 @@ export function accountGainsForAccounts(
   }
   return gains;
 }
+
+// The Investments group gain over the group's rows (#109, #110). Every row counts, gold included: a valued gold account has
+// no cost until #111, so it has no gain and the group gain is hidden, as "no partial gain" requires. A row with no value is
+// left out. Null when the gains are unavailable.
+export function investmentGroupGainFor(
+  rows: readonly { id: string; currencyCode: string; nativeBalance: string | null }[],
+  gains: ReadonlyMap<string, AccountGain> | null,
+): GainAmount | null {
+  if (gains === null) return null;
+  return groupGain(rows.map((row) => ({
+    currencyCode: row.currencyCode,
+    value: row.nativeBalance,
+    cost: gains.get(row.id)?.cost ?? null,
+    rate: gains.get(row.id)?.rate ?? null,
+  })));
+}

@@ -8,11 +8,15 @@ import { isNetWorthAccount } from "./conversion.ts";
 export type NetWorthSetupAccount = {
   id: string;
   name: string;
-  accountKind: "bank" | "cash" | "investment";
+  accountKind: "bank" | "cash" | "investment" | "gold";
   currencyCode: string;
   balance: string | null;
   status: "active" | "archived";
   includeInAssets: boolean;
+  // Gold only (#110): whether the account has any entry yet, which decides its note when it has no price.
+  hasEntries?: boolean;
+  // Gold only (#110 review item 5): the grams held today, as text.
+  grams?: string | null;
 };
 
 // One investment account's value as read by investment_account_values. balance is the value plus later movements.
@@ -32,15 +36,18 @@ export function buildNetWorthAccounts(
   let investmentsUnavailable = false;
 
   const result = accounts.map((account): TrackedAssetAccount => {
+    // Gold joins as an investment: the same value read, group, line and notes (#110), flagged for its own wording.
+    const isGold = account.accountKind === "gold";
     const base = {
       id: account.id,
       name: account.name,
-      accountKind: account.accountKind,
+      accountKind: account.accountKind === "gold" ? "investment" as const : account.accountKind,
       currencyCode: account.currencyCode,
       status: account.status,
       includeInAssets: account.includeInAssets,
+      ...(isGold ? { isGold: true, hasEntries: account.hasEntries === true, grams: account.grams ?? null } : {}),
     };
-    if (account.accountKind !== "investment") return { ...base, balance: account.balance };
+    if (account.accountKind === "bank" || account.accountKind === "cash") return { ...base, balance: account.balance };
 
     if (values === null) {
       if (isNetWorthAccount(account)) investmentsUnavailable = true;

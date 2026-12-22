@@ -9,7 +9,8 @@ import { formatEffectiveBalance, formatOpeningDate } from "@/lib/accounts/presen
 import { formatMoney } from "@/lib/accounts/money";
 import type { TrackedAccount } from "@/lib/accounts/repository";
 import type { InvestmentAccountState } from "@/lib/investments/repository";
-import { groupGain, type AccountGain, type GainAmount } from "@/lib/investments/gain";
+import { investmentGroupGainFor, type AccountGain, type GainAmount } from "@/lib/investments/gain";
+import { goldGramsLabel } from "@/lib/gold/summary";
 import { DashboardGainLine } from "@/components/investments/gain-text";
 import {
   compareNativeTotals,
@@ -373,10 +374,13 @@ function ShareCell({ sharePercent, reason }: { sharePercent: string | null; reas
 function AccountTableRowItem({ row, gain }: { row: AccountTableRow; gain: GainAmount | null }) {
   const reason = reasonFor(row.status);
   const noValue = row.status === "no-value";
-  // The value cell carries the visible "No value yet"; the holdings cell only says there is nothing to show.
-  const holdings = row.nativeBalance !== null
-    ? <Amount>{formatMoney(row.nativeBalance, row.currencyCode)}</Amount>
-    : <Unavailable reason={reason} />;
+  // The value cell carries the visible "No value yet"; the holdings cell only says there is nothing to show. A gold row's
+  // holdings are its grams held (#110 review item 5), never its yen value.
+  const holdings = row.isGold
+    ? (row.grams !== null ? <Amount>{goldGramsLabel(row.grams)}</Amount> : <Unavailable reason={reason} />)
+    : row.nativeBalance !== null
+      ? <Amount>{formatMoney(row.nativeBalance, row.currencyCode)}</Amount>
+      : <Unavailable reason={reason} />;
   return (
     <li className={ACCOUNT_ROW}>
       <span className="block min-w-0">
@@ -420,16 +424,10 @@ function AccountTableGroupItem({ group, gains, groupGainAmount }: { group: Accou
   );
 }
 
-// The Investments group gain (#109): over the investment accounts that have a value, in whole yen. Null (hidden) when the
-// gains are unavailable, a valued account's cost or JPY rate is missing, or the group's total cost is zero or less.
+// The Investments group gain (#109, #110): every Investments row counts, so a valued gold account hides it until #111.
 function investmentGroupGain(group: AccountTableGroup, gains: Map<string, AccountGain> | null): GainAmount | null {
-  if (group.kind !== "investment" || gains === null) return null;
-  return groupGain(group.rows.map((row) => ({
-    currencyCode: row.currencyCode,
-    value: row.nativeBalance,
-    cost: gains.get(row.id)?.cost ?? null,
-    rate: gains.get(row.id)?.rate ?? null,
-  })));
+  if (group.kind !== "investment") return null;
+  return investmentGroupGainFor(group.rows, gains);
 }
 
 // Rate details under the grand row: each rate with its date (stale marked), and currencies left out for a missing rate.
@@ -473,6 +471,24 @@ function excludedRows(
 ): ExcludedRow[] {
   const stateById = new Map((investments ?? []).map((state) => [state.accountId, state]));
   return accounts.map((account): ExcludedRow => {
+    // Gold accounts are valued like investments (#110): their own meta says whether a price is in.
+    if (account.accountKind === "gold") {
+      if (investments === null) return { id: account.id, name: account.name, currencyCode: account.currencyCode, kind: "investment", amount: null, meta: "gold · value unavailable", noValue: false, gain: null };
+      const state = stateById.get(account.id);
+      const hasValue = state !== undefined && state.hasValue && state.balance !== null;
+      return {
+        id: account.id,
+        name: account.name,
+        currencyCode: account.currencyCode,
+        kind: "investment",
+        amount: hasValue ? state.balance : null,
+        meta: hasValue && state.valuedOn !== null
+          ? `gold · ${account.currencyCode} · price ${formatOpeningDate(state.valuedOn)}`
+          : `gold · ${account.currencyCode} · no price yet`,
+        noValue: !hasValue,
+        gain: null,
+      };
+    }
     if (account.accountKind !== "investment") {
       return {
         id: account.id,

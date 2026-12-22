@@ -7,6 +7,8 @@ import { getUserTimezone } from "@/lib/transactions/repository";
 import { requireOwner } from "@/lib/auth/server";
 import { listInvestmentAccountStates, listInvestmentValuations } from "@/lib/investments/repository";
 import { readInspectorGain } from "@/lib/investments/gain-read";
+import { listGoldAccountSummaries, listGoldEntries } from "@/lib/gold/repository";
+import { dateInTimezone } from "@/lib/transactions/presentation";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -22,15 +24,25 @@ export default async function AccountDetailPage({
   const owner = await requireOwner();
   const [{ accountId }, query] = await Promise.all([params, searchParams]);
   if (!UUID_PATTERN.test(accountId)) notFound();
-  const [result, investmentStates, timezone] = await Promise.all([listAccounts(owner.id), listInvestmentAccountStates(owner.id), getUserTimezone(owner.id)]);
+  // The gold summaries (#110 review item 4) run beside the main reads, once the owner's timezone is known: no extra round trip.
+  const timezonePromise = getUserTimezone(owner.id);
+  const [result, investmentStates, timezone, goldSummaries] = await Promise.all([
+    listAccounts(owner.id),
+    listInvestmentAccountStates(owner.id),
+    timezonePromise,
+    timezonePromise.then((tz) => listGoldAccountSummaries(owner.id, dateInTimezone(new Date(), tz))),
+  ]);
   const account = result.ok ? result.value.find((item) => item.id === accountId) ?? null : null;
   if (result.ok && !account) notFound();
-  const movements = account ? await listAccountMovements(owner.id, account.id) : null;
+  // Gold accounts show no movements: their inspector lists its entries instead (#110 review item 11).
+  const movements = account && account.accountKind !== "gold" ? await listAccountMovements(owner.id, account.id) : null;
   const valuations = account?.accountKind === "investment" ? await listInvestmentValuations(owner.id, account.id) : null;
+  // Gold entries (#110) of the selected gold account only.
+  const goldEntries = account?.accountKind === "gold" ? await listGoldEntries(owner.id, account.id) : null;
   // The inspector's gain (#109) covers this investment account only.
   const selectedState = investmentStates.ok ? investmentStates.value.find((state) => state.accountId === accountId) ?? null : null;
-  const selectedGains = selectedState ? await readInspectorGain(owner.id, selectedState, timezone) : null;
-  const investmentGain = selectedState === null ? null : selectedGains?.get(accountId) ?? "unavailable";
+  const selectedGains = selectedState?.accountKind === "investment" ? await readInspectorGain(owner.id, selectedState, timezone) : null;
+  const investmentGain = selectedState === null || selectedState.accountKind !== "investment" ? null : selectedGains?.get(accountId) ?? "unavailable";
   const notice = query.created === "1" ? "created" : query.saved === "1" ? "saved" : null;
 
   return <AccountsWorkspace
@@ -42,6 +54,8 @@ export default async function AccountDetailPage({
     movements={movements}
     investmentGain={investmentGain}
     investing={query.invested === "1"}
+    goldEntries={goldEntries?.ok ? goldEntries.value : null}
+    goldSummaries={goldSummaries.ok ? goldSummaries.value : null}
     investments={investmentStates.ok ? investmentStates.value : null}
     notice={notice}
     ownerId={owner.id}

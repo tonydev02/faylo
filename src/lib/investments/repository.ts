@@ -17,6 +17,8 @@ export type InvestmentAccountState = InvestmentValueState & {
   investedSoFarOn: string | null;
   valuationId: string | null;
   localToday: string;
+  // Gold accounts share the value read (#110); the kind tells them apart (gold has no cost or gain yet).
+  accountKind: "investment" | "gold";
   // The as-of instant of the value read. The cost read takes the same instant, so a gain and its value share one moment.
   asOf: string;
 };
@@ -47,6 +49,7 @@ type RawInvestmentAccount = {
   balance: string | null;
   local_today: string;
   as_of: string;
+  account_kind: string;
 };
 
 function isNullableAmount(value: unknown): value is string | null {
@@ -72,7 +75,8 @@ function isRawInvestmentAccount(value: unknown): value is RawInvestmentAccount {
     && isNullableAmount(row.transfers_since)
     && isNullableAmount(row.balance)
     && typeof row.local_today === "string" && DATE_ONLY_PATTERN.test(row.local_today)
-    && typeof row.as_of === "string" && !Number.isNaN(Date.parse(row.as_of));
+    && typeof row.as_of === "string" && !Number.isNaN(Date.parse(row.as_of))
+    && (row.account_kind === "investment" || row.account_kind === "gold");
 }
 
 function mapInvestmentAccount(row: RawInvestmentAccount): InvestmentAccountState {
@@ -90,6 +94,7 @@ function mapInvestmentAccount(row: RawInvestmentAccount): InvestmentAccountState
     investedSoFarOn: row.invested_so_far_on,
     valuationId: row.valuation_id,
     localToday: row.local_today,
+    accountKind: row.account_kind as "investment" | "gold",
     asOf: row.as_of,
   };
 }

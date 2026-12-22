@@ -338,7 +338,8 @@ function TransactionCreateInspector({
             const methodChoices = activeMethods.filter((method) => {
               if (transactionKind === "income") return method.methodKind !== "credit_card";
               if (method.methodKind === "credit_card") return true;
-              return activeAccounts.find((account) => account.id === method.linkedAccountId)?.accountKind !== "investment";
+              const linked = activeAccounts.find((account) => account.id === method.linkedAccountId)?.accountKind;
+              return linked !== "investment" && linked !== "gold";
             });
             const defaultMethod = methodChoices.find((method) => method.methodKind === "cash") ?? methodChoices.find((method) => method.methodKind === "debit_card") ?? methodChoices.find((method) => method.methodKind !== "credit_card") ?? methodChoices[0];
             const defaultAccount = activeAccounts.find((account) => account.id === defaultMethod?.linkedAccountId);
@@ -388,7 +389,7 @@ function TransactionCreateInspector({
       ) : kind === "settlement" ? (
         <>
           <p className="transaction-semantic-note">Faylo does not track outstanding card balances.</p>
-          <CardSettlementForm action={recordCardSettlementAction} accounts={activeAccounts.filter((account) => account.accountKind !== "investment")} cancelHref={cancelHref} creditCards={activeMethods.filter((method) => method.methodKind === "credit_card")} defaultDate={dateInTimezone(new Date(), timezone)} idempotencyKey={randomUUID()} returnTo={transactionHref(filters, page)} />
+          <CardSettlementForm action={recordCardSettlementAction} accounts={activeAccounts.filter((account) => account.accountKind === "bank" || account.accountKind === "cash")} cancelHref={cancelHref} creditCards={activeMethods.filter((method) => method.methodKind === "credit_card")} defaultDate={dateInTimezone(new Date(), timezone)} idempotencyKey={randomUUID()} returnTo={transactionHref(filters, page)} />
         </>
       ) : (
         <AccountMovementForm action={postBalanceAdjustmentAction} accounts={activeAccounts} cancelHref={cancelHref} defaultDate={dateInTimezone(new Date(), timezone)} idempotencyKey={randomUUID()} mode="adjustment" returnTo={transactionHref(filters, page)} />

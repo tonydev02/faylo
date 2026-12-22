@@ -95,7 +95,7 @@ test("account validation rejects unsupported types and blank names", () => {
   const result = validateAccountInput(validAccount({ accountKind: "credit_card", name: "   " }));
   assert.equal(result.ok, false);
   if (!result.ok) {
-    assert.match(result.errors.accountKind ?? "", /bank, cash, or investment/);
+    assert.match(result.errors.accountKind ?? "", /bank, cash, investment, or gold/);
     assert.match(result.errors.name ?? "", /account name/);
   }
 });

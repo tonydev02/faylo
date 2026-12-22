@@ -97,13 +97,16 @@ export function validateAccountInput(fields: AccountInputFields): AccountValidat
   if (!name) errors.name = "Enter an account name.";
 
   const accountKind = typeof fields.accountKind === "string" ? fields.accountKind : "";
-  if (!ACCOUNT_KINDS.includes(accountKind as AccountKind)) errors.accountKind = "Choose bank, cash, or investment.";
+  if (!ACCOUNT_KINDS.includes(accountKind as AccountKind)) errors.accountKind = "Choose bank, cash, investment, or gold.";
 
   const currencyCode = typeof fields.currencyCode === "string" ? fields.currencyCode : "";
   const openingBalance = typeof fields.openingBalance === "string" ? fields.openingBalance : "";
   const balanceError = validateOpeningBalance(openingBalance, currencyCode);
   if (balanceError) errors.openingBalance = balanceError;
   if (currencyFractionDigits(currencyCode) === null) errors.currencyCode = "Choose a supported ISO currency code.";
+  // Gold is JPY only (#110). Its opening balance is always zero: the holding starts with a starting holding entry.
+  if (accountKind === "gold" && currencyCode !== "JPY") errors.currencyCode = "Gold accounts use JPY only.";
+  if (accountKind === "gold" && openingBalance !== "0") errors.openingBalance = "A gold account starts with its holding, not an opening balance.";
 
   const openingAsOf = typeof fields.openingAsOf === "string" ? fields.openingAsOf : "";
   if (!isValidDateOnly(openingAsOf)) errors.openingAsOf = "Enter a real calendar date in YYYY-MM-DD format.";
