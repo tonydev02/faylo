@@ -72,8 +72,19 @@ for (const viewport of VIEWPORTS) {
       await expect(value).toContainText("60 g");
       await expect(value).toContainText("¥14,850");
 
+      // The accounts list row: the grams held, then the price date (#110 review, browser assertion for the list row).
+      const listRow = page.locator(`[data-master-item-id="${accountId}"]`);
+      await expect(listRow).toHaveCount(1);
+      await expect(listRow).toContainText("Gold · 60 g");
+      await expect(listRow).toContainText(/Price [A-Z][a-z]{2} \d{1,2}/);
+
       await page.goto("/");
       await expect(page.getByRole("region", { name: "Accounts", exact: true }).locator("details").filter({ hasText: "Investments · " })).toContainText(name);
+      // The Dashboard holdings cell of the gold row shows its grams, never yen (#110 review item 5). The cell's text is
+      // "Holdings: 60 g" (its sr-only label included); a single match, since the phone sub-line is a different element.
+      const dashboardRow = page.locator("li").filter({ has: page.locator(`a[href="/accounts/${accountId}"]`) });
+      await expect(dashboardRow).toHaveCount(1);
+      await expect(dashboardRow.locator("span").filter({ hasText: /^Holdings: 60 g$/ })).toHaveCount(1);
     });
   });
 }

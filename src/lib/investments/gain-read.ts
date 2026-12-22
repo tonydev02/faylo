@@ -15,7 +15,8 @@ export async function readInvestmentGains(
   states: readonly InvestmentAccountState[],
   rates: readonly TrackedAssetRateInput[],
 ): Promise<Map<string, AccountGain> | null> {
-  // Gold accounts have no gain yet (#111): they never take part in an investment gain or the Investments group gain.
+  // Gold accounts have no gain yet (#111), so this reads investment accounts only. A valued gold account still sits in the
+  // Investments group: with no cost it hides the group gain (investmentGroupGainFor), it never shows a partial one.
   const investments = states.filter((state) => state.accountKind === "investment");
   if (investments.length === 0) return new Map();
   const costs = await listInvestmentCosts(ownerId, investments[0].asOf);
