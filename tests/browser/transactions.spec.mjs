@@ -82,12 +82,18 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(accountsRegion.getByText(/^Cash · \d+ accounts?/)).toBeVisible();
   await expect(page.getByRole("region", { name: "Monthly summary" }).getByText("Insufficient tracking history.", { exact: true })).toBeVisible();
   await page.goto("/categories");
-  const emptyCategoryList = page.getByRole("region", { name: "Category list" });
-  await expect(emptyCategoryList.getByRole("heading", { name: "No categories yet" })).toBeVisible();
+  // The Categories page (#128): a row is an anchor (.cat-row) and the details open in a named drawer (role=dialog).
+  // The helpers take the page so the mobile context can reuse them.
+  const categoryRow = (target, name) => target.locator(".cat-row").filter({ has: target.locator(".cat-row-name", { hasText: name }) });
+  const categoryDrawer = (target, name) => target.getByRole("dialog", { name, exact: true });
+  const closeDrawer = async (target, drawer) => {
+    await target.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+  };
+  await expect(page.locator(".cat-empty-state").getByRole("heading", { name: "No categories yet", exact: true })).toBeVisible();
   await captureIssue36(page, "categories-empty-desktop.png");
   await page.goto("/categories?month=2000-01");
-  await expect(page.locator(".category-summary-card").filter({ hasText: "Expenses · native amounts" })).toContainText("Insufficient tracking history");
-  await captureIssue36(page, "categories-incomplete-history-desktop.png");
+  await expect(page.locator(".cat-empty-state").getByRole("heading", { name: "No categories yet", exact: true })).toBeVisible();
 
   const emptyCategoryMobileContext = await browser.newContext({
     viewport: { width: 390, height: 844 },
@@ -109,33 +115,38 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(page.getByRole("heading", { name: "Add an expense category first" })).toBeVisible();
   await page.getByRole("link", { name: "Create a category" }).click();
 
-  await page.getByLabel("Category name").fill("Food");
-  await page.getByRole("button", { name: "Add category" }).click();
-  const foodRow = page.locator("li").filter({ hasText: "Food" }).first();
-  await expect(foodRow.getByText("Food", { exact: true })).toBeVisible();
+  const createDialog = page.getByRole("dialog", { name: "Add category", exact: true });
+  await createDialog.getByLabel("Category name").fill("Food");
+  await createDialog.getByRole("button", { name: "Add category", exact: true }).click();
+  await expect(categoryRow(page, "Food")).toBeVisible();
 
   await page.goto("/categories?create=category");
-  await page.getByLabel("Category name").fill("Transport");
-  await page.getByRole("button", { name: "Add category" }).click();
-  const transportRow = page.locator("li").filter({ hasText: "Transport" }).first();
-  await expect(transportRow.getByText("Transport", { exact: true })).toBeVisible();
+  await createDialog.getByLabel("Category name").fill("Transport");
+  await createDialog.getByRole("button", { name: "Add category", exact: true }).click();
+  await expect(categoryRow(page, "Transport")).toBeVisible();
 
   await page.goto("/categories?create=category");
-  await page.getByLabel("Kind").selectOption("income");
-  await page.getByLabel("Category name").fill("Salary");
-  await page.getByRole("button", { name: "Add category" }).click();
-  const salaryRow = page.locator("li").filter({ hasText: "Salary" }).first();
-  await expect(salaryRow.getByText("Salary", { exact: true })).toBeVisible();
+  await createDialog.getByLabel("Kind").selectOption("income");
+  await createDialog.getByLabel("Category name").fill("Salary");
+  await createDialog.getByRole("button", { name: "Add category", exact: true }).click();
+  await expect(categoryRow(page, "Salary")).toBeVisible();
 
-  await page.locator(".category-list-row").filter({ hasText: "Transport" }).click();
-  const transportInspector = page.getByRole("complementary", { name: "Category inspector" });
-  await transportInspector.getByText("Category settings", { exact: true }).click();
-  const transportSettings = transportInspector.locator("details.category-settings");
-  await transportSettings.getByLabel("Rename Transport").fill("Transit");
-  await transportSettings.getByRole("button", { name: "Rename" }).click();
+  // A period with no transactions has incomplete coverage. The old expense summary card showed it; the Income section now does.
+  await page.goto("/categories?month=2000-01");
+  await expect(page.getByRole("region", { name: /^Income/ })).toContainText("Insufficient tracking history");
+  await captureIssue36(page, "categories-incomplete-history-desktop.png");
+  await page.goto("/categories");
+
+  await categoryRow(page, "Transport").click();
+  const transportDrawer = categoryDrawer(page, "Transport");
+  await expect(transportDrawer).toBeVisible();
+  await transportDrawer.getByRole("button", { name: "Category settings", exact: true }).click();
+  await transportDrawer.getByLabel("Rename Transport", { exact: true }).fill("Transit");
+  await transportDrawer.getByRole("button", { name: "Rename", exact: true }).click();
   await expect(page).toHaveURL(/categorySaved=1$/);
-  const transitRow = page.locator("li").filter({ hasText: "Transit" }).first();
-  await expect(transitRow.getByText("Transit", { exact: true })).toBeVisible();
+  const transitDrawer = categoryDrawer(page, "Transit");
+  await expect(transitDrawer.getByRole("status")).toContainText("Category name updated.");
+  await expect(categoryRow(page, "Transit")).toBeVisible();
 
   await page.goto("/settings");
   await page.getByLabel("Method type").selectOption("cash");
@@ -171,12 +182,13 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(categoryBudgets.getByRole("link", { name: "Manage categories" })).toHaveCount(0);
   await expect(categoryBudgets.locator("input, select, button")).toHaveCount(0);
   await page.goto(`/categories?month=${economicDate.slice(0, 7)}`);
-  const previewCategoryList = page.getByRole("region", { name: "Category list" });
-  const previewInspector = page.getByRole("complementary", { name: "Category inspector" });
-  await previewCategoryList.locator(".category-list-row").filter({ hasText: "Food" }).click();
-  await previewInspector.getByLabel("Monthly limit · JPY").fill("2000");
-  await previewInspector.getByRole("button", { name: "Add budget" }).click();
-  await expect(previewInspector.getByLabel("Food monthly limit in JPY")).toHaveValue("2000");
+  await categoryRow(page, "Food").click();
+  const previewFoodDrawer = categoryDrawer(page, "Food");
+  await expect(previewFoodDrawer).toBeVisible();
+  await previewFoodDrawer.getByRole("button", { name: "Set budget", exact: true }).click();
+  await previewFoodDrawer.getByLabel("Monthly limit · JPY").fill("2000");
+  await previewFoodDrawer.getByRole("button", { name: "Add budget", exact: true }).click();
+  await expect(previewFoodDrawer.getByLabel("Food monthly limit in JPY", { exact: true })).toHaveValue("2000");
   await page.goto("/");
   // Dashboard Budget progress card: "¥X of ¥Y", two-decimal share and remaining yen.
   const budgetPreview = page.getByRole("region", { name: "Budget progress" });
@@ -196,225 +208,289 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
     return month === currentMonth ? `${name} · so far` : `${name} ${month.slice(0, 4)}`;
   };
   await page.goto(`/categories?month=${categoryMonth}`);
-  const categoryWorkspaceList = page.getByRole("region", { name: "Category list" });
-  const categoryInspector = page.getByRole("complementary", { name: "Category inspector" });
-  const monthPicker = page.locator(".category-month-picker");
+  // The period picker sits behind the drawer while it is open (the drawer is modal), so each change closes the drawer first.
+  const monthPicker = page.locator(".cat-period");
   const visitMonth = async (month) => {
     await monthPicker.getByLabel("Reporting period").selectOption(month);
     await expect.poll(() => new URL(page.url()).searchParams.get("month")).toBe(month);
   };
-  await expect(categoryWorkspaceList.locator(".category-section h2").nth(0)).toContainText("Expenses");
-  await expect(categoryWorkspaceList.locator(".category-section h2").nth(1)).toContainText("Income");
+  await expect(page.getByRole("region", { name: /^Expenses/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: /^Income/ })).toBeVisible();
+  await expect(page.locator(".cat-section").nth(0)).toContainText("Expenses");
+  await expect(page.locator(".cat-section").nth(1)).toContainText("Income");
 
-  await categoryWorkspaceList.locator(".category-list-row").filter({ hasText: "Transit" }).click();
-  await categoryInspector.getByLabel("Monthly limit · JPY").fill("3500");
-  await categoryInspector.getByRole("button", { name: "Add budget" }).click();
-  await expect(categoryInspector.getByLabel("Transit monthly limit in JPY")).toHaveValue("3500");
-  await expect(categoryInspector.getByText(`Reporting period · ${reportingMonthLabel(categoryMonth)}`)).toBeVisible();
+  await categoryRow(page, "Transit").click();
+  await expect(transitDrawer).toBeVisible();
+  await transitDrawer.getByRole("button", { name: "Set budget", exact: true }).click();
+  await transitDrawer.getByLabel("Monthly limit · JPY").fill("3500");
+  await transitDrawer.getByRole("button", { name: "Add budget", exact: true }).click();
+  await expect(transitDrawer.getByLabel("Transit monthly limit in JPY", { exact: true })).toHaveValue("3500");
+  await expect(transitDrawer.locator(".cat-drawer-meta")).toContainText(`Expense · ${reportingMonthLabel(categoryMonth)}`);
 
+  await closeDrawer(page, transitDrawer);
   await visitMonth(previousCategoryMonth);
-  await categoryWorkspaceList.locator(".category-list-row").filter({ hasText: "Food" }).click();
-  await categoryInspector.getByLabel("Monthly limit · JPY").fill("4100");
-  await categoryInspector.getByRole("button", { name: "Add budget" }).click();
-  await expect(categoryInspector.getByLabel("Food monthly limit in JPY")).toHaveValue("4100");
-  await expect(categoryInspector.getByText(`Reporting period · ${reportingMonthLabel(previousCategoryMonth)}`)).toBeVisible();
-  await expect(categoryInspector.getByText("Budget saved.", { exact: true })).toHaveCount(0);
+  await categoryRow(page, "Food").click();
+  const foodDrawer = categoryDrawer(page, "Food");
+  await expect(foodDrawer).toBeVisible();
+  await foodDrawer.getByRole("button", { name: "Set budget", exact: true }).click();
+  await foodDrawer.getByLabel("Monthly limit · JPY").fill("4100");
+  await foodDrawer.getByRole("button", { name: "Add budget", exact: true }).click();
+  await expect(foodDrawer.getByLabel("Food monthly limit in JPY", { exact: true })).toHaveValue("4100");
+  await expect(foodDrawer.locator(".cat-drawer-meta")).toContainText(`Expense · ${reportingMonthLabel(previousCategoryMonth)}`);
+  await expect(foodDrawer.getByText("Budget saved.", { exact: true })).toHaveCount(0);
 
+  await closeDrawer(page, foodDrawer);
   await visitMonth(categoryMonth);
-  const budgetSummary = categoryWorkspaceList.locator(".category-summary-card").filter({ hasText: "Direct-category budgets" });
-  await expect(budgetSummary).toContainText("¥5,500");
-  await expect(budgetSummary).toContainText("¥1,200 spent of ¥5,500 · 21.81%");
-  await expect(budgetSummary).toContainText("¥4,300 remaining");
-  await expect(budgetSummary.getByRole("progressbar", { name: "Direct-category budget progress" })).toHaveAttribute("aria-valuenow", "21");
-  await expect(categoryWorkspaceList.locator(".category-summary-card").filter({ hasText: "All expenses · native amounts" })).toContainText("JPY ¥1,200");
-  await expect(categoryWorkspaceList.locator(".category-list-row").filter({ hasText: "Food" })).toBeVisible();
+  const budgetSummary = page.getByRole("region", { name: "Monthly budget summary", exact: true });
+  // Budgeted categories: Food 2,000 and Transit 3,500. Spent: Lunch 1,200 on Food, so 21.81% and 4,300 remaining.
+  await expect(budgetSummary.locator(".cat-stat").filter({ hasText: "Monthly budget" })).toContainText("¥5,500");
+  const spentCard = budgetSummary.locator(".cat-stat").filter({ hasText: "Total spent" });
+  await expect(spentCard).toContainText("¥1,200");
+  await expect(spentCard).toContainText("21.81% of budget");
+  await expect(spentCard.getByRole("progressbar", { name: "Budget used", exact: true })).toHaveAttribute("aria-valuenow", "21");
+  await expect(budgetSummary.locator(".cat-stat").filter({ hasText: "Remaining" })).toContainText("¥4,300");
+  await expect(categoryRow(page, "Food")).toBeVisible();
   await captureIssue36(page, "categories-populated-desktop.png");
 
-  await categoryWorkspaceList.locator(".category-list-row").filter({ hasText: "Food" }).click();
-  await expect(categoryInspector.getByRole("heading", { name: "Food", exact: true }).first()).toBeVisible();
-  await expect(categoryInspector.getByText(`Reporting period · ${reportingMonthLabel(categoryMonth)}`)).toBeVisible();
-  const categorySettings = categoryInspector.locator(".category-settings");
-  await expect(categorySettings).not.toHaveAttribute("open", "");
-  await expect(categorySettings.locator('input[name="name"]')).toBeHidden();
-  const foodBudgetInput = categoryInspector.getByLabel("Food monthly limit in JPY");
+  await categoryRow(page, "Food").click();
+  await expect(foodDrawer.getByRole("heading", { name: "Food", exact: true })).toBeVisible();
+  await expect(foodDrawer.locator(".cat-drawer-meta")).toContainText(`Expense · ${reportingMonthLabel(categoryMonth)}`);
+  const foodSettingsToggle = foodDrawer.getByRole("button", { name: "Category settings", exact: true });
+  await expect(foodSettingsToggle).toHaveAttribute("aria-expanded", "false");
+  await expect(foodDrawer.locator('input[name="name"]')).toBeHidden();
+  await foodDrawer.getByRole("button", { name: "Edit budget", exact: true }).click();
+  const foodBudgetInput = foodDrawer.getByLabel("Food monthly limit in JPY", { exact: true });
   await expect(foodBudgetInput).toHaveValue("2000");
   await captureIssue36(page, "categories-selected-budget-editing-desktop.png");
 
+  // Rows and the header are behind the modal drawer, so the discard guard runs on Escape (the close path).
   await foodBudgetInput.fill("2200");
   const cancelBudgetSwitch = page.waitForEvent("dialog");
-  const cancelBudgetSwitchClick = categoryWorkspaceList.locator(".category-list-row").filter({ hasText: "Transit" }).click();
+  const cancelBudgetSwitchEscape = page.keyboard.press("Escape");
   const budgetSwitchDialog = await cancelBudgetSwitch;
   assert.match(budgetSwitchDialog.message(), /unsaved changes/);
   await budgetSwitchDialog.dismiss();
-  await cancelBudgetSwitchClick;
+  await cancelBudgetSwitchEscape;
+  await expect(foodDrawer).toBeVisible();
   await expect(foodBudgetInput).toHaveValue("2200");
 
   const acceptBudgetSwitch = page.waitForEvent("dialog");
-  const acceptBudgetSwitchClick = categoryWorkspaceList.locator(".category-list-row").filter({ hasText: "Transit" }).click();
-  const acceptBudgetSwitchDialog = await acceptBudgetSwitch;
-  await acceptBudgetSwitchDialog.accept();
-  await acceptBudgetSwitchClick;
-  const transitBudgetInput = categoryInspector.getByLabel("Transit monthly limit in JPY");
-  await expect(transitBudgetInput).toHaveValue("3500");
-  await expect(categoryInspector.getByText("Budget saved.", { exact: true })).toHaveCount(0);
+  const acceptBudgetSwitchEscape = page.keyboard.press("Escape");
+  (await acceptBudgetSwitch).accept();
+  await acceptBudgetSwitchEscape;
+  await expect(foodDrawer).toBeHidden();
 
-  await categoryInspector.locator(".category-settings summary").click();
-  const transitRename = categoryInspector.getByLabel("Rename Transit");
-  await transitRename.fill("Transit draft");
+  await categoryRow(page, "Transit").click();
+  await expect(transitDrawer).toBeVisible();
+  await transitDrawer.getByRole("button", { name: "Edit budget", exact: true }).click();
+  await expect(transitDrawer.getByLabel("Transit monthly limit in JPY", { exact: true })).toHaveValue("3500");
+  await expect(transitDrawer.getByText("Budget saved.", { exact: true })).toHaveCount(0);
 
+  await transitDrawer.getByRole("button", { name: "Category settings", exact: true }).click();
+  await transitDrawer.getByLabel("Rename Transit", { exact: true }).fill("Transit draft");
   const acceptRenameSwitch = page.waitForEvent("dialog");
-  const acceptRenameSwitchClick = categoryWorkspaceList.locator(".category-list-row").filter({ hasText: "Food" }).click();
+  const acceptRenameSwitchEscape = page.keyboard.press("Escape");
   (await acceptRenameSwitch).accept();
-  await acceptRenameSwitchClick;
-  await expect(categoryInspector.locator(".category-settings [role='alert']")).toHaveCount(0);
-  await expect(categoryInspector.getByRole("heading", { name: "Food", exact: true }).first()).toBeVisible();
-  await expect(categorySettings).not.toHaveAttribute("open", "");
-  await categorySettings.locator("summary").click();
-  const foodRename = categoryInspector.getByLabel("Rename Food");
+  await acceptRenameSwitchEscape;
+  await expect(transitDrawer).toBeHidden();
+
+  await categoryRow(page, "Food").click();
+  await expect(foodDrawer.getByRole("heading", { name: "Food", exact: true })).toBeVisible();
+  await expect(foodDrawer.getByRole("alert")).toHaveCount(0);
+  await expect(foodSettingsToggle).toHaveAttribute("aria-expanded", "false");
+  await foodSettingsToggle.click();
+  const foodRename = foodDrawer.getByLabel("Rename Food", { exact: true });
   await expect(foodRename).toHaveValue("Food");
 
+  // The period picker cannot be reached while the drawer is open, so the unsaved rename is guarded on Escape instead.
   await foodRename.fill("Food month draft");
   const cancelMonthChange = page.waitForEvent("dialog");
-  const cancelMonthClick = monthPicker.getByLabel("Reporting period").selectOption(previousCategoryMonth);
+  const cancelMonthEscape = page.keyboard.press("Escape");
   const monthChangeDialog = await cancelMonthChange;
   assert.match(monthChangeDialog.message(), /unsaved changes/);
   await monthChangeDialog.dismiss();
-  await cancelMonthClick;
+  await cancelMonthEscape;
   await expect(foodRename).toHaveValue("Food month draft");
   await expect.poll(() => new URL(page.url()).searchParams.get("month")).toBe(categoryMonth);
-  // A dismissed change resets the picker to the period on screen (form.reset in master-detail-frame), so no restore step.
-  await expect(monthPicker.getByLabel("Reporting period")).toHaveValue(categoryMonth);
 
   const acceptMonthChange = page.waitForEvent("dialog");
-  const acceptMonthClick = monthPicker.getByLabel("Reporting period").selectOption(previousCategoryMonth);
+  const acceptMonthEscape = page.keyboard.press("Escape");
   (await acceptMonthChange).accept();
-  await acceptMonthClick;
-  await expect.poll(() => new URL(page.url()).searchParams.get("month")).toBe(previousCategoryMonth);
-  await categoryWorkspaceList.locator(".category-list-row").filter({ hasText: "Food" }).click();
-  await expect(categoryInspector.getByLabel("Food monthly limit in JPY")).toHaveValue("4100");
-  await expect(categoryInspector.getByText(`Reporting period · ${reportingMonthLabel(previousCategoryMonth)}`)).toBeVisible();
-  await expect(categoryInspector.locator(".category-settings [role='alert']")).toHaveCount(0);
-  await categoryInspector.locator(".category-settings summary").click();
-  await expect(categoryInspector.getByLabel("Rename Food")).toHaveValue("Food");
+  await acceptMonthEscape;
+  await expect(foodDrawer).toBeHidden();
+  await visitMonth(previousCategoryMonth);
+  await categoryRow(page, "Food").click();
+  await expect(foodDrawer).toBeVisible();
+  await foodDrawer.getByRole("button", { name: "Edit budget", exact: true }).click();
+  await expect(foodDrawer.getByLabel("Food monthly limit in JPY", { exact: true })).toHaveValue("4100");
+  await expect(foodDrawer.locator(".cat-drawer-meta")).toContainText(`Expense · ${reportingMonthLabel(previousCategoryMonth)}`);
+  await expect(foodDrawer.getByRole("alert")).toHaveCount(0);
+  await foodDrawer.getByRole("button", { name: "Category settings", exact: true }).click();
+  await expect(foodDrawer.getByLabel("Rename Food", { exact: true })).toHaveValue("Food");
 
+  await closeDrawer(page, foodDrawer);
   await visitMonth(categoryMonth);
-  await categoryWorkspaceList.locator(".category-list-row").filter({ hasText: "Food" }).click();
-  const currentFoodBudgetInput = categoryInspector.getByLabel("Food monthly limit in JPY");
+  await categoryRow(page, "Food").click();
+  await expect(foodDrawer).toBeVisible();
+  await foodDrawer.getByRole("button", { name: "Edit budget", exact: true }).click();
+  const currentFoodBudgetInput = foodDrawer.getByLabel("Food monthly limit in JPY", { exact: true });
   await expect(currentFoodBudgetInput).toHaveValue("2000");
   await currentFoodBudgetInput.fill("2200");
-  await categoryInspector.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(categoryInspector.getByText("Budget saved.", { exact: true })).toBeVisible();
+  await foodDrawer.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(foodDrawer.getByText("Budget saved.", { exact: true })).toBeVisible();
   await expect(currentFoodBudgetInput).toHaveValue("2200");
 
+  // A successful save clears the draft: closing the drawer after it must not ask.
   let unexpectedSavePrompt = false;
   const savePromptListener = (dialog) => { unexpectedSavePrompt = true; void dialog.dismiss(); };
   page.on("dialog", savePromptListener);
-  await categoryWorkspaceList.locator(".category-list-row").filter({ hasText: "Transit" }).click();
+  await page.keyboard.press("Escape");
+  await expect(foodDrawer).toBeHidden();
   page.off("dialog", savePromptListener);
   assert.equal(unexpectedSavePrompt, false, "successful budget save should clear its draft state");
-  await expect(categoryInspector.getByLabel("Transit monthly limit in JPY")).toHaveValue("3500");
-  await expect(categoryInspector.getByText("Budget saved.", { exact: true })).toHaveCount(0);
 
+  await categoryRow(page, "Transit").click();
+  await expect(transitDrawer).toBeVisible();
+  await transitDrawer.getByRole("button", { name: "Edit budget", exact: true }).click();
+  await expect(transitDrawer.getByLabel("Transit monthly limit in JPY", { exact: true })).toHaveValue("3500");
+  await expect(transitDrawer.getByText("Budget saved.", { exact: true })).toHaveCount(0);
+
+  await closeDrawer(page, transitDrawer);
   await visitMonth(previousCategoryMonth);
-  await categoryWorkspaceList.locator(".category-list-row").filter({ hasText: "Food" }).click();
-  await expect(categoryInspector.getByLabel("Food monthly limit in JPY")).toHaveValue("4100");
-  await expect(categoryInspector.getByText("Budget saved.", { exact: true })).toHaveCount(0);
+  await categoryRow(page, "Food").click();
+  await expect(foodDrawer).toBeVisible();
+  await foodDrawer.getByRole("button", { name: "Edit budget", exact: true }).click();
+  await expect(foodDrawer.getByLabel("Food monthly limit in JPY", { exact: true })).toHaveValue("4100");
+  await expect(foodDrawer.getByText("Budget saved.", { exact: true })).toHaveCount(0);
 
+  await closeDrawer(page, foodDrawer);
   await visitMonth(categoryMonth);
-  await categoryWorkspaceList.locator(".category-list-row").filter({ hasText: "Transit" }).click();
-  await categoryInspector.getByRole("button", { name: "Remove", exact: true }).click();
-  await expect(categoryInspector.getByRole("button", { name: "Add budget" })).toBeVisible();
+  await categoryRow(page, "Transit").click();
+  await expect(transitDrawer).toBeVisible();
+  await transitDrawer.getByRole("button", { name: "Edit budget", exact: true }).click();
+  await transitDrawer.getByRole("button", { name: "Remove", exact: true }).click();
+  // The budget panel stays open after a removal, so the add form is shown in place of the editor.
+  await expect(transitDrawer.getByRole("button", { name: "Add budget", exact: true })).toBeVisible();
   await captureIssue36(page, "categories-budget-empty-desktop.png");
-  await expect(categoryWorkspaceList.locator(".category-list-row").filter({ hasText: "Transit" })).toContainText("No spending or direct budget");
-  await categoryWorkspaceList.locator(".category-list-row").filter({ hasText: "Food" }).click();
-  await expect(categoryInspector.getByLabel("Food monthly limit in JPY")).toHaveValue("2200");
+  await closeDrawer(page, transitDrawer);
+  await expect(categoryRow(page, "Transit")).toContainText("No budget");
+  await categoryRow(page, "Food").click();
+  await expect(foodDrawer).toBeVisible();
+  await foodDrawer.getByRole("button", { name: "Edit budget", exact: true }).click();
+  await expect(foodDrawer.getByLabel("Food monthly limit in JPY", { exact: true })).toHaveValue("2200");
 
+  await closeDrawer(page, foodDrawer);
   await visitMonth(previousCategoryMonth);
-  await categoryWorkspaceList.locator(".category-list-row").filter({ hasText: "Food" }).click();
-  await categoryInspector.getByRole("button", { name: "Remove", exact: true }).click();
-  await expect(categoryInspector.getByRole("button", { name: "Add budget" })).toBeVisible();
+  await categoryRow(page, "Food").click();
+  await expect(foodDrawer).toBeVisible();
+  await foodDrawer.getByRole("button", { name: "Edit budget", exact: true }).click();
+  await foodDrawer.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(foodDrawer.getByRole("button", { name: "Add budget", exact: true })).toBeVisible();
+  await closeDrawer(page, foodDrawer);
   await visitMonth(categoryMonth);
-  await categoryWorkspaceList.locator(".category-list-row").filter({ hasText: "Food" }).click();
-  await expect(categoryInspector.getByLabel("Food monthly limit in JPY")).toHaveValue("2200");
+  await categoryRow(page, "Food").click();
+  await expect(foodDrawer).toBeVisible();
+  await foodDrawer.getByRole("button", { name: "Edit budget", exact: true }).click();
+  await expect(currentFoodBudgetInput).toHaveValue("2200");
 
+  // A save that the server rejects keeps the draft; the unsaved change is then discarded on Escape.
   await currentFoodBudgetInput.fill("2400");
-  await categoryInspector.locator('form input[name="monthStart"]').evaluate((input) => { input.value = "2999-01-01"; });
-  await categoryInspector.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(categoryInspector.getByText("Budgets are available for the current or a past reporting period.", { exact: true })).toBeVisible();
+  await foodDrawer.locator('form input[name="monthStart"]').evaluate((input) => { input.value = "2999-01-01"; });
+  await foodDrawer.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(foodDrawer.getByText("Budgets are available for the current or a past reporting period.", { exact: true })).toBeVisible();
   await expect(currentFoodBudgetInput).toHaveValue("2400");
   const acceptErrorSwitch = page.waitForEvent("dialog");
-  const acceptErrorSwitchClick = categoryWorkspaceList.locator(".category-list-row").filter({ hasText: "Transit" }).click();
+  const acceptErrorSwitchEscape = page.keyboard.press("Escape");
   (await acceptErrorSwitch).accept();
-  await acceptErrorSwitchClick;
-  await expect(categoryInspector.getByRole("button", { name: "Add budget" })).toBeVisible();
-  await expect(categoryInspector.getByText("Budgets are available for the current or a past reporting period.", { exact: true })).toHaveCount(0);
-  await categoryWorkspaceList.locator(".category-list-row").filter({ hasText: "Food" }).click();
-  await expect(categoryInspector.getByLabel("Food monthly limit in JPY")).toHaveValue("2200");
-  await expect(categoryInspector.getByText("Budgets are available for the current or a past reporting period.", { exact: true })).toHaveCount(0);
-  await categoryInspector.locator('form input[name="monthStart"]').evaluate((input, month) => { input.value = `${month}-01`; }, categoryMonth);
-  await currentFoodBudgetInput.fill("2000");
-  await categoryInspector.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(categoryInspector.getByText("Budget saved.", { exact: true })).toBeVisible();
-  await expect(currentFoodBudgetInput).toHaveValue("2000");
+  await acceptErrorSwitchEscape;
+  await expect(foodDrawer).toBeHidden();
+  await categoryRow(page, "Transit").click();
+  await expect(transitDrawer.getByRole("button", { name: "Set budget", exact: true })).toBeVisible();
+  await expect(transitDrawer.getByText("Budgets are available for the current or a past reporting period.", { exact: true })).toHaveCount(0);
+  await closeDrawer(page, transitDrawer);
+  await categoryRow(page, "Food").click();
+  await expect(foodDrawer).toBeVisible();
+  await foodDrawer.getByRole("button", { name: "Edit budget", exact: true }).click();
+  await expect(foodDrawer.getByLabel("Food monthly limit in JPY", { exact: true })).toHaveValue("2200");
+  await expect(foodDrawer.getByText("Budgets are available for the current or a past reporting period.", { exact: true })).toHaveCount(0);
+  await foodDrawer.locator('form input[name="monthStart"]').evaluate((input, month) => { input.value = `${month}-01`; }, categoryMonth);
+  await foodDrawer.getByLabel("Food monthly limit in JPY", { exact: true }).fill("2000");
+  await foodDrawer.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(foodDrawer.getByText("Budget saved.", { exact: true })).toBeVisible();
+  await expect(foodDrawer.getByLabel("Food monthly limit in JPY", { exact: true })).toHaveValue("2000");
 
+  // Closing with the Close button after a successful save does not ask either.
   let unexpectedClosePrompt = false;
   const closePromptListener = (dialog) => { unexpectedClosePrompt = true; void dialog.dismiss(); };
   page.on("dialog", closePromptListener);
-  await categoryInspector.getByRole("link", { name: "Close category inspector" }).click();
+  await foodDrawer.getByRole("button", { name: "Close", exact: true }).click();
   page.off("dialog", closePromptListener);
   assert.equal(unexpectedClosePrompt, false, "successful save should clear the saved form's draft state");
+  await expect(foodDrawer).toBeHidden();
 
-  await categoryWorkspaceList.locator(".category-list-row").filter({ hasText: "Food" }).click();
-  const unsavedFoodBudget = categoryInspector.getByLabel("Food monthly limit in JPY");
+  await categoryRow(page, "Food").click();
+  await expect(foodDrawer).toBeVisible();
+  await foodDrawer.getByRole("button", { name: "Edit budget", exact: true }).click();
+  const unsavedFoodBudget = foodDrawer.getByLabel("Food monthly limit in JPY", { exact: true });
   await unsavedFoodBudget.fill("2100");
   const cancelClose = page.waitForEvent("dialog");
-  const cancelCloseClick = categoryInspector.getByRole("link", { name: "Close category inspector" }).click();
+  const cancelCloseClick = foodDrawer.getByRole("button", { name: "Close", exact: true }).click();
   (await cancelClose).dismiss();
   await cancelCloseClick;
   await expect(unsavedFoodBudget).toHaveValue("2100");
   const acceptClose = page.waitForEvent("dialog");
-  const acceptCloseClick = categoryInspector.getByRole("link", { name: "Close category inspector" }).click();
+  const acceptCloseClick = foodDrawer.getByRole("button", { name: "Close", exact: true }).click();
   (await acceptClose).accept();
   await acceptCloseClick;
+  await expect(foodDrawer).toBeHidden();
   await expect(page).not.toHaveURL(/selected=/);
 
-  await categoryWorkspaceList.locator(".category-list-row").filter({ hasText: "Food" }).click();
-  await expect(categoryInspector.getByLabel("Food monthly limit in JPY")).toHaveValue("2000");
-  await categoryInspector.getByLabel("Food monthly limit in JPY").fill("2100");
-  const cancelAway = page.waitForEvent("dialog");
-  const cancelAwayClick = page.getByRole("link", { name: "Dashboard", exact: true }).first().click();
-  (await cancelAway).dismiss();
-  await cancelAwayClick;
-  await expect(categoryInspector.getByLabel("Food monthly limit in JPY")).toHaveValue("2100");
-  const acceptAway = page.waitForEvent("dialog");
-  const acceptAwayClick = page.getByRole("link", { name: "Dashboard", exact: true }).first().click();
-  (await acceptAway).accept();
-  await acceptAwayClick;
-  await expect(page).toHaveURL("/");
+  // Browser back is guarded like the close: an unsaved budget asks before the drawer's history entry is left.
+  await categoryRow(page, "Food").click();
+  await expect(foodDrawer).toBeVisible();
+  await foodDrawer.getByRole("button", { name: "Edit budget", exact: true }).click();
+  await expect(foodDrawer.getByLabel("Food monthly limit in JPY", { exact: true })).toHaveValue("2000");
+  await foodDrawer.getByLabel("Food monthly limit in JPY", { exact: true }).fill("2100");
+  const cancelBack = page.waitForEvent("dialog");
+  await page.evaluate(() => window.history.back());
+  const cancelBackWarning = await cancelBack;
+  assert.match(cancelBackWarning.message(), /unsaved changes/);
+  await cancelBackWarning.dismiss();
+  await expect(foodDrawer.getByLabel("Food monthly limit in JPY", { exact: true })).toHaveValue("2100");
+  const acceptBack = page.waitForEvent("dialog");
+  await page.evaluate(() => window.history.back());
+  (await acceptBack).accept();
+  await expect(foodDrawer).toBeHidden();
+  await expect(page).not.toHaveURL(/selected=/);
+
   await page.goto(`/categories?month=${categoryMonth}`);
-  await categoryWorkspaceList.locator(".category-list-row").filter({ hasText: "Food" }).click();
-  const resetFoodBudgetInput = categoryInspector.getByLabel("Food monthly limit in JPY");
-  await expect(resetFoodBudgetInput).toHaveValue("2000");
+  await categoryRow(page, "Food").click();
+  await expect(foodDrawer).toBeVisible();
+  await foodDrawer.getByRole("button", { name: "Edit budget", exact: true }).click();
+  await expect(foodDrawer.getByLabel("Food monthly limit in JPY", { exact: true })).toHaveValue("2000");
   await captureIssue36(page, "categories-selected-budget-editing-desktop.png");
 
-  await categoryInspector.getByRole("link", { name: "Close category inspector" }).click();
+  await foodDrawer.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(foodDrawer).toBeHidden();
   await expect(page).not.toHaveURL(/selected=/);
 
   await page.getByRole("link", { name: "Add category", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Add a category", exact: true })).toBeVisible();
+  await expect(createDialog).toBeVisible();
+  await expect(createDialog.getByRole("heading", { name: "Add category", exact: true })).toBeVisible();
   await captureIssue36(page, "categories-create-desktop.png");
-  await page.getByLabel("Category name").fill("Synthetic Home");
-  await page.getByRole("button", { name: "Add category" }).click();
+  await createDialog.getByLabel("Category name").fill("Synthetic Home");
+  await createDialog.getByRole("button", { name: "Add category", exact: true }).click();
   await expect.poll(() => {
     const url = new URL(page.url());
     return url.pathname === "/categories" && url.searchParams.get("month") === categoryMonth && url.searchParams.get("categoryCreated") === "1";
   }).toBe(true);
-  await expect(page.getByRole("link", { name: /Synthetic Home/ })).toBeVisible();
+  await expect(categoryRow(page, "Synthetic Home")).toBeVisible();
 
   await page.getByRole("link", { name: "Add category", exact: true }).click();
-  await page.getByLabel("Category name").fill("Synthetic Redirect Guard");
-  await page.locator('input[name="returnTo"]').evaluate((input) => { input.value = "https://external.invalid/"; });
-  await page.getByRole("button", { name: "Add category" }).click();
+  await expect(createDialog).toBeVisible();
+  await createDialog.getByLabel("Category name").fill("Synthetic Redirect Guard");
+  await createDialog.locator('input[name="returnTo"]').evaluate((input) => { input.value = "https://external.invalid/"; });
+  await createDialog.getByRole("button", { name: "Add category", exact: true }).click();
   await expect(page).toHaveURL(/\/categories\?categoryCreated=1$/);
   await expect(page.getByRole("heading", { name: "Categories", exact: true })).toBeVisible();
 
@@ -427,41 +503,45 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   });
   const categoryMobile = await categoryMobileContext.newPage();
   await categoryMobile.goto(`/categories?month=${categoryMonth}`);
-  await expect(categoryMobile.getByRole("region", { name: "Category list" }).getByRole("heading", { name: /Categories/ })).toBeVisible();
+  await expect(categoryMobile.getByRole("heading", { level: 1, name: "Categories", exact: true })).toBeVisible();
   const categoryMobileDimensions = await categoryMobile.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, viewportWidth: window.innerWidth }));
   assert.ok(categoryMobileDimensions.scrollWidth <= categoryMobileDimensions.viewportWidth, `categories mobile layout overflows by ${categoryMobileDimensions.scrollWidth - categoryMobileDimensions.viewportWidth}px`);
   await captureIssue36(categoryMobile, "categories-populated-mobile.png", false);
-  await categoryMobile.locator(".category-list-row").filter({ hasText: "Food" }).click();
-  const categoryMobileInspector = categoryMobile.getByRole("complementary", { name: "Category inspector" });
-  await expect(categoryMobileInspector.getByLabel("Food monthly limit in JPY")).toHaveValue("2000");
-  await expect(categoryMobileInspector.getByText(`Reporting period · ${reportingMonthLabel(categoryMonth)}`)).toBeVisible();
-  const categoryCloseBox = await categoryMobileInspector.getByRole("link", { name: "Close category inspector" }).boundingBox();
-  assert.ok(categoryCloseBox && categoryCloseBox.width >= 44 && categoryCloseBox.height >= 44, "mobile category inspector close target must be at least 44×44px");
+  await categoryRow(categoryMobile, "Food").click();
+  const categoryMobileDrawer = categoryDrawer(categoryMobile, "Food");
+  await expect(categoryMobileDrawer).toBeVisible();
+  await categoryMobileDrawer.getByRole("button", { name: "Edit budget", exact: true }).click();
+  await expect(categoryMobileDrawer.getByLabel("Food monthly limit in JPY", { exact: true })).toHaveValue("2000");
+  await expect(categoryMobileDrawer.locator(".cat-drawer-meta")).toContainText(`Expense · ${reportingMonthLabel(categoryMonth)}`);
+  const categoryCloseBox = await categoryMobileDrawer.getByRole("button", { name: "Close", exact: true }).boundingBox();
+  assert.ok(categoryCloseBox && categoryCloseBox.width >= 44 && categoryCloseBox.height >= 44, "mobile category drawer close target must be at least 44×44px");
   await captureIssue36(categoryMobile, "categories-selected-mobile.png", false);
   const selectedCategoryDimensions = await categoryMobile.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, viewportWidth: window.innerWidth }));
   assert.ok(selectedCategoryDimensions.scrollWidth <= selectedCategoryDimensions.viewportWidth, `selected category mobile layout overflows by ${selectedCategoryDimensions.scrollWidth - selectedCategoryDimensions.viewportWidth}px`);
-  await categoryMobileInspector.locator(".category-inspector-budget").scrollIntoViewIfNeeded();
+  await categoryMobileDrawer.locator(".cat-budget-toggle").scrollIntoViewIfNeeded();
   await captureIssue36(categoryMobile, "categories-budget-editing-mobile.png", false);
-  await categoryMobileInspector.getByRole("link", { name: "Close category inspector" }).click();
-  await categoryMobile.locator(".category-list-row").filter({ hasText: "Transit" }).click();
-  await expect(categoryMobileInspector.getByRole("button", { name: "Add budget" })).toBeVisible();
-  await categoryMobileInspector.locator(".category-inspector-budget").scrollIntoViewIfNeeded();
+  await categoryMobileDrawer.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(categoryMobileDrawer).toBeHidden();
+  await categoryRow(categoryMobile, "Transit").click();
+  const categoryMobileTransit = categoryDrawer(categoryMobile, "Transit");
+  await expect(categoryMobileTransit.getByRole("button", { name: "Set budget", exact: true })).toBeVisible();
+  await categoryMobileTransit.locator(".cat-budget-toggle").scrollIntoViewIfNeeded();
   await captureIssue36(categoryMobile, "categories-budget-empty-mobile.png", false);
-  await categoryMobileInspector.getByRole("link", { name: "Close category inspector" }).click();
+  await categoryMobileTransit.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(categoryMobileTransit).toBeHidden();
   await categoryMobile.getByRole("link", { name: "Add category", exact: true }).click();
   await captureIssue36(categoryMobile, "categories-create-mobile.png", false);
   await categoryMobileContext.close();
 
   await page.goto(`/categories?month=${categoryMonth}`);
-  const foodCategory = page.locator(".category-list-row").filter({ hasText: "Food" });
-  await foodCategory.click();
-  const foodInspector = page.getByRole("complementary", { name: "Category inspector" });
-  await foodInspector.getByText("Category settings", { exact: true }).click();
-  const foodSettings = foodInspector.locator("details.category-settings");
-  await foodSettings.getByRole("checkbox").check();
-  await foodSettings.getByRole("button", { name: "Archive" }).click();
+  await categoryRow(page, "Food").click();
+  await expect(foodDrawer).toBeVisible();
+  await foodDrawer.getByRole("button", { name: "Category settings", exact: true }).click();
+  await foodDrawer.getByLabel("Archive", { exact: true }).check();
+  await foodDrawer.getByRole("button", { name: "Archive", exact: true }).click();
   await expect(page).toHaveURL(/categoryArchived=1$/);
-  await expect(foodInspector.locator(".category-status-chip").getByText("Archived", { exact: true })).toBeVisible();
+  await expect(foodDrawer.getByRole("status")).toContainText("Category archived. Existing transactions keep their history.");
+  await expect(foodDrawer.locator(".cat-drawer-meta")).toContainText("Archived");
 
   const correctionSource = new URL(originalUrl);
   correctionSource.searchParams.set("from", economicDate);
