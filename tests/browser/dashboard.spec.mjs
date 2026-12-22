@@ -540,16 +540,29 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
       assert.ok(dimensionsAtWidth.scrollWidth <= dimensionsAtWidth.viewportWidth, `${surface.path} overflows at ${width}px by ${dimensionsAtWidth.scrollWidth - dimensionsAtWidth.viewportWidth}px`);
       if (surface.path === "/") await assertDashboardAmountsFit(page, `Dashboard at ${width}px`);
       if (width === 390) {
-        // The categories page (#128) has no master-detail frame; its page wrapper gets the same bottom-edge check.
-        const frame = page.locator(surface.path.startsWith("/categories") ? ".cat-page" : ".master-detail-frame");
         const mobileNav = page.locator(".mobile-nav-shell");
-        if (await frame.isVisible() && await mobileNav.isVisible()) {
-          const [frameBox, navBox] = await Promise.all([frame.boundingBox(), mobileNav.boundingBox()]);
-          assert.ok(frameBox && navBox, `${surface.path} visible frame and navigation must have measurable bounds`);
-          assert.ok(
-            frameBox.y + frameBox.height <= navBox.y + 1,
-            `${surface.path} page frame bottom ${frameBox.y + frameBox.height} overlaps mobile navigation starting at ${navBox.y}`,
-          );
+        if (surface.path.startsWith("/categories")) {
+          // The categories page (#128) is normal flow, so its wrapper is taller than the viewport. At the bottom of the scroll, its last element must clear the fixed navigation.
+          const lastElement = page.locator(".cat-page > :last-child");
+          await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+          if (await lastElement.isVisible() && await mobileNav.isVisible()) {
+            const [lastBox, navBox] = await Promise.all([lastElement.boundingBox(), mobileNav.boundingBox()]);
+            assert.ok(lastBox && navBox, `${surface.path} last element and navigation must have measurable bounds`);
+            assert.ok(
+              lastBox.y + lastBox.height <= navBox.y + 1,
+              `${surface.path} last element bottom ${lastBox.y + lastBox.height} overlaps mobile navigation starting at ${navBox.y}`,
+            );
+          }
+        } else {
+          const frame = page.locator(".master-detail-frame");
+          if (await frame.isVisible() && await mobileNav.isVisible()) {
+            const [frameBox, navBox] = await Promise.all([frame.boundingBox(), mobileNav.boundingBox()]);
+            assert.ok(frameBox && navBox, `${surface.path} visible frame and navigation must have measurable bounds`);
+            assert.ok(
+              frameBox.y + frameBox.height <= navBox.y + 1,
+              `${surface.path} page frame bottom ${frameBox.y + frameBox.height} overlaps mobile navigation starting at ${navBox.y}`,
+            );
+          }
         }
       }
     }

@@ -3920,6 +3920,7 @@ button:disabled {
   }
 
   .app-drawer-form {
+    height: 94dvh;
     max-height: 94dvh;
   }
 
