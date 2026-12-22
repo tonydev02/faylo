@@ -20,7 +20,12 @@ VALUES
   ('f1111000-0000-4000-8000-000000000003', 'f1110000-0000-4000-8000-000000000001', 'Gold buy without price', 'gold', 'JPY', 0, '2026-09-01', true, 'active'),
   ('f1111000-0000-4000-8000-000000000004', 'f1110000-0000-4000-8000-000000000001', 'Gold later buy', 'gold', 'JPY', 0, '2026-09-01', true, 'active'),
   ('f1111000-0000-4000-8000-000000000005', 'f1110000-0000-4000-8000-000000000002', 'Gold other owner', 'gold', 'JPY', 0, '2026-09-01', true, 'active'),
-  ('f1111000-0000-4000-8000-000000000006', 'f1110000-0000-4000-8000-000000000001', 'Bank account', 'bank', 'JPY', 1000000, '2026-09-01', true, 'active');
+  ('f1111000-0000-4000-8000-000000000006', 'f1110000-0000-4000-8000-000000000001', 'Bank account', 'bank', 'JPY', 1000000, '2026-09-01', true, 'active'),
+  ('f1111000-0000-4000-8000-000000000007', 'f1110000-0000-4000-8000-000000000001', 'Gold rounding third', 'gold', 'JPY', 0, '2026-09-01', true, 'active'),
+  ('f1111000-0000-4000-8000-000000000008', 'f1110000-0000-4000-8000-000000000001', 'Gold rounding tie', 'gold', 'JPY', 0, '2026-09-01', true, 'active'),
+  ('f1111000-0000-4000-8000-000000000009', 'f1110000-0000-4000-8000-000000000001', 'Gold same day', 'gold', 'JPY', 0, '2026-09-01', true, 'active'),
+  ('f1111000-0000-4000-8000-00000000000a', 'f1110000-0000-4000-8000-000000000001', 'Gold two sales same day', 'gold', 'JPY', 0, '2026-09-01', true, 'active'),
+  ('f1111000-0000-4000-8000-00000000000b', 'f1110000-0000-4000-8000-000000000001', 'Gold edit buy', 'gold', 'JPY', 0, '2026-09-01', true, 'active');
 
 -- Entries are inserted as the database owner, so the owner's RPCs and triggers are not involved in the fixture.
 INSERT INTO public.gold_entries (id, user_id, account_id, kind, occurred_on, grams, price_per_gram, total_paid, created_at)
@@ -36,6 +41,37 @@ VALUES
   ('f1112000-0000-4000-8000-000000000009', 'f1110000-0000-4000-8000-000000000001', 'f1111000-0000-4000-8000-000000000004', 'starting', '2026-09-01', 10, NULL, 100000, '2026-09-01 10:00+09'),
   ('f1112000-0000-4000-8000-00000000000a', 'f1110000-0000-4000-8000-000000000001', 'f1111000-0000-4000-8000-000000000004', 'buy', '2026-12-30', 5, NULL, NULL, '2026-12-30 10:00+09'),
   ('f1112000-0000-4000-8000-00000000000b', 'f1110000-0000-4000-8000-000000000002', 'f1111000-0000-4000-8000-000000000005', 'starting', '2026-09-01', 5, NULL, 10000, '2026-09-01 10:00+09');
+
+-- Rounding and order cases, one account each. The expected results are worked out in tests/gold-cost.test.mjs.
+-- Rounding: 1,000 yen for 3 g and 1 g sold removes round(333.33) = 333; 5 yen for 2 g and 1 g sold removes round(2.5) = 3.
+INSERT INTO public.gold_entries (id, user_id, account_id, kind, occurred_on, grams, price_per_gram, total_paid, created_at)
+VALUES
+  ('f1112000-0000-4000-8000-000000000020', 'f1110000-0000-4000-8000-000000000001', 'f1111000-0000-4000-8000-000000000007', 'starting', '2026-09-01', 3, NULL, 1000, '2026-09-01 10:00+09'),
+  ('f1112000-0000-4000-8000-000000000021', 'f1110000-0000-4000-8000-000000000001', 'f1111000-0000-4000-8000-000000000007', 'sell', '2026-10-01', 1, NULL, NULL, '2026-10-01 10:00+09'),
+  ('f1112000-0000-4000-8000-000000000022', 'f1110000-0000-4000-8000-000000000001', 'f1111000-0000-4000-8000-000000000008', 'starting', '2026-09-01', 2, NULL, 5, '2026-09-01 10:00+09'),
+  ('f1112000-0000-4000-8000-000000000023', 'f1110000-0000-4000-8000-000000000001', 'f1111000-0000-4000-8000-000000000008', 'sell', '2026-10-01', 1, NULL, NULL, '2026-10-01 10:00+09');
+
+-- Same day: the sale is inserted first and recorded first, so the order must come from the kind (starting, buy, sell).
+INSERT INTO public.gold_entries (id, user_id, account_id, kind, occurred_on, grams, price_per_gram, total_paid, created_at)
+VALUES
+  ('f1112000-0000-4000-8000-000000000024', 'f1110000-0000-4000-8000-000000000001', 'f1111000-0000-4000-8000-000000000009', 'sell', '2026-09-01', 10, NULL, NULL, '2026-09-01 09:00+09'),
+  ('f1112000-0000-4000-8000-000000000025', 'f1110000-0000-4000-8000-000000000001', 'f1111000-0000-4000-8000-000000000009', 'starting', '2026-09-01', 50, NULL, 550000, '2026-09-01 10:00+09'),
+  ('f1112000-0000-4000-8000-000000000026', 'f1110000-0000-4000-8000-000000000001', 'f1111000-0000-4000-8000-000000000009', 'buy', '2026-09-01', 20, NULL, 290000, '2026-09-01 10:30+09');
+
+-- Two sales on one day: 6 g for 100,000 yen, then 1 g and 4 g sold. Recorded 1 g first, the cost is 16,667; 4 g first, 16,666.
+-- The 4 g sale is inserted first, so the recording time (created_at) must decide the order.
+INSERT INTO public.gold_entries (id, user_id, account_id, kind, occurred_on, grams, price_per_gram, total_paid, created_at)
+VALUES
+  ('f1112000-0000-4000-8000-000000000027', 'f1110000-0000-4000-8000-000000000001', 'f1111000-0000-4000-8000-00000000000a', 'starting', '2026-09-01', 6, NULL, 100000, '2026-09-01 10:00+09'),
+  ('f1112000-0000-4000-8000-000000000028', 'f1110000-0000-4000-8000-000000000001', 'f1111000-0000-4000-8000-00000000000a', 'sell', '2026-10-01', 4, NULL, NULL, '2026-10-01 11:00+09'),
+  ('f1112000-0000-4000-8000-000000000029', 'f1110000-0000-4000-8000-000000000001', 'f1111000-0000-4000-8000-00000000000a', 'sell', '2026-10-01', 1, NULL, NULL, '2026-10-01 10:00+09');
+
+-- The sample, for editing: 50 g for 550,000, a buy of 20 g for 290,000 (edited below), and a sale of 10 g on Nov 30.
+INSERT INTO public.gold_entries (id, user_id, account_id, kind, occurred_on, grams, price_per_gram, total_paid, created_at)
+VALUES
+  ('f1112000-0000-4000-8000-00000000002a', 'f1110000-0000-4000-8000-000000000001', 'f1111000-0000-4000-8000-00000000000b', 'starting', '2026-09-01', 50, NULL, 550000, '2026-09-01 10:00+09'),
+  ('f1112000-0000-4000-8000-00000000002b', 'f1110000-0000-4000-8000-000000000001', 'f1111000-0000-4000-8000-00000000000b', 'buy', '2026-10-20', 20, NULL, 290000, '2026-10-20 10:00+09'),
+  ('f1112000-0000-4000-8000-00000000002c', 'f1110000-0000-4000-8000-000000000001', 'f1111000-0000-4000-8000-00000000000b', 'sell', '2026-11-30', 10, NULL, NULL, '2026-11-30 10:00+09');
 
 -- Grants: the public read is executable by authenticated only; the private helper is not reachable from anon or PUBLIC.
 SELECT extensions.ok(
@@ -83,6 +119,55 @@ SELECT extensions.ok(
   (SELECT unknown_entry_id IS NULL AND unknown_kind IS NULL AND unknown_on IS NULL
    FROM public.gold_account_costs('2026-12-22 12:00+09') WHERE account_id = 'f1111000-0000-4000-8000-000000000001'),
   'a known cost names no unknown entry'
+);
+
+-- The value read beside the cost: 60 g at the 14,850 price of Nov 12 is 891,000 (the cost is 720,000, so the gain is 171,000).
+SELECT extensions.is(
+  (SELECT balance::numeric FROM public.investment_account_values('2026-12-22 12:00+09') WHERE account_id = 'f1111000-0000-4000-8000-000000000001'),
+  891000::numeric,
+  'the sample value on the same as-of instant is 891,000 at 14,850 per gram for 60 g'
+);
+
+-- Rounding: a non-integer average rounds each sale to whole yen, halves away from zero (see tests/gold-cost.test.mjs).
+SELECT extensions.is(
+  (SELECT cost FROM public.gold_account_costs('2026-12-22 12:00+09') WHERE account_id = 'f1111000-0000-4000-8000-000000000007'),
+  '667',
+  'selling 1 g of 3 g held for 1,000 yen removes round(333.33) = 333 and leaves 667'
+);
+SELECT extensions.is(
+  (SELECT cost FROM public.gold_account_costs('2026-12-22 12:00+09') WHERE account_id = 'f1111000-0000-4000-8000-000000000008'),
+  '2',
+  'a tie: selling 1 g of 2 g held for 5 yen removes round(2.5) = 3, halves away from zero, and leaves 2'
+);
+
+-- Same day: starting, then buys, then sells, whatever the insertion and recording order. Reversing the kind order would give 730,000.
+SELECT extensions.is(
+  (SELECT cost FROM public.gold_account_costs('2026-12-22 12:00+09') WHERE account_id = 'f1111000-0000-4000-8000-000000000009'),
+  '720000',
+  'a starting holding, a buy and a sale on one day give 720,000 whatever order they were inserted in'
+);
+
+-- Two sales on one day: the one recorded first is processed first (created_at decides between them).
+SELECT extensions.is(
+  (SELECT cost FROM public.gold_account_costs('2026-12-22 12:00+09') WHERE account_id = 'f1111000-0000-4000-8000-00000000000a'),
+  '16667',
+  'two sales on one day: the 1 g sale recorded first leaves 16,667; the other order would leave 16,666'
+);
+
+-- An edit recomputes the cost: the buy goes from 290,000 to 300,000, so 850,000 less round(850,000 x 10 / 70) = 121,429 leaves 728,571.
+SELECT extensions.is(
+  (SELECT cost FROM public.gold_account_costs('2026-12-22 12:00+09') WHERE account_id = 'f1111000-0000-4000-8000-00000000000b'),
+  '720000',
+  'before the edit the sample account costs 720,000'
+);
+SELECT extensions.lives_ok(
+  $$SELECT public.update_gold_entry('f1112000-0000-4000-8000-00000000002b'::uuid, '2026-10-20'::date, '20', NULL, '300000')$$,
+  'the owner edits the buy to 300,000 total paid'
+);
+SELECT extensions.is(
+  (SELECT cost FROM public.gold_account_costs('2026-12-22 12:00+09') WHERE account_id = 'f1111000-0000-4000-8000-00000000000b'),
+  '728571',
+  'after the edit the cost recomputes to 728,571 with the non-integer average rounded at the sale'
 );
 
 -- Missing total paid: the cost is NULL and the earliest such entry is named.
