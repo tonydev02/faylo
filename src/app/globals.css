@@ -42,6 +42,8 @@
   --color-chip-sage-ink: #bed8ca;
   --color-chip-mint: #1b3429;
   --color-raised-hover: #282828;
+  /* Scrim behind the drawer and bottom sheet (#127). */
+  --color-scrim: rgb(16 17 16 / 62%);
   --color-white: #ffffff;
   --color-danger-line: #633f3f;
   --color-danger-surface: #251919;
@@ -380,26 +382,6 @@ button:disabled {
   font-size: 23px;
   font-weight: 600;
   letter-spacing: -0.045em;
-}
-
-.category-add-link {
-  display: inline-flex;
-  min-height: 44px;
-  align-items: center;
-  gap: 7px;
-  border: 1px solid #376449;
-  border-radius: 11px;
-  background: #173122;
-  padding: 0 12px;
-  color: #a7dec0;
-  font-size: 12px;
-  font-weight: 600;
-  transition: background-color 120ms ease, border-color 120ms ease;
-}
-
-.category-add-link:hover {
-  border-color: #4c805e;
-  background: #1d3c2a;
 }
 
 .category-list-controls {
@@ -1006,11 +988,6 @@ button:disabled {
 
   .category-list-heading-row h1 {
     font-size: 21px;
-  }
-
-  .category-add-link {
-    min-height: 44px;
-    padding: 0 10px;
   }
 
   .category-list-controls {
@@ -2634,28 +2611,6 @@ button:disabled {
   font-size: 12px;
 }
 
-.account-workspace-add {
-  display: inline-flex;
-  min-height: 42px;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  border-radius: 10px;
-  background: #80c7a2;
-  padding: 0 13px;
-  color: #0b0b0c;
-  font-size: 12px;
-  font-weight: 650;
-  text-decoration: none;
-  transition: background-color 150ms ease, transform 150ms ease;
-}
-
-.account-workspace-add:hover {
-  background: #a0d8b8;
-  transform: translateY(-1px);
-}
-
 .account-workspace-scroll {
   min-height: 0;
   flex: 1;
@@ -3228,11 +3183,6 @@ button:disabled {
 
   .account-workspace-list-header h1 {
     font-size: 20px;
-  }
-
-  .account-workspace-add {
-    min-height: 42px;
-    padding: 0 10px;
   }
 
   .account-workspace-scroll {
@@ -3860,3 +3810,212 @@ button:disabled {
   text-underline-offset: 4px;
 }
 
+/* Drawer and bottom sheet (#127, src/components/ui/drawer.tsx). A right drawer on desktop; a bottom sheet
+   on phones (max-width 700px, the mockups' breakpoint). The header stays put; only the body scrolls. */
+.app-drawer {
+  inset: 0 0 0 auto;
+  z-index: 40;
+  display: flex;
+  width: min(440px, 100vw);
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0;
+  flex-direction: column;
+  border: 0;
+  border-left: 1px solid var(--color-border);
+  border-radius: 0;
+  background: var(--color-surface);
+  padding: 0;
+  color: var(--color-ink);
+}
+
+.app-drawer:not([open]) {
+  display: none;
+}
+
+.app-drawer::backdrop {
+  background: var(--color-scrim);
+}
+
+.app-drawer[open] {
+  animation: app-drawer-in 180ms ease-out;
+}
+
+.app-drawer-head {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 24px 24px 16px;
+}
+
+.app-drawer-head h2 {
+  min-width: 0;
+  flex: 1;
+  color: var(--color-ink);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.app-drawer-head h2:focus {
+  outline: none;
+}
+
+.app-drawer-close {
+  display: grid;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-raised);
+  color: var(--color-ink);
+  font-size: 22px;
+  line-height: 1;
+}
+
+.app-drawer-close:hover {
+  background: var(--color-raised-hover);
+}
+
+.app-drawer-body {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 24px 24px;
+}
+
+@keyframes app-drawer-in {
+  from {
+    transform: translateX(100%);
+  }
+
+  to {
+    transform: none;
+  }
+}
+
+@keyframes app-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+
+  to {
+    transform: none;
+  }
+}
+
+@media (max-width: 700px) {
+  .app-drawer {
+    inset: auto 0 0 0;
+    width: 100%;
+    height: auto;
+    max-height: 85dvh;
+    border-top: 1px solid var(--color-border);
+    border-left: 0;
+    border-radius: 12px 12px 0 0;
+  }
+
+  .app-drawer-form {
+    max-height: 94dvh;
+  }
+
+  .app-drawer[open] {
+    animation-name: app-sheet-in;
+  }
+
+  .app-drawer-head {
+    padding: 16px 16px 12px;
+  }
+
+  .app-drawer-body {
+    padding: 0 16px calc(16px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-drawer[open] {
+    animation: none;
+  }
+}
+
+/* Disclosure (#127, src/components/ui/disclosure.tsx): a collapsed-by-default section with a 44px toggle. */
+.app-disclosure {
+  border-top: 1px solid var(--color-border);
+}
+
+.app-disclosure-toggle {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  padding: 0;
+  color: var(--color-muted);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+}
+
+.app-disclosure-toggle:hover {
+  color: var(--color-ink);
+}
+
+.app-disclosure-chevron {
+  flex: none;
+  transition: transform 160ms ease;
+}
+
+.app-disclosure-toggle[aria-expanded="true"] .app-disclosure-chevron {
+  transform: rotate(180deg);
+}
+
+.app-disclosure-panel {
+  padding: 0 0 10px;
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
+.app-disclosure-panel[hidden] {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-disclosure-chevron {
+    transition: none;
+  }
+}
+
+/* Page header Add (#127): a page's own add action is a forest outline. The shell's Add transaction stays filled forest. */
+.page-add-button {
+  display: inline-flex;
+  min-height: 44px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid var(--color-forest);
+  border-radius: 10px;
+  background: transparent;
+  padding: 0 14px;
+  color: var(--color-ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 120ms ease;
+}
+
+.page-add-button:hover {
+  background: var(--color-raised);
+}

@@ -424,7 +424,7 @@ function CategoriesList({
   return (
     <div className="category-list-pane">
       <header className="category-list-header">
-        <div className="category-list-heading-row"><div><p>Period workspace</p><h1>Categories</h1></div><Link aria-label="Add category" className="category-add-link" data-confirm-discard="true" href={categoriesHref(monthStart, null, true)} scroll={false}><Icon className="size-4" name="plus" /><span>Add category</span></Link></div>
+        <div className="category-list-heading-row"><div><p>Period workspace</p><h1>Categories</h1></div><Link aria-label="Add category" className="page-add-button" data-confirm-discard="true" href={categoriesHref(monthStart, null, true)} scroll={false}><Icon className="size-4 text-mint" name="plus" /><span>Add category</span></Link></div>
         <div className="category-list-controls">{period && currentPeriodKey && <CategoryPeriodPicker currentPeriodKey={currentPeriodKey} period={period} periods={periods} />}<Link className="category-payment-method-link" data-confirm-discard="true" href="/settings">Payment methods <Icon className="size-3.5" name="arrow" /></Link></div>
       </header>
       <section aria-label="Monthly expense and budget summary" className="category-summary-grid">
