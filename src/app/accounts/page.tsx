@@ -23,9 +23,15 @@ function scalar(query: SearchParams, key: string): string {
 
 export default async function AccountsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const owner = await requireOwner();
-  const [result, query, investmentStates, timezone] = await Promise.all([listAccounts(owner.id), searchParams, listInvestmentAccountStates(owner.id), getUserTimezone(owner.id)]);
-  // Gold summaries (#110 review item 4): grams held and entry count of each gold account, for the list rows.
-  const goldSummaries = await listGoldAccountSummaries(owner.id, dateInTimezone(new Date(), timezone));
+  // The gold summaries (#110 review item 4) run beside the main reads, once the owner's timezone is known: no extra round trip.
+  const timezonePromise = getUserTimezone(owner.id);
+  const [result, query, investmentStates, timezone, goldSummaries] = await Promise.all([
+    listAccounts(owner.id),
+    searchParams,
+    listInvestmentAccountStates(owner.id),
+    timezonePromise,
+    timezonePromise.then((tz) => listGoldAccountSummaries(owner.id, dateInTimezone(new Date(), tz))),
+  ]);
   const requestedId = scalar(query, "selected");
   const selectedId = requestedId && UUID_PATTERN.test(requestedId) ? requestedId : null;
   const creating = scalar(query, "create") === "account";

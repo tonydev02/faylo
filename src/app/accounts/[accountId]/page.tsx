@@ -24,9 +24,14 @@ export default async function AccountDetailPage({
   const owner = await requireOwner();
   const [{ accountId }, query] = await Promise.all([params, searchParams]);
   if (!UUID_PATTERN.test(accountId)) notFound();
-  const [result, investmentStates, timezone] = await Promise.all([listAccounts(owner.id), listInvestmentAccountStates(owner.id), getUserTimezone(owner.id)]);
-  // Gold summaries (#110 review item 4): grams held and entry count of every gold account, for the list rows.
-  const goldSummaries = await listGoldAccountSummaries(owner.id, dateInTimezone(new Date(), timezone));
+  // The gold summaries (#110 review item 4) run beside the main reads, once the owner's timezone is known: no extra round trip.
+  const timezonePromise = getUserTimezone(owner.id);
+  const [result, investmentStates, timezone, goldSummaries] = await Promise.all([
+    listAccounts(owner.id),
+    listInvestmentAccountStates(owner.id),
+    timezonePromise,
+    timezonePromise.then((tz) => listGoldAccountSummaries(owner.id, dateInTimezone(new Date(), tz))),
+  ]);
   const account = result.ok ? result.value.find((item) => item.id === accountId) ?? null : null;
   if (result.ok && !account) notFound();
   // Gold accounts show no movements: their inspector lists its entries instead (#110 review item 11).
