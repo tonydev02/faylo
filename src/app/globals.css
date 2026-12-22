@@ -997,10 +997,6 @@ button:disabled {
   list-style: none;
 }
 
-.cat-drawer-foot {
-  padding-top: 16px;
-}
-
 @media (min-width: 701px) {
   .cat-row {
     grid-template-columns: 36px minmax(0, 1.3fr) minmax(0, 0.9fr) minmax(0, 0.8fr) minmax(0, 1.5fr) 16px;

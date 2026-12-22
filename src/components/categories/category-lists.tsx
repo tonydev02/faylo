@@ -141,7 +141,7 @@ export function CategoryLists({ expense, income, archived, incomeTotal, expenseU
         <div className="cat-section-head">
           <h2 id="category-expense-heading">Expenses<span>{expense.length}</span></h2>
           <div aria-hidden="true" className="cat-table-head">
-            <span>Category</span><span>Spent</span><span>Budget</span><span>Usage</span>
+            <span /><span>Category</span><span>Spent</span><span>Budget</span><span>Usage</span><span />
           </div>
         </div>
         {expenseUnavailable && <p className="cat-section-note">Spending and budgets could not be loaded for this period.</p>}

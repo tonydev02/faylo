@@ -420,7 +420,6 @@ function CategoryDrawerBody({
           <CategoryRow category={category} key={`${category.id}:${monthStart}`} parentName={parentName} returnTo={categoriesHref(monthStart, category.id)} />
         </ul>
       </Disclosure>
-      <p className="cat-drawer-foot"><Link className="cat-link" data-confirm-discard="true" href={closeHref} scroll={false}>Back to categories</Link></p>
     </>
   );
 }
