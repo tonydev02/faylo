@@ -168,4 +168,5 @@ SELECT extensions.throws_ok(
   'a signed-out caller cannot read gold costs'
 );
 
+SELECT * FROM extensions.finish();
 ROLLBACK;
