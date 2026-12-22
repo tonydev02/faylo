@@ -102,7 +102,10 @@ export function GoldEntryForm({
             defaultValue={entry?.occurredOn ?? defaultDate}
             id={`${idPrefix}-date`}
             name="occurredOn"
-            onChange={isSell ? (event) => setSellDraft((draft) => ({ ...draft, occurredOn: event.currentTarget.value })) : undefined}
+            onChange={isSell ? (event) => {
+              const occurredOn = event.currentTarget.value;
+              setSellDraft((draft) => ({ ...draft, occurredOn }));
+            } : undefined}
             required
             type="date"
           />
@@ -120,7 +123,10 @@ export function GoldEntryForm({
               id={`${idPrefix}-grams`}
               inputMode="decimal"
               name="grams"
-              onChange={isSell ? (event) => setSellDraft((draft) => ({ ...draft, grams: event.currentTarget.value })) : undefined}
+              onChange={isSell ? (event) => {
+                const grams = event.currentTarget.value;
+                setSellDraft((draft) => ({ ...draft, grams }));
+              } : undefined}
               required
               type="text"
             />
