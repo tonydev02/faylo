@@ -603,7 +603,7 @@ function GoldInspectorBody({ account, archived, entries, gainState, openGoldEntr
                   currencyCode={account.currencyCode}
                   entries={entries}
                   entry={entry}
-                  key={`${entry.id}:${entry.updatedAt}`}
+                  key={`${entry.id}:${entry.updatedAt}:${entry.id === openGoldEntryId ? "open" : "closed"}`}
                   noPrice={entry.id === unknownEntry?.id}
                   startEditing={!archived && entry.id === openGoldEntryId}
                 />
