@@ -1,18 +1,48 @@
 "use client";
 
-import { useEffect, useId, useRef, type MouseEvent, type ReactNode, type SyntheticEvent } from "react";
+import { useEffect, useId, useRef, type MouseEvent, type PointerEvent, type ReactNode, type SyntheticEvent } from "react";
+import { pickFocusReturnTarget } from "@/lib/ui/focus-return";
+import { createScrollLock, type ScrollLock } from "@/lib/ui/scroll-lock";
 import { isPointOutsideRect, nextTrappedFocusIndex } from "@/lib/ui/focus-trap";
 
 // One shared drawer (#127): a right drawer on desktop and a bottom sheet on phones (see .app-drawer in globals.css).
 // Built on the native modal <dialog>. The component adds what the browser does not give us: a Tab trap, focus
-// return to the opener, scroll lock, and a scrim click that closes. The parent owns `open` and closes it in onClose.
-// Children mount only while open, so a form starts empty each time the drawer opens.
-const FOCUSABLE = "a[href], button, input:not([type='hidden']), select, textarea, summary, [tabindex]";
+// return to the opener, a shared scroll lock, and scrim clicks. The parent owns `open`; Escape and any native close
+// call onClose so the parent resyncs. Children mount only while open, so a form starts empty each time.
+const FOCUSABLE = "a[href], button, input:not([type='hidden']), select, textarea, summary, [contenteditable='true'], [tabindex]";
 
 function focusableWithin(container: HTMLElement): HTMLElement[] {
   return [...container.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((element) => (
-    element.tabIndex >= 0 && !element.matches(":disabled") && element.getClientRects().length > 0
+    (element.tabIndex >= 0 || element.isContentEditable)
+    && !element.matches(":disabled")
+    && getComputedStyle(element).visibility !== "hidden"
+    && element.getClientRects().length > 0
   ));
+}
+
+// Shared by every drawer on the page, so stacked or sibling drawers release the page scroll only once.
+let documentScrollLock: ScrollLock | null = null;
+
+function lockDocumentScroll() {
+  documentScrollLock ??= createScrollLock(document.documentElement);
+  documentScrollLock.lock();
+}
+
+function unlockDocumentScroll() {
+  documentScrollLock?.unlock();
+}
+
+// Safari does not focus a button on click, so the last pressed control is remembered for focus return.
+let lastPressedControl: HTMLElement | null = null;
+let pressTrackerInstalled = false;
+
+function trackPressedControls() {
+  if (pressTrackerInstalled) return;
+  pressTrackerInstalled = true;
+  document.addEventListener("pointerdown", (event) => {
+    const target = event.target;
+    lastPressedControl = target instanceof Element ? target.closest<HTMLElement>(FOCUSABLE) : null;
+  }, true);
 }
 
 export function Drawer({
@@ -31,6 +61,8 @@ export function Drawer({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const onCloseRef = useRef(onClose);
+  const openRef = useRef(false);
+  const pressedOnBackdropRef = useRef(false);
   const titleId = useId();
 
   useEffect(() => {
@@ -38,15 +70,18 @@ export function Drawer({
   });
 
   useEffect(() => {
+    trackPressedControls();
+  }, []);
+
+  useEffect(() => {
     const dialog = dialogRef.current;
     if (!open || !dialog) return;
-    // A const copy keeps the narrowing inside the function declaration below.
     const activeDialog: HTMLDialogElement = dialog;
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    if (!dialog.open) dialog.showModal();
+    const opener = pickFocusReturnTarget<Element>(document.activeElement, document.body, lastPressedControl);
+    openRef.current = true;
+    if (!activeDialog.open) activeDialog.showModal();
     headingRef.current?.focus({ preventScroll: true });
-    const previousOverflow = document.documentElement.style.overflow;
-    document.documentElement.style.overflow = "hidden";
+    lockDocumentScroll();
 
     function trapTab(event: KeyboardEvent) {
       if (event.key !== "Tab") return;
@@ -60,10 +95,12 @@ export function Drawer({
 
     document.addEventListener("keydown", trapTab, true);
     return () => {
+      openRef.current = false;
       document.removeEventListener("keydown", trapTab, true);
-      document.documentElement.style.overflow = previousOverflow;
+      unlockDocumentScroll();
       if (activeDialog.open) activeDialog.close();
-      opener?.focus({ preventScroll: true });
+      // The opener may have left the page while the drawer was open; then focus is simply not moved.
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
     };
   }, [open]);
 
@@ -73,11 +110,28 @@ export function Drawer({
     onCloseRef.current();
   }
 
+  function handleNativeClose(event: SyntheticEvent<HTMLDialogElement>) {
+    // The dialog closed while the parent still has it open (a second Escape the browser does not cancel).
+    // Telling the parent resyncs its state, which then runs the cleanup that releases the lock and the trap.
+    if (openRef.current && !event.currentTarget.open) onCloseRef.current();
+  }
+
+  // A click counts as a scrim click only when it lands on the dialog element itself, outside its box. Keyboard
+  // clicks report 0,0 on a child, so they never match.
+  function isBackdropPoint(event: MouseEvent<HTMLDialogElement> | PointerEvent<HTMLDialogElement>) {
+    return event.target === event.currentTarget
+      && isPointOutsideRect(event.currentTarget.getBoundingClientRect(), event.clientX, event.clientY);
+  }
+
+  function handlePointerDown(event: PointerEvent<HTMLDialogElement>) {
+    pressedOnBackdropRef.current = isBackdropPoint(event);
+  }
+
   function handleClick(event: MouseEvent<HTMLDialogElement>) {
-    // A click on the dialog element itself (not a child) that lands outside its box is a scrim click.
-    // Keyboard-activated clicks report 0,0 and target a child, so the target check keeps them from closing.
-    if (event.target !== event.currentTarget) return;
-    if (isPointOutsideRect(event.currentTarget.getBoundingClientRect(), event.clientX, event.clientY)) onCloseRef.current();
+    const pressedOnBackdrop = pressedOnBackdropRef.current;
+    pressedOnBackdropRef.current = false;
+    // The press and the release must both be on the scrim. A drag that starts in a field and ends outside keeps it open.
+    if (pressedOnBackdrop && isBackdropPoint(event)) onCloseRef.current();
   }
 
   return (
@@ -87,6 +141,8 @@ export function Drawer({
       className={size === "form" ? "app-drawer app-drawer-form" : "app-drawer"}
       onCancel={handleCancel}
       onClick={handleClick}
+      onClose={handleNativeClose}
+      onPointerDown={handlePointerDown}
       ref={dialogRef}
       role="dialog"
     >
