@@ -60,8 +60,8 @@ function defineFoundationSuite(name, viewport) {
       await page.keyboard.press("Escape");
       await expect(dialog).toBeHidden();
       await expect(opener).toBeFocused();
-      const restoredOverflow = await page.evaluate(() => getComputedStyle(document.documentElement).overflow);
-      assert.notEqual(restoredOverflow, "hidden", "scroll is released when the drawer closes");
+      // The parent resyncs one task after the dialog hides, so the lock is read with a poll.
+      await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).overflow)).not.toBe("hidden");
     });
 
     test("opens from the keyboard: Enter on the opener, Escape closes it, and focus returns to the opener", async ({ page }) => {
@@ -122,8 +122,7 @@ function defineFoundationSuite(name, viewport) {
       await dialog.evaluate((element) => element.close());
       await expect(dialog).toBeHidden();
       await expect(opener).toBeFocused();
-      const overflow = await page.evaluate(() => getComputedStyle(document.documentElement).overflow);
-      assert.notEqual(overflow, "hidden", "the scroll lock is released after a native close");
+      await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).overflow), { message: "the scroll lock is released after a native close" }).not.toBe("hidden");
     });
 
     test("the drawer is a right drawer on desktop and a bottom sheet on phone", async ({ page }) => {
