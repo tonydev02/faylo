@@ -143,6 +143,7 @@ for (const viewport of VIEWPORTS) {
       // Cancel closes the form, and the same link opens it again.
       await editForm.getByRole("button", { name: "Cancel", exact: true }).click();
       await expect(page.locator("li.investment-history-edit")).toHaveCount(0);
+      await expect(page).not.toHaveURL(/entry=/);
       await page.getByLabel("Current gold value").getByRole("link", { name: "Add buy price to see gain" }).click();
       await expect(page.locator("li.investment-history-edit")).toHaveCount(1);
       await editForm.getByLabel("Total paid (¥), optional").fill("290,000");
