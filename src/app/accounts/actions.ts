@@ -368,6 +368,8 @@ export async function saveGoldEntryAction(_previousState: GoldEntryFormState, fo
     pricePerGram: validation.value.pricePerGram,
     totalPaid: validation.value.totalPaid,
     updatedAt: "",
+    // Only the oversell and starting checks read this candidate; the cost order is the database's (#111).
+    createdAt: existing?.createdAt ?? new Date().toISOString(),
   });
   const startingProblem = startingHoldingProblem(candidate);
   if (startingProblem !== null) return { errors: { occurredOn: startingSaveMessage(startingProblem, validation.value.kind, candidate) } };

@@ -39,10 +39,12 @@ export default async function AccountDetailPage({
   const valuations = account?.accountKind === "investment" ? await listInvestmentValuations(owner.id, account.id) : null;
   // Gold entries (#110) of the selected gold account only.
   const goldEntries = account?.accountKind === "gold" ? await listGoldEntries(owner.id, account.id) : null;
-  // The inspector's gain (#109) covers this investment account only.
+  // The inspector's gain (#109, #111) covers this investment or gold account.
   const selectedState = investmentStates.ok ? investmentStates.value.find((state) => state.accountId === accountId) ?? null : null;
-  const selectedGains = selectedState?.accountKind === "investment" ? await readInspectorGain(owner.id, selectedState, timezone) : null;
-  const investmentGain = selectedState === null || selectedState.accountKind !== "investment" ? null : selectedGains?.get(accountId) ?? "unavailable";
+  const selectedGains = selectedState === null ? null : await readInspectorGain(owner.id, selectedState, timezone);
+  const investmentGain = selectedState === null ? null : selectedGains?.get(accountId) ?? "unavailable";
+  const requestedEntry = query.entry;
+  const openGoldEntryId = typeof requestedEntry === "string" && UUID_PATTERN.test(requestedEntry) ? requestedEntry : null;
   const notice = query.created === "1" ? "created" : query.saved === "1" ? "saved" : null;
 
   return <AccountsWorkspace
@@ -55,6 +57,7 @@ export default async function AccountDetailPage({
     investmentGain={investmentGain}
     investing={query.invested === "1"}
     goldEntries={goldEntries?.ok ? goldEntries.value : null}
+    openGoldEntryId={openGoldEntryId}
     goldSummaries={goldSummaries.ok ? goldSummaries.value : null}
     investments={investmentStates.ok ? investmentStates.value : null}
     notice={notice}

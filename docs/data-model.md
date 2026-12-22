@@ -1,6 +1,6 @@
 # Faylo — Initial Data Model v0.2
 
-**Status:** Conceptual PostgreSQL schema for design review, with current database semantics noted where implemented. This model includes opening balances, payment-method-only credit cards, manual investment valuations, and reference FX overrides. R1.2 (#61) is implemented: the rules below describe its shipped behaviour, and `docs/database.md` describes the implemented database state. The #11 additions are built: investment valuations with invested-so-far (#107 to #109), gold accounts and gold entries (#110), and the Estimated net worth total. Gold gain (#111) is still planned.
+**Status:** Conceptual PostgreSQL schema for design review, with current database semantics noted where implemented. This model includes opening balances, payment-method-only credit cards, manual investment valuations, and reference FX overrides. R1.2 (#61) is implemented: the rules below describe its shipped behaviour, and `docs/database.md` describes the implemented database state. The #11 additions are built: investment valuations with invested-so-far (#107 to #109), gold accounts and gold entries (#110), gold cost and gain with average cost (#111), and the Estimated net worth total.
 
 ## 1. Modeling approach
 
@@ -155,7 +155,7 @@ An investment valuation is an **absolute total**; it is not income, expense, or 
 
 ### Investment valuations and gold
 
-Investment valuations are built (#107) and counted in the Estimated net worth total and line (#108). Investment gain and loss are built (#109). Gold value, entries, staleness and oversell are built (#110); gold gain and cost are planned (#111). Values are owner-entered only; there are no live prices.
+Investment valuations are built (#107) and counted in the Estimated net worth total and line (#108). Investment gain and loss are built (#109). Gold value, entries, staleness and oversell are built (#110); gold cost and gain with average cost are built (#111). Values are owner-entered only; there are no live prices.
 
 **Investment accounts** (built, #107, #108, #109). Each investment account keeps a valuation history (`investment_valuations`, above). Optional invested-so-far (`invested_so_far`, `invested_so_far_on`) sets the cost base.
 
@@ -176,10 +176,15 @@ Gold entries are not account entries. A buy or sell moves no money; a buy's bank
 
 - Grams held = starting + buys − sells, up to the date.
 - Value = grams held × latest price per gram on or before the as-of date. With no price yet there is no value; `opening_balance` never provides a value for either kind of account.
-- Cost = total paid on starting holding and buys. Each sell removes grams sold × average cost per gram at that point (average = cost ÷ grams held before the sale). A starting holding or buy on or before the as-of date with no total paid makes cost unknown.
-- Example (#111 sample): 50 g for ¥550,000 and 20 g for ¥290,000 is 70 g costing ¥840,000, an average of ¥12,000 per g. Selling 10 g removes ¥120,000, leaving ¥720,000.
+- Cost (#111, built): the total paid on the starting holding and the buys, less, for each sale, the cost removed at that point. Entries are processed in date order. On one date the order is the starting holding, then buys, then sales; sales on one date keep the order they were recorded in. Price updates never change the cost.
+- Cost removed by a sale = round(cost before the sale × grams sold ÷ grams held before the sale), to whole yen, with halves rounded away from zero. Grams are held in whole milligrams and the arithmetic is exact integer math (SQL `numeric` with `div`, TypeScript `bigint`), never floating point. The remaining cost after each sale is therefore a whole-yen integer. The average per gram (cost ÷ grams held) is rounded the same way for display only and is never used in the math.
+- As-of cut: entries dated on or before the owner's local day of the as-of instant count (the same local day as the gold value, from the owner's timezone, default Asia/Tokyo). An entry dated after that day is ignored.
+- Unknown cost: a starting holding or buy on or before the as-of day with no total paid makes the cost unknown. The earliest such entry is named: the inspector's gain shows "Add buy price to see gain", linking to that entry's edit form, that entry is marked "No price" in the Entries list, and the Sell form says "Cost unknown until the Oct 20 buy has a price" (or "the starting holding"). The Investments group gain is hidden while any valued gold account's cost is unknown.
+- The Sell form's read-only line, "Cost −¥120,000 at ¥12,000 per g avg", applies the same rule to the grams entered, using only the entries on or before the sale's date; nothing is shown for empty or invalid grams or for more grams than are held that day.
+- The cost is computed in SQL (`gold_account_costs`, from `private.gold_cost_base`, migration `20261223000500_gold_cost.sql`) and in the pure TypeScript rule `src/lib/gold/cost.ts`. Both implement this rule; the shared sample in `tests/gold-cost.test.mjs` and the pgTAP sample in `supabase/tests/gold_cost_test.sql` hold them together.
+- Example (#111 sample): 50 g for ¥550,000 and 20 g for ¥290,000 is 70 g costing ¥840,000, an average of ¥12,000 per g. Selling 10 g removes ¥120,000, leaving ¥720,000. At ¥14,850 per g the 60 g held are worth ¥891,000: gain +¥171,000 · +23.75%.
 
-**Gain (both kinds).** Gain = value − cost; % = gain ÷ cost, formatted by the shared truncating formatter. Gain is shown only when cost is known.
+**Gain (both kinds).** Gain = value − cost; % = gain ÷ cost, formatted by the shared truncating formatter. Gain is shown only when cost is known and positive. A gold account with no price has no value, so it shows no gain.
 
 **No value yet, staleness and edits.**
 

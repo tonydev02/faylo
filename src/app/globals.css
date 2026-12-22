@@ -3847,3 +3847,16 @@ button:disabled {
   text-decoration: underline;
   text-underline-offset: 4px;
 }
+
+/* Gold cost and gain (#111): an unknown cost reads in clay and the add-price link is muted. The entry that needs a price
+   carries the shared stale chip (investment-stale-chip), not a clay one. */
+.investment-fact-clay {
+  color: var(--color-clay);
+}
+
+.gold-add-price-link {
+  color: var(--color-muted);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+

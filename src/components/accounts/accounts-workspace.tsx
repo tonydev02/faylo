@@ -6,7 +6,7 @@ import { InvestedSoFarForm, InvestmentValueForm, ValuationHistoryRow } from "@/c
 import { GoldAddEntry, GoldEntryForm, GoldEntryRow } from "@/components/accounts/gold-entry-forms";
 import type { GoldEntryRecord } from "@/lib/gold/repository";
 import { gramsHeldOn, latestPriceUpdate, milligramsToGrams } from "@/lib/gold/ledger";
-import { goldGramsLabel, goldInspectorSections, goldRowDisplay, type GoldAccountSummary } from "@/lib/gold/summary";
+import { GOLD_ADD_PRICE_LABEL, goldAddPriceHref, goldGramsLabel, goldInspectorSections, goldRowDisplay, type GoldAccountSummary } from "@/lib/gold/summary";
 import { MasterDetailFrame } from "@/components/master-detail-frame";
 import type { AccountMovement, AccountMovementResult } from "@/lib/accounts/movement-history";
 import type { TrackedAccount } from "@/lib/accounts/repository";
@@ -32,12 +32,15 @@ type Props = {
   // Investment values (#107). null when the value read failed; the valuation history is loaded for the selected account only.
   investments: InvestmentAccountState[] | null;
   valuations: InvestmentValuation[] | null;
-  // Investment gain (#109) for the selected account: its cost and gain, or "unavailable" when the cost could not be read.
+  // Investment or gold gain (#109, #111) for the selected account: its cost and gain, or "unavailable" when the cost could not
+  // be read.
   investmentGain: AccountGain | "unavailable" | null;
   // True when the owner is setting invested so far from the inspector (?invested=1).
   investing: boolean;
   // Gold entries (#110) of the selected gold account, newest first; null when they could not be read.
   goldEntries: GoldEntryRecord[] | null;
+  // The gold entry whose edit form the add-price link opens (#111); null when the link is not in use.
+  openGoldEntryId: string | null;
   // Gold summaries (#110 review item 4): grams held and entry count of every gold account; null when the read failed.
   goldSummaries: GoldAccountSummary[] | null;
 };
@@ -334,9 +337,10 @@ function InvestmentHistory({ account, valuations, movements, archived }: {
   );
 }
 
-// The Gain row of the inspector's facts (#109): the gain, or the reason there is none. An account with no invested so far
-// links to add it, unless it is archived (archived accounts are read-only), where the row reads "Not yet known".
-function InspectorGainRow({ archived, gain, investedHref }: { archived: boolean; gain: AccountGain; investedHref: string }) {
+// The Gain row of the inspector's facts (#109, #111): the gain, or the reason there is none. A cost that is not known links
+// to add it (invested so far for an investment, the entry without a total paid for gold), unless the account is archived
+// (archived accounts are read-only), where the row reads "Not yet known".
+function InspectorGainRow({ archived, gain, addHref, addLabel }: { archived: boolean; gain: AccountGain; addHref: string | null; addLabel: string }) {
   if (gain.gain !== null) {
     return <div><dt className="gain-label">Gain</dt><dd><InspectorGainValue gain={gain.gain} /></dd></div>;
   }
@@ -347,9 +351,9 @@ function InspectorGainRow({ archived, gain, investedHref }: { archived: boolean;
     return (
       <div>
         <dt className="gain-label">Gain</dt>
-        <dd>{archived
+        <dd>{archived || addHref === null
           ? <span className="investment-fact-muted">Not yet known</span>
-          : <Link className="investment-fact-link" href={investedHref} scroll={false}>Add invested so far to see gain</Link>}</dd>
+          : <Link className="investment-fact-link" href={addHref} scroll={false}>{addLabel}</Link>}</dd>
       </div>
     );
   }
@@ -405,7 +409,7 @@ function InvestmentInspectorView({ props, account }: { props: Props; account: Tr
                       ? <dd className="investment-fact-muted">Not yet known</dd>
                       : <dd>{formatMoney(gainState.cost, account.currencyCode)}</dd>}
                 </div>
-                {gainState !== "unavailable" && <InspectorGainRow archived={archived} gain={gainState} investedHref={investedHref} />}
+                {gainState !== "unavailable" && <InspectorGainRow addHref={investedHref} addLabel="Add invested so far to see gain" archived={archived} gain={gainState} />}
               </dl>
             )}
           </section>
@@ -470,7 +474,7 @@ function InvestmentInspectorView({ props, account }: { props: Props; account: Tr
 }
 
 // Gold (#110): the value is grams held times the latest price on or before today, with the holding and the entries below.
-// Gains and cost are not shown yet (#111).
+// The cost and gain (#111) sit in the value block; a cost that is not known links to the entry that needs a total paid.
 function GoldInspectorView({ props, account }: { props: Props; account: TrackedAccount }) {
   const closeHref = accountsHref();
   const state = props.investments?.find((candidate) => candidate.accountId === account.id);
@@ -491,7 +495,7 @@ function GoldInspectorView({ props, account }: { props: Props; account: TrackedA
       {!state || entries === null ? (
         <p className="account-movements-alert" role="alert">Gold values could not be loaded. Try again after the account service is available.</p>
       ) : (
-        <GoldInspectorBody account={account} archived={archived} entries={entries} state={state} />
+        <GoldInspectorBody account={account} archived={archived} entries={entries} gainState={props.investmentGain} openGoldEntryId={props.openGoldEntryId} state={state} />
       )}
       <section aria-label="Account actions" className="account-inspector-actions">
         <h3>Record a movement</h3>
@@ -512,10 +516,12 @@ function GoldInspectorView({ props, account }: { props: Props; account: TrackedA
   );
 }
 
-function GoldInspectorBody({ account, archived, entries, state }: {
+function GoldInspectorBody({ account, archived, entries, gainState, openGoldEntryId, state }: {
   account: TrackedAccount;
   archived: boolean;
   entries: GoldEntryRecord[];
+  gainState: AccountGain | "unavailable" | null;
+  openGoldEntryId: string | null;
   state: InvestmentAccountState;
 }) {
   const localToday = state.localToday;
@@ -523,6 +529,8 @@ function GoldInspectorBody({ account, archived, entries, state }: {
   const latest = latestPriceUpdate(entries);
   const hasStarting = entries.some((entry) => entry.kind === "starting");
   const hasValue = state.hasValue && state.balance !== null && state.valuedOn !== null;
+  // The earliest entry without a total paid, when the cost is unknown (#111). Its row gets the "No price" marker.
+  const unknownEntry = gainState !== null && gainState !== "unavailable" ? gainState.unknownEntry : null;
   // Until a starting holding exists only the Starting holding form shows (#110 review S1, design-system gold inspector).
   const sections = goldInspectorSections({ hasStarting, archived });
 
@@ -548,6 +556,24 @@ function GoldInspectorBody({ account, archived, entries, state }: {
             <dt>Latest price per gram</dt>
             <dd>{latest ? <>{formatMoney(latest.pricePerGram ?? "0", account.currencyCode)} · {formatOpeningDate(latest.occurredOn)}</> : "No price yet"}</dd>
           </div>
+          {hasValue && gainState !== null && (gainState === "unavailable" ? (
+            <div><dt>Cost</dt><dd className="investment-fact-muted">Unavailable</dd></div>
+          ) : (
+            <>
+              <div>
+                <dt>Cost</dt>
+                {gainState.cost === null
+                  ? <dd className="investment-fact-clay">Incomplete</dd>
+                  : <dd>{formatMoney(gainState.cost, account.currencyCode)}</dd>}
+              </div>
+              <InspectorGainRow
+                addHref={unknownEntry ? goldAddPriceHref(account.id, unknownEntry.id) : null}
+                addLabel={GOLD_ADD_PRICE_LABEL}
+                archived={archived}
+                gain={gainState}
+              />
+            </>
+          ))}
         </dl>
         <p className="account-field-help">Transfers into or out of this account move money but do not change its value.</p>
       </section>}
@@ -560,7 +586,7 @@ function GoldInspectorBody({ account, archived, entries, state }: {
       {sections.addEntry && (
         <section aria-labelledby="gold-add-title" className="account-inspector-section">
           <h3 id="gold-add-title">Add entry</h3>
-          <GoldAddEntry accountId={account.id} defaultDate={localToday} />
+          <GoldAddEntry accountId={account.id} defaultDate={localToday} entries={entries} />
         </section>
       )}
       {sections.entriesList && (
@@ -570,7 +596,18 @@ function GoldInspectorBody({ account, archived, entries, state }: {
             <p className="account-movements-empty">No entries yet. Grams and price updates appear here, newest first.</p>
           ) : (
             <ol className="account-movement-list">
-              {entries.map((entry) => <GoldEntryRow accountId={account.id} archived={archived} currencyCode={account.currencyCode} entry={entry} key={`${entry.id}:${entry.updatedAt}`} />)}
+              {entries.map((entry) => (
+                <GoldEntryRow
+                  accountId={account.id}
+                  archived={archived}
+                  currencyCode={account.currencyCode}
+                  entries={entries}
+                  entry={entry}
+                  key={`${entry.id}:${entry.updatedAt}:${entry.id === openGoldEntryId ? "open" : "closed"}`}
+                  noPrice={entry.id === unknownEntry?.id}
+                  startEditing={!archived && entry.id === openGoldEntryId}
+                />
+              ))}
             </ol>
           )}
         </section>

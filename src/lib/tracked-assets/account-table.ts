@@ -17,7 +17,7 @@ export type AccountTableRow = {
   status: TrackedAssetAccountStatus;
   valuedOn: string | null;
   stale: boolean;
-  // Gold rows are in the Investments group but have no gain yet (#111): a valued gold row hides the group gain until then.
+  // Gold rows are in the Investments group (#110). Their gain (#111) joins the group gain once the cost is known.
   isGold: boolean;
   // Gold rows: the grams held, shown in the holdings cell (#110 review item 5).
   grams: string | null;

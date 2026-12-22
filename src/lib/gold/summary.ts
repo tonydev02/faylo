@@ -1,6 +1,7 @@
 import { formatOpeningDate } from "../accounts/presentation.ts";
 import { formatMoney } from "../accounts/money.ts";
 import { formatGrams, type GoldEntry, type GoldEntryKind, type StartingHoldingProblem } from "./ledger.ts";
+import type { GoldSellPreview, GoldUnknownEntry } from "./cost.ts";
 
 // Pure gold account summary rules (#110 review items 4 to 6). The summary is one owner-scoped row per gold account, read by
 // gold_account_summaries: the grams held on a day and the number of entries. It is read only for these two facts, never
@@ -81,4 +82,30 @@ export function startingSaveMessage(problem: StartingHoldingProblem, savedKind: 
     if (firstEntry !== null) return `The starting holding must be on or before the first entry (${formatOpeningDate(firstEntry)}).`;
   }
   return `Entries can't be dated before the starting holding (${formatOpeningDate(problem.startingOn)}).`;
+}
+
+// The gold gain's add-price link (#111): the Accounts page with the account selected and the entry's edit form open.
+export const GOLD_ADD_PRICE_LABEL = "Add buy price to see gain";
+
+export function goldAddPriceHref(accountId: string, entryId: string): string {
+  return `/accounts?${new URLSearchParams({ selected: accountId, entry: entryId }).toString()}`;
+}
+
+// "Oct 20": the short date of the cost copy, as the mockup writes it.
+function formatShortDate(value: string): string {
+  return new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${value}T00:00:00Z`));
+}
+
+// Names the entry that makes the cost unknown: "the starting holding", or "the Oct 20 buy" (#111).
+export function goldUnknownCostText(entry: GoldUnknownEntry): string {
+  const subject = entry.kind === "starting" ? "the starting holding" : `the ${formatShortDate(entry.occurredOn)} buy`;
+  return `Cost unknown until ${subject} has a price`;
+}
+
+// The read-only line of the Sell form (#111): the cost a sale removes and the average per gram before it, the unknown copy,
+// or null when there is nothing to show (empty or invalid grams, or more grams than are held that day).
+export function goldSellPreviewText(preview: GoldSellPreview): string | null {
+  if (preview.kind === "none") return null;
+  if (preview.kind === "unknown") return goldUnknownCostText(preview.entry);
+  return `Cost \u2212${formatMoney(preview.reduction.toString(), "JPY")} at ${formatMoney(preview.averagePerGram.toString(), "JPY")} per g avg`;
 }

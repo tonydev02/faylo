@@ -17,7 +17,7 @@ export type InvestmentAccountState = InvestmentValueState & {
   investedSoFarOn: string | null;
   valuationId: string | null;
   localToday: string;
-  // Gold accounts share the value read (#110); the kind tells them apart (gold has no cost or gain yet).
+  // Gold accounts share the value read (#110); the kind tells them apart. Gold has its own cost read (#111).
   accountKind: "investment" | "gold";
   // The as-of instant of the value read. The cost read takes the same instant, so a gain and its value share one moment.
   asOf: string;
