@@ -5,6 +5,7 @@ import { currencyFractionDigits } from "@/lib/accounts/money";
 import { createSupabaseServerClient } from "@/lib/auth/server";
 import { parseReportingFxHistory, parseReportingFxSnapshot, type ReportingFxSnapshot } from "./fx-types";
 import { resolveTransactionReportingFx } from "./fx-service";
+import { isCategoryIconKey, type CategoryIconKey } from "../categories/icons.ts";
 import type {
   AccountTransferInput,
   BalanceAdjustmentInput,
@@ -47,6 +48,8 @@ export type TransactionCategory = {
   name: string;
   parentId: string | null;
   archivedAt: string | null;
+  // The saved icon, or null when none is saved and the icon comes from the name (#129).
+  icon: CategoryIconKey | null;
 };
 
 export type TransactionPaymentMethod = {
@@ -259,14 +262,15 @@ function mapTransaction(row: RawTransaction): TransactionRecord {
 }
 
 
-function isRawCategory(value: unknown): value is { id: string; kind: TransactionKind; name: string; parent_id: string | null; archived_at: string | null } {
+function isRawCategory(value: unknown): value is { id: string; kind: TransactionKind; name: string; parent_id: string | null; archived_at: string | null; icon: string | null } {
   if (typeof value !== "object" || value === null) return false;
   const row = value as Record<string, unknown>;
   return typeof row.id === "string" && UUID_PATTERN.test(row.id)
     && typeof row.kind === "string" && Object.hasOwn(TRANSACTION_KINDS, row.kind)
     && typeof row.name === "string"
     && (row.parent_id === null || (typeof row.parent_id === "string" && UUID_PATTERN.test(row.parent_id)))
-    && (row.archived_at === null || typeof row.archived_at === "string");
+    && (row.archived_at === null || typeof row.archived_at === "string")
+    && (row.icon === null || typeof row.icon === "string");
 }
 
 function isRawPaymentMethod(value: unknown): value is { id: string; name: string; method_kind: PaymentMethodKind; linked_account_id: string | null; archived_at: string | null } {
@@ -285,7 +289,7 @@ export async function listTransactionSetup(ownerId: string): Promise<ServiceResu
     const [accountsResult, supabase] = await Promise.all([listAccounts(ownerId), createSupabaseServerClient()]);
     if (!accountsResult.ok) return { ok: false, kind: "unavailable" };
     const [categoriesResult, methodsResult] = await Promise.all([
-      supabase.from("categories").select("id,kind,name,parent_id,archived_at").eq("user_id", ownerId).order("kind").order("name"),
+      supabase.from("categories").select("id,kind,name,parent_id,archived_at,icon").eq("user_id", ownerId).order("kind").order("name"),
       supabase.from("payment_methods").select("id,name,method_kind,linked_account_id,archived_at").eq("user_id", ownerId).order("name"),
     ]);
     if (categoriesResult.error || !Array.isArray(categoriesResult.data) || !categoriesResult.data.every(isRawCategory)) {
@@ -298,7 +302,7 @@ export async function listTransactionSetup(ownerId: string): Promise<ServiceResu
       ok: true,
       value: {
         accounts: accountsResult.value,
-        categories: categoriesResult.data.map((row) => ({ id: row.id, kind: row.kind, name: row.name, parentId: row.parent_id, archivedAt: row.archived_at })),
+        categories: categoriesResult.data.map((row) => ({ id: row.id, kind: row.kind, name: row.name, parentId: row.parent_id, archivedAt: row.archived_at, icon: isCategoryIconKey(row.icon) ? row.icon : null })),
         paymentMethods: methodsResult.data.map((row) => ({ id: row.id, name: row.name, methodKind: row.method_kind, linkedAccountId: row.linked_account_id, archivedAt: row.archived_at })),
       },
     };
@@ -575,7 +579,7 @@ export async function voidTransaction(ownerId: string, transactionId: string, re
   }
 }
 
-export async function createCategory(ownerId: string, input: { kind: TransactionKind; name: string; parentId: string | null }): Promise<ServiceResult<string>> {
+export async function createCategory(ownerId: string, input: { kind: TransactionKind; name: string; parentId: string | null; icon: CategoryIconKey | null }): Promise<ServiceResult<string>> {
   if (!UUID_PATTERN.test(ownerId)) return { ok: false, kind: "unavailable" };
   try {
     const supabase = await createSupabaseServerClient();
@@ -584,7 +588,7 @@ export async function createCategory(ownerId: string, input: { kind: Transaction
       if (error || !parent || parent.kind !== input.kind || parent.archived_at !== null) return { ok: false, kind: "rejected", field: "parentId" };
     }
     const { data, error } = await supabase.from("categories")
-      .insert({ user_id: ownerId, kind: input.kind, name: input.name, parent_id: input.parentId })
+      .insert({ user_id: ownerId, kind: input.kind, name: input.name, parent_id: input.parentId, icon: input.icon })
       .select("id").single();
     if (error || typeof data?.id !== "string" || !UUID_PATTERN.test(data.id)) return { ok: false, kind: "unavailable" };
     return { ok: true, value: data.id };
@@ -593,11 +597,11 @@ export async function createCategory(ownerId: string, input: { kind: Transaction
   }
 }
 
-export async function renameCategory(ownerId: string, categoryId: string, name: string): Promise<ServiceResult<string>> {
+export async function renameCategory(ownerId: string, categoryId: string, name: string, icon: CategoryIconKey | null): Promise<ServiceResult<string>> {
   if (!UUID_PATTERN.test(ownerId) || !UUID_PATTERN.test(categoryId)) return { ok: false, kind: "not-found" };
   try {
     const supabase = await createSupabaseServerClient();
-    const { data, error } = await supabase.from("categories").update({ name }).eq("user_id", ownerId).eq("id", categoryId).is("archived_at", null).select("id").maybeSingle();
+    const { data, error } = await supabase.from("categories").update({ name, icon }).eq("user_id", ownerId).eq("id", categoryId).is("archived_at", null).select("id").maybeSingle();
     if (error) return { ok: false, kind: "unavailable" };
     if (!data) return { ok: false, kind: "not-found" };
     return { ok: true, value: data.id };
