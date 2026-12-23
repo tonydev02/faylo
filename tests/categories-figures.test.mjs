@@ -274,3 +274,21 @@ test("summary with no expense categories at all keeps the set-a-budget prompt", 
   assert.equal(model.budget.value, "No budget set");
   assert.equal(model.budget.foot, "Set a budget on an expense category.");
 });
+
+// #128 (D1): the expense coverage note under Total spent. It shows only when coverage is not full, with the labels the
+// old expense summary used. Requirements M2: monthly spending shows its coverage.
+test("the expense coverage note under Total spent appears only when coverage is not full", () => {
+  const rows = [entry({ budgetLimitJpy: "10000", resolvedJpyTotal: "2000", resolvedTransactionCount: 1, includedTransactionCount: 1 })];
+  assert.equal(budgetSummaryModel(rows, "fully_tracked").spent.note, null, "full coverage shows no note");
+  assert.equal(budgetSummaryModel(rows, "partial_account_coverage").spent.note, "Partial account coverage");
+  assert.equal(budgetSummaryModel(rows, "insufficient_history").spent.note, "Insufficient tracking history");
+  assert.equal(budgetSummaryModel(rows, null).spent.note, null, "no reporting read means no note");
+});
+
+test("the coverage note is on Total spent in every summary state, including no budgets", () => {
+  const none = budgetSummaryModel([entry({})], "insufficient_history");
+  assert.equal(none.spent.value, "—");
+  assert.equal(none.spent.note, "Insufficient tracking history");
+  assert.equal(none.budget.note, null, "only Total spent carries the note");
+  assert.equal(none.remaining.note, null);
+});

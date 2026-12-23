@@ -469,6 +469,12 @@ button:disabled {
   color: var(--color-rose);
 }
 
+.cat-stat-note {
+  color: var(--color-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
 .cat-stat-foot[data-tone="amber"] {
   color: var(--color-apricot);
 }

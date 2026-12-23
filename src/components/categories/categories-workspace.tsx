@@ -16,6 +16,7 @@ import type { ReportingPeriod } from "@/lib/dashboard/reporting-period";
 import {
   budgetSummaryModel,
   expenseFigures,
+  type CoverageStatus,
   type BudgetSummaryModel,
   type ExpenseFigures,
   type SpendInput,
@@ -126,6 +127,14 @@ function expenseRowView(
   };
 }
 
+// The expense coverage of the period, from the first expense total row (the same read the old expense summary made).
+// Null when the monthly totals are unavailable, so no note is shown.
+function expenseCoverage(totals: MonthlyDashboardTotal[] | null): CoverageStatus | null {
+  if (totals === null) return null;
+  const first = totals.find((row) => row.kind === "expense");
+  return first?.coverageStatus ?? "insufficient_history";
+}
+
 // The summary reads every expense category, archived ones included, so a budget or spend on an archived category counts.
 function summaryEntries(categories: TransactionCategory[] | null, spendingById: Map<string, CategorySummary>): SummaryEntry[] {
   if (categories === null) {
@@ -147,6 +156,7 @@ function SummaryCard({ card, hero = false }: { card: SummaryCardModel; hero?: bo
         </span>
       )}
       {card.foot && <p className="cat-stat-foot" data-tone={card.footTone}>{card.foot}</p>}
+      {card.note && <p className="cat-stat-note">{card.note}</p>}
     </article>
   );
 }
@@ -155,9 +165,9 @@ function BudgetSummary({ model }: { model: BudgetSummaryModel | null }) {
   if (model === null) {
     return (
       <section aria-label="Monthly budget summary" className="cat-summary">
-        <SummaryCard card={{ label: "Monthly budget", value: "Unavailable", tone: "muted", foot: "Budgets could not be loaded.", footTone: "default", bar: null }} />
-        <SummaryCard card={{ label: "Total spent", value: "Unavailable", tone: "muted", foot: "Spending could not be loaded.", footTone: "default", bar: null }} hero />
-        <SummaryCard card={{ label: "Remaining", value: "Unavailable", tone: "muted", foot: null, footTone: "default", bar: null }} />
+        <SummaryCard card={{ label: "Monthly budget", value: "Unavailable", tone: "muted", foot: "Budgets could not be loaded.", footTone: "default", bar: null, note: null }} />
+        <SummaryCard card={{ label: "Total spent", value: "Unavailable", tone: "muted", foot: "Spending could not be loaded.", footTone: "default", bar: null, note: null }} hero />
+        <SummaryCard card={{ label: "Remaining", value: "Unavailable", tone: "muted", foot: null, footTone: "default", bar: null, note: null }} />
       </section>
     );
   }
@@ -411,7 +421,7 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
           </div>
         </header>
 
-        <BudgetSummary model={categoryRows === null ? null : budgetSummaryModel(summaryEntries(categories, spendingById))} />
+        <BudgetSummary model={categoryRows === null ? null : budgetSummaryModel(summaryEntries(categories, spendingById), expenseCoverage(props.monthlyTotals))} />
 
         {props.notice && !drawerOpen && <p className="cat-notice" role="status">{NOTICE_TEXT[props.notice]}</p>}
 

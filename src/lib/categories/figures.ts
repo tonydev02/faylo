@@ -43,7 +43,18 @@ export type SummaryCard = {
   foot: string | null;
   footTone: Tone;
   bar: { fillHundredths: number; band: UsageBand; valueText: string } | null;
+  // Coverage of the period's spending, under Total spent only (requirements M2).
+  note: string | null;
 };
+
+// The period's coverage as the monthly reporting reads report it for expenses.
+export type CoverageStatus = "fully_tracked" | "partial_account_coverage" | "insufficient_history";
+
+// The label under Total spent. Full coverage has no note; the old expense summary used these same labels.
+export function coverageNote(status: CoverageStatus | null): string | null {
+  if (status === null || status === "fully_tracked") return null;
+  return status === "partial_account_coverage" ? "Partial account coverage" : "Insufficient tracking history";
+}
 
 export type BudgetSummaryModel = { budget: SummaryCard; spent: SummaryCard; remaining: SummaryCard };
 
@@ -198,12 +209,18 @@ export function outsideBudgetsFoot(rows: { resolvedJpyTotal: string | null; unre
 }
 
 function card(label: string, value: string, options: Partial<Omit<SummaryCard, "label" | "value">> = {}): SummaryCard {
-  return { label, value, tone: "default", foot: null, footTone: "default", bar: null, ...options };
+  return { label, value, tone: "default", foot: null, footTone: "default", bar: null, note: null, ...options };
 }
 
 // The three figures at the top of the page, for the expense categories. Budgetable means budgeted or active: the
 // "N of M budgeted" foot counts those.
-export function budgetSummaryModel(entries: SummaryEntry[]): BudgetSummaryModel {
+// coverage is the period's expense coverage read; null when the reporting read is unavailable (no note).
+export function budgetSummaryModel(entries: SummaryEntry[], coverage: CoverageStatus | null = null): BudgetSummaryModel {
+  const model = budgetSummaryFigures(entries);
+  return { ...model, spent: { ...model.spent, note: coverageNote(coverage) } };
+}
+
+function budgetSummaryFigures(entries: SummaryEntry[]): BudgetSummaryModel {
   const budgetable = entries.filter((entry) => entry.budgetLimitJpy !== null || !entry.archived).length;
   const budgeted = entries.filter((entry) => entry.budgetLimitJpy !== null);
   const outsideFoot = outsideBudgetsFoot(entries.filter((entry) => entry.budgetLimitJpy === null));

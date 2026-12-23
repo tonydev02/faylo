@@ -483,6 +483,14 @@ function defineSuite(name, viewport) {
       await expect(page.getByRole("button", { name: /^Archived · 1$/ })).toHaveAttribute("aria-expanded", "false");
     });
 
+    test("the expense coverage note sits under Total spent when coverage is not full, and the old expense card is gone", async ({ page }) => {
+      // 2000-01 has no transactions, so its expense coverage is insufficient history.
+      await page.goto("/categories?month=2000-01");
+      const summary = page.getByRole("region", { name: "Monthly budget summary", exact: true });
+      await expect(summary.locator(".cat-stat").filter({ hasText: "Total spent" })).toContainText("Insufficient tracking history");
+      await expect(summary.getByText("All expenses", { exact: false })).toHaveCount(0);
+    });
+
     test("large amounts stay on one line in the summary, so a phone value never breaks mid-number", async ({ page }) => {
       await page.goto("/categories");
       const dialog = await openDrawer(page, "Shopping");
