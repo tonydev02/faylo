@@ -212,12 +212,8 @@ export function CategoryLists({ tab, tabHrefs, expense, income, incomeTotal, exp
           </div>
         )}
         {tab === "expense" && expenseUnavailable && <p className="cat-section-note">Spending and budgets could not be loaded for this period.</p>}
-        {shown.length > 0 && (
-          <>
-            <TableHead kind={tab} />
-            <ul className="cat-rows">{shown.map((row) => <CategoryRowItem key={row.id} row={row} />)}</ul>
-          </>
-        )}
+        {(shown.length > 0 || shownArchived.length > 0) && <TableHead kind={tab} />}
+        {shown.length > 0 && <ul className="cat-rows">{shown.map((row) => <CategoryRowItem key={row.id} row={row} />)}</ul>}
         {shown.length === 0 && list.active.length === 0 && list.archived.length === 0 && query === "" && (
           <div className="cat-empty-state cat-empty-panel">
             <h2>{tab === "income" ? "No income categories yet" : "No categories yet"}</h2>
