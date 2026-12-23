@@ -328,7 +328,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(foodDrawer.locator(".cat-drawer-meta")).toContainText(`Expense · ${reportingMonthLabel(previousCategoryMonth)}`);
   await expect(foodDrawer.getByRole("alert")).toHaveCount(0);
   await foodDrawer.getByRole("button", { name: "Category settings", exact: true }).click();
-  await expect(foodDrawer.getByLabel("Rename Food", { exact: true })).toHaveValue("Food");
+  await expect(foodDrawer.getByLabel("Category name", { exact: true })).toHaveValue("Food");
 
   await closeDrawer(page, foodDrawer);
   await visitMonth(categoryMonth);
