@@ -52,7 +52,7 @@ async function createAccount(page, { name, kind, currency = "JPY", balance, open
 
 async function createCategory(page, { name, kind = "expense" }) {
   await page.goto("/categories?create=category");
-  await page.getByLabel("Kind").selectOption(kind);
+  await page.getByRole("radiogroup", { name: "Type", exact: true }).getByRole("radio", { name: kind === "income" ? "Income" : "Expense", exact: true }).click();
   await page.getByLabel("Category name").fill(name);
   await page.getByRole("button", { name: "Add category" }).click();
   await expect(page).toHaveURL(/categoryCreated=1/);
@@ -126,7 +126,7 @@ test.describe("Categories fixtures", () => {
     await page.goto("/categories");
     const dialog = await openDrawer(page, "Gym membership");
     await dialog.getByRole("button", { name: "Category settings", exact: true }).click();
-    await dialog.getByLabel("Archive", { exact: true }).check();
+    await dialog.getByLabel("Archive this category", { exact: true }).check();
     await dialog.getByRole("button", { name: "Archive", exact: true }).click();
     await expect(page).toHaveURL(/categoryArchived=1$/);
     await page.keyboard.press("Escape");
@@ -297,7 +297,7 @@ function defineSuite(name, viewport) {
       await page.goto("/categories");
       const dialog = await openDrawer(page, "Dining out");
       await dialog.getByRole("button", { name: "Category settings", exact: true }).click();
-      const field = dialog.getByLabel("Rename Dining out", { exact: true });
+      const field = dialog.getByLabel("Category name", { exact: true });
       await field.scrollIntoViewIfNeeded();
       await field.fill("Dining draft");
       const fieldBox = await field.boundingBox();
@@ -442,12 +442,13 @@ function defineSuite(name, viewport) {
       await expect(dialog).toBeHidden();
     });
 
-    test("the settings panel shows the category's name for renaming, with archive behind a confirmation", async ({ page }) => {
+    test("the settings panel shows the category's name and icon to save, with archive behind a confirmation", async ({ page }) => {
       await page.goto("/categories");
       const dialog = await openDrawer(page, "Shopping");
       await dialog.getByRole("button", { name: "Category settings", exact: true }).click();
-      await expect(dialog.getByLabel("Rename Shopping", { exact: true })).toHaveValue("Shopping");
-      await expect(dialog.getByLabel("Archive", { exact: true })).not.toBeChecked();
+      await expect(dialog.getByLabel("Category name", { exact: true })).toHaveValue("Shopping");
+      await expect(dialog.getByRole("group", { name: "Icon", exact: true })).toBeVisible();
+      await expect(dialog.getByLabel("Archive this category", { exact: true })).not.toBeChecked();
       await expect(dialog.getByRole("button", { name: "Archive", exact: true })).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(dialog).toBeHidden();

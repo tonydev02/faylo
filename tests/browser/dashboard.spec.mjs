@@ -131,7 +131,7 @@ async function createAccount(page, { name, kind, currency = "JPY", balance, open
 
 async function createCategory(page, { name, kind = "expense" }) {
   await page.goto("/categories?create=category");
-  await page.getByLabel("Kind").selectOption(kind);
+  await page.getByRole("radiogroup", { name: "Type", exact: true }).getByRole("radio", { name: kind === "income" ? "Income" : "Expense", exact: true }).click();
   await page.getByLabel("Category name").fill(name);
   await page.getByRole("button", { name: "Add category" }).click();
   await expect(page).toHaveURL(/categoryCreated=1/);
