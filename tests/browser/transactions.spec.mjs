@@ -126,7 +126,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(categoryRow(page, "Transport")).toBeVisible();
 
   await page.goto("/categories?create=category");
-  await createDialog.getByLabel("Kind").selectOption("income");
+  await createDialog.getByRole("radio", { name: "Income", exact: true }).click();
   await createDialog.getByLabel("Category name").fill("Salary");
   await createDialog.getByRole("button", { name: "Add category", exact: true }).click();
   await expect(categoryRow(page, "Salary")).toBeVisible();
@@ -143,8 +143,8 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   const transportDrawer = categoryDrawer(page, "Transport");
   await expect(transportDrawer).toBeVisible();
   await transportDrawer.getByRole("button", { name: "Category settings", exact: true }).click();
-  await transportDrawer.getByLabel("Rename Transport", { exact: true }).fill("Transit");
-  await transportDrawer.getByRole("button", { name: "Rename", exact: true }).click();
+  await transportDrawer.getByLabel("Category name", { exact: true }).fill("Transit");
+  await transportDrawer.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page).toHaveURL(/categorySaved=1$/);
   const transitDrawer = categoryDrawer(page, "Transit");
   await expect(transitDrawer.getByRole("status")).toContainText("Category name updated.");
@@ -289,7 +289,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(transitDrawer.getByText("Budget saved.", { exact: true })).toHaveCount(0);
 
   await transitDrawer.getByRole("button", { name: "Category settings", exact: true }).click();
-  await transitDrawer.getByLabel("Rename Transit", { exact: true }).fill("Transit draft");
+  await transitDrawer.getByLabel("Category name", { exact: true }).fill("Transit draft");
   const acceptRenameSwitch = page.waitForEvent("dialog");
   const acceptRenameSwitchEscape = page.keyboard.press("Escape");
   (await acceptRenameSwitch).accept();
@@ -301,7 +301,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(foodDrawer.getByRole("alert")).toHaveCount(0);
   await expect(foodSettingsToggle).toHaveAttribute("aria-expanded", "false");
   await foodSettingsToggle.click();
-  const foodRename = foodDrawer.getByLabel("Rename Food", { exact: true });
+  const foodRename = foodDrawer.getByLabel("Category name", { exact: true });
   await expect(foodRename).toHaveValue("Food");
 
   // The period picker cannot be reached while the drawer is open, so the unsaved rename is guarded on Escape instead.
@@ -328,7 +328,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(foodDrawer.locator(".cat-drawer-meta")).toContainText(`Expense · ${reportingMonthLabel(previousCategoryMonth)}`);
   await expect(foodDrawer.getByRole("alert")).toHaveCount(0);
   await foodDrawer.getByRole("button", { name: "Category settings", exact: true }).click();
-  await expect(foodDrawer.getByLabel("Rename Food", { exact: true })).toHaveValue("Food");
+  await expect(foodDrawer.getByLabel("Category name", { exact: true })).toHaveValue("Food");
 
   await closeDrawer(page, foodDrawer);
   await visitMonth(categoryMonth);
@@ -539,7 +539,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await categoryRow(page, "Food").click();
   await expect(foodDrawer).toBeVisible();
   await foodDrawer.getByRole("button", { name: "Category settings", exact: true }).click();
-  await foodDrawer.getByLabel("Archive", { exact: true }).check();
+  await foodDrawer.getByLabel("Archive this category", { exact: true }).check();
   await foodDrawer.getByRole("button", { name: "Archive", exact: true }).click();
   await expect(page).toHaveURL(/categoryArchived=1$/);
   await expect(foodDrawer.getByRole("status")).toContainText("Category archived. Existing transactions keep their history.");

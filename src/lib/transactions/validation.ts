@@ -1,4 +1,5 @@
 import { currencyFractionDigits } from "../accounts/money.ts";
+import { parseCategoryIconField, type CategoryIconKey } from "../categories/icons.ts";
 
 export type TransactionKind = "income" | "expense";
 export type TransactionEventKind = TransactionKind | "card_settlement" | "transfer" | "balance_adjustment";
@@ -6,7 +7,7 @@ export type TransactionStatus = "posted" | "voided";
 export type PaymentMethodKind = "cash" | "debit_card" | "credit_card" | "bank_transfer" | "other";
 export type TransactionField = "transactionKind" | "amount" | "currencyCode" | "occurredOn" | "categoryId" | "paymentMethodId" | "merchant" | "note";
 export type TransactionFormState = { message?: string; errors?: Partial<Record<TransactionField, string>> };
-export type CategoryFormState = { message?: string; errors?: Partial<Record<"kind" | "name" | "parentId", string>> };
+export type CategoryFormState = { message?: string; errors?: Partial<Record<"kind" | "name" | "parentId" | "icon", string>> };
 export type PaymentMethodFormState = { message?: string; errors?: Partial<Record<"name" | "methodKind" | "linkedAccountId", string>> };
 export type CardSettlementField = "amount" | "currencyCode" | "occurredOn" | "paymentMethodId" | "accountId" | "note";
 export type CardSettlementFormState = { message?: string; errors?: Partial<Record<CardSettlementField, string>> };
@@ -271,10 +272,12 @@ export function validateVoidReason(value: unknown): string | null {
   return null;
 }
 
-export function validateCategoryInput(fields: { kind: unknown; name: unknown; parentId: unknown }):
-  | { ok: true; value: { kind: TransactionKind; name: string; parentId: string | null } }
-  | { ok: false; errors: Partial<Record<"kind" | "name" | "parentId", string>> } {
-  const errors: Partial<Record<"kind" | "name" | "parentId", string>> = {};
+export function validateCategoryInput(fields: { kind: unknown; name: unknown; parentId: unknown; icon?: unknown }):
+  | { ok: true; value: { kind: TransactionKind; name: string; parentId: string | null; icon: CategoryIconKey | null } }
+  | { ok: false; errors: Partial<Record<"kind" | "name" | "parentId" | "icon", string>> } {
+  const errors: Partial<Record<"kind" | "name" | "parentId" | "icon", string>> = {};
+  const icon = parseCategoryIconField(fields.icon);
+  if (!icon.ok) errors.icon = "Choose an icon from the list.";
   const kind = fields.kind;
   if (kind !== "income" && kind !== "expense") errors.kind = "Choose income or expense.";
   const name = typeof fields.name === "string" ? fields.name.trim() : "";
@@ -283,7 +286,7 @@ export function validateCategoryInput(fields: { kind: unknown; name: unknown; pa
   const parentId = parentValue === "" || parentValue === null ? null : typeof parentValue === "string" ? parentValue : "invalid";
   if (parentId !== null && !UUID_PATTERN.test(parentId)) errors.parentId = "Choose a category of the same kind.";
   if (Object.keys(errors).length > 0) return { ok: false, errors };
-  return { ok: true, value: { kind: kind as TransactionKind, name, parentId } };
+  return { ok: true, value: { kind: kind as TransactionKind, name, parentId, icon: icon.ok ? icon.value : null } };
 }
 
 export function validatePaymentMethodInput(fields: { name: unknown; methodKind: unknown; linkedAccountId: unknown }):

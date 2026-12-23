@@ -134,8 +134,14 @@ test("credit cards have no account link; funded methods require an account", () 
 test("categories keep their optional parent id and reject malformed parent ids", () => {
   assert.deepEqual(validateCategoryInput({ kind: "expense", name: "  Travel  ", parentId: id }), {
     ok: true,
-    value: { kind: "expense", name: "Travel", parentId: id },
+    value: { kind: "expense", name: "Travel", parentId: id, icon: null },
   });
+  // #129: a picked icon is kept; a value outside the icon set is refused on the icon field.
+  assert.deepEqual(validateCategoryInput({ kind: "expense", name: "Travel", parentId: "", icon: "gift" }), {
+    ok: true,
+    value: { kind: "expense", name: "Travel", parentId: null, icon: "gift" },
+  });
+  assert.deepEqual(Object.keys(validateCategoryInput({ kind: "expense", name: "Travel", parentId: "", icon: "skull" }).errors ?? {}), ["icon"]);
   assert.equal(validateCategoryInput({ kind: "expense", name: "Food", parentId: "bad" }).ok, false);
   assert.equal(validateCategoryInput({ kind: "transfer", name: "Transfer", parentId: "" }).ok, false);
 });

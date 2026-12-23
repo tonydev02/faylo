@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireOwner } from "@/lib/auth/server";
+import { parseCategoryIconField } from "@/lib/categories/icons";
 import { transactionActionHref } from "@/lib/transactions/workspace-url";
 import {
   archiveCategory,
@@ -302,6 +303,7 @@ export async function createCategoryAction(_previous: CategoryFormState, formDat
     kind: stringField(formData, "kind"),
     name: stringField(formData, "name"),
     parentId: stringField(formData, "parentId") ?? "",
+    icon: stringField(formData, "icon") ?? "",
   });
   if (!validation.ok) return { message: "Review the category details.", errors: validation.errors };
   const result = await createCategory(owner.id, validation.value);
@@ -319,7 +321,10 @@ export async function renameCategoryAction(_previous: CategoryFormState, formDat
   const name = stringField(formData, "name")?.trim() ?? "";
   if (!validateTransactionId(categoryId)) return { message: "This category could not be found." };
   if (!name) return { message: "Enter a category name." };
-  const result = await renameCategory(owner.id, categoryId, name);
+  // The settings form always submits the icon field: empty clears the saved icon back to the name default (#129).
+  const icon = parseCategoryIconField(stringField(formData, "icon"));
+  if (!icon.ok) return { message: "Choose an icon from the list." };
+  const result = await renameCategory(owner.id, categoryId, name, icon.value);
   if (!result.ok) return { message: result.kind === "not-found" ? "This category is archived or unavailable." : "The category name could not be saved." };
   revalidatePath("/");
   revalidatePath("/transactions");
