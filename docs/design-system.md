@@ -76,7 +76,7 @@ The approved Categories mockup is the visual target (local review artifact, not 
 
 - **Usage bands.** Under 80% of a budget is mint, 80% up to and including 100% is apricot (amber), and over 100% is rose. A zero budget is rose once anything is spent. The band is computed in `src/lib/categories/usage.ts` with exact whole-yen arithmetic. The percentage (two decimals, truncated) and the amounts always show beside the bar, so colour is never the only signal.
 - **Figures and wording.** The spent, budget and summary figures are computed by `src/lib/categories/figures.ts`: a spend that is not yet converted reads Rate missing (never At least ¥0), the drawer shows spent / budget, and each usage bar has a screen-reader value such as "133.33% used, over by ¥4,000".
-- **Icons.** Every row uses one neutral icon until saved icons (#129) exist.
+- **Icons (#129).** Each category shows an icon: the saved one, or else one picked from its name (`src/lib/categories/icons.ts`, `defaultCategoryIcon`). Add category and Category settings show the same 19-icon picker from the mockup; a pick is saved only when the owner chooses one. The row tile and the drawer header use the same glyph. Row tiles keep the neutral tint; the mockup's per-category tints are not stored.
 - **Income.** The income section shows the income total only; per-category income comes with #130.
 
 ## Taste skill

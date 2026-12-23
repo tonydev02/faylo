@@ -68,6 +68,7 @@ For `credit_card`, `linked_account_id` is not treated as an automatic debit sour
 - `id` UUID PK, `user_id` FK
 - `kind`: `income` | `expense`
 - `name`, `parent_id` nullable self-FK
+- `icon` nullable (#129): one key of the icon set (`src/lib/categories/icons.ts`, enforced by `categories_icon_known`). NULL means none is saved; the app then picks the icon from the current name, and the same name always gives the same icon. A neutral icon is used when no name rule matches.
 - `archived_at` nullable
 
 **`transactions`**

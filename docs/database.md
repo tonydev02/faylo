@@ -9,7 +9,7 @@ This schema implements the financial tables and RPCs for account balance project
 | `user_preferences` | One row per approved Auth user; default base currency `JPY`, timezone `Asia/Tokyo`. |
 | `accounts` | Bank, cash, and investment balance-tracked accounts. The opening amount and inclusive `opening_as_of` date are immutable. Currency and account kind are also immutable; archive instead of deleting a referenced account. Credit cards are not accounts. |
 | `payment_methods` | Cash, debit, credit-card, bank-transfer, and other payment methods. A credit card cannot link to an account. Method type and linked account are immutable; archive instead of deleting a referenced method. |
-| `categories` | Income or expense categories with an optional same-owner, same-kind parent. Kind and parent are immutable; archive instead of deleting a referenced category. |
+| `categories` | Income or expense categories with an optional same-owner, same-kind parent and an optional saved icon (#129; NULL derives the icon from the name). Kind and parent are immutable; archive instead of deleting a referenced category. |
 | `category_budgets` | Owner-scoped monthly JPY limits for exact expense categories; same-owner/category-kind FK, whole-yen validation, unique owner/month/category key, RLS, and update timestamp. |
 | `transactions` | Immutable economic events with a per-owner idempotency key; `occurred_at` is the economic effective instant and `occurred_on` its local booking/reporting date. |
 | `account_entries` | Immutable, signed balance movements. The composite foreign keys bind each entry to the same owner's transaction and to the account's currency. `recorded_at` is persistence time, not event time; entries are written only by `post_transaction`. |
