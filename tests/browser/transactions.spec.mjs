@@ -133,8 +133,8 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
 
   // A period with no transactions has incomplete coverage. The expense coverage note sits under Total spent (#128 D1), and the Income section shows its own.
   await page.goto("/categories?month=2000-01");
-  const spentCard = page.getByRole("region", { name: "Monthly budget summary", exact: true }).locator(".cat-stat").filter({ hasText: "Total spent" });
-  await expect(spentCard).toContainText("Insufficient tracking history");
+  const coverageSpentCard = page.getByRole("region", { name: "Monthly budget summary", exact: true }).locator(".cat-stat").filter({ hasText: "Total spent" });
+  await expect(coverageSpentCard).toContainText("Insufficient tracking history");
   await expect(page.getByRole("region", { name: /^Income/ })).toContainText("Insufficient tracking history");
   await captureIssue36(page, "categories-incomplete-history-desktop.png");
   await page.goto("/categories");
