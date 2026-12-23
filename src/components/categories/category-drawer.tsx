@@ -90,8 +90,9 @@ export function CategoryDrawer({
     };
   }, []);
 
-  function requestClose() {
-    if (pruneDirty() && !window.confirm(DISCARD_MESSAGE)) return;
+  // Returns false when the discard is declined, so the shared drawer shows the dialog again after a native close.
+  function requestClose(): boolean | void {
+    if (pruneDirty() && !window.confirm(DISCARD_MESSAGE)) return false;
     clearDirty();
     router.push(closeHref, { scroll: false });
   }
