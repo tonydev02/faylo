@@ -89,7 +89,8 @@ test("Accounts workspace preserves native balances, real movements, account edit
   assert.ok(investmentId);
 
   await page.goto("/categories");
-  await page.getByRole("link", { name: "Add category", exact: true }).click();
+  // The page header button; the empty list has its own Add category action in the panel (#144).
+  await page.locator("a.page-add-button:not(.cat-empty-add)", { hasText: "Add category" }).click();
   // The header link opens the Add category form as a dialog; its controls are scoped to that dialog.
   const addCategoryForm = page.getByRole("dialog", { name: "Add category", exact: true });
   await expect(addCategoryForm).toBeVisible();
