@@ -10,10 +10,19 @@ import { Disclosure } from "@/components/ui/disclosure";
 import { CategoryCreateForm, CategoryRow } from "@/components/transactions/category-management-forms";
 import { formatMoney } from "@/lib/accounts/money";
 import { periodLabel, periodOptions } from "@/lib/dashboard/period-label";
-import { calculateBudgetProgress, sumByCurrency, type BudgetProgress, type CurrencyAmount } from "@/lib/dashboard/presentation";
+import { sumByCurrency, type CurrencyAmount } from "@/lib/dashboard/presentation";
 import type { MonthlyCategorySpending, MonthlyDashboardTotal } from "@/lib/dashboard/repository";
 import type { ReportingPeriod } from "@/lib/dashboard/reporting-period";
-import { usageBand, usageFillHundredths, usagePercentLabel, type UsageBand } from "@/lib/categories/usage";
+import {
+  budgetSummaryModel,
+  expenseFigures,
+  type BudgetSummaryModel,
+  type ExpenseFigures,
+  type SpendInput,
+  type SummaryCard as SummaryCardModel,
+  type SummaryEntry,
+  type Tone,
+} from "@/lib/categories/figures";
 import type { TransactionCategory } from "@/lib/transactions/repository";
 
 type CategorySummary = MonthlyCategorySpending & { nativeTotals: CurrencyAmount[] };
@@ -68,74 +77,28 @@ function groupCategoryRows(rows: MonthlyCategorySpending[]): CategorySummary[] {
   }));
 }
 
-function addWholeYen(amounts: string[]): string {
-  return amounts.reduce((total, amount) => total + BigInt(amount), BigInt(0)).toString();
-}
-
-function categoryBudgetProgress(row: MonthlyCategorySpending): BudgetProgress {
-  return calculateBudgetProgress({
-    limitJpy: row.budgetLimitJpy,
-    resolvedJpyTotal: row.resolvedJpyTotal,
-    resolvedTransactionCount: row.resolvedTransactionCount,
-    unresolvedTransactionCount: row.unresolvedTransactionCount,
-    includedTransactionCount: row.includedTransactionCount,
-  });
-}
-
-// What one expense category shows: the spent figure, the budget, the usage bar and its note. The row and the drawer
-// both read this, so they cannot disagree. Every number is a read the page already made; nothing is recalculated.
-type ExpenseFigures = {
-  spentText: string;
-  spentNote: string | null;
-  budget: string | null;
-  progress: BudgetProgress | null;
-  usage: { band: UsageBand; fillHundredths: number; percentLabel: string | null; spent: bigint; limit: bigint } | null;
-  note: string | null;
-};
-
-function expenseFigures(spending: CategorySummary | undefined, rowsAvailable: boolean): ExpenseFigures | null {
-  if (!rowsAvailable) return null;
-  const natives = (spending?.nativeTotals ?? [])
-    .filter((total) => total.currencyCode !== "JPY")
-    .map((total) => `${total.currencyCode} ${formatMoney(total.amount, total.currencyCode)}`);
-  const unresolved = spending?.unresolvedTransactionCount ?? 0;
-  const resolved = spending?.resolvedJpyTotal ?? null;
-  const spentText = unresolved > 0
-    ? resolved === null ? "Rate missing" : `At least ${yen(resolved)}`
-    : yen(resolved ?? "0");
-  const spentNote = natives.length > 0 ? `${natives.join(" · ")}${unresolved > 0 ? " · not converted" : ""}` : null;
-  const budget = spending?.budgetLimitJpy ?? null;
-  if (!spending || budget === null) {
-    return {
-      spentText,
-      spentNote,
-      budget: null,
-      progress: null,
-      usage: null,
-      note: unresolved > 0 ? `Unbudgeted · ${unresolved} unresolved conversion${unresolved === 1 ? "" : "s"}` : null,
-    };
-  }
-  const progress = categoryBudgetProgress(spending);
-  if (progress.status !== "complete" && progress.status !== "zero_limit") {
-    return { spentText, spentNote, budget, progress, usage: null, note: "Budget progress incomplete" };
-  }
-  const spent = BigInt(progress.spentJpy);
-  const limit = BigInt(progress.limitJpy);
-  const band = usageBand(spent, limit);
+// The reads for one category, as the figures module takes them. A category with no spending row has no spend and no budget.
+function spendInput(spending: CategorySummary | undefined): SpendInput {
   return {
-    spentText,
-    spentNote,
-    budget,
-    progress,
-    usage: {
-      band,
-      fillHundredths: usageFillHundredths(spent, limit),
-      percentLabel: usagePercentLabel(spent, limit),
-      spent,
-      limit,
-    },
-    note: band === "red" ? `Over by ${yen(spent - limit)}` : band === "zero" ? "Zero budget" : null,
+    budgetLimitJpy: spending?.budgetLimitJpy ?? null,
+    resolvedJpyTotal: spending?.resolvedJpyTotal ?? null,
+    resolvedTransactionCount: spending?.resolvedTransactionCount ?? 0,
+    unresolvedTransactionCount: spending?.unresolvedTransactionCount ?? 0,
+    includedTransactionCount: spending?.includedTransactionCount ?? 0,
+    natives: spending?.nativeTotals ?? [],
   };
+}
+
+// The spent figures for one expense category, or null when the reporting reads are unavailable. The row and the
+// drawer both read this, so they cannot disagree. Nothing here is recalculated; see src/lib/categories/figures.ts.
+function expenseFiguresFor(spending: CategorySummary | undefined, rowsAvailable: boolean): ExpenseFigures | null {
+  if (!rowsAvailable) return null;
+  return expenseFigures(spendInput(spending));
+}
+
+// The tone of a figure as the drawer and row styles name it (data-band).
+function toneBand(tone: Tone): "red" | "amber" | "green" | undefined {
+  return tone === "red" || tone === "amber" || tone === "green" ? tone : undefined;
 }
 
 function expenseRowView(
@@ -146,7 +109,7 @@ function expenseRowView(
   monthStart: string,
   selected: boolean,
 ): CategoryRowView {
-  const figures = expenseFigures(spending, rowsAvailable);
+  const figures = expenseFiguresFor(spending, rowsAvailable);
   return {
     id: category.id,
     name: category.name,
@@ -158,116 +121,51 @@ function expenseRowView(
     spentText: figures ? figures.spentText : "Unavailable",
     spentNote: figures?.spentNote ?? null,
     budgetText: !figures ? "Unavailable" : figures.budget === null ? "No budget" : `of ${yen(figures.budget)}`,
-    usage: figures?.usage ? { band: figures.usage.band, fillHundredths: figures.usage.fillHundredths, percentLabel: figures.usage.percentLabel } : null,
+    usage: figures?.usage ? { band: figures.usage.band, fillHundredths: figures.usage.fillHundredths, percentLabel: figures.usage.percentLabel, valueText: figures.usage.valueText } : null,
     note: figures ? figures.note : "Spending data unavailable",
   };
 }
 
-// Spending outside budgets is listed under Remaining: a sum of the resolved yen the page already reads per category.
-function outsideBudgetsText(rows: CategorySummary[], expenseIds: Set<string>): string | null {
-  const outside = rows.filter((row) => row.budgetLimitJpy === null && expenseIds.has(row.categoryId));
-  if (outside.length === 0) return null;
-  const resolved = addWholeYen(outside.flatMap((row) => row.resolvedJpyTotal === null ? [] : [row.resolvedJpyTotal]));
-  const unresolved = outside.reduce((total, row) => total + row.unresolvedTransactionCount, 0);
-  if (unresolved > 0) {
-    return resolved === "0"
-      ? `Rate missing outside budgets · ${unresolved} unresolved`
-      : `At least ${yen(resolved)} outside budgets · ${unresolved} unresolved`;
+// The summary reads every expense category, archived ones included, so a budget or spend on an archived category counts.
+function summaryEntries(categories: TransactionCategory[] | null, spendingById: Map<string, CategorySummary>): SummaryEntry[] {
+  if (categories === null) {
+    return [...spendingById.values()].map((spending) => ({ archived: false, ...spendInput(spending) }));
   }
-  return resolved === "0" ? null : `${yen(resolved)} outside budgets`;
+  return categories
+    .filter((category) => category.kind === "expense")
+    .map((category) => ({ archived: category.archivedAt !== null, ...spendInput(spendingById.get(category.id)) }));
 }
 
-function SummaryCard({ label, value, tone = "default", foot, footTone = "default", children }: {
-  label: string;
-  value: string;
-  tone?: "default" | "green" | "red" | "muted";
-  foot?: string | null;
-  footTone?: "default" | "red" | "amber";
-  children?: ReactNode;
-}) {
+function SummaryCard({ card, hero = false }: { card: SummaryCardModel; hero?: boolean }) {
   return (
-    <article className="cat-stat">
-      <p className="cat-stat-label">{label}</p>
-      <p className="cat-stat-value" data-tone={tone}>{value}</p>
-      {children}
-      {foot && <p className="cat-stat-foot" data-tone={footTone}>{foot}</p>}
+    <article className="cat-stat" data-hero={hero ? "true" : undefined}>
+      <p className="cat-stat-label">{card.label}</p>
+      <p className="cat-stat-value" data-tone={card.tone}>{card.value}</p>
+      {card.bar && (
+        <span aria-label="Budget used" aria-valuemax={100} aria-valuemin={0} aria-valuenow={Math.min(100, Math.floor(card.bar.fillHundredths / 100))} aria-valuetext={card.bar.valueText} className="cat-bar cat-summary-bar" data-band={card.bar.band} role="progressbar">
+          <span style={{ width: `${card.bar.fillHundredths / 100}%` }} />
+        </span>
+      )}
+      {card.foot && <p className="cat-stat-foot" data-tone={card.footTone}>{card.foot}</p>}
     </article>
   );
 }
 
-function BudgetSummary({ rows, expenseIds }: { rows: CategorySummary[] | null; expenseIds: Set<string> }) {
-  if (rows === null) {
+function BudgetSummary({ model }: { model: BudgetSummaryModel | null }) {
+  if (model === null) {
     return (
       <section aria-label="Monthly budget summary" className="cat-summary">
-        <SummaryCard foot="Budgets could not be loaded." label="Monthly budget" tone="muted" value="Unavailable" />
-        <SummaryCard foot="Spending could not be loaded." label="Total spent" tone="muted" value="Unavailable" />
-        <SummaryCard foot={null} label="Remaining" tone="muted" value="Unavailable" />
+        <SummaryCard card={{ label: "Monthly budget", value: "Unavailable", tone: "muted", foot: "Budgets could not be loaded.", footTone: "default", bar: null }} />
+        <SummaryCard card={{ label: "Total spent", value: "Unavailable", tone: "muted", foot: "Spending could not be loaded.", footTone: "default", bar: null }} hero />
+        <SummaryCard card={{ label: "Remaining", value: "Unavailable", tone: "muted", foot: null, footTone: "default", bar: null }} />
       </section>
     );
   }
-
-  const budgetRows = rows.filter((row) => row.budgetLimitJpy !== null);
-  const outside = outsideBudgetsText(rows, expenseIds);
-  if (budgetRows.length === 0) {
-    return (
-      <section aria-label="Monthly budget summary" className="cat-summary">
-        <SummaryCard foot="Set a budget on an expense category." label="Monthly budget" tone="muted" value="No budget set" />
-        <SummaryCard foot="No budgeted categories yet." label="Total spent" tone="muted" value="—" />
-        <SummaryCard foot={outside} label="Remaining" tone="muted" value="—" />
-      </section>
-    );
-  }
-
-  const budgetLimit = addWholeYen(budgetRows.map((row) => row.budgetLimitJpy!));
-  const categoryProgress = budgetRows.map(categoryBudgetProgress);
-  const complete = categoryProgress.every((progress) => progress.status === "complete" || progress.status === "zero_limit");
-  const budgetCount = `${budgetRows.length} budgeted ${budgetRows.length === 1 ? "category" : "categories"}`;
-  const totalProgress = complete
-    ? calculateBudgetProgress({
-      limitJpy: budgetLimit,
-      resolvedJpyTotal: addWholeYen(categoryProgress.flatMap((item) =>
-        item.status === "complete" || item.status === "zero_limit" ? [item.spentJpy] : [],
-      )),
-      resolvedTransactionCount: budgetRows.reduce((total, row) => total + row.resolvedTransactionCount, 0),
-      unresolvedTransactionCount: budgetRows.reduce((total, row) => total + row.unresolvedTransactionCount, 0),
-      includedTransactionCount: budgetRows.reduce((total, row) => total + row.includedTransactionCount, 0),
-    })
-    : null;
-
-  if (totalProgress === null || totalProgress.status === "incomplete" || totalProgress.status === "unbudgeted") {
-    const resolved = addWholeYen(budgetRows.flatMap((row) => row.resolvedJpyTotal === null ? [] : [row.resolvedJpyTotal]));
-    const unresolvedCount = budgetRows.reduce((total, row) => total + row.unresolvedTransactionCount, 0);
-    const unresolvedNote = unresolvedCount > 0
-      ? `${unresolvedCount} unresolved conversion${unresolvedCount === 1 ? "" : "s"}`
-      : "Coverage incomplete";
-    return (
-      <section aria-label="Monthly budget summary" className="cat-summary">
-        <SummaryCard foot={budgetCount} label="Monthly budget" value={yen(budgetLimit)} />
-        <SummaryCard foot={unresolvedNote} footTone="amber" label="Total spent" value={resolved === "0" ? "—" : `At least ${yen(resolved)}`} />
-        <SummaryCard foot="Progress is incomplete; remaining is not shown." footTone="amber" label="Remaining" tone="muted" value="—" />
-      </section>
-    );
-  }
-
-  const spent = BigInt(totalProgress.spentJpy);
-  const limit = BigInt(totalProgress.limitJpy);
-  const remaining = BigInt(totalProgress.remainingJpy);
-  const band = usageBand(spent, limit);
-  const fill = usageFillHundredths(spent, limit);
-  const spentFoot = limit === BigInt(0) ? "— of ¥0 budget" : `${usagePercentLabel(spent, limit)}% of budget`;
   return (
     <section aria-label="Monthly budget summary" className="cat-summary">
-      <SummaryCard foot={budgetCount} label="Monthly budget" value={yen(budgetLimit)} />
-      <SummaryCard footTone={band === "red" ? "red" : band === "amber" ? "amber" : "default"} foot={spentFoot} label="Total spent" value={yen(spent)}>
-        {limit > BigInt(0) && (
-          <span aria-label="Budget used" aria-valuemax={100} aria-valuemin={0} aria-valuenow={Math.min(100, Math.floor(fill / 100))} className="cat-bar cat-summary-bar" data-band={band} role="progressbar">
-            <span style={{ width: `${fill / 100}%` }} />
-          </span>
-        )}
-      </SummaryCard>
-      {remaining < BigInt(0)
-        ? <SummaryCard foot={outside} label="Over budget" tone="red" value={yen(-remaining)} />
-        : <SummaryCard foot={outside} label="Remaining" tone="green" value={yen(remaining)} />}
+      <SummaryCard card={model.budget} />
+      <SummaryCard card={model.spent} hero />
+      <SummaryCard card={model.remaining} />
     </section>
   );
 }
@@ -311,25 +209,29 @@ function CategoryPeriodPicker({ period, periods, currentPeriodKey }: { period: R
 
 function ExpenseSpendBlock({ figures }: { figures: ExpenseFigures | null }) {
   if (figures === null) return <section className="cat-drawer-section"><p className="cat-drawer-note" role="alert">Spending could not be loaded. Reload before making a change.</p></section>;
+  const line = figures.drawerLine;
   return (
     <section className="cat-drawer-section">
       <p className="cat-drawer-label">Spent this month</p>
-      <p className="cat-drawer-amount">{figures.spentText}{figures.budget !== null && <span className="cat-drawer-of"> of {yen(figures.budget)}</span>}</p>
+      <p className="cat-drawer-amount">{figures.drawerAmount}</p>
       {figures.spentNote && <p className="cat-drawer-sub">{figures.spentNote}</p>}
-      {figures.budget === null && <p className="cat-drawer-note">No budget this month</p>}
-      {figures.budget !== null && figures.progress?.status === "incomplete" && (
-        <p className="cat-drawer-note" data-tone="amber">Budget progress is incomplete. No percentage or remaining amount is shown.</p>
-      )}
-      {figures.usage && (
+      {figures.drawerNote && <p className="cat-drawer-note">{figures.drawerNote}</p>}
+      {line && (
         <>
-          <span aria-label="Budget used" aria-valuemax={100} aria-valuemin={0} aria-valuenow={Math.min(100, Math.floor(figures.usage.fillHundredths / 100))} className="cat-bar cat-drawer-bar" data-band={figures.usage.band} role="progressbar">
-            <span style={{ width: `${figures.usage.fillHundredths / 100}%` }} />
-          </span>
+          {figures.usage
+            ? (
+              <span aria-label="Budget used" aria-valuemax={100} aria-valuemin={0} aria-valuenow={Math.min(100, Math.floor(line.fillHundredths / 100))} aria-valuetext={figures.usage.valueText} className="cat-bar cat-drawer-bar" data-band={line.band ?? undefined} role="progressbar">
+                <span style={{ width: `${line.fillHundredths / 100}%` }} />
+              </span>
+            )
+            : (
+              <span aria-hidden="true" className="cat-bar cat-drawer-bar">
+                <span style={{ width: "0%" }} />
+              </span>
+            )}
           <p className="cat-drawer-line">
-            {figures.usage.percentLabel !== null && <span data-band={figures.usage.band}>{figures.usage.percentLabel}% used</span>}
-            {figures.usage.spent > figures.usage.limit
-              ? <span data-band="red">Over by {yen(figures.usage.spent - figures.usage.limit)}</span>
-              : <span>{yen(figures.usage.limit - figures.usage.spent)} remaining</span>}
+            <span data-band={toneBand(line.left.tone)}>{line.left.text}</span>
+            <span data-band={toneBand(line.right.tone)}>{line.right.text}</span>
           </p>
         </>
       )}
@@ -397,7 +299,7 @@ function CategoryDrawerBody({
   periodText: string;
   notice: CategoriesWorkspaceProps["notice"];
 }) {
-  const figures = category.kind === "expense" ? expenseFigures(spending, rowsAvailable) : null;
+  const figures = category.kind === "expense" ? expenseFiguresFor(spending, rowsAvailable) : null;
   return (
     <>
       {notice && <p className="cat-notice" role="status">{NOTICE_TEXT[notice]}</p>}
@@ -431,7 +333,6 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
   const rowsAvailable = categoryRows !== null;
   const drawerOpen = Boolean(selectedId || creating);
   const categoryById = new Map((categories ?? []).map((category) => [category.id, category]));
-  const expenseIds = new Set((categories ?? []).filter((category) => category.kind === "expense").map((category) => category.id));
   const selected = selectedId && categories ? categories.find((category) => category.id === selectedId) ?? null : null;
 
   let drawerTitle = "Category unavailable";
@@ -510,7 +411,7 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
           </div>
         </header>
 
-        <BudgetSummary expenseIds={expenseIds} rows={categoryRows === null ? null : [...spendingById.values()]} />
+        <BudgetSummary model={categoryRows === null ? null : budgetSummaryModel(summaryEntries(categories, spendingById))} />
 
         {props.notice && !drawerOpen && <p className="cat-notice" role="status">{NOTICE_TEXT[props.notice]}</p>}
 

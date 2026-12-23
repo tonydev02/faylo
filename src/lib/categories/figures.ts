@@ -1,0 +1,295 @@
+import { formatMoney } from "../accounts/money.ts";
+import { calculateBudgetProgress } from "../dashboard/presentation.ts";
+import { usageBand, usageFillHundredths, usagePercentLabel, type UsageBand } from "./usage.ts";
+
+// The Categories figures (#128): what a row, its drawer and the summary say. Pure functions over the reads the page
+// already made (monthly_category_spending rows and the budget). Nothing here recalculates money; the arithmetic is
+// whole yen in bigint, and the percentage is the truncated two-decimal share from usage.ts.
+
+export type Tone = "default" | "green" | "red" | "amber" | "muted";
+export type TextTone = { text: string; tone: Tone };
+
+export type SpendInput = {
+  budgetLimitJpy: string | null;
+  // Category-level totals, repeated on each currency row by the database, so the first row is the category total.
+  resolvedJpyTotal: string | null;
+  resolvedTransactionCount: number;
+  unresolvedTransactionCount: number;
+  includedTransactionCount: number;
+  // The category's native totals per currency (minor units as the database returns them, read by formatMoney).
+  natives: { currencyCode: string; amount: string }[];
+};
+
+export type ExpenseFigures = {
+  state: "unbudgeted" | "incomplete" | "zero_budget" | "within" | "over";
+  spentText: string;
+  spentNote: string | null;
+  budget: string | null;
+  // The drawer's amount line: the spent figure, then the budget after a slash ("¥21,000 / ¥25,000").
+  drawerAmount: string;
+  rateMissing: boolean;
+  usage: { band: UsageBand; fillHundredths: number; percentLabel: string | null; valueText: string } | null;
+  note: string | null;
+  drawerLine: { band: UsageBand | null; fillHundredths: number; left: TextTone; right: TextTone } | null;
+  drawerNote: string | null;
+};
+
+export type SummaryEntry = Omit<SpendInput, "natives"> & { archived: boolean };
+
+export type SummaryCard = {
+  label: string;
+  value: string;
+  tone: Tone;
+  foot: string | null;
+  footTone: Tone;
+  bar: { fillHundredths: number; band: UsageBand; valueText: string } | null;
+};
+
+export type BudgetSummaryModel = { budget: SummaryCard; spent: SummaryCard; remaining: SummaryCard };
+
+const ZERO = BigInt(0);
+
+function yen(amount: bigint | string): string {
+  return formatMoney(amount.toString(), "JPY");
+}
+
+function sumOf(amounts: (string | null)[]): bigint {
+  return amounts.reduce<bigint>((total, amount) => total + BigInt(amount ?? "0"), ZERO);
+}
+
+function bandTone(band: UsageBand): Tone {
+  if (band === "red") return "red";
+  if (band === "amber") return "amber";
+  if (band === "green") return "green";
+  return "muted";
+}
+
+// The screen-reader value of a usage bar, for example "133.33% used, over by ¥4,000".
+function usageValueText(spent: bigint, limit: bigint, percentLabel: string | null): string {
+  if (limit === ZERO) return spent > ZERO ? `Over by ${yen(spent)} on zero budget` : "Zero budget";
+  const tail = spent > limit ? `over by ${yen(spent - limit)}` : `${yen(limit - spent)} remaining`;
+  return `${percentLabel ?? "0.00"}% used, ${tail}`;
+}
+
+// Native amounts beside the spent figure. Converted yen is marked "incl."; amounts that have not converted say so.
+// The database does not split unresolved counts by currency, so with two or more foreign currencies the count is given.
+function nativeNote(natives: SpendInput["natives"], unresolved: number): string | null {
+  const foreign = natives.filter((native) => native.currencyCode !== "JPY");
+  if (foreign.length === 0) return null;
+  const parts = natives.map((native) => ({
+    text: native.currencyCode === "JPY" ? yen(native.amount) : formatMoney(native.amount, native.currencyCode),
+    foreign: native.currencyCode !== "JPY",
+  }));
+  if (unresolved === 0) return `incl. ${parts.map((part) => part.text).join(" · ")}`;
+  if (foreign.length === 1) return parts.map((part) => (part.foreign ? `${part.text} not converted` : part.text)).join(" · ");
+  return `${parts.map((part) => part.text).join(" · ")} · ${unresolved} not converted`;
+}
+
+export function expenseFigures(input: SpendInput): ExpenseFigures {
+  const resolved = BigInt(input.resolvedJpyTotal ?? "0");
+  const unresolved = input.unresolvedTransactionCount;
+  const rateMissing = unresolved > 0;
+  // Nothing converted is "Rate missing", never "At least ¥0".
+  const spentText = rateMissing ? (resolved === ZERO ? "Rate missing" : `At least ${yen(resolved)}`) : yen(resolved);
+  const spentNote = nativeNote(input.natives, unresolved);
+  const budget = input.budgetLimitJpy;
+  const common = { spentText, spentNote, budget, rateMissing };
+
+  if (budget === null) {
+    return {
+      ...common,
+      state: "unbudgeted",
+      drawerAmount: spentText,
+      usage: null,
+      note: null,
+      drawerLine: null,
+      drawerNote: "No budget this month",
+    };
+  }
+  const drawerAmount = `${spentText} / ${yen(budget)}`;
+
+  if (rateMissing) {
+    return {
+      ...common,
+      state: "incomplete",
+      drawerAmount,
+      usage: null,
+      note: "Rate missing · no %",
+      drawerLine: {
+        band: null,
+        fillHundredths: 0,
+        left: { text: "Rate missing", tone: "amber" },
+        right: { text: "No % or remaining shown", tone: "muted" },
+      },
+      drawerNote: null,
+    };
+  }
+
+  const progress = calculateBudgetProgress({
+    limitJpy: budget,
+    resolvedJpyTotal: input.resolvedJpyTotal,
+    resolvedTransactionCount: input.resolvedTransactionCount,
+    unresolvedTransactionCount: unresolved,
+    includedTransactionCount: input.includedTransactionCount,
+  });
+  if (progress.status !== "complete" && progress.status !== "zero_limit") {
+    return {
+      ...common,
+      state: "incomplete",
+      drawerAmount,
+      usage: null,
+      note: "Budget progress incomplete",
+      drawerLine: null,
+      drawerNote: "Budget progress is incomplete. No percentage or remaining amount is shown.",
+    };
+  }
+
+  const spent = BigInt(progress.spentJpy);
+  const limit = BigInt(progress.limitJpy);
+  const band = usageBand(spent, limit);
+  const fillHundredths = usageFillHundredths(spent, limit);
+
+  if (limit === ZERO) {
+    const over = spent > ZERO;
+    return {
+      ...common,
+      state: "zero_budget",
+      drawerAmount,
+      usage: { band, fillHundredths, percentLabel: null, valueText: usageValueText(spent, limit, null) },
+      note: over ? `Over by ${yen(spent)}` : "Zero budget",
+      drawerLine: {
+        band,
+        fillHundredths,
+        left: { text: "— used", tone: "muted" },
+        right: over ? { text: `Over by ${yen(spent)}`, tone: "red" } : { text: "Zero budget", tone: "muted" },
+      },
+      drawerNote: null,
+    };
+  }
+
+  const percentLabel = usagePercentLabel(spent, limit);
+  const over = spent > limit;
+  return {
+    ...common,
+    state: over ? "over" : "within",
+    drawerAmount,
+    usage: { band, fillHundredths, percentLabel, valueText: usageValueText(spent, limit, percentLabel) },
+    note: over ? `Over by ${yen(spent - limit)}` : null,
+    drawerLine: {
+      band,
+      fillHundredths,
+      left: { text: `${percentLabel ?? "0.00"}% used`, tone: bandTone(band) },
+      right: over
+        ? { text: `Over by ${yen(spent - limit)}`, tone: "red" }
+        : { text: `${yen(limit - spent)} remaining`, tone: "default" },
+    },
+    drawerNote: null,
+  };
+}
+
+// The foot under Remaining: spending outside budgets is a sum of the resolved yen the page already reads.
+export function outsideBudgetsFoot(rows: { resolvedJpyTotal: string | null; unresolvedTransactionCount: number }[]): TextTone | null {
+  if (rows.length === 0) return null;
+  const resolved = sumOf(rows.map((row) => row.resolvedJpyTotal));
+  const missing = rows.filter((row) => row.unresolvedTransactionCount > 0).length;
+  if (missing === 0) return resolved === ZERO ? null : { text: `${yen(resolved)} outside budgets`, tone: "default" };
+  if (resolved === ZERO) return { text: "Rate missing outside budgets", tone: "amber" };
+  return { text: `At least ${yen(resolved)} outside budgets · rate missing`, tone: "amber" };
+}
+
+function card(label: string, value: string, options: Partial<Omit<SummaryCard, "label" | "value">> = {}): SummaryCard {
+  return { label, value, tone: "default", foot: null, footTone: "default", bar: null, ...options };
+}
+
+// The three figures at the top of the page, for the expense categories. Budgetable means budgeted or active: the
+// "N of M budgeted" foot counts those.
+export function budgetSummaryModel(entries: SummaryEntry[]): BudgetSummaryModel {
+  const budgetable = entries.filter((entry) => entry.budgetLimitJpy !== null || !entry.archived).length;
+  const budgeted = entries.filter((entry) => entry.budgetLimitJpy !== null);
+  const outsideFoot = outsideBudgetsFoot(entries.filter((entry) => entry.budgetLimitJpy === null));
+  const outsideFootOptions = { foot: outsideFoot?.text ?? null, footTone: outsideFoot?.tone ?? "default" } as const;
+
+  if (budgetable === 0) {
+    return {
+      budget: card("Monthly budget", "No budget set", { tone: "muted", foot: "Set a budget on an expense category." }),
+      spent: card("Total spent", "—", { tone: "muted", foot: "No budgeted categories yet." }),
+      remaining: card("Remaining", "—", { tone: "muted", ...outsideFootOptions }),
+    };
+  }
+  const budgetCount = `${budgeted.length} of ${budgetable} budgeted`;
+
+  if (budgeted.length === 0) {
+    return {
+      budget: card("Monthly budget", yen(ZERO), { tone: "muted", foot: budgetCount }),
+      spent: card("Total spent", "—", { tone: "muted", foot: "No budgeted categories yet." }),
+      remaining: card("Remaining", "—", { tone: "muted", ...outsideFootOptions }),
+    };
+  }
+
+  const budgetLimit = sumOf(budgeted.map((entry) => entry.budgetLimitJpy));
+  const budgetCard = card("Monthly budget", yen(budgetLimit), { foot: budgetCount });
+  const resolvedTotal = sumOf(budgeted.map((entry) => entry.resolvedJpyTotal));
+  const progresses = budgeted.map((entry) => calculateBudgetProgress({
+    limitJpy: entry.budgetLimitJpy,
+    resolvedJpyTotal: entry.resolvedJpyTotal,
+    resolvedTransactionCount: entry.resolvedTransactionCount,
+    unresolvedTransactionCount: entry.unresolvedTransactionCount,
+    includedTransactionCount: entry.includedTransactionCount,
+  }));
+  const totalProgress = progresses.every((progress) => progress.status === "complete" || progress.status === "zero_limit")
+    ? calculateBudgetProgress({
+      limitJpy: budgetLimit.toString(),
+      resolvedJpyTotal: resolvedTotal.toString(),
+      resolvedTransactionCount: budgeted.reduce((total, entry) => total + entry.resolvedTransactionCount, 0),
+      unresolvedTransactionCount: budgeted.reduce((total, entry) => total + entry.unresolvedTransactionCount, 0),
+      includedTransactionCount: budgeted.reduce((total, entry) => total + entry.includedTransactionCount, 0),
+    })
+    : null;
+
+  if (totalProgress === null || (totalProgress.status !== "complete" && totalProgress.status !== "zero_limit")) {
+    // Some budgeted spend is not converted yet, so no total can be stated and no remaining amount is shown.
+    const missing = budgeted.filter((entry) => entry.unresolvedTransactionCount > 0).length;
+    const spentValue = resolvedTotal === ZERO ? "Rate missing" : `At least ${yen(resolvedTotal)}`;
+    const spentFoot = missing > 0
+      ? `${missing} rate${missing === 1 ? "" : "s"} missing · no % shown`
+      : "Coverage incomplete · no % shown";
+    return {
+      budget: budgetCard,
+      spent: card("Total spent", spentValue, { foot: spentFoot, footTone: "amber" }),
+      remaining: card("Remaining", "—", { tone: "muted", ...outsideFootOptions }),
+    };
+  }
+
+  if (budgetLimit === ZERO) {
+    // Every budget is ¥0: any spending is over by that amount, with a full bar and no percentage.
+    const over = resolvedTotal > ZERO;
+    const band = usageBand(resolvedTotal, ZERO);
+    const bar = { fillHundredths: usageFillHundredths(resolvedTotal, ZERO), band, valueText: usageValueText(resolvedTotal, ZERO, null) };
+    return {
+      budget: budgetCard,
+      spent: card("Total spent", yen(resolvedTotal), { foot: "— of ¥0 budget", footTone: over ? "red" : "default", bar }),
+      remaining: over
+        ? card("Over budget", yen(resolvedTotal), { tone: "red", foot: `Over by ${yen(resolvedTotal)} on ¥0 budgets`, footTone: "red" })
+        : card("Remaining", yen(ZERO), { foot: "Zero budget" }),
+    };
+  }
+
+  const spent = BigInt(totalProgress.spentJpy);
+  const limit = BigInt(totalProgress.limitJpy);
+  const remaining = BigInt(totalProgress.remainingJpy);
+  const band = usageBand(spent, limit);
+  const percentLabel = usagePercentLabel(spent, limit);
+  const bar = {
+    fillHundredths: usageFillHundredths(spent, limit),
+    band,
+    valueText: usageValueText(spent, limit, percentLabel),
+  };
+  const footTone: Tone = band === "red" ? "red" : band === "amber" ? "amber" : "default";
+  return {
+    budget: budgetCard,
+    spent: card("Total spent", yen(spent), { foot: `${percentLabel ?? "0.00"}% of budget`, footTone, bar }),
+    remaining: remaining < ZERO
+      ? card("Over budget", yen(-remaining), { tone: "red", ...outsideFootOptions })
+      : card("Remaining", yen(remaining), { tone: "green", ...outsideFootOptions }),
+  };
+}

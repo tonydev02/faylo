@@ -18,7 +18,7 @@ export type CategoryRowView = {
   spentText: string | null;
   spentNote: string | null;
   budgetText: string | null;
-  usage: { band: UsageBand; fillHundredths: number; percentLabel: string | null } | null;
+  usage: { band: UsageBand; fillHundredths: number; percentLabel: string | null; valueText: string } | null;
   note: string | null;
 };
 
@@ -81,6 +81,7 @@ function CategoryRowItem({ row }: { row: CategoryRowView }) {
                 <span className="cat-usage-line">
                   <span
                     aria-label={`${row.name} usage: ${BAND_LABEL[row.usage.band]}`}
+                    aria-valuetext={row.usage.valueText}
                     aria-valuemax={100}
                     aria-valuemin={0}
                     aria-valuenow={Math.min(100, Math.floor(row.usage.fillHundredths / 100))}
