@@ -68,7 +68,16 @@ The approved Categories, Transactions and Accounts mockups are the visual target
 - **Forest outline Add button** (`.page-add-button`). A page's own add action is transparent with a 1px forest border, ink text, a mint plus icon, 44px tall, 10px radius, and a raised background on hover. Save and other form submit buttons stay mint. The old mint Add account button is replaced by this style.
 - **Drawer** (`src/components/ui/drawer.tsx`). A right drawer 440px wide on desktop. On phone (700px and narrower) it is a bottom sheet, at most 85% of the screen height; `size="form"` makes a form sheet up to 94%. Behind it is a scrim (`--color-scrim`). It is a native modal `<dialog>` with `role="dialog"`, `aria-modal`, and its title as the accessible name. Tab and Shift+Tab stay inside it, Escape and a scrim click close it, and focus returns to the element that opened it. The page behind does not scroll while it is open. Its slide-in is off under reduced motion. Its children mount only while it is open, so a form starts empty each time.
 - **Disclosure** (`src/components/ui/disclosure.tsx`). A full-width 44px toggle with `aria-expanded` and `aria-controls`, operable by keyboard. It is collapsed by default; `defaultOpen` opens it. The toggle sits in a heading (`headingLevel` 2 to 6, default 3). A count shows as a muted `· N` after the title. Use it for secondary sections such as Actual movements or Value history.
-- **Test route.** The browser spec mounts the drawer and disclosure on `/test-foundation`, which exists only when the browser test server sets `FAYLO_BROWSER_TEST=1` and returns 404 everywhere else.
+- **Browser checks.** The Categories page (#128) is the first page that uses the drawer and disclosure, so its browser spec checks them there. The #127 `/test-foundation` route is retired.
+
+## Categories (#128)
+
+The approved Categories mockup is the visual target (local review artifact, not committed). The page has three figures (Monthly budget, Total spent, Remaining); when the period's expense coverage is not full, Total spent carries a small note (Partial account coverage or Insufficient tracking history; none for full coverage); on phone they sit in one card with Total spent large on top, and values never wrap. Each category is one row with an icon and a usage bar, and there is an income total. Category details, budget edit, settings and Add category open in the drawer; there is no permanent inspector.
+
+- **Usage bands.** Under 80% of a budget is mint, 80% up to and including 100% is apricot (amber), and over 100% is rose. A zero budget is rose once anything is spent. The band is computed in `src/lib/categories/usage.ts` with exact whole-yen arithmetic. The percentage (two decimals, truncated) and the amounts always show beside the bar, so colour is never the only signal.
+- **Figures and wording.** The spent, budget and summary figures are computed by `src/lib/categories/figures.ts`: a spend that is not yet converted reads Rate missing (never At least ¥0), the drawer shows spent / budget, and each usage bar has a screen-reader value such as "133.33% used, over by ¥4,000".
+- **Icons.** Every row uses one neutral icon until saved icons (#129) exist.
+- **Income.** The income section shows the income total only; per-category income comes with #130.
 
 ## Taste skill
 

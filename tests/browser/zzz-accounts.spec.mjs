@@ -90,9 +90,12 @@ test("Accounts workspace preserves native balances, real movements, account edit
 
   await page.goto("/categories");
   await page.getByRole("link", { name: "Add category", exact: true }).click();
-  await page.getByLabel("Kind").selectOption("expense");
-  await page.getByLabel("Category name").fill("Accounts movement");
-  await page.getByRole("button", { name: "Add category" }).click();
+  // The header link opens the Add category form as a dialog; its controls are scoped to that dialog.
+  const addCategoryForm = page.getByRole("dialog", { name: "Add category", exact: true });
+  await expect(addCategoryForm).toBeVisible();
+  await addCategoryForm.getByLabel("Kind").selectOption("expense");
+  await addCategoryForm.getByLabel("Category name").fill("Accounts movement");
+  await addCategoryForm.getByRole("button", { name: "Add category", exact: true }).click();
   await expect(page).toHaveURL(/categoryCreated=1/);
   await page.goto("/settings");
   await page.getByLabel("Method type").selectOption("debit_card");

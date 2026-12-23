@@ -22,7 +22,7 @@ test("Settings supports direct access, context dialog, protected drafts, and pay
   await expect(page.locator("#settings-transactions-title")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Owner account" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
-  await expect(page.locator("dialog")).toHaveCount(0);
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Add transaction" })).toBeVisible();
   await expect(page.getByText("JPY", { exact: true })).toBeVisible();
   const displayedTimezone = await page.locator(".settings-readonly-list dd").nth(1).textContent();
@@ -31,7 +31,7 @@ test("Settings supports direct access, context dialog, protected drafts, and pay
 
   await page.reload();
   await expect(page).toHaveURL(/\/settings$/);
-  await expect(page.locator("dialog")).toHaveCount(0);
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
   await expect(page.locator("#settings-transactions-title")).toBeVisible();
 
   await page.getByLabel("Method name").fill("Direct page refresh draft");
@@ -97,31 +97,31 @@ test("Settings supports direct access, context dialog, protected drafts, and pay
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   await expect(page).toHaveURL(/\/settings$/);
-  await expect(page.locator("dialog")).toBeVisible();
-  await expect(page.getByRole("region", { name: "Category list" })).toBeVisible();
+  await expect(page.locator("dialog[open]")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Categories", exact: true })).toBeVisible();
   await expect(page.locator(".app-header")).not.toContainText("Sign out");
   await expect(page.locator(".app-header")).not.toContainText("@local.test");
   await page.getByRole("link", { name: "Manage categories", exact: true }).click();
   await expect(page).toHaveURL(/\/categories$/);
-  await expect(page.locator("dialog")).toHaveCount(0);
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
   await page.goto("/categories?month=2026-10");
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("link", { name: "Settings", exact: true }).click();
-  await expect(page.locator("dialog")).toBeVisible();
+  await expect(page.locator("dialog[open]")).toBeVisible();
   await page.getByRole("button", { name: "Close Settings" }).click();
   await expect(page).toHaveURL(/\/categories\?month=2026-10$/);
-  await expect(page.getByRole("region", { name: "Category list" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Categories", exact: true })).toBeVisible();
 
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   const originalScrollY = await page.evaluate(() => window.scrollY);
   const openSettings = async () => {
     await page.getByRole("link", { name: "Payment methods", exact: true }).click();
-    await expect(page.locator("dialog")).toBeVisible();
+    await expect(page.locator("dialog[open]")).toBeVisible();
   };
   const closeSettings = async () => {
     await page.getByRole("button", { name: "Close Settings" }).click();
     await expect(page).toHaveURL(/month=2026-10$/);
-    await expect(page.getByRole("region", { name: "Category list" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Categories", exact: true })).toBeVisible();
     expect(await page.evaluate(() => window.scrollY)).toBe(originalScrollY);
     await expect(page.getByRole("link", { name: "Payment methods", exact: true })).toBeFocused();
   };
@@ -153,7 +153,7 @@ test("Settings supports direct access, context dialog, protected drafts, and pay
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/categories?month=2026-10");
     await page.getByRole("link", { name: "Payment methods", exact: true }).click();
-    const responsiveBox = await page.locator("dialog").boundingBox();
+    const responsiveBox = await page.locator("dialog[open]").boundingBox();
     assert.ok(responsiveBox, `Settings dialog should render at ${width}px`);
     if (width <= 1023) {
       assert.equal(responsiveBox.x, 0, `Settings dialog should be full screen at ${width}px`);
@@ -241,7 +241,7 @@ test("Settings supports direct access, context dialog, protected drafts, and pay
   await expect(page.getByRole("link", { name: "Payment methods", exact: true })).toHaveAttribute("href", "/settings");
   await page.goto("/transactions/categories?categoryCreated=1");
   await expect(page).toHaveURL(/\/categories\?categoryCreated=1$/);
-  await expect(page.getByRole("status")).toContainText("Category added.");
+  await expect(page.getByRole("status").filter({ hasText: "Category added." })).toBeVisible();
   await page.goto("/transactions?create=expense");
   await expect(page.getByRole("link", { name: "Manage categories", exact: true })).toHaveAttribute("href", "/categories");
   await expect(page.getByRole("link", { name: "Manage payment methods", exact: true })).toHaveAttribute("href", "/settings");
@@ -262,7 +262,7 @@ test("Settings supports direct access, context dialog, protected drafts, and pay
   const openSelectedSettings = async () => {
     await page.getByRole("button", { name: "Account menu" }).click();
     await page.getByRole("link", { name: "Settings", exact: true }).click();
-    await expect(page.locator("dialog")).toBeVisible();
+    await expect(page.locator("dialog[open]")).toBeVisible();
   };
   const closeSelectedSettings = async () => {
     await page.getByRole("button", { name: "Close Settings" }).click();

@@ -53,7 +53,9 @@ export function Drawer({
   children,
 }: {
   open: boolean;
-  onClose: () => void;
+  // Returns false when the parent keeps the drawer open (for example, after a declined discard). A native close that
+  // the parent declines is shown again; see handleNativeClose.
+  onClose: () => boolean | void;
   title: string;
   size?: "default" | "form";
   children: ReactNode;
@@ -111,9 +113,17 @@ export function Drawer({
   }
 
   function handleNativeClose(event: SyntheticEvent<HTMLDialogElement>) {
-    // The dialog closed while the parent still has it open (a second Escape the browser does not cancel).
-    // Telling the parent resyncs its state, which then runs the cleanup that releases the lock and the trap.
-    if (openRef.current && !event.currentTarget.open) onCloseRef.current();
+    // The dialog closed while the parent still has it open: a second Escape that the browser does not let us cancel.
+    // The parent decides. If it keeps the drawer open, the dialog is shown again on the next tick, with the same
+    // children (the draft stays), the same scroll lock and the same Tab trap, so the drawer never goes invisible.
+    const dialog = event.currentTarget;
+    if (!openRef.current || dialog.open) return;
+    if (onCloseRef.current() !== false) return;
+    window.setTimeout(() => {
+      if (!openRef.current || dialog.open) return;
+      dialog.showModal();
+      headingRef.current?.focus({ preventScroll: true });
+    }, 0);
   }
 
   // A click counts as a scrim click only when it lands on the dialog element itself, outside its box. Keyboard
