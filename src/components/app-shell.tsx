@@ -84,10 +84,13 @@ export function AppShell({
   children,
   activeSection = "overview",
   addTransactionHref = "/transactions/new",
+  wide = false,
 }: {
   children: React.ReactNode;
   activeSection?: AppSection;
   addTransactionHref?: string;
+  // Fills the width beside the sidebar rather than the 1440px column (Categories, #144).
+  wide?: boolean;
 }) {
   return (
     <>
@@ -96,7 +99,7 @@ export function AppShell({
         brand={<Brand />}
         header={
           <header className="app-header sticky top-0 z-20 border-b border-border bg-chrome">
-            <div className="relative mx-auto flex h-16 max-w-[1440px] items-center gap-2 px-4 sm:px-6 lg:h-[68px] lg:gap-[18px] lg:px-8">
+            <div className={`relative mx-auto flex h-16 ${wide ? "" : "max-w-[1440px] "}items-center gap-2 px-4 sm:px-6 lg:h-[68px] lg:gap-[18px] lg:px-8`}>
               <div className="mr-auto lg:hidden">
                 <Brand />
               </div>
@@ -124,6 +127,7 @@ export function AppShell({
           </div>
         }
         navigation={<SidebarNavigation activeSection={activeSection} />}
+        wide={wide}
       >
         {children}
       </ShellFrame>

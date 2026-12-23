@@ -49,6 +49,15 @@
   --color-danger-surface: #251919;
   --color-danger-hover: #382222;
   --color-danger-ink: #f2c5c5;
+  /* Category tile tints (#144): the mockup's muted green, blue, violet and teal, each with its background. */
+  --color-tint-green-bg: #1c3027;
+  --color-tint-green: #9fd3b5;
+  --color-tint-blue-bg: #1e2a38;
+  --color-tint-blue: #9dbde3;
+  --color-tint-violet-bg: #2a2539;
+  --color-tint-violet: #bcaee6;
+  --color-tint-teal-bg: #173a3b;
+  --color-tint-teal: #8fd3cc;
   --font-sans: var(--font-host-grotesk), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
@@ -340,28 +349,28 @@ button:disabled {
   min-height: 0;
   background: #151616;
 }
-/* Categories (#128). The usage bands are green (under 80%), amber (80% to 100%) and red (over 100%). The percentage and the
-   amounts always sit beside the bar, so colour is never the only signal. The drawer and its disclosure are in #127. */
+/* Categories (#144): the approved mockup's page, summary, toolbar, list and drawer values. Desktop is the table
+   (960px and up); phone (below 960px) is the compact list and, under 700px, the bottom sheet and one summary card. */
 .cat-page {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 20px;
 }
 
 .cat-header {
   display: flex;
   min-width: 0;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
-  gap: 12px 16px;
+  gap: 16px;
 }
 
 .cat-header h1 {
   color: var(--color-ink);
   font-size: 26px;
   font-weight: 600;
+  letter-spacing: -0.03em;
   line-height: 1.2;
 }
 
@@ -371,7 +380,7 @@ button:disabled {
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 10px;
+  gap: 12px;
 }
 
 /* The period picker is the Dashboard's select (#103); each wrapper may shrink so the select truncates, never the page. */
@@ -394,14 +403,21 @@ button:disabled {
   max-width: 100%;
 }
 
+.cat-period form > span {
+  min-width: 190px;
+}
+
 .cat-link {
   display: inline-flex;
   min-height: 44px;
   align-items: center;
   gap: 5px;
   color: var(--color-mint);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
   white-space: nowrap;
 }
 
@@ -411,13 +427,15 @@ button:disabled {
 
 .cat-page-foot {
   display: flex;
-  justify-content: flex-start;
+  justify-content: flex-end;
+  margin: 16px 0 0;
 }
 
-/* Summary: the three large figures at the top of the page. */
+/* Summary: three cards on desktop (the Total spent card is the hero figure); see the phone block for one card. */
 .cat-summary {
   display: grid;
-  gap: 12px;
+  gap: 16px;
+  margin-top: 24px;
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
@@ -425,24 +443,23 @@ button:disabled {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 6px;
-  border: 1px solid var(--color-border);
-  border-radius: 16px;
+  gap: 8px;
+  border-radius: 12px;
   background: var(--color-surface);
-  padding: 18px 20px;
+  padding: 24px;
 }
 
 .cat-stat-label {
   color: var(--color-muted);
-  font-size: 12px;
-  font-weight: 500;
+  font-size: 13px;
 }
 
 .cat-stat-value {
   color: var(--color-ink);
-  font-size: 30px;
+  font-size: 32px;
   font-weight: 600;
-  line-height: 1.15;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
@@ -460,23 +477,24 @@ button:disabled {
 }
 
 .cat-stat-foot {
+  min-height: 20px;
   color: var(--color-muted);
-  font-size: 12px;
-  line-height: 1.4;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 
 .cat-stat-foot[data-tone="red"] {
   color: var(--color-rose);
 }
 
-.cat-stat-note {
-  color: var(--color-muted);
-  font-size: 12px;
-  line-height: 1.4;
-}
-
 .cat-stat-foot[data-tone="amber"] {
   color: var(--color-apricot);
+}
+
+.cat-stat-note {
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 1.4;
 }
 
 /* The usage bar. Its colour comes from data-band; its width is set inline. */
@@ -504,15 +522,15 @@ button:disabled {
   background: var(--color-rose);
 }
 
-.cat-summary-bar {
-  margin-top: 6px;
+.cat-stat .cat-bar {
+  margin-top: 4px;
 }
 
+/* Lists: the tab row and search share one toolbar line; the list is one card under it. */
 .cat-lists {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 18px;
 }
 
 .cat-toolbar {
@@ -520,23 +538,62 @@ button:disabled {
   min-width: 0;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 14px;
+  justify-content: space-between;
+  gap: 12px 16px;
+  margin-top: 32px;
+}
+
+.cat-tabs {
+  display: flex;
+  min-width: 0;
+  gap: 24px;
+}
+
+.cat-tab {
+  position: relative;
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  color: var(--color-muted);
+  font-size: 15px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.cat-tab:hover {
+  color: var(--color-ink);
+}
+
+.cat-tab[aria-selected="true"] {
+  color: var(--color-ink);
+}
+
+.cat-tab[aria-selected="true"]::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--color-mint);
+  content: "";
 }
 
 .cat-search {
   position: relative;
   display: flex;
   min-width: 0;
-  max-width: 420px;
-  flex: 1 1 260px;
+  max-width: 240px;
+  flex: 0 1 240px;
   align-items: center;
 }
 
 .cat-search-icon {
   position: absolute;
-  left: 13px;
-  width: 16px;
-  height: 16px;
+  left: 12px;
+  width: 18px;
+  height: 18px;
   color: var(--color-muted);
   pointer-events: none;
 }
@@ -544,16 +601,21 @@ button:disabled {
 .cat-search input {
   width: 100%;
   min-height: 44px;
-  border: 1px solid var(--color-border);
-  border-radius: 12px;
-  background: var(--color-surface);
-  padding: 0 14px 0 38px;
+  border: 1px solid var(--color-stone);
+  border-radius: 10px;
+  background: var(--color-canvas);
+  padding: 0 12px 0 40px;
   color: var(--color-ink);
   font-size: 14px;
 }
 
 .cat-search input::placeholder {
   color: var(--color-muted);
+  opacity: 1;
+}
+
+.cat-search input:hover {
+  border-color: var(--color-haze);
 }
 
 .cat-search input:focus-visible {
@@ -562,41 +624,29 @@ button:disabled {
 }
 
 .cat-count-line {
+  margin-top: 12px;
   color: var(--color-muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
-.cat-section {
-  display: flex;
+.cat-list-card {
+  margin-top: 16px;
   min-width: 0;
-  flex-direction: column;
-}
-
-.cat-section-head {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  border-bottom: 1px solid var(--color-border);
-  padding-bottom: 10px;
-}
-
-.cat-section h2 {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  color: var(--color-ink);
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.cat-section h2 span {
-  color: var(--color-muted);
-  font-size: 12px;
-  font-weight: 500;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--color-surface);
 }
 
 .cat-table-head {
-  display: none;
+  display: grid;
+  min-height: 44px;
+  grid-template-columns: 40px minmax(0, 1.8fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr) 16px;
+  column-gap: 16px;
+  align-items: center;
+  border-bottom: 1px solid var(--color-border);
+  padding: 0 24px;
+  color: var(--color-muted);
+  font-size: 12px;
 }
 
 .cat-rows {
@@ -605,30 +655,32 @@ button:disabled {
   list-style: none;
 }
 
-.cat-rows > li + li {
-  border-top: 1px solid var(--color-border);
+.cat-rows > li:last-child .cat-row {
+  border-bottom: 0;
 }
 
 .cat-row {
   display: grid;
   width: 100%;
   min-width: 0;
-  min-height: 64px;
-  grid-template-columns: 40px minmax(0, 1fr) auto 16px;
-  grid-template-areas:
-    "tile main spent chevron"
-    ". budget budget ."
-    ". usage usage .";
+  min-height: 60px;
+  grid-template-columns: 40px minmax(0, 1.8fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr) 16px;
   align-items: center;
-  column-gap: 12px;
-  row-gap: 6px;
-  border-radius: 12px;
-  padding: 12px 8px;
+  column-gap: 16px;
+  border-bottom: 1px solid var(--color-border);
+  padding: 10px 24px;
+  color: inherit;
+  text-decoration: none;
+  transition: background-color 120ms ease;
 }
 
 .cat-row:hover,
 .cat-row.is-selected {
   background: var(--color-raised);
+}
+
+.cat-row:active {
+  background: var(--color-track);
 }
 
 .cat-row:focus-visible {
@@ -640,16 +692,36 @@ button:disabled {
   color: var(--color-muted);
 }
 
+/* The tile: a 40px box with one fixed tint per icon (data-tint, src/lib/categories/tints.ts). */
 .cat-tile {
-  display: flex;
-  grid-area: tile;
+  display: grid;
   width: 40px;
   height: 40px;
-  align-items: center;
-  justify-content: center;
+  flex: none;
+  place-items: center;
   border-radius: 10px;
   background: var(--color-chip-neutral);
   color: var(--color-chip-neutral-ink);
+}
+
+.cat-tile[data-tint="green"] {
+  background: var(--color-tint-green-bg);
+  color: var(--color-tint-green);
+}
+
+.cat-tile[data-tint="blue"] {
+  background: var(--color-tint-blue-bg);
+  color: var(--color-tint-blue);
+}
+
+.cat-tile[data-tint="violet"] {
+  background: var(--color-tint-violet-bg);
+  color: var(--color-tint-violet);
+}
+
+.cat-tile[data-tint="teal"] {
+  background: var(--color-tint-teal-bg);
+  color: var(--color-tint-teal);
 }
 
 .cat-tile-icon {
@@ -660,18 +732,19 @@ button:disabled {
 .cat-row-main {
   display: flex;
   min-width: 0;
-  grid-area: main;
   flex-direction: column;
   gap: 2px;
 }
 
 .cat-row-name {
+  display: -webkit-box;
   overflow: hidden;
   color: var(--color-ink);
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: break-word;
 }
 
 .cat-row-context {
@@ -685,62 +758,74 @@ button:disabled {
 .cat-row-spent {
   display: flex;
   min-width: 0;
-  grid-area: spent;
-  flex-direction: column;
-  align-items: flex-end;
-  text-align: right;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 6px;
+  row-gap: 2px;
 }
 
 .cat-row-amount {
   color: var(--color-ink);
-  font-size: 14px;
+  font-size: 15px;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .cat-row-sub {
+  flex-basis: 100%;
   color: var(--color-muted);
-  font-size: 11px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .cat-row-income-note {
   color: var(--color-muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .cat-row-budget {
-  grid-area: budget;
-  justify-self: start;
   color: var(--color-muted);
-  font-size: 12px;
+  font-size: 15px;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cat-row-budget-inline {
+  display: none;
 }
 
 .cat-row-usage {
-  display: flex;
+  display: grid;
   min-width: 0;
-  grid-area: usage;
-  flex-direction: column;
-  gap: 4px;
+  row-gap: 2px;
 }
 
 .cat-usage-line {
-  display: flex;
+  display: grid;
   min-width: 0;
+  grid-template-columns: minmax(0, 1fr) 56px;
   align-items: center;
-  gap: 10px;
+  column-gap: 10px;
 }
 
-.cat-usage-line .cat-bar {
-  flex: 1 1 auto;
+.cat-usage-spacer {
+  display: block;
+  height: 6px;
 }
 
 .cat-percent {
-  flex: none;
-  min-width: 56px;
   color: var(--color-muted);
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   text-align: right;
+  white-space: nowrap;
+}
+
+.cat-percent[data-band="none"] {
+  font-weight: 400;
 }
 
 .cat-percent[data-band="green"] {
@@ -757,7 +842,9 @@ button:disabled {
 
 .cat-row-note {
   color: var(--color-muted);
-  font-size: 11px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .cat-row-note[data-band="red"] {
@@ -769,7 +856,6 @@ button:disabled {
 }
 
 .cat-row-chevron {
-  grid-area: chevron;
   width: 16px;
   height: 16px;
   color: var(--color-muted);
@@ -777,9 +863,16 @@ button:disabled {
 
 .cat-section-empty,
 .cat-section-note {
-  padding: 14px 8px;
+  padding: 40px 24px;
   color: var(--color-muted);
   font-size: 13px;
+  text-align: center;
+}
+
+.cat-section-note {
+  border-bottom: 1px solid var(--color-border);
+  padding: 14px 24px;
+  text-align: left;
 }
 
 .cat-income-total {
@@ -787,12 +880,13 @@ button:disabled {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 4px 12px;
-  padding: 14px 8px 6px;
+  border-bottom: 1px solid var(--color-border);
+  padding: 16px 24px;
 }
 
 .cat-income-total-label {
   color: var(--color-muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .cat-income-total-value {
@@ -809,25 +903,25 @@ button:disabled {
 }
 
 .cat-footnote {
-  padding: 10px 8px 0;
+  padding: 12px 24px;
   color: var(--color-muted);
   font-size: 12px;
 }
 
 .cat-notice {
-  border: 1px solid var(--color-border);
-  border-radius: 12px;
+  border-radius: 10px;
   background: var(--color-chip-sage);
-  padding: 10px 14px;
+  padding: 12px 16px;
   color: var(--color-chip-sage-ink);
   font-size: 13px;
 }
 
 .cat-reporting-alert {
+  margin-top: 16px;
   border: 1px solid var(--color-amber-border);
-  border-radius: 12px;
+  border-radius: 10px;
   background: var(--color-amber-surface);
-  padding: 10px 14px;
+  padding: 12px 16px;
   color: var(--color-amber);
   font-size: 13px;
 }
@@ -843,22 +937,41 @@ button:disabled {
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
+  margin-top: 16px;
   border: 1px dashed var(--color-border);
-  border-radius: 16px;
+  border-radius: 12px;
   padding: 28px 22px;
 }
 
 .cat-empty-state h2 {
   color: var(--color-ink);
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 600;
 }
 
 .cat-empty-state p {
   max-width: 52ch;
   color: var(--color-muted);
-  font-size: 14px;
+  font-size: 13px;
   line-height: 1.5;
+}
+
+/* The empty state inside the list card (#144, the mockup's empty block): centred, with no border of its own. */
+.cat-empty-panel {
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 0;
+  padding: 40px 24px;
+  text-align: center;
+}
+
+.cat-empty-panel p {
+  margin: 0 auto;
+}
+
+.cat-empty-add {
+  margin-top: 16px;
 }
 
 .cat-empty-mark {
@@ -867,68 +980,94 @@ button:disabled {
   height: 40px;
   align-items: center;
   justify-content: center;
-  border-radius: 12px;
+  border-radius: 10px;
   background: var(--color-chip-mint);
   color: var(--color-mint);
   font-weight: 600;
 }
 
-/* The drawer's sections (#128). The drawer shell is #127's. */
+/* Archived: a bordered section at the foot of the list, collapsed, with a 44px toggle (the mockup's archived block). */
+.cat-archived {
+  border-top: 1px solid var(--color-border);
+}
+
+.cat-archived .app-disclosure-toggle {
+  min-height: 44px;
+  padding: 0 24px;
+  color: var(--color-muted);
+  font-size: 13px;
+  border-radius: 0;
+}
+
+.cat-archived .app-disclosure-toggle:hover {
+  background: var(--color-raised);
+  color: var(--color-ink);
+}
+
+.cat-archived .app-disclosure-panel {
+  padding: 0;
+}
+
+/* The drawer's sections, as the mockup's: the summary, then a list of rows (budget, settings). */
 .cat-drawer-meta {
   color: var(--color-muted);
   font-size: 13px;
 }
 
 .cat-drawer-parent {
+  display: block;
   color: var(--color-muted);
+  font-size: 13px;
 }
 
 .cat-drawer-section {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 10px;
   border-bottom: 1px solid var(--color-border);
-  padding: 16px 0;
+  padding: 0 0 16px;
 }
 
 .cat-drawer-label {
   color: var(--color-muted);
-  font-size: 12px;
-  font-weight: 500;
+  font-size: 13px;
 }
 
 .cat-drawer-amount {
+  margin-top: 6px;
   color: var(--color-ink);
   font-size: 28px;
   font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 
 .cat-drawer-of {
   color: var(--color-muted);
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 500;
+  letter-spacing: normal;
 }
 
 .cat-drawer-sub {
+  margin-top: 4px;
   color: var(--color-muted);
-  font-size: 12px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 
 .cat-drawer-note {
+  margin-top: 8px;
   color: var(--color-muted);
   font-size: 13px;
   line-height: 1.5;
 }
 
-.cat-drawer-note[data-tone="amber"] {
-  color: var(--color-apricot);
-}
-
 .cat-drawer-bar {
-  height: 8px;
+  margin-top: 14px;
+  height: 6px;
 }
 
 .cat-drawer-line {
@@ -936,9 +1075,11 @@ button:disabled {
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 6px 12px;
+  margin-top: 10px;
   color: var(--color-muted);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .cat-drawer-line [data-band="red"] {
@@ -953,9 +1094,20 @@ button:disabled {
   color: var(--color-mint);
 }
 
+.cat-drawer-list {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cat-drawer-item {
+  min-width: 0;
+}
+
 .cat-drawer-row {
   display: flex;
   min-width: 0;
+  min-height: 52px;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
@@ -964,48 +1116,71 @@ button:disabled {
 .cat-drawer-row-label {
   flex: 1 1 auto;
   color: var(--color-ink);
-  font-size: 14px;
+  font-size: 15px;
+  font-weight: 500;
 }
 
 .cat-drawer-row-value {
-  color: var(--color-ink);
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
-}
-
-.cat-drawer-row-value[data-muted="true"] {
   color: var(--color-muted);
+  font-size: 15px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .cat-budget-toggle-button {
   min-height: 44px;
   flex: none;
-  border: 1px solid var(--color-border);
-  border-radius: 12px;
-  background: transparent;
+  margin-left: 4px;
+  border: 1px solid var(--color-stone);
+  border-radius: 10px;
+  background: var(--color-raised);
   padding: 0 14px;
   color: var(--color-ink);
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .cat-budget-toggle-button:hover {
-  background: var(--color-raised);
+  background: var(--color-raised-hover);
 }
 
 .cat-budget-toggle > div[hidden] {
   display: none;
 }
 
+.cat-budget-toggle > div:not([hidden]) {
+  padding: 4px 0 12px;
+}
+
+/* Category settings: a section toggle styled as a drawer row (15px, ink, chevron), then its form. */
+.cat-settings-disclosure {
+  border-top: 0;
+}
+
+.cat-settings-disclosure .app-disclosure-toggle {
+  min-height: 52px;
+  color: var(--color-ink);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.cat-settings-disclosure .app-disclosure-toggle:hover {
+  color: var(--color-mint);
+}
+
+.cat-settings-disclosure .app-disclosure-panel {
+  padding: 4px 0 12px;
+  color: var(--color-muted);
+}
+
 .cat-settings-list {
-  margin: 12px 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
-/* Category settings and the icon picker (#129), following the mockup's settings state. */
 .cat-settings {
-  padding: 4px 0 12px;
   list-style: none;
 }
 
@@ -1021,18 +1196,26 @@ button:disabled {
 
 .cat-field-label {
   display: block;
+  color: var(--color-muted);
   font-size: 13px;
   line-height: 1.3;
-  color: var(--color-muted);
 }
 
 .cat-field-label + .account-field-control {
   margin-top: 6px;
 }
 
-.cat-settings-input {
-  width: 100%;
+.cat-settings-form .cat-settings-input {
   min-height: 44px;
+  border: 1px solid var(--color-stone);
+  border-radius: 10px;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-size: 14px;
+}
+
+.cat-settings-form .cat-settings-input:hover {
+  border-color: var(--color-haze);
 }
 
 .cat-icon-grid {
@@ -1201,66 +1384,125 @@ button:disabled {
   height: 22px;
 }
 
-@media (min-width: 701px) {
-  .cat-row {
-    grid-template-columns: 40px minmax(0, 1.3fr) minmax(0, 0.9fr) minmax(0, 0.8fr) minmax(0, 1.5fr) 16px;
-    grid-template-areas: "tile main spent budget usage chevron";
-    column-gap: 16px;
-    row-gap: 0;
-  }
-
-  .cat-row-spent {
-    align-items: flex-end;
-  }
-
-  .cat-row-budget {
-    justify-self: end;
-    text-align: right;
-  }
-
-  .cat-row-usage {
-    justify-self: stretch;
-  }
-
+/* Under 960px (phone and small tablet): no table header; each row is the compact two-line layout of the mockup. */
+@media (max-width: 959px) {
   .cat-table-head {
-    display: grid;
-    grid-template-columns: 40px minmax(0, 1.3fr) minmax(0, 0.9fr) minmax(0, 0.8fr) minmax(0, 1.5fr) 16px;
-    column-gap: 16px;
-    padding: 0 8px;
-    color: var(--color-muted);
-    font-size: 11px;
-    font-weight: 500;
+    display: none;
   }
 
-  .cat-table-head span:nth-child(3),
-  .cat-table-head span:nth-child(4) {
+  .cat-row {
+    grid-template-columns: 40px minmax(0, 1fr) auto 16px;
+    grid-template-areas:
+      "tile main spent chevron"
+      "tile usage usage chevron";
+    column-gap: 12px;
+    row-gap: 6px;
+    padding: 10px 16px;
+  }
+
+  .cat-row > .cat-tile {
+    grid-area: tile;
+  }
+
+  .cat-row > .cat-row-main {
+    grid-area: main;
+  }
+
+  .cat-row > .cat-row-spent {
+    grid-area: spent;
+    justify-content: flex-end;
+    max-width: 128px;
     text-align: right;
+  }
+
+  .cat-row > .cat-row-spent .cat-row-sub {
+    white-space: normal;
+  }
+
+  .cat-row > .cat-row-usage:empty {
+    display: none;
+  }
+
+  .cat-row > .cat-row-budget {
+    display: none;
+  }
+
+  .cat-row > .cat-row-usage {
+    grid-area: usage;
+  }
+
+  .cat-row > .cat-row-chevron {
+    grid-area: chevron;
+  }
+
+  .cat-usage-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .cat-usage-line .cat-bar {
+    flex: 1 1 0;
+    min-width: 56px;
+  }
+
+  .cat-usage-spacer {
+    flex: 1 1 0;
+    min-width: 56px;
+  }
+
+  .cat-percent {
+    min-width: 52px;
+  }
+
+  .cat-row-budget-inline {
+    display: inline-block;
+    flex: none;
+    min-width: 70px;
+    color: var(--color-muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
   }
 }
 
-/* Phone summary, as in the approved mockup: one card, Total spent large across the top, Monthly budget and
-   Remaining beneath it. Values never wrap, so a large amount stays on one line. */
+/* Phone summary, as in the approved mockup: one card, Total spent large across the top with its foot at the right,
+   Monthly budget and Remaining beneath it. Values never wrap, so a large amount stays on one line. */
 @media (max-width: 700px) {
+  .cat-header h1 {
+    font-size: 24px;
+  }
+
   .cat-summary {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 0 16px;
-    border: 1px solid var(--color-border);
-    border-radius: 16px;
+    margin-top: 16px;
+    border-radius: 12px;
     background: var(--color-surface);
     padding: 12px 14px;
   }
 
   .cat-stat {
     gap: 2px;
-    border: 0;
     border-radius: 0;
     background: transparent;
     padding: 0;
   }
 
   .cat-stat[data-hero="true"] {
+    position: relative;
     grid-column: 1 / -1;
     order: -1;
+  }
+
+  .cat-stat[data-hero="true"] > .cat-stat-foot {
+    position: absolute;
+    top: 0;
+    right: 0;
+    min-height: 0;
+    font-size: 12px;
+    line-height: 16px;
   }
 
   .cat-stat:not([data-hero="true"]) {
@@ -1286,12 +1528,47 @@ button:disabled {
   }
 
   .cat-stat-foot {
+    min-height: 0;
     font-size: 12px;
     line-height: 16px;
   }
 
-  .cat-header h1 {
-    font-size: 22px;
+  .cat-stat .cat-bar {
+    margin-top: 4px;
+  }
+
+  .cat-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    margin-top: 20px;
+  }
+
+  .cat-tabs {
+    gap: 20px;
+  }
+
+  .cat-search {
+    max-width: none;
+    flex: 1 1 auto;
+  }
+
+  .cat-section-empty {
+    padding: 32px 16px;
+  }
+
+  .cat-list-card {
+    margin-top: 12px;
+  }
+
+  .cat-archived .app-disclosure-toggle {
+    padding: 0 16px;
+  }
+
+  .cat-income-total,
+  .cat-footnote {
+    padding-left: 16px;
+    padding-right: 16px;
   }
 }
 
@@ -4053,8 +4330,8 @@ button:disabled {
   text-underline-offset: 4px;
 }
 
-/* Drawer and bottom sheet (#127, src/components/ui/drawer.tsx). A right drawer on desktop; a bottom sheet
-   on phones (max-width 700px, the mockups' breakpoint). The header stays put; only the body scrolls. */
+/* Drawer and bottom sheet (#127, src/components/ui/drawer.tsx), with the #144 header: a title, the line under it, and a
+   plain close glyph. A right drawer on desktop; a bottom sheet on phone. Only the body scrolls. */
 .app-drawer {
   inset: 0 0 0 auto;
   display: flex;
@@ -4092,9 +4369,12 @@ button:disabled {
   padding: 24px 24px 16px;
 }
 
-.app-drawer-head h2 {
+.app-drawer-title {
   min-width: 0;
   flex: 1;
+}
+
+.app-drawer-head h2 {
   color: var(--color-ink);
   font-size: 20px;
   font-weight: 600;
@@ -4107,22 +4387,27 @@ button:disabled {
   outline: none;
 }
 
+.app-drawer-sub {
+  margin-top: 2px;
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
 .app-drawer-close {
   display: grid;
   flex: none;
   width: 44px;
   height: 44px;
   place-items: center;
-  border: 1px solid var(--color-border);
+  border: 0;
   border-radius: 10px;
-  background: var(--color-raised);
-  color: var(--color-ink);
-  font-size: 22px;
-  line-height: 1;
+  background: transparent;
+  color: var(--color-muted);
 }
 
 .app-drawer-close:hover {
-  background: var(--color-raised-hover);
+  background: var(--color-raised);
+  color: var(--color-ink);
 }
 
 .app-drawer-body {
@@ -4187,10 +4472,6 @@ button:disabled {
 }
 
 /* Disclosure (#127, src/components/ui/disclosure.tsx): a collapsed-by-default section with a 44px toggle. */
-.app-disclosure {
-  border-top: 1px solid var(--color-border);
-}
-
 .app-disclosure-heading {
   margin: 0;
   font-size: inherit;
@@ -4206,7 +4487,7 @@ button:disabled {
   width: 100%;
   min-height: 44px;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 12px;
   border: 0;
   border-radius: 6px;
@@ -4224,6 +4505,7 @@ button:disabled {
 
 .app-disclosure-chevron {
   flex: none;
+  margin-left: auto;
   transition: transform 160ms ease;
 }
 

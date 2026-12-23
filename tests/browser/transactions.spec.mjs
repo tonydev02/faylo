@@ -129,14 +129,19 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await createDialog.getByRole("radio", { name: "Income", exact: true }).click();
   await createDialog.getByLabel("Category name").fill("Salary");
   await createDialog.getByRole("button", { name: "Add category", exact: true }).click();
+  // Income categories live under the Income tab (#144 tabs), not the default Expenses tab.
+  await page.goto("/categories?tab=income");
   await expect(categoryRow(page, "Salary")).toBeVisible();
 
   // A period with no transactions has incomplete coverage. The expense coverage note sits under Total spent (#128 D1), and the Income section shows its own.
   await page.goto("/categories?month=2000-01");
   const coverageSpentCard = page.getByRole("region", { name: "Monthly budget summary", exact: true }).locator(".cat-stat").filter({ hasText: "Total spent" });
   await expect(coverageSpentCard).toContainText("Insufficient tracking history");
-  await expect(page.getByRole("region", { name: /^Income/ })).toContainText("Insufficient tracking history");
   await captureIssue36(page, "categories-incomplete-history-desktop.png");
+  // The income coverage note sits in the Income tab's panel (#144 tabs).
+  await page.goto("/categories?month=2000-01&tab=income");
+  await expect(page.getByRole("tabpanel", { name: /^Income/ })).toContainText("Insufficient tracking history");
+  await page.goto("/categories?month=2000-01");
   await page.goto("/categories");
 
   await categoryRow(page, "Transport").click();
@@ -216,10 +221,10 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
     await monthPicker.getByLabel("Reporting period").selectOption(month);
     await expect.poll(() => new URL(page.url()).searchParams.get("month")).toBe(month);
   };
-  await expect(page.getByRole("region", { name: /^Expenses/ })).toBeVisible();
-  await expect(page.getByRole("region", { name: /^Income/ })).toBeVisible();
-  await expect(page.locator(".cat-section").nth(0)).toContainText("Expenses");
-  await expect(page.locator(".cat-section").nth(1)).toContainText("Income");
+  // Expenses and Income are tabs (#144); one panel shows at a time.
+  await expect(page.getByRole("tab", { name: /^Expenses \(/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Income \(/ })).toBeVisible();
+  await expect(page.getByRole("tabpanel", { name: /^Expenses/ })).toBeVisible();
 
   await categoryRow(page, "Transit").click();
   await expect(transitDrawer).toBeVisible();

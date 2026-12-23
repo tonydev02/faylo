@@ -15,6 +15,7 @@ export function CategoryDrawer({
   size = "default",
   title,
   leading,
+  subtitle,
   closeHref,
   children,
 }: {
@@ -22,6 +23,7 @@ export function CategoryDrawer({
   size?: "default" | "form";
   title: string;
   leading?: ReactNode;
+  subtitle?: ReactNode;
   closeHref: string;
   children: ReactNode;
 }) {
@@ -124,7 +126,7 @@ export function CategoryDrawer({
 
   return (
     <div onChangeCapture={handleChangeCapture} onInputCapture={handleChangeCapture} onSubmitCapture={handleSubmitCapture} ref={frameRef}>
-      <Drawer leading={leading} onClose={requestClose} open={open} size={size} title={title}>{children}</Drawer>
+      <Drawer leading={leading} onClose={requestClose} open={open} size={size} subtitle={subtitle} title={title}>{children}</Drawer>
     </div>
   );
 }

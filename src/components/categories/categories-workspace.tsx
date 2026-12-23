@@ -15,6 +15,8 @@ import { sumByCurrency, type CurrencyAmount } from "@/lib/dashboard/presentation
 import type { MonthlyCategorySpending, MonthlyDashboardTotal } from "@/lib/dashboard/repository";
 import type { ReportingPeriod } from "@/lib/dashboard/reporting-period";
 import { categoryIconFor } from "@/lib/categories/icons";
+import { categoryTabQuery, type CategoryTab } from "@/lib/categories/tabs";
+import { categoryIconTint } from "@/lib/categories/tints";
 import {
   budgetSummaryModel,
   expenseFigures,
@@ -42,6 +44,8 @@ type CategoriesWorkspaceProps = {
   selectedId: string | null;
   creating: boolean;
   notice: "categoryCreated" | "categorySaved" | "categoryArchived" | null;
+  // The selected tab (#144), from the URL: Expenses unless ?tab=income.
+  tab: CategoryTab;
 };
 
 const NOTICE_TEXT = {
@@ -51,10 +55,13 @@ const NOTICE_TEXT = {
 } as const;
 
 // The month parameter is the period key's YYYY-MM, so a period of any start day round-trips through the URL.
-function categoriesHref(monthStart: string, selectedId?: string | null, creating = false): string {
+// The tab is kept in every link, so a drawer closes back to the tab it was opened from.
+function categoriesHref(monthStart: string, tab: CategoryTab, options: { selectedId?: string | null; creating?: boolean } = {}): string {
   const query = new URLSearchParams({ month: monthStart.slice(0, 7) });
-  if (selectedId) query.set("selected", selectedId);
-  if (creating) query.set("create", "category");
+  const tabValue = categoryTabQuery(tab);
+  if (tabValue) query.set("tab", tabValue);
+  if (options.selectedId) query.set("selected", options.selectedId);
+  if (options.creating) query.set("create", "category");
   return `/categories?${query.toString()}`;
 }
 
@@ -110,6 +117,7 @@ function expenseRowView(
   spending: CategorySummary | undefined,
   rowsAvailable: boolean,
   monthStart: string,
+  tab: CategoryTab,
   selected: boolean,
 ): CategoryRowView {
   const figures = expenseFiguresFor(spending, rowsAvailable);
@@ -121,10 +129,10 @@ function expenseRowView(
     kind: "expense",
     archived: category.archivedAt !== null,
     selected,
-    href: categoriesHref(monthStart, category.id),
+    href: categoriesHref(monthStart, tab, { selectedId: category.id }),
     spentText: figures ? figures.spentText : "Unavailable",
     spentNote: figures?.spentNote ?? null,
-    budgetText: !figures ? "Unavailable" : figures.budget === null ? "No budget" : `of ${yen(figures.budget)}`,
+    budgetText: !figures ? "Unavailable" : figures.budget === null ? "No budget" : yen(figures.budget),
     usage: figures?.usage ? { band: figures.usage.band, fillHundredths: figures.usage.fillHundredths, percentLabel: figures.usage.percentLabel, valueText: figures.usage.valueText } : null,
     note: figures ? figures.note : "Spending data unavailable",
   };
@@ -153,12 +161,12 @@ function SummaryCard({ card, hero = false }: { card: SummaryCardModel; hero?: bo
     <article className="cat-stat" data-hero={hero ? "true" : undefined}>
       <p className="cat-stat-label">{card.label}</p>
       <p className="cat-stat-value" data-tone={card.tone}>{card.value}</p>
+      {card.foot && <p className="cat-stat-foot" data-tone={card.footTone}>{card.foot}</p>}
       {card.bar && (
         <span aria-label="Budget used" aria-valuemax={100} aria-valuemin={0} aria-valuenow={Math.min(100, Math.floor(card.bar.fillHundredths / 100))} aria-valuetext={card.bar.valueText} className="cat-bar cat-summary-bar" data-band={card.bar.band} role="progressbar">
           <span style={{ width: `${card.bar.fillHundredths / 100}%` }} />
         </span>
       )}
-      {card.foot && <p className="cat-stat-foot" data-tone={card.footTone}>{card.foot}</p>}
       {card.note && <p className="cat-stat-note">{card.note}</p>}
     </article>
   );
@@ -220,13 +228,17 @@ function CategoryPeriodPicker({ period, periods, currentPeriodKey }: { period: R
   );
 }
 
-function ExpenseSpendBlock({ figures }: { figures: ExpenseFigures | null }) {
+// The spent figure is large; the budget after it is small and muted (#144, the mockup's drawer amount).
+function ExpenseSpendBlock({ figures, budget }: { figures: ExpenseFigures | null; budget: string | null }) {
   if (figures === null) return <section className="cat-drawer-section"><p className="cat-drawer-note" role="alert">Spending could not be loaded. Reload before making a change.</p></section>;
   const line = figures.drawerLine;
   return (
     <section className="cat-drawer-section">
       <p className="cat-drawer-label">Spent this month</p>
-      <p className="cat-drawer-amount">{figures.drawerAmount}</p>
+      <p className="cat-drawer-amount">
+        {figures.spentText}
+        {budget !== null && <span className="cat-drawer-of"> / {yen(budget)}</span>}
+      </p>
       {figures.spentNote && <p className="cat-drawer-sub">{figures.spentNote}</p>}
       {figures.drawerNote && <p className="cat-drawer-note">{figures.drawerNote}</p>}
       {line && (
@@ -252,7 +264,8 @@ function ExpenseSpendBlock({ figures }: { figures: ExpenseFigures | null }) {
   );
 }
 
-function BudgetSection({ category, figures, rowsAvailable, monthStart }: {
+// The Monthly budget row of the drawer's list (#144): the value, then the button that opens the budget form below it.
+function BudgetItem({ category, figures, rowsAvailable, monthStart }: {
   category: TransactionCategory;
   figures: ExpenseFigures | null;
   rowsAvailable: boolean;
@@ -260,27 +273,26 @@ function BudgetSection({ category, figures, rowsAvailable, monthStart }: {
 }) {
   if (!rowsAvailable || figures === null) {
     return (
-      <section className="cat-drawer-section">
-        <p className="cat-drawer-label">Monthly budget</p>
+      <li className="cat-drawer-item">
         <p className="cat-drawer-note" role="alert">Budget details are unavailable. Reload before making a change.</p>
-      </section>
+      </li>
     );
   }
   const budget = figures.budget;
   if (category.archivedAt !== null) {
     return (
-      <section className="cat-drawer-section">
+      <li className="cat-drawer-item">
         <div className="cat-drawer-row">
           <span className="cat-drawer-row-label">Monthly budget</span>
           <span className="cat-drawer-row-value" data-muted={budget === null ? "true" : undefined}>{budget === null ? "No budget" : yen(budget)}</span>
         </div>
         <p className="cat-drawer-note">Archived categories cannot receive a new budget. Existing budgets remain removable.</p>
         {budget !== null && <BudgetEditor categoryId={category.id} categoryName={category.name} editable={false} key={`${category.id}:${monthStart}`} limitJpy={budget} monthStart={monthStart} />}
-      </section>
+      </li>
     );
   }
   return (
-    <section className="cat-drawer-section">
+    <li className="cat-drawer-item">
       <BudgetToggle
         closeLabel="Cancel"
         openLabel={budget === null ? "Set budget" : "Edit budget"}
@@ -291,58 +303,70 @@ function BudgetSection({ category, figures, rowsAvailable, monthStart }: {
           ? <AddBudgetForm budgetedCategoryIds={[]} categories={[category]} key={`${category.id}:${monthStart}`} monthStart={monthStart} />
           : <BudgetEditor categoryId={category.id} categoryName={category.name} editable key={`${category.id}:${monthStart}`} limitJpy={budget} monthStart={monthStart} />}
       </BudgetToggle>
-    </section>
+    </li>
+  );
+}
+
+// Category settings (#144): a section of the drawer with its heading, collapsed by default as in the mockup.
+function SettingsItem({ category, returnTo }: { category: TransactionCategory; returnTo: string }) {
+  return (
+    <li className="cat-drawer-item">
+      <Disclosure className="cat-settings-disclosure" headingLevel={3} title="Category settings">
+        <ul className="cat-settings-list">
+          <CategoryRow category={category} key={returnTo} returnTo={returnTo} />
+        </ul>
+      </Disclosure>
+    </li>
   );
 }
 
 function CategoryDrawerBody({
   category,
-  parentName,
   spending,
   rowsAvailable,
   monthStart,
-  periodText,
+  returnTo,
   notice,
 }: {
   category: TransactionCategory;
-  parentName: string | null;
   spending: CategorySummary | undefined;
   rowsAvailable: boolean;
   monthStart: string;
-  periodText: string;
+  returnTo: string;
   notice: CategoriesWorkspaceProps["notice"];
 }) {
   const figures = category.kind === "expense" ? expenseFiguresFor(spending, rowsAvailable) : null;
   return (
     <>
       {notice && <p className="cat-notice" role="status">{NOTICE_TEXT[notice]}</p>}
-      <p className="cat-drawer-meta">
-        {category.kind === "expense" ? "Expense" : "Income"} · {periodText}{category.archivedAt ? " · Archived" : ""}
-        {parentName && <span className="cat-drawer-parent"> · Under {parentName}</span>}
-      </p>
       {category.kind === "expense"
         ? (
           <>
-            <ExpenseSpendBlock figures={figures} />
-            <BudgetSection category={category} figures={figures} monthStart={monthStart} rowsAvailable={rowsAvailable} />
+            <ExpenseSpendBlock budget={figures?.budget ?? null} figures={figures} />
+            <ul className="cat-drawer-list">
+              <BudgetItem category={category} figures={figures} monthStart={monthStart} rowsAvailable={rowsAvailable} />
+              <SettingsItem category={category} returnTo={returnTo} />
+            </ul>
           </>
         )
-        : <section className="cat-drawer-section"><p className="cat-drawer-note">Income categories are not budgeted. Income is shown as a total on the list.</p></section>}
-      <Disclosure headingLevel={3} title="Category settings">
-        <ul className="cat-settings-list">
-          <CategoryRow category={category} key={`${category.id}:${monthStart}`} returnTo={categoriesHref(monthStart, category.id)} />
-        </ul>
-      </Disclosure>
+        : (
+          <>
+            <section className="cat-drawer-section"><p className="cat-drawer-note">Income categories are not budgeted. Income is shown as a total on the list.</p></section>
+            <ul className="cat-drawer-list">
+              <SettingsItem category={category} returnTo={returnTo} />
+            </ul>
+          </>
+        )}
     </>
   );
 }
 
 export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
-  const { categories, categoryRows, creating, selectedId } = props;
+  const { categories, categoryRows, creating, selectedId, tab } = props;
   const spendingById = new Map(categoryRows === null ? [] : groupCategoryRows(categoryRows).map((row) => [row.categoryId, row]));
   const monthStart = props.period?.periodKey ?? "";
   const periodText = props.period && props.currentPeriodKey ? periodLabel(props.period, props.currentPeriodKey) : "Unavailable";
-  const closeHref = categoriesHref(monthStart);
+  const closeHref = categoriesHref(monthStart, tab);
   const rowsAvailable = categoryRows !== null;
   const drawerOpen = Boolean(selectedId || creating);
   const categoryById = new Map((categories ?? []).map((category) => [category.id, category]));
@@ -352,6 +376,7 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
   let drawerSize: "default" | "form" = "default";
   let drawerBody: ReactNode = null;
   let drawerLeading: ReactNode = undefined;
+  let drawerSubtitle: ReactNode = undefined;
   if (creating) {
     drawerTitle = "Add category";
     drawerSize = "form";
@@ -362,14 +387,18 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
         <CategoryCreateForm categories={categories} key={monthStart} returnTo={closeHref} />
       </>;
   } else if (selected) {
+    const parentName = selected.parentId ? categoryById.get(selected.parentId)?.name ?? null : null;
     drawerTitle = selected.name;
-    drawerLeading = <span className="cat-tile cat-tile-lg" data-kind={selected.kind}><CategoryIcon className="cat-tile-icon" icon={categoryIconFor(selected)} /></span>;
+    drawerLeading = <span className="cat-tile cat-tile-lg" data-kind={selected.kind} data-tint={categoryIconTint(categoryIconFor(selected))}><CategoryIcon className="cat-tile-icon" icon={categoryIconFor(selected)} /></span>;
+    drawerSubtitle = <>
+      <span className="cat-drawer-meta">{selected.kind === "expense" ? "Expense" : "Income"} · {periodText}{selected.archivedAt ? " · Archived" : ""}</span>
+      {parentName && <span className="cat-drawer-parent">Under {parentName}</span>}
+    </>;
     drawerBody = <CategoryDrawerBody
       category={selected}
       monthStart={monthStart}
       notice={props.notice}
-      parentName={selected.parentId ? categoryById.get(selected.parentId)?.name ?? null : null}
-      periodText={periodText}
+      returnTo={categoriesHref(monthStart, tab, { selectedId: selected.id })}
       rowsAvailable={rowsAvailable}
       spending={spendingById.get(selected.id)}
     />;
@@ -380,11 +409,14 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
     </>;
   }
 
-  const expenseRows: CategoryRowView[] = [];
-  const incomeRows: CategoryRowView[] = [];
-  const archivedRows: CategoryRowView[] = [];
+  const expenseActive: CategoryRowView[] = [];
+  const expenseArchived: CategoryRowView[] = [];
+  const incomeActive: CategoryRowView[] = [];
+  const incomeArchived: CategoryRowView[] = [];
   for (const category of categories ?? []) {
     const parentName = category.parentId ? categoryById.get(category.parentId)?.name ?? null : null;
+    const isSelected = selectedId === category.id;
+    const archived = category.archivedAt !== null;
     if (category.kind === "income") {
       const row: CategoryRowView = {
         id: category.id,
@@ -392,35 +424,36 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
         icon: categoryIconFor(category),
         parentName,
         kind: "income",
-        archived: category.archivedAt !== null,
-        selected: selectedId === category.id,
-        href: categoriesHref(monthStart, category.id),
+        archived,
+        selected: isSelected,
+        href: categoriesHref(monthStart, "income", { selectedId: category.id }),
         spentText: null,
         spentNote: null,
         budgetText: null,
         usage: null,
         note: null,
       };
-      (row.archived ? archivedRows : incomeRows).push(row);
+      (archived ? incomeArchived : incomeActive).push(row);
       continue;
     }
-    const row = expenseRowView(category, parentName, spendingById.get(category.id), rowsAvailable, monthStart, selectedId === category.id);
-    (row.archived ? archivedRows : expenseRows).push(row);
+    const row = expenseRowView(category, parentName, spendingById.get(category.id), rowsAvailable, monthStart, "expense", isSelected);
+    (archived ? expenseArchived : expenseActive).push(row);
   }
   const byName = (left: CategoryRowView, right: CategoryRowView) =>
     (left.parentName ?? "").localeCompare(right.parentName ?? "") || left.name.localeCompare(right.name);
-  expenseRows.sort(byName);
-  incomeRows.sort(byName);
-  archivedRows.sort(byName);
+  expenseActive.sort(byName);
+  expenseArchived.sort(byName);
+  incomeActive.sort(byName);
+  incomeArchived.sort(byName);
 
   return (
-    <AppShell activeSection="categories">
+    <AppShell activeSection="categories" wide>
       <div className="cat-page">
         <header className="cat-header">
           <h1>Categories</h1>
           <div className="cat-header-tools">
             {props.period && props.currentPeriodKey && <CategoryPeriodPicker currentPeriodKey={props.currentPeriodKey} period={props.period} periods={props.periods} />}
-            <Link className="page-add-button" data-confirm-discard="true" href={categoriesHref(monthStart, null, true)} scroll={false}>
+            <Link className="page-add-button" data-confirm-discard="true" href={categoriesHref(monthStart, tab, { creating: true })} scroll={false}>
               <Icon className="size-4" name="plus" />
               <span>Add category</span>
             </Link>
@@ -437,22 +470,17 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
             <p>Faylo could not load your category library. Existing categories, budgets, and transaction history have not changed.</p>
             <Link className="cat-link" data-confirm-discard="true" href={closeHref} scroll={false}>Try again</Link>
           </div>
-        ) : categories.length === 0 ? (
-          <div className="cat-empty-state">
-            <span aria-hidden="true" className="cat-empty-mark">C</span>
-            <h2>No categories yet</h2>
-            <p>Create an expense or income category to begin classifying transactions. Budgets can be added to active expense categories.</p>
-            <Link className="cat-link" data-confirm-discard="true" href={categoriesHref(monthStart, null, true)} scroll={false}>Create first category</Link>
-          </div>
         ) : (
           <>
             {!rowsAvailable && <p className="cat-reporting-alert" role="alert">Monthly category spending and budgets are unavailable. Category management remains available.</p>}
             <CategoryLists
-              archived={archivedRows}
-              expense={expenseRows}
+              addHref={categoriesHref(monthStart, tab, { creating: true })}
+              expense={{ active: expenseActive, archived: expenseArchived }}
               expenseUnavailable={!rowsAvailable}
-              income={incomeRows}
+              income={{ active: incomeActive, archived: incomeArchived }}
               incomeTotal={incomeTotal(props.monthlyTotals)}
+              tab={tab}
+              tabHrefs={{ expense: categoriesHref(monthStart, "expense"), income: categoriesHref(monthStart, "income") }}
             />
           </>
         )}
@@ -462,7 +490,7 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
         </p>
       </div>
 
-      <CategoryDrawer closeHref={closeHref} leading={drawerLeading} open={drawerOpen} size={drawerSize} title={drawerTitle}>
+      <CategoryDrawer closeHref={closeHref} leading={drawerLeading} open={drawerOpen} size={drawerSize} subtitle={drawerSubtitle} title={drawerTitle}>
         {drawerBody}
       </CategoryDrawer>
     </AppShell>

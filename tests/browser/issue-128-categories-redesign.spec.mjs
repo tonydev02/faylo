@@ -95,7 +95,8 @@ test.describe("Categories with no data", () => {
   test("an owner with no categories sees the empty state and no budget", async ({ page }) => {
     await page.goto("/categories");
     await expect(page.getByRole("heading", { name: "No categories yet", exact: true })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Create first category", exact: true })).toBeVisible();
+    // The empty state sits in the list panel, with the mockup's Add category action (#144).
+    await expect(page.getByRole("tabpanel").getByRole("link", { name: "Add category", exact: true })).toBeVisible();
     const summary = page.getByRole("region", { name: "Monthly budget summary", exact: true });
     await expect(summary.locator(".cat-stat").filter({ hasText: "Monthly budget" })).toContainText("No budget set");
   });
@@ -172,7 +173,8 @@ function defineSuite(name, viewport) {
       await page.goto("/categories");
       const groceries = rowFor(page, "Groceries");
       await expect(groceries).toContainText("¥21,000");
-      await expect(groceries).toContainText("of ¥25,000");
+      // The budget is its own column, plain and muted (#144); the phone line carries "of" instead.
+      await expect(groceries.locator(".cat-row-budget")).toHaveText("¥25,000");
       await expect(groceries).toContainText("84.00%");
       await expect(groceries.getByRole("progressbar", { name: "Groceries usage: 80% to 100%", exact: true })).toHaveAttribute("aria-valuetext", "84.00% used, ¥4,000 remaining");
 
@@ -521,10 +523,11 @@ function defineSuite(name, viewport) {
       await expect(dialog).toBeHidden();
     });
 
-    test("the income section shows the income total and says income is not budgeted", async ({ page }) => {
+    test("the income tab shows the income total and says income is not budgeted", async ({ page }) => {
       await page.goto("/categories");
-      // The section is named by its heading, which carries the category count after the title.
-      const income = page.getByRole("region", { name: /^Income/ });
+      // Income is a tab since #144; its panel is named by the tab, which carries the category count.
+      await page.getByRole("tab", { name: /^Income \(/ }).click();
+      const income = page.getByRole("tabpanel", { name: /^Income/ });
       await expect(income.getByText("Received this period", { exact: true })).toBeVisible();
       await expect(income.getByText("Income is shown as a total. Income categories are not budgeted.")).toBeVisible();
       await expect(rowFor(page, "Salary")).toContainText("Not budgeted");

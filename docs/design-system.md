@@ -76,8 +76,12 @@ The approved Categories mockup is the visual target (local review artifact, not 
 
 - **Usage bands.** Under 80% of a budget is mint, 80% up to and including 100% is apricot (amber), and over 100% is rose. A zero budget is rose once anything is spent. The band is computed in `src/lib/categories/usage.ts` with exact whole-yen arithmetic. The percentage (two decimals, truncated) and the amounts always show beside the bar, so colour is never the only signal.
 - **Figures and wording.** The spent, budget and summary figures are computed by `src/lib/categories/figures.ts`: a spend that is not yet converted reads Rate missing (never At least ¥0), the drawer shows spent / budget, and each usage bar has a screen-reader value such as "133.33% used, over by ¥4,000".
-- **Icons (#129).** Each category shows an icon: the saved one, or else one picked from its name (`src/lib/categories/icons.ts`, `defaultCategoryIcon`). Add category and Category settings show the same 19-icon picker from the mockup; a pick is saved only when the owner chooses one. The row tile and the drawer header use the same glyph. Row tiles keep the neutral tint; the mockup's per-category tints are not stored.
-- **Income.** The income section shows the income total only; per-category income comes with #130.
+- **Icons (#129).** Each category shows an icon: the saved one, or else one picked from its name (`src/lib/categories/icons.ts`, `defaultCategoryIcon`). Add category and Category settings show the same 19-icon picker from the mockup; a pick is saved only when the owner chooses one. The row tile and the drawer header use the same glyph.
+- **Tile tints (#144).** Each icon has one fixed tint, from the mockup's muted green, blue, violet and teal (neutral for the rest), in `src/lib/categories/tints.ts`. The tint is derived from the icon, not stored. The row tile and the drawer header share it.
+- **Tabs (#144).** Expenses (N) and Income (N) are tabs (`role="tablist"`, arrow keys, Home and End). The selected tab is in the URL (`?tab=income`), so a reload and a drawer close keep it. Category search sits on the tab row, to its right on desktop.
+- **List (#144).** On desktop (960px and up) the list is one card with a header row: Category, Spent, Budget, Usage. Budget is plain (¥25,000); on phone the budget follows the percentage on the usage line as "of ¥25,000". Rows show no Expense or Income line; a subcategory shows its parent, and an archived category shows Archived.
+- **Page width (#144).** The Categories page fills the width beside the sidebar at every desktop width (`AppShell wide`). Other pages keep the 1440px column.
+- **Income.** The income tab shows the income total only; per-category income comes with #130.
 
 ## Taste skill
 
