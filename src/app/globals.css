@@ -1034,30 +1034,70 @@ button:disabled {
   }
 }
 
+/* Phone summary, as in the approved mockup: one card, Total spent large across the top, Monthly budget and
+   Remaining beneath it. Values never wrap, so a large amount stays on one line. */
 @media (max-width: 700px) {
   .cat-summary {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0 16px;
+    border: 1px solid var(--color-border);
+    border-radius: 16px;
+    background: var(--color-surface);
+    padding: 12px 14px;
   }
 
   .cat-stat {
-    padding: 12px;
+    gap: 2px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    padding: 0;
+  }
+
+  .cat-stat[data-hero="true"] {
+    grid-column: 1 / -1;
+    order: -1;
+  }
+
+  .cat-stat:not([data-hero="true"]) {
+    margin-top: 10px;
+    border-top: 1px solid var(--color-border);
+    padding-top: 10px;
   }
 
   .cat-stat-label {
-    font-size: 11px;
+    font-size: 12px;
+    line-height: 16px;
   }
 
   .cat-stat-value {
-    font-size: 17px;
+    font-size: 18px;
+    line-height: 20px;
+    white-space: nowrap;
+  }
+
+  .cat-stat[data-hero="true"] .cat-stat-value {
+    font-size: 22px;
+    line-height: 24px;
   }
 
   .cat-stat-foot {
-    font-size: 11px;
+    font-size: 12px;
+    line-height: 16px;
   }
 
   .cat-header h1 {
     font-size: 22px;
+  }
+}
+
+@media (max-width: 359px) {
+  .cat-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cat-stat[data-hero="true"] {
+    grid-column: auto;
   }
 }
 
@@ -3920,7 +3960,6 @@ button:disabled {
   }
 
   .app-drawer-form {
-    height: 94dvh;
     max-height: 94dvh;
   }
 

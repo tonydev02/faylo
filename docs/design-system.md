@@ -72,9 +72,10 @@ The approved Categories, Transactions and Accounts mockups are the visual target
 
 ## Categories (#128)
 
-The approved Categories mockup is the visual target (local review artifact, not committed). The page has three large figures (Monthly budget, Total spent, Remaining), one row per category with an icon and a usage bar, and an income total. Category details, budget edit, settings and Add category open in the drawer; there is no permanent inspector.
+The approved Categories mockup is the visual target (local review artifact, not committed). The page has three figures (Monthly budget, Total spent, Remaining); on phone they sit in one card with Total spent large on top, and values never wrap. Each category is one row with an icon and a usage bar, and there is an income total. Category details, budget edit, settings and Add category open in the drawer; there is no permanent inspector.
 
 - **Usage bands.** Under 80% of a budget is mint, 80% up to and including 100% is apricot (amber), and over 100% is rose. A zero budget is rose once anything is spent. The band is computed in `src/lib/categories/usage.ts` with exact whole-yen arithmetic. The percentage (two decimals, truncated) and the amounts always show beside the bar, so colour is never the only signal.
+- **Figures and wording.** The spent, budget and summary figures are computed by `src/lib/categories/figures.ts`: a spend that is not yet converted reads Rate missing (never At least ¥0), the drawer shows spent / budget, and each usage bar has a screen-reader value such as "133.33% used, over by ¥4,000".
 - **Icons.** Every row uses one neutral icon until saved icons (#129) exist.
 - **Income.** The income section shows the income total only; per-category income comes with #130.
 
