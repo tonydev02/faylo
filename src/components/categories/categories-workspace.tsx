@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { AppShell, Icon } from "@/components/app-shell";
 import { BudgetToggle } from "@/components/categories/budget-toggle";
 import { CategoryDrawer } from "@/components/categories/category-drawer";
+import { CategoryIcon } from "@/components/categories/category-icon";
 import { CategoryLists, type CategoryRowView } from "@/components/categories/category-lists";
 import { AddBudgetForm, BudgetEditor } from "@/components/dashboard/budget-forms";
 import { MonthSelect } from "@/components/dashboard/month-select";
@@ -13,6 +14,7 @@ import { periodLabel, periodOptions } from "@/lib/dashboard/period-label";
 import { sumByCurrency, type CurrencyAmount } from "@/lib/dashboard/presentation";
 import type { MonthlyCategorySpending, MonthlyDashboardTotal } from "@/lib/dashboard/repository";
 import type { ReportingPeriod } from "@/lib/dashboard/reporting-period";
+import { categoryIconFor } from "@/lib/categories/icons";
 import {
   budgetSummaryModel,
   expenseFigures,
@@ -114,6 +116,7 @@ function expenseRowView(
   return {
     id: category.id,
     name: category.name,
+    icon: categoryIconFor(category),
     parentName,
     kind: "expense",
     archived: category.archivedAt !== null,
@@ -327,7 +330,7 @@ function CategoryDrawerBody({
         : <section className="cat-drawer-section"><p className="cat-drawer-note">Income categories are not budgeted. Income is shown as a total on the list.</p></section>}
       <Disclosure headingLevel={3} title="Category settings">
         <ul className="cat-settings-list">
-          <CategoryRow category={category} key={`${category.id}:${monthStart}`} parentName={parentName} returnTo={categoriesHref(monthStart, category.id)} />
+          <CategoryRow category={category} key={`${category.id}:${monthStart}`} returnTo={categoriesHref(monthStart, category.id)} />
         </ul>
       </Disclosure>
     </>
@@ -348,6 +351,7 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
   let drawerTitle = "Category unavailable";
   let drawerSize: "default" | "form" = "default";
   let drawerBody: ReactNode = null;
+  let drawerLeading: ReactNode = undefined;
   if (creating) {
     drawerTitle = "Add category";
     drawerSize = "form";
@@ -359,6 +363,7 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
       </>;
   } else if (selected) {
     drawerTitle = selected.name;
+    drawerLeading = <span className="cat-tile cat-tile-lg" data-kind={selected.kind}><CategoryIcon className="cat-tile-icon" icon={categoryIconFor(selected)} /></span>;
     drawerBody = <CategoryDrawerBody
       category={selected}
       monthStart={monthStart}
@@ -384,6 +389,7 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
       const row: CategoryRowView = {
         id: category.id,
         name: category.name,
+        icon: categoryIconFor(category),
         parentName,
         kind: "income",
         archived: category.archivedAt !== null,
@@ -456,7 +462,7 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
         </p>
       </div>
 
-      <CategoryDrawer closeHref={closeHref} open={drawerOpen} size={drawerSize} title={drawerTitle}>
+      <CategoryDrawer closeHref={closeHref} leading={drawerLeading} open={drawerOpen} size={drawerSize} title={drawerTitle}>
         {drawerBody}
       </CategoryDrawer>
     </AppShell>

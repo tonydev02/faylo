@@ -50,6 +50,7 @@ export function Drawer({
   onClose,
   title,
   size = "default",
+  leading,
   children,
 }: {
   open: boolean;
@@ -58,6 +59,8 @@ export function Drawer({
   onClose: () => boolean | void;
   title: string;
   size?: "default" | "form";
+  // Optional content before the title, such as a category's icon (#129).
+  leading?: ReactNode;
   children: ReactNode;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -157,6 +160,7 @@ export function Drawer({
       role="dialog"
     >
       <div className="app-drawer-head">
+        {leading}
         <h2 id={titleId} ref={headingRef} tabIndex={-1}>{title}</h2>
         <button aria-label="Close" className="app-drawer-close" onClick={() => onCloseRef.current()} type="button"><span aria-hidden="true">×</span></button>
       </div>

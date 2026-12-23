@@ -1,16 +1,22 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useState } from "react";
 import {
   archiveCategoryAction,
   createCategoryAction,
   renameCategoryAction,
 } from "@/app/transactions/actions";
+import { CategoryIconPicker } from "@/components/categories/category-icon-picker";
 import type { TransactionCategory } from "@/lib/transactions/repository";
 import type { CategoryFormState, TransactionKind } from "@/lib/transactions/validation";
 
 const INITIAL_CATEGORY_STATE: CategoryFormState = {};
 const DEFAULT_RETURN_TO = "/categories";
+const KIND_OPTIONS: ReadonlyArray<{ value: TransactionKind; label: string }> = [
+  { value: "expense", label: "Expense" },
+  { value: "income", label: "Income" },
+];
 
 export function CategoryCreateForm({
   categories,
@@ -22,6 +28,7 @@ export function CategoryCreateForm({
   const [state, formAction, pending] = useActionState(createCategoryAction, INITIAL_CATEGORY_STATE);
   const [kind, setKind] = useState<TransactionKind>("expense");
   const [parentId, setParentId] = useState("");
+  const [name, setName] = useState("");
   const activeParents = categories.filter((category) => category.kind === kind && category.archivedAt === null);
 
   return (
@@ -30,76 +37,93 @@ export function CategoryCreateForm({
       <input name="returnScrollTop" type="hidden" value="0" />
       {state.message && <p className="account-form-message" role="alert">{state.message}</p>}
       <div className="grid gap-3 sm:grid-cols-2">
-        <div>
-          <label className="account-field-label" htmlFor="new-category-kind">Kind</label>
-          <select className="account-field-control" id="new-category-kind" name="kind" onChange={(event) => { setKind(event.currentTarget.value as TransactionKind); setParentId(""); }} value={kind}>
-            <option value="expense">Expense</option>
-            <option value="income">Income</option>
-          </select>
-        </div>
-        <div>
-          <label className="account-field-label" htmlFor="new-category-name">Category name</label>
-          <input autoComplete="off" className="account-field-control" id="new-category-name" maxLength={120} name="name" placeholder="For example, Food" required />
+        <div className="sm:col-span-2">
+          <p className="cat-field-label" id="new-category-kind-label">Type</p>
+          <div aria-labelledby="new-category-kind-label" className="cat-kind-seg" role="radiogroup">
+            {KIND_OPTIONS.map((option) => (
+              <button
+                aria-checked={kind === option.value}
+                className="cat-kind-option"
+                key={option.value}
+                onClick={() => { setKind(option.value); setParentId(""); }}
+                role="radio"
+                type="button"
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+          <input name="kind" type="hidden" value={kind} />
         </div>
         <div className="sm:col-span-2">
-          <label className="account-field-label" htmlFor="new-category-parent">Parent category <span className="font-normal text-muted">· optional</span></label>
+          <label className="cat-field-label" htmlFor="new-category-name">Category name</label>
+          <input autoComplete="off" className="account-field-control" id="new-category-name" maxLength={120} name="name" onChange={(event) => setName(event.currentTarget.value)} placeholder="For example, Food" required value={name} />
+        </div>
+        <div className="sm:col-span-2">
+          <label className="cat-field-label" htmlFor="new-category-parent">Parent category <span>· optional</span></label>
           <select className="account-field-control" id="new-category-parent" name="parentId" onChange={(event) => setParentId(event.currentTarget.value)} value={parentId}>
             <option value="">No parent</option>
             {activeParents.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
           </select>
         </div>
+        <div className="sm:col-span-2">
+          <CategoryIconPicker initialIcon={null} labelId="new-category-icon-label" name={name} />
+        </div>
       </div>
       <p className="text-[11px] leading-4 text-muted">Income and expense categories stay separate. Archiving leaves transaction history unchanged.</p>
-      <button className="inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-border bg-raised px-4 text-[13px] font-semibold text-ink transition-colors hover:bg-raised-hover disabled:opacity-60 sm:w-auto" disabled={pending} type="submit">{pending ? "Saving category…" : "Add category"}</button>
+      <div className="cat-settings-actions">
+        <Link className="cat-secondary-button" data-confirm-discard="true" href={returnTo} scroll={false}>Cancel</Link>
+        <button className="cat-primary-button" disabled={pending} type="submit">{pending ? "Saving category…" : "Add category"}</button>
+      </div>
     </form>
   );
 }
 
+// Category settings (#129, mockup settings state): the name and icon save together; Archive sits apart below, with its
+// confirmation. An archived category keeps its name and icon, so it shows no editing forms.
 export function CategoryRow({
   category,
-  parentName,
   returnTo = DEFAULT_RETURN_TO,
 }: {
   category: TransactionCategory;
-  parentName: string | null;
   returnTo?: string;
 }) {
   const [renameState, renameAction, renamePending] = useActionState(renameCategoryAction, INITIAL_CATEGORY_STATE);
   const [archiveState, archiveAction, archivePending] = useActionState(archiveCategoryAction, INITIAL_CATEGORY_STATE);
+  const [name, setName] = useState(category.name);
+
+  if (category.archivedAt) {
+    return <li className="cat-settings"><p className="cat-settings-note">Archived. Its name and icon are fixed.</p></li>;
+  }
 
   return (
-    <li className="rounded-2xl border border-border bg-canvas/40 p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-[14px] font-medium text-ink">{parentName ? `${parentName} / ` : ""}{category.name}</p>
-          <p className="mt-1 text-[12px] text-muted">{category.kind === "expense" ? "Expense" : "Income"} category{category.archivedAt ? " · archived" : ""}</p>
+    <li className="cat-settings">
+      <form action={renameAction} className="cat-settings-form" data-draft-guard="true" data-draft-submit="true">
+        {renameState.message && <p className="account-form-message" role="alert">{renameState.message}</p>}
+        <input name="categoryId" type="hidden" value={category.id} />
+        <input name="returnTo" type="hidden" value={returnTo} />
+        <input name="returnScrollTop" type="hidden" value="0" />
+        <label className="cat-field-label" htmlFor={`category-name-${category.id}`}>Category name</label>
+        <input autoComplete="off" className="account-field-control cat-settings-input" id={`category-name-${category.id}`} maxLength={120} name="name" onChange={(event) => setName(event.currentTarget.value)} required value={name} />
+        <CategoryIconPicker initialIcon={category.icon} labelId={`category-icon-label-${category.id}`} name={name} />
+        <div className="cat-settings-actions">
+          <button className="cat-primary-button" disabled={renamePending} type="submit">{renamePending ? "Saving…" : "Save"}</button>
         </div>
-        {category.archivedAt && <span className="rounded-full border border-border px-2.5 py-1 text-[11px] font-medium text-muted">Archived</span>}
-      </div>
-      {!category.archivedAt && (
-        <div className="mt-4 grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
-          <form action={renameAction} className="flex flex-col gap-2 sm:flex-row" data-draft-guard="true" data-draft-submit="true">
-            {renameState.message && <p className="account-form-message sm:basis-full" role="alert">{renameState.message}</p>}
-            <input name="categoryId" type="hidden" value={category.id} />
-            <input name="returnTo" type="hidden" value={returnTo} />
-            <input name="returnScrollTop" type="hidden" value="0" />
-            <label className="sr-only" htmlFor={`rename-category-${category.id}`}>Rename {category.name}</label>
-            <input className="account-field-control min-h-11" defaultValue={category.name} id={`rename-category-${category.id}`} maxLength={120} name="name" required />
-            <button className="min-h-11 shrink-0 rounded-xl border border-border bg-raised px-4 text-[12px] font-medium text-ink hover:bg-raised-hover disabled:opacity-60" disabled={renamePending} type="submit">{renamePending ? "Saving…" : "Rename"}</button>
-          </form>
-          <form action={archiveAction} className="flex flex-col gap-2 sm:flex-row sm:items-center lg:justify-end" data-draft-guard="true" data-draft-submit="true">
-            {archiveState.message && <p className="account-form-message sm:basis-full" role="alert">{archiveState.message}</p>}
-            <input name="categoryId" type="hidden" value={category.id} />
-            <input name="returnTo" type="hidden" value={returnTo} />
-            <input name="returnScrollTop" type="hidden" value="0" />
-            <label className="flex min-h-11 items-center gap-2 text-[12px] leading-5 text-muted">
-              <input className="account-checkbox" name="confirmArchive" required type="checkbox" value="on" />
-              Archive
-            </label>
-            <button className="min-h-11 shrink-0 rounded-xl border border-danger-line bg-danger-surface px-4 text-[12px] font-medium text-danger-ink hover:bg-danger-hover disabled:opacity-60" disabled={archivePending} type="submit">{archivePending ? "Archiving…" : "Archive"}</button>
-          </form>
+      </form>
+      <form action={archiveAction} className="cat-settings-archive" data-draft-guard="true" data-draft-submit="true">
+        <input name="categoryId" type="hidden" value={category.id} />
+        <input name="returnTo" type="hidden" value={returnTo} />
+        <input name="returnScrollTop" type="hidden" value="0" />
+        <label className="cat-settings-check">
+          <input className="account-checkbox" name="confirmArchive" required type="checkbox" value="on" />
+          Archive this category
+        </label>
+        <p className="cat-settings-note">Archiving hides it from the list. Its spending and budget stay in this month’s totals.</p>
+        {archiveState.message && <p className="account-form-message" role="alert">{archiveState.message}</p>}
+        <div className="cat-settings-actions">
+          <button className="cat-archive-button" disabled={archivePending} type="submit">{archivePending ? "Archiving…" : "Archive"}</button>
         </div>
-      )}
+      </form>
     </li>
   );
 }

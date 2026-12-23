@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Disclosure } from "@/components/ui/disclosure";
+import { CategoryIcon } from "@/components/categories/category-icon";
+import type { CategoryIconKey } from "@/lib/categories/icons";
 import type { UsageBand } from "@/lib/categories/usage";
 
 // One category row as the server describes it (#128). Every amount, percentage and note is computed on the server
@@ -10,6 +12,7 @@ import type { UsageBand } from "@/lib/categories/usage";
 export type CategoryRowView = {
   id: string;
   name: string;
+  icon: CategoryIconKey;
   parentName: string | null;
   kind: "expense" | "income";
   archived: boolean;
@@ -43,15 +46,6 @@ function matches(row: CategoryRowView, query: string): boolean {
   return `${row.name} ${row.parentName ?? ""}`.toLowerCase().includes(query);
 }
 
-function TagIcon() {
-  return (
-    <svg aria-hidden="true" className="cat-tile-icon" fill="none" focusable="false" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24">
-      <path d="M3 12V4h8l10 10-8 8z" />
-      <circle cx="7.5" cy="8.5" r="1.2" />
-    </svg>
-  );
-}
-
 function CategoryRowItem({ row }: { row: CategoryRowView }) {
   const context = row.archived ? "Archived" : row.kind === "income" ? "Income" : "Expense";
   return (
@@ -64,7 +58,7 @@ function CategoryRowItem({ row }: { row: CategoryRowView }) {
         href={row.href}
         scroll={false}
       >
-        <span aria-hidden="true" className="cat-tile" data-kind={row.kind}><TagIcon /></span>
+        <span aria-hidden="true" className="cat-tile" data-kind={row.kind}><CategoryIcon icon={row.icon} /></span>
         <span className="cat-row-main">
           <span className="cat-row-name">{row.name}</span>
           <span className="cat-row-context">{row.parentName ? `${row.parentName} · ` : ""}{context}</span>
