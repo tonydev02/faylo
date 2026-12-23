@@ -159,7 +159,8 @@ function defineSuite(name, viewport) {
       await expect(summary.locator(".cat-stat")).toHaveCount(3);
       // 25,000 + 10,000 + 10,000 budgeted; 21,000 + 2,000 + 12,000 spent (77.77%, under 80%); 10,000 left.
       await expect(summary.locator(".cat-stat").filter({ hasText: "Monthly budget" })).toContainText("¥45,000");
-      await expect(summary.locator(".cat-stat").filter({ hasText: "Monthly budget" }).locator(".cat-stat-foot")).toHaveText("3 of 3 budgeted");
+      // The desktop run creates "Pets desktop" (an active, unbudgeted category) before the phone run, so phone counts four.
+      await expect(summary.locator(".cat-stat").filter({ hasText: "Monthly budget" }).locator(".cat-stat-foot")).toHaveText(isDesktop ? "3 of 3 budgeted" : "3 of 4 budgeted");
       const spent = summary.locator(".cat-stat").filter({ hasText: "Total spent" });
       await expect(spent).toContainText("¥35,000");
       await expect(spent).toContainText("77.77% of budget");
