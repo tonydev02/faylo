@@ -450,28 +450,28 @@ test("Issue 8 historical FX reporting is authenticated, exact, auditable, and re
   const incompleteBudgetSummary = page.getByRole("region", { name: "Monthly budget summary", exact: true });
   const incompleteTotalSpent = incompleteBudgetSummary.locator(".cat-stat").filter({ hasText: "Total spent" });
   const incompleteRemaining = incompleteBudgetSummary.locator(".cat-stat").filter({ hasText: "Remaining" });
-  await expect(incompleteBudgetSummary).toContainText(/Progress is incomplete; remaining is not shown\./);
-  // The unresolved conversion count moved from the old inspector to the Total spent card's foot.
-  await expect(incompleteTotalSpent.locator(".cat-stat-foot")).toContainText(/unresolved conversion/);
+  // The total is stated only as far as it is converted, with the rate note; no remaining amount is shown (as in the mockup).
+  await expect(incompleteTotalSpent.locator(".cat-stat-value")).toHaveText(/^(Rate missing|At least ¥)/);
+  await expect(incompleteTotalSpent.locator(".cat-stat-foot")).toContainText(/rate missing · no % shown/);
   await expect(incompleteRemaining.locator(".cat-stat-value")).toHaveText("—");
   await expect(incompleteBudgetSummary.getByRole("progressbar", { name: "Budget used", exact: true })).toHaveCount(0);
   await expect(incompleteBudgetSummary).not.toContainText(/¥[\d,]+ remaining/);
   await page.locator(".cat-row").filter({ has: page.locator(".cat-row-name", { hasText: expenseName }) }).click();
   const incompleteDrawer = page.getByRole("dialog", { name: expenseName, exact: true });
   await expect(incompleteDrawer).toBeVisible();
-  // The drawer's budget note replaces the old inspector's "remaining amount is not shown" wording.
-  await expect(incompleteDrawer.getByText(/No percentage or remaining amount is shown/)).toBeVisible();
+  // The drawer's rate note: no percentage and no remaining amount until the rate is known.
+  await expect(incompleteDrawer.getByText("No % or remaining shown", { exact: true })).toBeVisible();
   await captureIssue36(page, "categories-budget-incomplete-desktop.png");
 
   await mobile.goto(`/categories?month=${currentMonthStart.slice(0, 7)}`);
   const incompleteMobileBudgetSummary = mobile.getByRole("region", { name: "Monthly budget summary", exact: true });
-  await expect(incompleteMobileBudgetSummary).toContainText(/Progress is incomplete; remaining is not shown\./);
+  await expect(incompleteMobileBudgetSummary).toContainText(/rate missing · no % shown/);
   await expect(incompleteMobileBudgetSummary.getByRole("progressbar", { name: "Budget used", exact: true })).toHaveCount(0);
   await captureIssue36(mobile, "categories-budget-incomplete-summary-mobile.png", false);
   await mobile.locator(".cat-row").filter({ has: mobile.locator(".cat-row-name", { hasText: expenseName }) }).click();
   const incompleteMobileDrawer = mobile.getByRole("dialog", { name: expenseName, exact: true });
   await expect(incompleteMobileDrawer).toBeVisible();
-  await expect(incompleteMobileDrawer.getByText(/No percentage or remaining amount is shown/)).toBeVisible();
+  await expect(incompleteMobileDrawer.getByText("No % or remaining shown", { exact: true })).toBeVisible();
   await incompleteMobileDrawer.locator(".cat-budget-toggle").scrollIntoViewIfNeeded();
   await captureIssue36(mobile, "categories-budget-incomplete-mobile.png", false);
   const incompleteMobileDimensions = await mobile.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, viewportWidth: window.innerWidth }));

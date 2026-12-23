@@ -159,9 +159,11 @@ function defineSuite(name, viewport) {
       await expect(summary.locator(".cat-stat")).toHaveCount(3);
       // 25,000 + 10,000 + 10,000 budgeted; 21,000 + 2,000 + 12,000 spent (77.77%, under 80%); 10,000 left.
       await expect(summary.locator(".cat-stat").filter({ hasText: "Monthly budget" })).toContainText("¥45,000");
+      await expect(summary.locator(".cat-stat").filter({ hasText: "Monthly budget" }).locator(".cat-stat-foot")).toHaveText("3 of 3 budgeted");
       const spent = summary.locator(".cat-stat").filter({ hasText: "Total spent" });
       await expect(spent).toContainText("¥35,000");
       await expect(spent).toContainText("77.77% of budget");
+      await expect(spent.getByRole("progressbar", { name: "Budget used", exact: true })).toHaveAttribute("aria-valuetext", "77.77% used, ¥10,000 remaining");
       await expect(summary.locator(".cat-stat").filter({ hasText: "Remaining" })).toContainText("¥10,000");
     });
 
@@ -171,7 +173,7 @@ function defineSuite(name, viewport) {
       await expect(groceries).toContainText("¥21,000");
       await expect(groceries).toContainText("of ¥25,000");
       await expect(groceries).toContainText("84.00%");
-      await expect(groceries.getByRole("progressbar", { name: "Groceries usage: 80% to 100%", exact: true })).toBeVisible();
+      await expect(groceries.getByRole("progressbar", { name: "Groceries usage: 80% to 100%", exact: true })).toHaveAttribute("aria-valuetext", "84.00% used, ¥4,000 remaining");
 
       const dining = rowFor(page, "Dining out");
       await expect(dining).toContainText("20.00%");
@@ -188,7 +190,8 @@ function defineSuite(name, viewport) {
       const dialog = await openDrawer(page, "Groceries");
       await expect(dialog.locator(".cat-drawer-label", { hasText: "Spent this month" })).toBeVisible();
       await expect(dialog.locator(".cat-drawer-amount")).toContainText("¥21,000");
-      await expect(dialog.locator(".cat-drawer-amount")).toContainText("of ¥25,000");
+      await expect(dialog.locator(".cat-drawer-amount")).toContainText("/ ¥25,000");
+      await expect(dialog.getByRole("progressbar", { name: "Budget used", exact: true })).toHaveAttribute("aria-valuetext", "84.00% used, ¥4,000 remaining");
       await expect(dialog.locator(".cat-drawer-line")).toContainText("84.00% used");
       await expect(dialog.locator(".cat-drawer-line")).toContainText("¥4,000 remaining");
       await page.keyboard.press("Escape");
@@ -205,14 +208,24 @@ function defineSuite(name, viewport) {
       await expect(dialog.getByRole("heading", { name: "Groceries", exact: true })).toBeFocused();
       assert.equal(await overflowOf(page), "hidden", "the page behind the drawer does not scroll");
 
-      for (let step = 0; step < 12; step += 1) {
-        await page.keyboard.press("Tab");
-        await expect.poll(() => dialog.evaluate((element) => element.contains(document.activeElement))).toBe(true);
-      }
-      for (let step = 0; step < 6; step += 1) {
-        await page.keyboard.press("Shift+Tab");
-        await expect.poll(() => dialog.evaluate((element) => element.contains(document.activeElement))).toBe(true);
-      }
+      // The order is Close, Edit budget, Category settings (collapsed), then Close again. Shift+Tab walks it back.
+      const close = dialog.getByRole("button", { name: "Close", exact: true });
+      const editBudget = dialog.getByRole("button", { name: "Edit budget", exact: true });
+      const settings = dialog.getByRole("button", { name: "Category settings", exact: true });
+      await page.keyboard.press("Tab");
+      await expect(close).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(editBudget).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(settings).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(close).toBeFocused();
+      await page.keyboard.press("Shift+Tab");
+      await expect(settings).toBeFocused();
+      await page.keyboard.press("Shift+Tab");
+      await expect(editBudget).toBeFocused();
+      await page.keyboard.press("Shift+Tab");
+      await expect(close).toBeFocused();
 
       await page.keyboard.press("Escape");
       await expect(dialog).toBeHidden();
@@ -248,6 +261,35 @@ function defineSuite(name, viewport) {
       await dialog.getByRole("button", { name: "Close", exact: true }).click();
       await expect(dialog).toBeHidden();
       await expect(row).toBeFocused();
+    });
+
+    test("after a declined discard, a second Escape keeps the drawer, the draft and the page lock, and a confirmed close releases them", async ({ page }) => {
+      await page.goto("/categories");
+      const dialog = await openDrawer(page, "Dining out");
+      await dialog.getByRole("button", { name: "Edit budget", exact: true }).click();
+      const limit = dialog.getByLabel("Dining out monthly limit in JPY", { exact: true });
+      await limit.fill("12345");
+      // The first Escape asks about the draft; declining keeps the drawer open.
+      page.once("dialog", (prompt) => prompt.dismiss());
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeVisible();
+      // The second Escape may close the dialog without asking the page (Chrome). A declined discard shows it again.
+      page.once("dialog", (prompt) => prompt.dismiss());
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeVisible();
+      await expect(limit).toHaveValue("12345");
+      assert.equal(await overflowOf(page), "hidden", "the page stays locked while the drawer is open");
+      // A native close that is declined is shown again in the same way.
+      page.once("dialog", (prompt) => prompt.dismiss());
+      await dialog.evaluate((element) => element.close());
+      await expect(dialog).toBeVisible();
+      await expect(limit).toHaveValue("12345");
+      // Closing with the discard confirmed releases the page.
+      page.once("dialog", (prompt) => prompt.accept());
+      await dialog.getByRole("button", { name: "Close", exact: true }).click();
+      await expect(dialog).toBeHidden();
+      await expect(page).not.toHaveURL(/selected=/);
+      await expect.poll(() => overflowOf(page), { message: "the scroll lock is released after the confirmed close" }).not.toBe("hidden");
     });
 
     test("a drag that starts in a field and ends on the scrim keeps the drawer and its draft open", async ({ page }) => {
@@ -301,6 +343,11 @@ function defineSuite(name, viewport) {
           assert.ok(box.y > 0, "phone sheet leaves a scrim above it");
         }
       }).toPass({ timeout: 5_000 });
+      if (!isDesktop) {
+        // The default sheet's height is its computed max height, 85% of the screen (see design-system.md).
+        const maxHeight = await dialog.evaluate((element) => parseFloat(getComputedStyle(element).maxHeight));
+        assert.ok(Math.abs(maxHeight - viewport.height * 0.85) <= 2, `default sheet max height is 85% of the screen, got ${maxHeight}`);
+      }
       await page.keyboard.press("Escape");
       await expect(dialog).toBeHidden();
     });
@@ -315,8 +362,12 @@ function defineSuite(name, viewport) {
         const box = await form.boundingBox();
         assert.ok(box, "the form sheet has a box");
         if (isDesktop) assert.equal(Math.round(box.height), viewport.height, "desktop form drawer is full height");
-        else assert.ok(Math.abs(box.height - Math.round(viewport.height * 0.94)) <= 2, `form sheet is 94% of the screen, got ${box.height}`);
       }).toPass({ timeout: 5_000 });
+      if (!isDesktop) {
+        // A short form sheets to its content up to its max height, which is 94% of the screen (see design-system.md).
+        const maxHeight = await form.evaluate((element) => parseFloat(getComputedStyle(element).maxHeight));
+        assert.ok(Math.abs(maxHeight - viewport.height * 0.94) <= 2, `form sheet max height is 94% of the screen, got ${maxHeight}`);
+      }
       await page.keyboard.press("Escape");
       await expect(form).toBeHidden();
       await expect(page.locator(".page-add-button")).toBeFocused();
@@ -376,7 +427,7 @@ function defineSuite(name, viewport) {
       await limit.fill("20000");
       await dialog.getByRole("button", { name: "Save", exact: true }).click();
       await expect(dialog.getByRole("status").filter({ hasText: "Budget saved." })).toBeVisible();
-      await expect(dialog.locator(".cat-drawer-amount")).toContainText("of ¥20,000");
+      await expect(dialog.locator(".cat-drawer-amount")).toContainText("/ ¥20,000");
       await expect(dialog.locator(".cat-drawer-line")).toContainText("10.00% used");
 
       // Put the budget back so the rest of the file sees the same figures.
@@ -385,7 +436,7 @@ function defineSuite(name, viewport) {
       await dialog.getByLabel("Dining out monthly limit in JPY", { exact: true }).fill("10000");
       await dialog.getByRole("button", { name: "Save", exact: true }).click();
       await expect(dialog.getByRole("status").filter({ hasText: "Budget saved." })).toBeVisible();
-      await expect(dialog.locator(".cat-drawer-amount")).toContainText("of ¥10,000");
+      await expect(dialog.locator(".cat-drawer-amount")).toContainText("/ ¥10,000");
       await page.keyboard.press("Escape");
       await expect(dialog).toBeHidden();
     });
@@ -429,6 +480,35 @@ function defineSuite(name, viewport) {
       await search.fill("");
       await expect(rowFor(page, "Groceries")).toBeVisible();
       await expect(page.getByRole("button", { name: /^Archived · 1$/ })).toHaveAttribute("aria-expanded", "false");
+    });
+
+    test("large amounts stay on one line in the summary, so a phone value never breaks mid-number", async ({ page }) => {
+      await page.goto("/categories");
+      const dialog = await openDrawer(page, "Shopping");
+      await dialog.getByRole("button", { name: "Edit budget", exact: true }).click();
+      // The total budget becomes 120,210,920: 25,000 + 10,000 + 120,175,920.
+      await dialog.getByLabel("Shopping monthly limit in JPY", { exact: true }).fill("120175920");
+      await dialog.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(dialog.getByRole("status").filter({ hasText: "Budget saved." })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+
+      const summary = page.getByRole("region", { name: "Monthly budget summary", exact: true });
+      await expect(summary.locator(".cat-stat").filter({ hasText: "Monthly budget" })).toContainText("¥120,210,920");
+      // Each value is one line tall: its box is no taller than its own line-height.
+      const oneLineEach = await summary.locator(".cat-stat-value").evaluateAll((values) => values.every((value) => (
+        value.getBoundingClientRect().height <= parseFloat(getComputedStyle(value).lineHeight) + 1
+      )));
+      assert.equal(oneLineEach, true, "every summary value is one line");
+
+      // Put the budget back so the rest of the file sees the same figures.
+      await openDrawer(page, "Shopping");
+      await dialog.getByRole("button", { name: "Edit budget", exact: true }).click();
+      await dialog.getByLabel("Shopping monthly limit in JPY", { exact: true }).fill("10000");
+      await dialog.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(dialog.getByRole("status").filter({ hasText: "Budget saved." })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
     });
 
     test("the income section shows the income total and says income is not budgeted", async ({ page }) => {
