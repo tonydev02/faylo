@@ -506,6 +506,51 @@ button:disabled {
   line-height: 1.4;
 }
 
+/* The Remaining card's health legend (#155): at the card's foot, a coloured dot and its text per group. */
+.cat-legend {
+  display: flex;
+  margin: auto 0 0;
+  padding: 8px 0 0;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  list-style: none;
+}
+
+.cat-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cat-legend-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 999px;
+}
+
+.cat-legend-dot[data-band="green"] {
+  background: var(--color-mint);
+}
+
+.cat-legend-dot[data-band="amber"] {
+  background: var(--color-apricot);
+}
+
+.cat-legend-dot[data-band="red"] {
+  background: var(--color-rose);
+}
+
+/* The phone group (#155): the Remaining line and the legend, shown on phone only. */
+.cat-health-row,
+.cat-legend-row {
+  display: none;
+}
+
 /* The Monthly budget card's text link (#145): a link, not a button, sits under the card's figures. */
 .cat-stat-action {
   margin: 6px 0 0;
@@ -1621,6 +1666,54 @@ button:disabled {
     min-height: 0;
     font-size: 12px;
     line-height: 16px;
+  }
+
+  .cat-legend {
+    gap: 4px 16px;
+    padding-top: 4px;
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  /* Phone (#155): the Remaining line and the legend form one full-width group under Monthly budget and Remaining, with a
+     hairline above it. The line sits above the legend; the in-card copies are hidden. */
+  .cat-stat .cat-foot-card,
+  .cat-stat .cat-legend-card {
+    display: none;
+  }
+
+  .cat-health-row {
+    display: grid;
+    grid-column: 1 / -1;
+    gap: 8px;
+    margin: 10px 0 0;
+    border-top: 1px solid var(--color-border);
+    padding: 10px 0 0;
+  }
+
+  .cat-foot-row {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: 12px;
+    line-height: 16px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cat-foot-row[data-tone="amber"] {
+    color: var(--color-apricot);
+  }
+
+  .cat-foot-row[data-tone="red"] {
+    color: var(--color-rose);
+  }
+
+  .cat-legend-row {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 4px 16px;
+    font-size: 12px;
+    line-height: 16px;
+    white-space: nowrap;
   }
 
   .cat-stat .cat-bar {

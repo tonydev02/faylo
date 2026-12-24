@@ -25,6 +25,8 @@ function model(over = {}) {
     budgetableCount: 3,
     expense: expense({ resolvedJpyTotal: "11000", resolvedTransactionCount: 3, includedTransactionCount: 3 }),
     coverage: null,
+    // No budgeted category health is given here, so the card has no #155 legend and keeps its foot.
+    health: { budgeted: 0, healthy: 0, near: 0, over: 0, rateMissing: 0 },
     ...over,
   });
 }

@@ -1,5 +1,6 @@
 import { formatMoney } from "../accounts/money.ts";
 import { calculateBudgetProgress, sumByCurrency } from "../dashboard/presentation.ts";
+import { healthCounts, healthLine, type HealthCounts } from "./health.ts";
 import { usageBand, usageFillHundredths, usagePercentLabel, type UsageBand } from "./usage.ts";
 
 // The Categories figures (#128): what a row, its drawer and the summary say. Pure functions over the reads the page
@@ -45,6 +46,8 @@ export type SummaryCard = {
   bar: { fillHundredths: number; band: UsageBand; valueText: string } | null;
   // Coverage of the period's spending, under Total spent only (requirements M2).
   note: string | null;
+  // The Remaining card's health legend (#155): the category counts behind its line. Null when no category has a budget.
+  legend: HealthCounts | null;
 };
 
 // The period's coverage as the monthly reporting reads report it for expenses.
@@ -209,7 +212,20 @@ export function outsideBudgetsFoot(rows: { resolvedJpyTotal: string | null; unre
 }
 
 function card(label: string, value: string, options: Partial<Omit<SummaryCard, "label" | "value">> = {}): SummaryCard {
-  return { label, value, tone: "default", foot: null, footTone: "default", bar: null, note: null, ...options };
+  return { label, value, tone: "default", foot: null, footTone: "default", bar: null, note: null, legend: null, ...options };
+}
+
+// The Remaining card's line and legend (#155). The line replaces the card's foot and carries the outside-budgets figure
+// after a middle dot when there is one. With no budgeted category there is no line or legend, and the card keeps its foot.
+function withHealth(remaining: SummaryCard, health: HealthCounts, remainingOver: boolean, outside: TextTone | null): SummaryCard {
+  const line = healthLine(health, remainingOver);
+  if (line === null) return remaining;
+  return {
+    ...remaining,
+    foot: outside ? `${line} · ${outside.text}` : line,
+    footTone: outside?.tone === "amber" ? "amber" : "default",
+    legend: health,
+  };
 }
 
 // The three figures at the top of the page, for the expense categories. Budgetable means budgeted or active: the
@@ -225,6 +241,7 @@ function budgetSummaryFigures(entries: SummaryEntry[]): BudgetSummaryModel {
   const budgeted = entries.filter((entry) => entry.budgetLimitJpy !== null);
   const outsideFoot = outsideBudgetsFoot(entries.filter((entry) => entry.budgetLimitJpy === null));
   const outsideFootOptions = { foot: outsideFoot?.text ?? null, footTone: outsideFoot?.tone ?? "default" } as const;
+  const health = healthCounts(entries);
 
   if (budgetable === 0) {
     return {
@@ -274,7 +291,7 @@ function budgetSummaryFigures(entries: SummaryEntry[]): BudgetSummaryModel {
     return {
       budget: budgetCard,
       spent: card("Total spent", spentValue, { foot: spentFoot, footTone: "amber" }),
-      remaining: card("Remaining", "—", { tone: "muted", ...outsideFootOptions }),
+      remaining: withHealth(card("Remaining", "—", { tone: "muted" }), health, false, outsideFoot),
     };
   }
 
@@ -286,9 +303,9 @@ function budgetSummaryFigures(entries: SummaryEntry[]): BudgetSummaryModel {
     return {
       budget: budgetCard,
       spent: card("Total spent", yen(resolvedTotal), { foot: "— of ¥0 budget", footTone: over ? "red" : "default", bar }),
-      remaining: over
+      remaining: withHealth(over
         ? card("Over budget", yen(resolvedTotal), { tone: "red", foot: `Over by ${yen(resolvedTotal)} on ¥0 budgets`, footTone: "red" })
-        : card("Remaining", yen(ZERO), { foot: "Zero budget" }),
+        : card("Remaining", yen(ZERO), { foot: "Zero budget" }), health, over, outsideFoot),
     };
   }
 
@@ -306,9 +323,9 @@ function budgetSummaryFigures(entries: SummaryEntry[]): BudgetSummaryModel {
   return {
     budget: budgetCard,
     spent: card("Total spent", yen(spent), { foot: `${percentLabel ?? "0.00"}% of budget`, footTone, bar }),
-    remaining: remaining < ZERO
-      ? card("Over budget", yen(-remaining), { tone: "red", ...outsideFootOptions })
-      : card("Remaining", yen(remaining), { tone: "green", ...outsideFootOptions }),
+    remaining: withHealth(remaining < ZERO
+      ? card("Over budget", yen(-remaining), { tone: "red" })
+      : card("Remaining", yen(remaining), { tone: "green" }), health, remaining < ZERO, outsideFoot),
   };
 }
 
@@ -326,6 +343,8 @@ export function monthlyBudgetSummaryModel(input: {
   budgetableCount: number;
   expense: PeriodSpend | null;
   coverage: CoverageStatus | null;
+  // The category health counts of the budgeted categories (#155), for the Remaining legend.
+  health: HealthCounts;
 }): BudgetSummaryModel {
   const budget = card("Monthly budget", yen(input.monthlyLimitJpy), {
     foot: `${input.budgetedCount} of ${input.budgetableCount} budgeted`,
@@ -350,7 +369,7 @@ export function monthlyBudgetSummaryModel(input: {
         footTone: "amber",
         note: spentNote,
       }),
-      remaining: card("Remaining", "—", { tone: "muted" }),
+      remaining: withHealth(card("Remaining", "—", { tone: "muted" }), input.health, false, null),
     };
   }
 
@@ -361,9 +380,9 @@ export function monthlyBudgetSummaryModel(input: {
     return {
       budget,
       spent: card("Total spent", yen(spent), { foot: "— of ¥0 budget", footTone: over ? "red" : "default", bar, note: spentNote }),
-      remaining: over
+      remaining: withHealth(over
         ? card("Over budget", yen(spent), { tone: "red", foot: `Over by ${yen(spent)} on ¥0 budget`, footTone: "red" })
-        : card("Remaining", yen(ZERO), { foot: "Zero budget" }),
+        : card("Remaining", yen(ZERO), { foot: "Zero budget" }), input.health, over, null),
     };
   }
 
@@ -376,9 +395,9 @@ export function monthlyBudgetSummaryModel(input: {
   return {
     budget,
     spent: card("Total spent", yen(spent), { foot: `${usage.percentLabel ?? "0.00"}% of budget`, footTone, bar, note: spentNote }),
-    remaining: over
+    remaining: withHealth(over
       ? card("Over budget", yen(spent - limit), { tone: "red" })
-      : card("Remaining", yen(limit - spent), { tone: "green" }),
+      : card("Remaining", yen(limit - spent), { tone: "green" }), input.health, over, null),
   };
 }
 

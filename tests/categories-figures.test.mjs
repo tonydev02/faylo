@@ -204,7 +204,8 @@ test("summary missing rate: At least the resolved spend, the rate note, no remai
   assert.equal(model.spent.footTone, "amber");
   assert.equal(model.spent.bar, null);
   assert.equal(model.remaining.value, "—");
-  assert.equal(model.remaining.foot, "Rate missing outside budgets");
+  // #155: the category line comes first, then the outside-budgets figure (the card's foot ends with it).
+  assert.equal(model.remaining.foot, "No category known over budget · 1 rate missing · Rate missing outside budgets");
   assert.equal(model.remaining.footTone, "amber");
 });
 
@@ -225,13 +226,15 @@ test("summary zero-only: a full red bar and Over by on zero budgets, and zero-bu
   assert.equal(spent.spent.bar.band, "red");
   assert.equal(spent.remaining.label, "Over budget");
   assert.equal(spent.remaining.value, "¥300");
-  assert.equal(spent.remaining.foot, "Over by ¥300 on ¥0 budgets");
-  assert.equal(spent.remaining.footTone, "red");
+  // #155: the line replaces the old "Over by" foot; the over amount is the card's rose figure.
+  assert.equal(spent.remaining.foot, "1 of 1 category over budget");
+  assert.equal(spent.remaining.footTone, "default");
 
   const none = budgetSummaryModel([entry({ budgetLimitJpy: "0" })]);
   assert.equal(none.remaining.label, "Remaining");
   assert.equal(none.remaining.value, "¥0");
-  assert.equal(none.remaining.foot, "Zero budget");
+  // #155: a zero budget with nothing spent is Healthy (not over, not near), so the line replaces "Zero budget".
+  assert.equal(none.remaining.foot, "All 1 category within budget");
   assert.equal(none.spent.bar.fillHundredths, 0);
 });
 
