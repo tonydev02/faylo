@@ -176,7 +176,7 @@ test("the summary counts N of M budgeted, where M is active or budgeted expense 
     entry({ archived: true }),
     entry({}),
   ]);
-  assert.equal(model.budget.foot, "2 of 3 budgeted");
+  assert.equal(model.budget.foot, "Sum of category budgets · 2 of 3 budgeted");
   assert.equal(model.budget.value, "¥15,000");
 });
 
@@ -262,7 +262,7 @@ test("summary large amounts: the whole-yen totals are exact and carry no separat
 test("summary with no budgets: the budget reads zero of the count, spend is not defined, the outside foot stays", () => {
   const model = budgetSummaryModel([entry({}), entry({ resolvedJpyTotal: "700", resolvedTransactionCount: 1, includedTransactionCount: 1 })]);
   assert.equal(model.budget.value, "¥0");
-  assert.equal(model.budget.foot, "0 of 2 budgeted");
+  assert.equal(model.budget.foot, "Sum of category budgets · 0 of 2 budgeted");
   assert.equal(model.spent.value, "—");
   assert.equal(model.spent.foot, "No budgeted categories yet.");
   assert.equal(model.remaining.value, "—");

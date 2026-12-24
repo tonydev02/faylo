@@ -233,7 +233,8 @@ function budgetSummaryFigures(entries: SummaryEntry[]): BudgetSummaryModel {
       remaining: card("Remaining", "—", { tone: "muted", ...outsideFootOptions }),
     };
   }
-  const budgetCount = `${budgeted.length} of ${budgetable} budgeted`;
+  // Without a monthly budget (#145) the Monthly budget card is the sum of the category budgets, and its foot says so.
+  const budgetCount = `Sum of category budgets · ${budgeted.length} of ${budgetable} budgeted`;
 
   if (budgeted.length === 0) {
     return {
@@ -309,4 +310,82 @@ function budgetSummaryFigures(entries: SummaryEntry[]): BudgetSummaryModel {
       ? card("Over budget", yen(-remaining), { tone: "red", ...outsideFootOptions })
       : card("Remaining", yen(remaining), { tone: "green", ...outsideFootOptions }),
   };
+}
+
+// The period's spending as the Dashboard's expense total reads it: every expense of the period, with the same
+// stored-snapshot and missing-rate fields the monthly reads return. The budget is the caller's, not part of the total.
+export type PeriodSpend = Omit<SpendInput, "budgetLimitJpy">;
+
+// The summary when a monthly budget is set for the period (#145). The Monthly budget card is that amount, Total spent
+// counts all of the period's expenses (not only budgeted categories), and Remaining is the monthly budget minus all
+// spending. The spent card and the drawer read expenseFigures, so they cannot disagree.
+export function monthlyBudgetSummaryModel(input: {
+  monthlyLimitJpy: string;
+  categoryBudgetsJpy: string;
+  budgetedCount: number;
+  budgetableCount: number;
+  expense: PeriodSpend | null;
+  coverage: CoverageStatus | null;
+}): BudgetSummaryModel {
+  const budget = card("Monthly budget", yen(input.monthlyLimitJpy), {
+    foot: `${input.budgetedCount} of ${input.budgetableCount} budgeted`,
+  });
+  if (input.expense === null) {
+    return {
+      budget,
+      spent: card("Total spent", "Unavailable", { tone: "muted", foot: "Spending could not be loaded." }),
+      remaining: card("Remaining", "Unavailable", { tone: "muted" }),
+    };
+  }
+  const figures = expenseFigures({ ...input.expense, budgetLimitJpy: input.monthlyLimitJpy });
+  const spentNote = coverageNote(input.coverage);
+  const limit = BigInt(input.monthlyLimitJpy);
+
+  if (figures.state === "incomplete") {
+    const rateMissing = input.expense.unresolvedTransactionCount > 0;
+    return {
+      budget,
+      spent: card("Total spent", figures.spentText, {
+        foot: rateMissing ? "Rate missing · no % shown" : "Coverage incomplete · no % shown",
+        footTone: "amber",
+        note: spentNote,
+      }),
+      remaining: card("Remaining", "—", { tone: "muted" }),
+    };
+  }
+
+  const spent = BigInt(input.expense.resolvedJpyTotal ?? "0");
+  if (limit === ZERO) {
+    const over = spent > ZERO;
+    const bar = figures.usage ? { fillHundredths: figures.usage.fillHundredths, band: figures.usage.band, valueText: figures.usage.valueText } : null;
+    return {
+      budget,
+      spent: card("Total spent", yen(spent), { foot: "— of ¥0 budget", footTone: over ? "red" : "default", bar, note: spentNote }),
+      remaining: over
+        ? card("Over budget", yen(spent), { tone: "red", foot: `Over by ${yen(spent)} on ¥0 budget`, footTone: "red" })
+        : card("Remaining", yen(ZERO), { foot: "Zero budget" }),
+    };
+  }
+
+  const usage = figures.usage;
+  if (usage === null) throw new Error("A non-zero complete monthly budget always has usage.");
+  const band = usage.band;
+  const footTone: Tone = band === "red" ? "red" : band === "amber" ? "amber" : "default";
+  const bar = { fillHundredths: usage.fillHundredths, band, valueText: usage.valueText };
+  const over = spent > limit;
+  return {
+    budget,
+    spent: card("Total spent", yen(spent), { foot: `${usage.percentLabel ?? "0.00"}% of budget`, footTone, bar, note: spentNote }),
+    remaining: over
+      ? card("Over budget", yen(spent - limit), { tone: "red" })
+      : card("Remaining", yen(limit - spent), { tone: "green" }),
+  };
+}
+
+// The drawer's allocation line (#145): what the category budgets set, and what the monthly budget leaves unallocated.
+// Without a monthly budget there is no unallocated amount to show.
+export function monthlyAllocationLine(monthlyLimitJpy: string | null, categoryBudgetsJpy: string): string {
+  const set = `${yen(categoryBudgetsJpy)} set on categories`;
+  if (monthlyLimitJpy === null) return set;
+  return `${set} · ${yen(BigInt(monthlyLimitJpy) - BigInt(categoryBudgetsJpy))} not allocated`;
 }
