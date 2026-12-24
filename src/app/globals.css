@@ -3936,6 +3936,40 @@ button:disabled {
   background: var(--color-canvas);
 }
 
+/* #135: with no account selected the list is the whole page: full width, no frame border and no inner scroll box, so the
+   page scrolls as in the mockup. With an account selected the frame and its inspector keep their layout (unchanged). */
+.master-detail-frame.accounts-frame:not(.is-inspector-open) {
+  grid-template-columns: minmax(0, 1fr);
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
+}
+
+.master-detail-frame.accounts-frame:not(.is-inspector-open) .master-detail-list {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  overflow: visible;
+  border-right: 0;
+}
+
+.master-detail-frame.accounts-frame:not(.is-inspector-open) .master-detail-inspector {
+  display: none;
+}
+
+.master-detail-frame.accounts-frame:not(.is-inspector-open) .account-workspace-list {
+  height: auto;
+}
+
+.master-detail-frame.accounts-frame:not(.is-inspector-open) .account-workspace-scroll {
+  flex: none;
+  overflow: visible;
+}
+
 /* Accounts list (#135, mockup artifacts/accounts/Accounts.html). Tokens only; the mockup's sizes. */
 .account-workspace-list-header {
   display: flex;
@@ -4363,6 +4397,29 @@ button:disabled {
   border-radius: 13px;
   background: #17241c;
   color: #80c7a2;
+}
+
+/* The unavailable error block is a bordered card with a danger mark and a text "Try again" link, as the mockup draws it (#135). */
+.account-workspace-state.is-unavailable {
+  min-height: 0;
+  margin-top: 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-surface);
+  padding: 30px 22px;
+}
+
+.account-workspace-state.is-unavailable .account-workspace-state-mark {
+  border-color: var(--color-danger-line);
+  background: var(--color-danger-surface);
+  color: var(--color-rose);
+}
+
+.account-workspace-state.is-unavailable > a {
+  min-height: 44px;
+  background: none;
+  color: #80c7a2;
+  text-decoration: underline;
 }
 
 .account-workspace-state h2,

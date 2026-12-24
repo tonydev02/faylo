@@ -6,10 +6,8 @@ import { Amount, AmountVisibilityToggle } from "@/components/dashboard/amount-vi
 import { NetWorthNotes } from "@/components/dashboard/net-worth-notes";
 import type { AccountGroupModel, AccountRowModel, AccountsListModel } from "@/lib/accounts/list-model";
 import { formatMoney } from "@/lib/accounts/money";
-import { formatOpeningDate } from "@/lib/accounts/presentation";
 import type { TrackedAccount } from "@/lib/accounts/repository";
 import { goldGramsLabel } from "@/lib/gold/summary";
-import { formatTransactionDate } from "@/lib/transactions/presentation";
 
 // The Accounts list (#135, mockup artifacts/accounts/Accounts.html). The list is server-rendered; the only client parts are
 // the amount toggle and the ⚠ notes box, both shared with the Dashboard. Every amount renders through <Amount>, so the eye
@@ -41,10 +39,29 @@ export function accountsHref(selectedId?: string | null, state?: "create" | "edi
 }
 
 const KIND_LABELS = { bank: "Bank", cash: "Cash", investment: "Investment ledger", gold: "Gold" } as const;
-const TILE_TINTS = { bank: "blue", cash: "green", investment: "teal", gold: "neutral" } as const;
+// #135: one icon and one fixed tint per row, derived from data the list already has (no stored icon field): an archived
+// account shows the archive icon; a non-JPY account the globe (violet); otherwise its kind. Savings and Joint accounts
+// are plain bank accounts in the data, so they keep the bank icon (the mockup's coins and people icons are not derivable).
+type TileKey = "bank" | "cash" | "investment" | "gold" | "globe" | "archive";
+const TILE_TINTS: Record<TileKey, "blue" | "green" | "teal" | "neutral" | "violet"> = {
+  bank: "blue",
+  cash: "green",
+  investment: "teal",
+  gold: "neutral",
+  globe: "violet",
+  archive: "neutral",
+};
 
-// The as-of label reads "Dec 20, 2026" in the owner's timezone, as the list has always shown it.
-const AS_OF_DATE = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Tokyo", year: "numeric", month: "short", day: "numeric" });
+function tileKeyFor(row: Pick<AccountRowModel, "kind" | "currencyCode" | "archived">): TileKey {
+  if (row.archived) return "archive";
+  if (row.currencyCode !== "JPY") return "globe";
+  return row.kind;
+}
+
+// The list's dates: the mockup's year-less form ("As of Dec 20", "Value Dec 15"). The design system sets no year rule;
+// the notes box uses the same year-less dates.
+const AS_OF_DATE = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Tokyo", month: "short", day: "numeric" });
+const VALUE_DATE = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
 // The price date on a gold row reads "Nov 12", as in the mockup.
 const GOLD_PRICE_DATE = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
@@ -57,17 +74,20 @@ function ChevronRight() {
 }
 
 // Account icons by kind. Accounts have no icon of their own in the data, so the kind chooses it.
-function KindIcon({ kind }: { kind: AccountRowModel["kind"] }) {
-  const paths = {
+function KindIcon({ row }: { row: Pick<AccountRowModel, "kind" | "currencyCode" | "archived"> }) {
+  const key = tileKeyFor(row);
+  const paths: Record<TileKey, ReactNode> = {
     bank: <><path d="M3 10l9-6 9 6" /><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18" /></>,
     cash: <><rect height="11" rx="2" width="19" x="2.5" y="6.5" /><circle cx="12" cy="12" r="2.5" /></>,
     investment: <><path d="M3 17l6-6 4 4 8-8" /><path d="M15 7h6v6" /></>,
     gold: <><path d="M6 9l3-5h6l3 5-3 3H9z" /><path d="M3 15l3 5h12l3-5-3-3H6z" /></>,
-  } as const;
+    globe: <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.7 3.5 5.7 3.5 9s-1 6.3-3.5 9c-2.5-2.7-3.5-5.7-3.5-9S9.5 5.7 12 3z" /></>,
+    archive: <><rect height="5" rx="1" width="18" x="3" y="4" /><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4" /></>,
+  };
   return (
-    <span aria-hidden="true" className="account-tile" data-tint={TILE_TINTS[kind]}>
+    <span aria-hidden="true" className="account-tile" data-tint={TILE_TINTS[key]}>
       <svg className="size-5" fill="none" focusable="false" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} viewBox="0 0 24 24">
-        {paths[kind]}
+        {paths[key]}
       </svg>
     </span>
   );
@@ -103,12 +123,12 @@ function RowBalance({ row }: { row: AccountRowModel }) {
       if (row.ledgerBalance !== null) lines.push(<span className="account-balance-line" key="ledger">Ledger balance <Amount>{formatMoney(row.ledgerBalance, currency)}</Amount></span>);
     } else {
       main = <span className="account-balance-main"><Amount>{formatMoney(row.nativeAmount, currency)}</Amount></span>;
-      if (row.valueDate !== null) lines.push(<span className="account-balance-line" key="value">Value {formatOpeningDate(row.valueDate)}</span>);
+      if (row.valueDate !== null) lines.push(<span className="account-balance-line" key="value">Value {VALUE_DATE.format(new Date(`${row.valueDate}T00:00:00Z`))}</span>);
       if (row.stale) lines.push(<StaleValueChip key="stale" />);
     }
   } else if (row.nativeAmount === null) {
     main = <span className="account-balance-none">Not yet effective</span>;
-    lines.push(<span className="account-balance-line" key="from">From {formatOpeningDate(row.openingAsOf)}</span>);
+    lines.push(<span className="account-balance-line" key="from">From {VALUE_DATE.format(new Date(`${row.openingAsOf}T00:00:00Z`))}</span>);
   } else {
     main = <span className="account-balance-main"><Amount>{formatMoney(row.nativeAmount, currency)}</Amount></span>;
     lines.push(<span className="account-balance-line" key="asof">As of {AS_OF_DATE.format(new Date(row.asOf))}</span>);
@@ -151,7 +171,7 @@ function AccountRow({ row, selected }: { row: AccountRowModel; selected: boolean
         href={accountsHref(row.id)}
         scroll={false}
       >
-        <KindIcon kind={row.kind} />
+        <KindIcon row={row} />
         <span className="account-workspace-row-main">
           <span className="account-workspace-row-name">{row.name}</span>
           <span className="account-workspace-row-meta">{meta}{row.archived ? " · Archived" : ""}</span>
@@ -227,7 +247,7 @@ function NetWorthSummary({ model, empty }: { model: AccountsListModel; empty: bo
       <div className="account-networth-title-row">
         <h2 id="accounts-net-worth-title">Estimated net worth</h2>
         {/* The mockup's empty state has no notes button: there is nothing to note. */}
-        {!empty && <NetWorthNotes notes={netWorth.notes} />}
+        {!empty && <NetWorthNotes notes={netWorth.notes} variant="accounts" />}
       </div>
       <div className="account-networth-amount">
         {netWorth.investmentsUnavailable ? (
@@ -248,7 +268,7 @@ function NetWorthSummary({ model, empty }: { model: AccountsListModel; empty: bo
       )}
       {staleRates.map((row) => (
         <p className="account-networth-note is-amber" key={row.currencyCode}>
-          {row.currencyCode} stale rate · {formatTransactionDate(row.rateEffectiveOn ?? "")} (still used)
+          {row.currencyCode} stale rate · {VALUE_DATE.format(new Date(`${row.rateEffectiveOn ?? ""}T00:00:00Z`))} (still used)
         </p>
       ))}
     </section>
@@ -277,14 +297,24 @@ export function AccountsList({ accounts, model, selectedId, creating, notice }: 
         <Link aria-label="Add account" className="page-add-button" data-confirm-discard="true" href={accountsHref(null, "create")} scroll={false}><Icon className="size-4" name="plus" /><span>Add account</span></Link>
       </header>
       {notice && !inspectorOpen && <p className="account-workspace-notice" role="status">{NOTICE_TEXT[notice]}</p>}
-      <div className="account-workspace-scroll" data-master-list-scroll tabIndex={0}>
+      <div className="account-workspace-scroll" data-master-list-scroll tabIndex={inspectorOpen ? 0 : -1}>
         {accounts === null || model === null ? (
-          <div className="account-workspace-state" role="alert">
+          <>
+            {/* The mockup's unavailable state: the card reads Unavailable, with no notes box and no total. */}
+            <section aria-labelledby="accounts-net-worth-title" className="account-networth">
+              <div className="account-networth-title-row">
+                <h2 id="accounts-net-worth-title">Estimated net worth</h2>
+              </div>
+              <p className="account-networth-value is-none">Unavailable</p>
+              <p className="account-networth-count">Balances could not be loaded.</p>
+            </section>
+          <div className="account-workspace-state is-unavailable" role="alert">
             <span aria-hidden="true" className="account-workspace-state-mark">!</span>
             <h2>Accounts unavailable</h2>
             <p>Faylo could not load account balances. No account data was changed.</p>
             <Link data-confirm-discard="true" href="/accounts" scroll={false}>Try again</Link>
           </div>
+          </>
         ) : accounts.length === 0 ? (
           <>
             <NetWorthSummary empty model={model} />
@@ -292,7 +322,6 @@ export function AccountsList({ accounts, model, selectedId, creating, notice }: 
             <span aria-hidden="true" className="account-workspace-state-mark"><Icon className="size-5" name="accounts" /></span>
             <h2>No accounts yet</h2>
             <p>Add a bank, cash, or investment ledger account with its current native-currency opening balance.</p>
-            <Link data-confirm-discard="true" href={accountsHref(null, "create")} scroll={false}>Create your first account</Link>
             <small>Opening balances are starting snapshots, not income or expenses. No historical activity is created.</small>
             </div>
           </>

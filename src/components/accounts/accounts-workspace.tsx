@@ -18,7 +18,8 @@ import type { InvestmentAccountState, InvestmentValuation } from "@/lib/investme
 import { valuationRowKey } from "@/lib/investments/valuation-state.ts";
 import { formatSignedAmount, formatTransactionDate } from "@/lib/transactions/presentation";
 import { AccountsList, NOTICE_TEXT, accountsHref, type AccountNotice } from "@/components/accounts/accounts-list";
-import { AmountVisibilityRoot } from "@/components/dashboard/amount-visibility";
+import { Fragment, type ReactNode } from "react";
+import { Amount, AmountVisibilityRoot } from "@/components/dashboard/amount-visibility";
 import type { AccountsListModel } from "@/lib/accounts/list-model";
 
 type Notice = AccountNotice;
@@ -73,8 +74,9 @@ function MovementList({ movementResult, accounts, asOf }: { movementResult: Acco
 
 function AccountMovementRow({ movement, accounts, asOf }: { movement: AccountMovement; accounts: Map<string, string>; asOf: string }) {
   const isFuture = Date.parse(movement.occurredAt) > Date.parse(asOf);
-  const transferDetail = movement.counterpart
-    ? `${movement.amount.startsWith("-") ? "To" : "From"} ${accounts.get(movement.counterpart.accountId) ?? "another account"} · ${formatSignedAmount(movement.counterpart.amount, movement.counterpart.currencyCode)}`
+  // The counterpart's amount goes through Amount, so the amount toggle hides it (#135).
+  const transferDetail: ReactNode = movement.counterpart
+    ? <>{`${movement.amount.startsWith("-") ? "To" : "From"} ${accounts.get(movement.counterpart.accountId) ?? "another account"} · `}<Amount>{formatSignedAmount(movement.counterpart.amount, movement.counterpart.currencyCode)}</Amount></>
     : movement.kind === "balance_adjustment" ? "Audited balance adjustment"
       : movement.kind === "card_settlement" ? "Card settlement · excluded from spending"
         : movement.kind === "transfer" ? "Own-account transfer"
@@ -88,10 +90,11 @@ function AccountMovementRow({ movement, accounts, asOf }: { movement: AccountMov
     <li className={movement.status === "voided" ? "is-voided" : ""}>
       <div className="account-movement-main">
         <strong>{movement.description}</strong>
-        <span>{[transferDetail, movementStatus].filter(Boolean).join(" · ")}</span>
+        {/* The parts are nodes, not strings: a node joined with " · " would print [object Object]. */}
+        <span>{[transferDetail, movementStatus].filter(Boolean).map((part, index) => <Fragment key={index}>{index > 0 ? " · " : null}{part}</Fragment>)}</span>
       </div>
       <div className="account-movement-value">
-        <strong>{formatSignedAmount(movement.amount, movement.currencyCode)}</strong>
+        <strong><Amount>{formatSignedAmount(movement.amount, movement.currencyCode)}</Amount></strong>
         <span>{formatTransactionDate(movement.occurredOn)}</span>
       </div>
     </li>
@@ -141,7 +144,7 @@ function InvestmentHistory({ account, valuations, movements, archived }: {
               <span>{item.movement.kind === "transfer" ? (item.movement.amount.startsWith("-") ? "Transfer out" : "Transfer in") : MOVEMENT_LABELS[item.movement.kind]}</span>
             </div>
             <div className="account-movement-value">
-              <strong>{formatSignedAmount(item.movement.amount, item.movement.currencyCode)}</strong>
+              <strong><Amount>{formatSignedAmount(item.movement.amount, item.movement.currencyCode)}</Amount></strong>
             </div>
           </li>
         ))}
@@ -202,7 +205,7 @@ function InvestmentInspectorView({ props, account }: { props: Props; account: Tr
             <p>Current value</p>
             {state.hasValue && state.balance !== null && state.valuedOn !== null ? (
               <>
-                <strong>{formatMoney(state.balance, account.currencyCode)}</strong>
+                <strong><Amount>{formatMoney(state.balance, account.currencyCode)}</Amount></strong>
                 <span>Value as of {formatOpeningDate(state.valuedOn)}{hasTransfersSince && " · + transfers since"}</span>
               </>
             ) : (
@@ -220,7 +223,7 @@ function InvestmentInspectorView({ props, account }: { props: Props; account: Tr
                     ? <dd className="investment-fact-muted">Unavailable</dd>
                     : gainState.cost === null
                       ? <dd className="investment-fact-muted">Not yet known</dd>
-                      : <dd>{formatMoney(gainState.cost, account.currencyCode)}</dd>}
+                      : <dd><Amount>{formatMoney(gainState.cost, account.currencyCode)}</Amount></dd>}
                 </div>
                 {gainState !== "unavailable" && <InspectorGainRow addHref={investedHref} addLabel="Add invested so far to see gain" archived={archived} gain={gainState} />}
               </dl>
@@ -270,12 +273,12 @@ function InvestmentInspectorView({ props, account }: { props: Props; account: Tr
             <summary><span>Account settings</span><span>Rename, archive, or delete</span></summary>
             <Link className="account-settings-edit-link" data-confirm-discard="true" href={accountsHref(account.id, "edit")} scroll={false}>Edit account details</Link>
             <dl>
-              <div><dt>Opening balance</dt><dd>{formatMoney(account.openingBalance, account.currencyCode)}</dd></div>
+              <div><dt>Opening balance</dt><dd><Amount>{formatMoney(account.openingBalance, account.currencyCode)}</Amount></dd></div>
               <div><dt>Opening date</dt><dd>{formatOpeningDate(account.openingAsOf)}</dd></div>
               <div><dt>Account type</dt><dd>{KIND_LABELS[account.accountKind]}</dd></div>
               <div><dt>Include in net worth</dt><dd>{account.includeInAssets ? "On" : "Off"}</dd></div>
               {state.investedSoFar !== null && state.investedSoFarOn !== null && (
-                <div><dt>Invested so far</dt><dd>{formatMoney(state.investedSoFar, account.currencyCode)} from {formatOpeningDate(state.investedSoFarOn)}</dd></div>
+                <div><dt>Invested so far</dt><dd><Amount>{formatMoney(state.investedSoFar, account.currencyCode)}</Amount> from {formatOpeningDate(state.investedSoFarOn)}</dd></div>
               )}
             </dl>
             {!archived && <Link className="account-settings-edit-link" href={investedHref} scroll={false}>{state.investedSoFar === null ? "Add invested so far" : "Change invested so far"}</Link>}
@@ -353,7 +356,7 @@ function GoldInspectorBody({ account, archived, entries, gainState, openGoldEntr
         <p>Current value</p>
         {hasValue ? (
           <>
-            <strong>{formatMoney(state.balance ?? "0", account.currencyCode)}</strong>
+            <strong><Amount>{formatMoney(state.balance ?? "0", account.currencyCode)}</Amount></strong>
             <span>Value as of {formatOpeningDate(state.valuedOn ?? localToday)}</span>
           </>
         ) : (
@@ -367,7 +370,7 @@ function GoldInspectorBody({ account, archived, entries, gainState, openGoldEntr
           <div><dt>Grams held</dt><dd>{grams} g</dd></div>
           <div>
             <dt>Latest price per gram</dt>
-            <dd>{latest ? <>{formatMoney(latest.pricePerGram ?? "0", account.currencyCode)} · {formatOpeningDate(latest.occurredOn)}</> : "No price yet"}</dd>
+            <dd>{latest ? <><Amount>{formatMoney(latest.pricePerGram ?? "0", account.currencyCode)}</Amount> · {formatOpeningDate(latest.occurredOn)}</> : "No price yet"}</dd>
           </div>
           {hasValue && gainState !== null && (gainState === "unavailable" ? (
             <div><dt>Cost</dt><dd className="investment-fact-muted">Unavailable</dd></div>
@@ -377,7 +380,7 @@ function GoldInspectorBody({ account, archived, entries, gainState, openGoldEntr
                 <dt>Cost</dt>
                 {gainState.cost === null
                   ? <dd className="investment-fact-clay">Incomplete</dd>
-                  : <dd>{formatMoney(gainState.cost, account.currencyCode)}</dd>}
+                  : <dd><Amount>{formatMoney(gainState.cost, account.currencyCode)}</Amount></dd>}
               </div>
               <InspectorGainRow
                 addHref={unknownEntry ? goldAddPriceHref(account.id, unknownEntry.id) : null}
@@ -492,7 +495,7 @@ function AccountInspector({ props, account }: { props: Props; account: TrackedAc
         <summary><span>Account settings</span><span>Rename, archive, or delete</span></summary>
         <Link className="account-settings-edit-link" data-confirm-discard="true" href={accountsHref(account.id, "edit")} scroll={false}>Edit account details</Link>
         <dl>
-          <div><dt>Opening balance</dt><dd>{formatMoney(account.openingBalance, account.currencyCode)}</dd></div>
+          <div><dt>Opening balance</dt><dd><Amount>{formatMoney(account.openingBalance, account.currencyCode)}</Amount></dd></div>
           <div><dt>Opening date</dt><dd>{formatOpeningDate(account.openingAsOf)}</dd></div>
           <div><dt>Account type</dt><dd>{KIND_LABELS[account.accountKind]}</dd></div>
         </dl>
@@ -509,7 +512,8 @@ export function AccountsWorkspace(props: Props) {
   return (
     <AmountVisibilityRoot initialHidden={props.amountsHidden}>
       <AppShell activeSection="accounts">
-        <MasterDetailFrame inspector={inspector} inspectorLabel="Account inspector" inspectorOpen={inspectorOpen} list={list} listLabel="Accounts" />
+        {/* #135: no account selected, the list is the page (full width, the page scrolls); a selected account keeps the inspector pane. */}
+        <MasterDetailFrame className="accounts-frame" inspector={inspector} inspectorLabel="Account inspector" inspectorOpen={inspectorOpen} list={list} listLabel="Accounts" pageScroll={!inspectorOpen} />
       </AppShell>
     </AmountVisibilityRoot>
   );
