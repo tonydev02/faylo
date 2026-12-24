@@ -22,6 +22,7 @@ export type CategoryRowView = {
   archived: boolean;
   selected: boolean;
   href: string;
+  // Expense rows: the spent figure and its note. Income rows (#130): the received amount and its note, in the same slot.
   spentText: string | null;
   spentNote: string | null;
   budgetText: string | null;
@@ -38,7 +39,6 @@ export type CategoryListsProps = {
   tabHrefs: Record<CategoryTab, string>;
   expense: CategoryTabList;
   income: CategoryTabList;
-  incomeTotal: { label: string; value: string; note: string | null } | null;
   expenseUnavailable: boolean;
   // The add form, for the empty state of either tab (#144).
   addHref: string;
@@ -119,9 +119,16 @@ function CategoryRowItem({ row }: { row: CategoryRowView }) {
             </span>
           </>
         )}
-        {row.kind === "income" && <span className="cat-row-spent cat-row-income-note">Not budgeted</span>}
-        {row.kind === "income" && <span className="cat-row-budget" />}
-        {row.kind === "income" && <span className="cat-row-usage" />}
+        {row.kind === "income" && (
+          <>
+            <span className="cat-row-spent">
+              <span className="cat-row-amount">{row.spentText ?? "—"}</span>
+              {row.spentNote && <span className="cat-row-sub">{row.spentNote}</span>}
+            </span>
+            <span className="cat-row-budget" />
+            <span className="cat-row-usage" />
+          </>
+        )}
         <svg aria-hidden="true" className="cat-row-chevron" fill="none" focusable="false" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24">
           <path d="m9 6 6 6-6 6" />
         </svg>
@@ -135,12 +142,12 @@ function TableHead({ kind }: { kind: CategoryTab }) {
     <div aria-hidden="true" className="cat-table-head">
       {kind === "expense"
         ? <><span /><span>Category</span><span>Spent</span><span>Budget</span><span>Usage</span><span /></>
-        : <><span /><span>Category</span><span /><span /><span /><span /></>}
+        : <><span /><span>Category</span><span>Received</span><span /><span /><span /></>}
     </div>
   );
 }
 
-export function CategoryLists({ tab, tabHrefs, expense, income, incomeTotal, expenseUnavailable, addHref }: CategoryListsProps) {
+export function CategoryLists({ tab, tabHrefs, expense, income, expenseUnavailable, addHref }: CategoryListsProps) {
   const router = useRouter();
   const [search, setSearch] = useState("");
   const tabRefs = useRef<Record<CategoryTab, HTMLAnchorElement | null>>({ expense: null, income: null });
@@ -204,13 +211,6 @@ export function CategoryLists({ tab, tabHrefs, expense, income, incomeTotal, exp
       )}
 
       <div aria-labelledby={TAB_ID[tab]} className="cat-list-card" id={PANEL_ID} role="tabpanel">
-        {tab === "income" && incomeTotal && (
-          <div className="cat-income-total">
-            <span className="cat-income-total-label">{incomeTotal.label}</span>
-            <span className="cat-income-total-value">{incomeTotal.value}</span>
-            {incomeTotal.note && <span className="cat-income-total-note">{incomeTotal.note}</span>}
-          </div>
-        )}
         {tab === "expense" && expenseUnavailable && <p className="cat-section-note">Spending and budgets could not be loaded for this period.</p>}
         {(shown.length > 0 || shownArchived.length > 0) && <TableHead kind={tab} />}
         {shown.length > 0 && <ul className="cat-rows">{shown.map((row) => <CategoryRowItem key={row.id} row={row} />)}</ul>}
@@ -237,7 +237,6 @@ export function CategoryLists({ tab, tabHrefs, expense, income, incomeTotal, exp
               : <ul className="cat-rows">{shownArchived.map((row) => <CategoryRowItem key={row.id} row={row} />)}</ul>}
           </Disclosure>
         )}
-        {tab === "income" && <p className="cat-footnote">Income is shown as a total. Income categories are not budgeted.</p>}
       </div>
     </div>
   );

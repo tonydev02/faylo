@@ -54,7 +54,8 @@ export type MonthlyDashboardTotal = {
   asOf: string;
 };
 
-export type MonthlyCategorySpending = {
+// One category's totals for a period, per currency (the fields monthly_category_spending and monthly_category_income share).
+export type MonthlyCategoryTotal = {
   categoryId: string;
   categoryName: string;
   parentCategoryName: string | null;
@@ -65,9 +66,13 @@ export type MonthlyCategorySpending = {
   resolvedTransactionCount: number;
   unresolvedTransactionCount: number;
   includedTransactionCount: number;
-  budgetLimitJpy: string | null;
   asOf: string;
 };
+
+export type MonthlyCategorySpending = MonthlyCategoryTotal & { budgetLimitJpy: string | null };
+
+// Income per category (#130) has no budget.
+export type MonthlyCategoryIncome = MonthlyCategoryTotal;
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -124,7 +129,7 @@ function parseMonthlyDashboardTotal(value: unknown): MonthlyDashboardTotal | nul
   };
 }
 
-function parseMonthlyCategorySpending(value: unknown): MonthlyCategorySpending | null {
+function parseMonthlyCategoryTotal(value: unknown): MonthlyCategoryTotal | null {
   if (!isObject(value)) return null;
   const row = value;
   if (typeof row.category_id !== "string" || !UUID_PATTERN.test(row.category_id)
@@ -133,7 +138,6 @@ function parseMonthlyCategorySpending(value: unknown): MonthlyCategorySpending |
     || (row.currency_code !== null && (typeof row.currency_code !== "string" || !/^[A-Z]{3}$/.test(row.currency_code)))
     || (row.native_total !== null && (typeof row.native_total !== "string" || !DECIMAL_PATTERN.test(row.native_total)))
     || (row.resolved_total_jpy !== null && (typeof row.resolved_total_jpy !== "string" || !INTEGER_PATTERN.test(row.resolved_total_jpy)))
-    || (row.budget_limit_jpy !== null && (typeof row.budget_limit_jpy !== "string" || !INTEGER_PATTERN.test(row.budget_limit_jpy)))
     || !isTimestamp(row.as_of)) return null;
 
   const transactionCount = safeCount(row.transaction_count);
@@ -155,9 +159,19 @@ function parseMonthlyCategorySpending(value: unknown): MonthlyCategorySpending |
     resolvedTransactionCount,
     unresolvedTransactionCount,
     includedTransactionCount,
-    budgetLimitJpy: row.budget_limit_jpy as string | null,
     asOf: row.as_of,
   };
+}
+
+function parseMonthlyCategorySpending(value: unknown): MonthlyCategorySpending | null {
+  const total = parseMonthlyCategoryTotal(value);
+  if (total === null || !isObject(value)) return null;
+  if (value.budget_limit_jpy !== null && (typeof value.budget_limit_jpy !== "string" || !INTEGER_PATTERN.test(value.budget_limit_jpy))) return null;
+  return { ...total, budgetLimitJpy: value.budget_limit_jpy as string | null };
+}
+
+function parseMonthlyCategoryIncome(value: unknown): MonthlyCategoryIncome | null {
+  return parseMonthlyCategoryTotal(value);
 }
 
 export async function listMonthlyDashboardTotals(
@@ -178,6 +192,24 @@ export async function listMonthlyDashboardTotals(
     const rows = data.map(parseMonthlyDashboardTotal);
     if (rows.some((row) => row === null)) return { ok: false, kind: "unavailable" };
     return { ok: true, value: rows as MonthlyDashboardTotal[] };
+  } catch {
+    return { ok: false, kind: "unavailable" };
+  }
+}
+
+// The income each income category received in the period (#130), read with the same reporting rules as spending.
+export async function listMonthlyCategoryIncome(
+  ownerId: string,
+  monthStart: string,
+): Promise<DashboardServiceResult<MonthlyCategoryIncome[]>> {
+  if (!UUID_PATTERN.test(ownerId) || !isMonthStart(monthStart)) return { ok: false, kind: "rejected" };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc("monthly_category_income", { p_month_start: monthStart });
+    if (error || !Array.isArray(data)) return { ok: false, kind: "unavailable" };
+    const rows = data.map(parseMonthlyCategoryIncome);
+    if (rows.some((row) => row === null)) return { ok: false, kind: "unavailable" };
+    return { ok: true, value: rows as MonthlyCategoryIncome[] };
   } catch {
     return { ok: false, kind: "unavailable" };
   }

@@ -138,9 +138,9 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   const coverageSpentCard = page.getByRole("region", { name: "Monthly budget summary", exact: true }).locator(".cat-stat").filter({ hasText: "Total spent" });
   await expect(coverageSpentCard).toContainText("Insufficient tracking history");
   await captureIssue36(page, "categories-incomplete-history-desktop.png");
-  // The income coverage note sits in the Income tab's panel (#144 tabs).
+  // The income coverage note sits under the Received total, in the Income tab's one summary card (#130).
   await page.goto("/categories?month=2000-01&tab=income");
-  await expect(page.getByRole("tabpanel", { name: /^Income/ })).toContainText("Insufficient tracking history");
+  await expect(page.getByRole("region", { name: "Income summary" })).toContainText("Insufficient tracking history");
   await page.goto("/categories?month=2000-01");
   await page.goto("/categories");
 
