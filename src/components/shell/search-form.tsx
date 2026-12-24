@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { isSearchShortcut } from "@/lib/shell/search-shortcut";
 import { Icon } from "@/components/shell/icons";
+import { SEARCH_FIELD_RADIUS_CLASS } from "@/components/shell/top-bar-classes";
 
 // Header search. Submits a plain GET form to /transactions?q=, so it works without JavaScript.
 // Below sm the field collapses to an icon that opens the same form as a row under the header.
@@ -55,7 +56,7 @@ export function SearchForm({ applied = "", hiddenFields = {} }: { applied?: stri
         aria-expanded={open}
         aria-label="Search transactions"
         ref={toggleRef}
-        className="inline-flex size-11 items-center justify-center rounded-xl border border-border text-muted transition-colors hover:bg-raised hover:text-ink sm:hidden"
+        className={`inline-flex size-11 items-center justify-center ${SEARCH_FIELD_RADIUS_CLASS} border border-border text-muted transition-colors hover:bg-raised hover:text-ink sm:hidden`}
         onClick={() => (open ? setOpen(false) : openSearch())}
         type="button"
       >
@@ -70,7 +71,7 @@ export function SearchForm({ applied = "", hiddenFields = {} }: { applied?: stri
         onSubmit={() => setOpen(false)}
         role="search"
       >
-        <div className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-lg border border-border bg-surface px-3 transition-colors focus-within:border-mint/60">
+        <div className={`flex min-h-11 min-w-0 flex-1 items-center gap-2.5 ${SEARCH_FIELD_RADIUS_CLASS} border border-border bg-surface px-3 transition-colors focus-within:border-mint/60`}>
           <Icon className="size-[18px] shrink-0 text-muted" name="search" />
           <label className="sr-only" htmlFor="header-search-input">Search transactions</label>
           <input
