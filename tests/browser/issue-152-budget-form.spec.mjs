@@ -92,6 +92,8 @@ async function setCategoryBudget(page, name, limit) {
   await expect(dialog.locator(".cat-budget-yen input"), `the budget form for ${name} opens`).toBeVisible();
   await dialog.locator(".cat-budget-yen input").fill(limit);
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  // The save is done when its message shows; closing while it is pending would count as a discard.
+  await expect(dialog.getByRole("status").filter({ hasText: "Budget saved." })).toBeVisible();
   await expect(dialog.getByLabel(`${name} monthly limit in JPY`)).toHaveValue(Number(limit).toLocaleString("en-US"));
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
