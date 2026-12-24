@@ -89,6 +89,7 @@ async function setCategoryBudget(page, name, limit) {
   await dialog.getByRole("button", { name: "Set budget", exact: true }).click();
   await dialog.getByLabel("Monthly limit · JPY").fill(limit);
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog.getByRole("status").filter({ hasText: "Budget saved." })).toBeVisible();
   await expect(dialog.getByLabel("Monthly limit · JPY")).toHaveValue(Number(limit).toLocaleString("en-US"));
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
