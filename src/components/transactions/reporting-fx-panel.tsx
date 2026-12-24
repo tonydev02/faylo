@@ -193,10 +193,10 @@ export function ReportingFxPanel({
           {preview !== null && <p aria-live="polite" className="reporting-conversion-preview reporting-conversion-form-wide">Preview · {amount} {currencyCode} × {rate} = <span>{formatMoney(preview, "JPY")}</span> JPY, rounded per transaction</p>}
           {state.message && <p className="account-form-message reporting-conversion-form-wide" role="alert">{state.message}</p>}
           <div className="reporting-conversion-form-actions reporting-conversion-form-wide">
+            <button className="reporting-conversion-edit" onClick={cancelEdit} type="button">Cancel</button>
             <button className="reporting-conversion-button is-secondary" disabled={pending} type="submit">
               {pending ? "Saving FX revision…" : "Save rate"}
             </button>
-            <button className="reporting-conversion-edit" onClick={cancelEdit} type="button">Cancel</button>
           </div>
         </form>
       ) : offer?.kind === "found" ? (

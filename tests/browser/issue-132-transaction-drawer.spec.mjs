@@ -161,6 +161,22 @@ function drawer(page) {
 }
 
 // WCAG contrast for every visible text run inside the open drawer. Backgrounds are read from the nearest opaque ancestor.
+// Computed layout facts for the drawer: text under 12px, and the fact group's dividers (#132 mockup rules).
+async function drawerLayout(dialog) {
+  return dialog.evaluate((root) => {
+    const small = [];
+    for (const el of root.querySelectorAll("*")) {
+      const hasText = [...el.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim() !== "");
+      if (!hasText || el.getClientRects().length === 0) continue;
+      const size = parseFloat(getComputedStyle(el).fontSize);
+      if (size < 12) small.push(`${el.tagName.toLowerCase()} ${size}px "${el.textContent.trim().slice(0, 40)}"`);
+    }
+    const facts = root.querySelector(".transaction-inspector-facts");
+    const rowBorders = [...root.querySelectorAll(".transaction-inspector-facts > div")].map((row) => getComputedStyle(row).borderBottomWidth);
+    return { small, factsBorderTop: facts ? getComputedStyle(facts).borderTopWidth : null, rowBorders };
+  });
+}
+
 async function drawerContrastFailures(page) {
   return page.evaluate(() => {
     const parse = (value) => {
@@ -471,6 +487,53 @@ test("the rate-changed notice is a warning status, and it saves nothing", async 
   assert.deepEqual(await snapshotsOf(request, token, state.suggest), [], "a changed rate saves nothing");
 });
 
+test("the drawer has no text under 12px, the fact rows have no inner dividers, and the override form is one column with Cancel left and Save right", async ({ page }) => {
+  await page.setViewportSize(DESKTOP);
+  await page.goto(`/transactions?selected=${state.suggest}`);
+  const dialog = drawer(page);
+  const audit = await drawerLayout(dialog);
+  assert.deepEqual(audit.small, [], "no drawer text is under 12px");
+  assert.equal(audit.factsBorderTop, "0px", "the fact group has no top divider");
+  assert.ok(audit.rowBorders.length >= 3 && audit.rowBorders.every((width) => width === "0px"), `fact rows have no inner dividers: ${JSON.stringify(audit.rowBorders)}`);
+
+  // Each fact label stays on one line; the value wraps instead. Checked at 440px (desktop drawer) and 390px (phone sheet).
+  const labelHeights = await dialog.locator(".transaction-inspector-facts dt").evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().height));
+  assert.ok(labelHeights.every((height) => height < 22), `fact labels are one line: ${JSON.stringify(labelHeights)}`);
+
+  // Override form: open it, then check order, width and the action row.
+  const panel = dialog.getByRole("region", { name: "Reporting conversion" });
+  await clickHydrated(panel.getByRole("button", { name: "Enter my own", exact: true }));
+  const rate = panel.getByLabel(/Rate · JPY per/);
+  const date = panel.getByLabel("Rate effective date");
+  const note = panel.getByLabel("Explanation · required");
+  const cancel = panel.getByRole("button", { name: "Cancel", exact: true });
+  const save = panel.getByRole("button", { name: "Save rate", exact: true });
+  const boxes = async () => ({
+    rate: await rate.boundingBox(), date: await date.boundingBox(), note: await note.boundingBox(),
+    cancel: await cancel.boundingBox(), save: await save.boundingBox(),
+  });
+  for (const [label, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
+    await page.setViewportSize(viewport);
+    // Wait for the sheet to settle: a resize can restart its 180ms slide-in, which moves every box at once.
+    let previous = null;
+    await expect.poll(async () => {
+      const now = JSON.stringify(await boxes());
+      const settled = now === previous;
+      previous = now;
+      return settled;
+    }, { timeout: 5_000 }).toBe(true);
+    const b = await boxes();
+    assert.ok(b.rate.y < b.date.y && b.date.y < b.note.y, `${label}: rate, date and explanation stack in that order`);
+    assert.ok(Math.abs(b.rate.x - b.date.x) <= 1 && Math.abs(b.date.x - b.note.x) <= 1, `${label}: the fields share one left edge`);
+    assert.ok(Math.abs(b.rate.width - b.note.width) <= 1 && Math.abs(b.date.width - b.note.width) <= 1, `${label}: the fields share one width`);
+    assert.ok(b.rate.height >= 44 && b.date.height >= 44, `${label}: inputs are at least 44px tall`);
+    assert.ok(b.cancel.x < b.save.x, `${label}: Cancel sits left of Save rate`);
+    assert.ok(Math.abs(b.cancel.y - b.save.y) <= 4, `${label}: Cancel and Save rate share a row: cancel ${JSON.stringify(b.cancel)} save ${JSON.stringify(b.save)} note ${JSON.stringify(b.note)}`);
+    assert.ok(b.save.x + b.save.width <= b.note.x + b.note.width + 1, `${label}: Save rate stays inside the form width`);
+  }
+  await cancel.click();
+});
+
 test("Escape closes the drawer, and focus goes back to the row that opened it (desktop)", async ({ page }) => {
   await page.setViewportSize(DESKTOP);
   await page.goto("/transactions");
@@ -605,6 +668,7 @@ test("the drawer over the list is captured in every state at 1440x900, 768x1024 
     await page.goto(`/transactions?selected=${id}${extra}`);
     await expect(drawer(page)).toBeVisible();
     await capture(page, name, DESKTOP);
+    assert.deepEqual((await drawerLayout(drawer(page))).small, [], `${name} at 1440: no drawer text under 12px`);
   }
   await page.goto(`/transactions?selected=${state.hanoi}`);
   await expect(drawer(page)).toBeVisible();
@@ -617,6 +681,7 @@ test("the drawer over the list is captured in every state at 1440x900, 768x1024 
     await mobile.goto(`/transactions?selected=${id}${extra}`);
     await expect(drawer(mobile)).toBeVisible();
     await capture(mobile, name, PHONE);
+    assert.deepEqual((await drawerLayout(drawer(mobile))).small, [], `${name} at 390: no drawer text under 12px`);
   }
   // The override form (Enter my own) on desktop, opened from the suggestion.
   await page.setViewportSize(DESKTOP);

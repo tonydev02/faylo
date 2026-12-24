@@ -3169,15 +3169,26 @@ button:disabled {
   outline-offset: 2px;
 }
 
-.transaction-success-note,
 .transaction-inline-notice {
   margin-top: 14px;
   border: 1px solid #315c48;
   border-radius: 10px;
   background: #14231b;
-  padding: 10px 11px;
+  padding: 10px 12px;
   color: #b4e1c4;
-  font-size: 11px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* The drawer's own notice: 13px, the smallest size the drawer uses for body-like text. */
+.transaction-success-note {
+  margin-top: 14px;
+  border: 1px solid #315c48;
+  border-radius: 10px;
+  background: #14231b;
+  padding: 10px 12px;
+  color: #b4e1c4;
+  font-size: 13px;
   line-height: 1.5;
 }
 
@@ -3188,8 +3199,10 @@ button:disabled {
   color: var(--color-amber);
 }
 
+/* Mockup d-section: the hairline under the header, then the amount block with 16px padding. */
 .transaction-inspector-primary {
-  padding-top: 2px;
+  border-top: 1px solid var(--color-border);
+  padding: 16px 0;
 }
 
 .transaction-inspector-amount-row {
@@ -3220,7 +3233,7 @@ button:disabled {
 .transaction-inspector-amount {
   margin: 6px 0 0;
   color: var(--color-ink);
-  font-size: 32px;
+  font-size: 28px;
   font-weight: 600;
   letter-spacing: -0.03em;
   line-height: 1.15;
@@ -3257,8 +3270,7 @@ button:disabled {
 }
 
 .transaction-settlement-note {
-  padding: 10px 0;
-  border-bottom: 1px solid #282c2a;
+  margin-top: 8px;
 }
 
 .transaction-transfer-amounts p {
@@ -3287,23 +3299,26 @@ button:disabled {
   overflow-wrap: anywhere;
 }
 
+/* Mockup .facts: no hairline between rows; the label stays on one line and the value wraps. */
 .transaction-inspector-facts {
   display: grid;
   gap: 0;
-  margin: 16px 0 0;
+  margin: 8px 0 0;
 }
 
 .transaction-inspector-facts > div {
   display: grid;
-  grid-template-columns: minmax(96px, 0.8fr) minmax(0, 1.2fr);
-  gap: 12px;
-  border-bottom: 1px solid var(--color-border);
-  padding: 11px 0;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: baseline;
+  gap: 16px;
+  border-bottom: 0;
+  padding: 7px 0;
   font-size: 14px;
 }
 
 .transaction-inspector-facts dt {
   color: var(--color-muted);
+  white-space: nowrap;
 }
 
 .transaction-inspector-facts dd {
@@ -3314,8 +3329,8 @@ button:disabled {
 }
 
 .transaction-inspector-section {
-  border-bottom: 1px solid var(--color-border);
-  padding: 14px 0;
+  border-top: 1px solid var(--color-border);
+  padding: 16px 0;
 }
 
 .transaction-inspector-section h3 {
@@ -3337,26 +3352,34 @@ button:disabled {
   margin-top: 7px;
 }
 
-.transaction-audit-section a {
-  display: block;
-  width: fit-content;
-  min-height: 32px;
-  padding-top: 8px;
-  color: #9ed9b5;
-  font-size: 11px;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+/* Mockup .audit: 13px muted text; the links are 14px text links with a 44px target. */
+.transaction-audit-section p {
+  color: var(--color-muted);
+  font-size: 13px;
 }
 
-.transaction-audit-meta {
-  margin-top: 7px !important;
-  color: #89928d !important;
-  font-size: 10px !important;
+.transaction-audit-section a {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  min-height: 44px;
+  padding: 0;
+  color: #9ed9b5;
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.transaction-audit-section .transaction-audit-meta {
+  margin-top: 6px;
+  color: var(--color-muted);
+  font-size: 13px;
 }
 
 /* Reporting conversion (transaction inspector, issue #93): a plain inspector section, no card. Tokens only. */
 .reporting-conversion {
-  @apply flex flex-col gap-2.5 border-b border-border py-3.5;
+  @apply flex flex-col gap-2.5 border-t border-border py-4;
 }
 
 .reporting-conversion-head {
@@ -3368,15 +3391,15 @@ button:disabled {
 }
 
 .reporting-conversion-status {
-  @apply min-w-0 whitespace-nowrap text-[11px] text-muted;
+  @apply min-w-0 whitespace-nowrap text-[12px] text-muted;
 }
 
 .reporting-conversion-amount {
-  @apply break-words text-[20px] font-semibold leading-tight tracking-[-0.03em] text-ink tabular-nums;
+  @apply break-words text-[22px] font-semibold leading-tight tracking-[-0.03em] text-ink tabular-nums;
 }
 
 .reporting-conversion-line {
-  @apply break-words text-[12px] leading-[1.55] text-fog;
+  @apply break-words text-[14px] leading-[1.55] text-fog;
 }
 
 .reporting-conversion-line span {
@@ -3384,11 +3407,11 @@ button:disabled {
 }
 
 .reporting-conversion-meta {
-  @apply break-words text-[11px] leading-[1.5] text-muted;
+  @apply break-words text-[13px] leading-[1.5] text-muted;
 }
 
 .reporting-conversion-note {
-  @apply break-words text-[11px] leading-[1.55] text-fog;
+  @apply break-words text-[13px] leading-[1.55] text-fog;
 }
 
 .reporting-conversion-note span {
@@ -3396,7 +3419,7 @@ button:disabled {
 }
 
 .reporting-conversion-body {
-  @apply break-words text-[12px] leading-[1.55] text-fog;
+  @apply break-words text-[13px] leading-[1.55] text-fog;
 }
 
 .reporting-conversion-actions {
@@ -3404,15 +3427,15 @@ button:disabled {
 }
 
 .reporting-conversion-kicker {
-  @apply text-[11px] text-muted;
+  @apply text-[13px] text-muted;
 }
 
 .reporting-conversion-lead {
-  @apply break-words text-[13px] font-medium leading-[1.45] text-ink;
+  @apply break-words text-[15px] font-medium leading-[1.45] text-ink;
 }
 
 .reporting-conversion-quiet {
-  @apply text-[12px] text-muted;
+  @apply text-[13px] text-muted;
 }
 
 /* Primary action of an offer: "Use this rate", "Try again", "Enter rate". */
@@ -3431,12 +3454,10 @@ button:disabled {
 
 /* Text-style control (Edit rate, Cancel) that opens or closes the override form. */
 .reporting-conversion-edit {
-  @apply inline-flex min-h-11 w-fit items-center justify-start text-[14px] font-medium text-muted underline underline-offset-4 transition-colors hover:text-ink;
+  @apply inline-flex min-h-11 w-fit items-center justify-start text-[14px] font-medium text-mint underline underline-offset-4 transition-colors hover:text-mint-hover;
 }
 
-.reporting-conversion-form-actions {
-  @apply flex flex-wrap items-center gap-x-4 gap-y-1;
-}
+
 
 .reporting-conversion-disclosure {
   @apply border-t border-border;
@@ -3482,48 +3503,49 @@ button:disabled {
   @apply text-[12px] text-muted tabular-nums;
 }
 
+/* Mockup override form: one full-width column, 16px apart; the wide fields span the column explicitly
+   (col-span in a one-column grid would create implicit columns and put rate and date side by side). */
 .reporting-conversion-form {
-  @apply grid grid-cols-1 gap-3 pt-1 pb-3;
+  @apply grid gap-4 pt-3 pb-3;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .reporting-conversion-form-wide {
-  @apply col-span-2;
+  grid-column: 1 / -1;
 }
 
 .reporting-conversion-form .account-field-label {
-  @apply mb-1 text-[11px] font-medium text-muted;
+  @apply mb-1.5 text-[13px] font-normal text-muted;
 }
 
 .reporting-conversion-form .account-field-control {
-  @apply min-h-11 rounded-[10px] px-3 text-[14px];
+  @apply min-h-11 rounded-[10px] border-stone bg-canvas px-3 text-[14px];
 }
 
 .reporting-conversion-form textarea.account-field-control {
-  @apply min-h-14 resize-y py-2;
+  @apply resize-y py-2.5;
+  min-height: 88px;
 }
 
 .reporting-conversion-form .account-field-error,
 .reporting-conversion-form .account-form-message {
-  @apply text-[11px] leading-[1.5];
+  @apply text-[13px] leading-[1.5];
 }
 
 .reporting-conversion-preview {
-  @apply text-[12px] leading-[1.4] text-fog;
+  @apply text-[13px] leading-[1.4] text-fog;
 }
 
 .reporting-conversion-preview span {
   @apply font-semibold text-ink;
 }
 
-@media (max-width: 479px) {
-  .reporting-conversion-form {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .reporting-conversion-form-wide {
-    grid-column: auto;
-  }
+/* Save rate on the right, Cancel as a text link on the left. */
+.reporting-conversion-form-actions {
+  @apply flex flex-wrap items-center justify-between gap-x-4 gap-y-1;
 }
+
+
 
 .transaction-inspector-actions {
   display: flex;
@@ -3718,11 +3740,7 @@ button:disabled {
 
 @media (max-width: 479px) {
   .transaction-inspector-amount {
-    font-size: 25px;
-  }
-
-  .transaction-inspector-facts > div {
-    grid-template-columns: minmax(78px, 0.6fr) minmax(0, 1.4fr);
+    font-size: 26px;
   }
 
   .transaction-create-types a {
