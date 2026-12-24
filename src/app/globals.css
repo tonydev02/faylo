@@ -497,6 +497,16 @@ button:disabled {
   line-height: 1.4;
 }
 
+/* The Monthly budget card's text link (#145): a link, not a button, sits under the card's figures. */
+.cat-stat-action {
+  margin: 6px 0 0;
+}
+
+.cat-stat-action .cat-link {
+  min-height: 32px;
+  font-size: 13px;
+}
+
 /* The usage bar. Its colour comes from data-band; its width is set inline. */
 .cat-bar {
   display: block;
