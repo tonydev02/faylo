@@ -106,6 +106,16 @@ jobs:
         env:
           FAYLO_BROWSER_SHARD: ${{ matrix.shard }}
         run: npm run test:browser
+      - name: Upload browser failure evidence
+        # Traces and screenshots of the failed tests in this shard (#154). Traces hold the synthetic test owner's
+        # local session tokens only; the local Supabase stack is discarded with the runner. Kept 7 days.
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-evidence-shard-${{ matrix.shard }}
+          path: browser-evidence/
+          retention-days: 7
+          if-no-files-found: ignore
       - name: Stop local Supabase
         if: always()
         run: supabase stop --no-backup

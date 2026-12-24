@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
+import { cpSync, existsSync } from "node:fs";
+import path from "node:path";
 import { requireDisposableTarget, resolveWorkdir } from "../target-guard.mjs";
 import { APP_ORIGIN } from "./constants.mjs";
 import { checkShardCoverage, filesForShard, listSpecNames } from "./shards.mjs";
@@ -58,5 +60,12 @@ for (const testArguments of testRuns) {
     delete env.FAYLO_BROWSER_MISSING_FILTER_ERROR;
   }
   const result = run("npx", ["playwright", "test", ...testArguments], { env, stdio: "inherit" });
+  // Playwright clears test-results/ when the next file starts, so CI keeps a failed file's traces and screenshots
+  // in a per-shard folder for the failure artifact (#154). Local runs do not copy anything.
+  if (result.status !== 0 && process.env.CI && existsSync("test-results")) {
+    const specName = path.basename(testArguments[0] ?? "all").replace(/\.spec\.mjs$/, "");
+    const evidenceDir = path.join("browser-evidence", shardSetting ? `shard-${shardSetting}` : "all", specName);
+    cpSync("test-results", evidenceDir, { recursive: true });
+  }
   if (result.status !== 0) process.exitCode = result.status ?? 1;
 }
