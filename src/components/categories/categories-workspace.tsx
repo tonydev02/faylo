@@ -484,7 +484,7 @@ function CategoryDrawerBody({
         )
         : (
           <>
-            <section className="cat-drawer-section"><p className="cat-drawer-note">Income categories are not budgeted. Income is shown as a total on the list.</p></section>
+            <section className="cat-drawer-section"><p className="cat-drawer-note">Income categories are not budgeted.</p></section>
             <ul className="cat-drawer-list">
               <SettingsItem category={category} returnTo={returnTo} />
             </ul>

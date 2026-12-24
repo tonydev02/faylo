@@ -543,14 +543,17 @@ function defineSuite(name, viewport) {
       await expect(dialog).toBeHidden();
     });
 
-    test("the income tab shows the income total and says income is not budgeted", async ({ page }) => {
+    test("the income tab shows the Received card and each income category's amount, with no footnote", async ({ page }) => {
       await page.goto("/categories");
       // Income is a tab since #144; its panel is named by the tab, which carries the category count.
       await page.getByRole("tab", { name: /^Income \(/ }).click();
       const income = page.getByRole("tabpanel", { name: /^Income/ });
-      await expect(income.getByText("Received this period", { exact: true })).toBeVisible();
-      await expect(income.getByText("Income is shown as a total. Income categories are not budgeted.")).toBeVisible();
-      await expect(rowFor(page, "Salary")).toContainText("Not budgeted");
+      // #130: the period's total is the one Received card above the tabs; the old block and footnote are gone.
+      await expect(page.getByRole("region", { name: "Income summary" }).getByText("Received", { exact: true })).toBeVisible();
+      await expect(page.getByText("Received this period", { exact: true })).toHaveCount(0);
+      await expect(income.getByText("Income is shown as a total. Income categories are not budgeted.")).toHaveCount(0);
+      await expect(rowFor(page, "Salary")).not.toContainText("Not budgeted");
+      await expect(rowFor(page, "Salary").locator(".cat-row-amount")).toBeVisible();
     });
   });
 }
