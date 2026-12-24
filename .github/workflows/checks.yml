@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+env:
+  # Local Supabase services that no database or browser test calls (#148). The app and tests use only the API
+  # gateway (kong), Auth (gotrue), PostgREST, and the database; postgres-meta stays because the CLI and Studio rely on it.
+  SUPABASE_START_EXCLUDE: studio,logflare,vector,realtime,storage-api,imgproxy,edge-runtime
+
 jobs:
   verify:
     name: Test, lint, typecheck, and build
@@ -31,8 +36,9 @@ jobs:
         run: npm run typecheck
       - name: Build
         run: npm run build
+
   database:
-    name: PostgreSQL and RLS integration
+    name: Database tests (pgTAP and FX upgrade)
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -49,17 +55,80 @@ jobs:
         with:
           version: 2.122.1
       - name: Start local Supabase
-        run: supabase start
-      - name: Apply migrations to a clean local database
-        run: supabase db reset --local
+        # On a fresh database `supabase start` applies every migration (see the job log), so no separate reset runs.
+        run: supabase start -x "$SUPABASE_START_EXCLUDE"
       - name: Verify historical FX migration upgrade
         run: npm run test:db:upgrade
       - name: Run PostgreSQL and RLS integration tests
         run: npm run test:db
+      - name: Stop local Supabase
+        if: always()
+        run: supabase stop --no-backup
+
+  browser:
+    name: Browser suite shard ${{ matrix.shard }} of 3
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          version: 2.122.1
+      - name: Start local Supabase
+        run: supabase start -x "$SUPABASE_START_EXCLUDE"
+      - name: Read Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright Chromium
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
-      - name: Run browser suite
+      - name: Run browser suite shard ${{ matrix.shard }}
+        env:
+          FAYLO_BROWSER_SHARD: ${{ matrix.shard }}
         run: npm run test:browser
       - name: Stop local Supabase
         if: always()
         run: supabase stop --no-backup
+
+  # Keeps the name of the single job it replaces, so existing references to that check still resolve. It passes only
+  # when the database job and every browser shard succeeded, and it fails when a spec is unassigned or assigned twice.
+  rls-integration:
+    name: PostgreSQL and RLS integration
+    needs: [database, browser]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check browser shard coverage
+        run: node tests/browser/shards.mjs --check
+      - name: Require the database job and every browser shard to succeed
+        env:
+          DATABASE_RESULT: ${{ needs.database.result }}
+          BROWSER_RESULT: ${{ needs.browser.result }}
+        run: |
+          echo "Database tests: $DATABASE_RESULT"
+          echo "Browser shards: $BROWSER_RESULT"
+          if [ "$DATABASE_RESULT" != "success" ] || [ "$BROWSER_RESULT" != "success" ]; then
+            exit 1
+          fi
