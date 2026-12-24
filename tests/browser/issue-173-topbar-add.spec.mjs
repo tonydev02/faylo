@@ -81,7 +81,16 @@ function searchInput(page) {
   return page.locator("#header-search-input");
 }
 
-// Holds the client navigation's RSC request (not the prefetch) until release() runs, so the pending and loading states stay on screen.
+// The Add link's click handler and its Alt+N listener attach when React hydrates the page, so tests that act on the page
+// wait for that first. The header search input is a client component: React has attached its props once hydrated.
+async function waitForHydration(page) {
+  await page.waitForFunction(() => {
+    const input = document.querySelector("#header-search-input");
+    return Boolean(input) && Object.keys(input).some((key) => key.startsWith("__reactProps"));
+  });
+}
+
+// Holds the client navigation (not the prefetch) until release() runs, so the pending and loading states stay on screen.
 async function holdNavigation(page, pathname) {
   let release;
   const gate = new Promise((resolve) => { release = resolve; });
@@ -204,6 +213,7 @@ test.describe("top bar Add and the page's own add action", () => {
 
   test("the Add link shows a static pending ring while its route loads, without moving the layout", async ({ page }) => {
     await page.goto("/categories");
+    await waitForHydration(page);
     const add = topBarAdd(page);
     await expect(add).toBeVisible();
     const before = await add.boundingBox();
@@ -266,6 +276,7 @@ test.describe("top bar Add and the page's own add action", () => {
 
   test("Alt+N opens Add transaction through the same link; it does nothing in a field, with other modifiers, or while a dialog is open", async ({ page }) => {
     await page.goto("/categories");
+    await waitForHydration(page);
     await expect(topBarAdd(page)).toBeVisible();
 
     await page.locator("h1").first().click();
@@ -288,6 +299,7 @@ test.describe("top bar Add and the page's own add action", () => {
 
   test("Alt+N does nothing while a drawer or sheet is open", async ({ page }) => {
     await page.goto("/categories");
+    await waitForHydration(page);
     await page.locator(PAGE_TOP_FILLED).click();
     const dialog = page.getByRole("dialog", { name: "Add category", exact: true });
     await expect(dialog).toBeVisible();
@@ -300,6 +312,7 @@ test.describe("top bar Add and the page's own add action", () => {
 
   test("Alt+N with a dirty draft asks once; Cancel keeps the draft, OK leaves", async ({ page }) => {
     await page.goto("/accounts?create=account");
+    await waitForHydration(page);
     const accountName = page.getByLabel("Account name");
     await expect(accountName).toBeVisible();
     await accountName.fill("Draft account");
@@ -327,20 +340,41 @@ test.describe("top bar Add and the page's own add action", () => {
 
   test("screenshots of the four page tops and the states go to the local notes folder", async ({ page }) => {
     mkdirSync(SHOTS, { recursive: true });
-    for (const [name, pathname] of [["categories", "/categories"], ["accounts", "/accounts"], ["transactions", "/transactions"], ["dashboard", "/"]]) {
-      await page.goto(pathname);
-      await expect(topBarAdd(page)).toBeVisible();
-      await page.screenshot({ path: path.join(SHOTS, `${name}-1440x900.png`), fullPage: false });
+    const pages = [["categories", "/categories"], ["accounts", "/accounts"], ["transactions", "/transactions"], ["dashboard", "/"]];
+    for (const [viewportName, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
+      await page.setViewportSize(viewport);
+      for (const [name, pathname] of pages) {
+        await page.goto(pathname);
+        // While the page streams, the fallback is shown and the real page sits hidden; wait until the page's own <main> shows.
+        await expect(page.locator("#main-content")).toBeVisible();
+        await expect(topBarAdd(page)).toBeVisible();
+        await page.screenshot({ path: path.join(SHOTS, `${name}-${viewportName}.png`) });
+      }
+      await page.goto("/categories");
+      await topBarAdd(page).hover();
+      await page.screenshot({ path: path.join(SHOTS, `state-hover-${viewportName}.png`), clip: { x: 0, y: 0, width: viewport.width, height: 70 } });
+      const release = await holdNavigation(page, "/transactions/new");
+      try {
+        await topBarAdd(page).click();
+        await expect(topBarAdd(page).locator("span.rounded-full")).toHaveCount(1);
+        await page.screenshot({ path: path.join(SHOTS, `state-pending-${viewportName}.png`), clip: { x: 0, y: 0, width: viewport.width, height: 70 } });
+      } finally {
+        release();
+      }
+      await expect(page).toHaveURL(/\/transactions\?create=expense$/);
+      await page.goto("/categories");
     }
-    await page.goto("/categories");
-    const release = await holdNavigation(page, "/transactions/new");
-    try {
-      await topBarAdd(page).click();
-      await expect(topBarAdd(page).locator("span.rounded-full")).toHaveCount(1);
-      await page.screenshot({ path: path.join(SHOTS, "state-pending-1440x900.png") });
-    } finally {
-      release();
-    }
+    // The loading fallback, as the streamed document shows it (see the loading test above).
+    await page.setViewportSize(DESKTOP);
+    await page.route((url) => url.pathname === "/accounts", async (route) => {
+      if (route.request().resourceType() !== "document") return route.continue();
+      const html = await (await route.fetch()).text();
+      return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: html.slice(0, html.indexOf('<div hidden id="S:')) });
+    });
+    await page.goto("/accounts", { waitUntil: "domcontentloaded" });
+    await expect(page.locator("header.app-header")).toHaveCount(1);
+    await page.screenshot({ path: path.join(SHOTS, "state-loading-1440x900.png") });
+    await page.unroute((url) => url.pathname === "/accounts");
   });
 });
 
