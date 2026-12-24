@@ -6,25 +6,32 @@ import { expect, test } from "@playwright/test";
 import { AUTH_STATE_PATH } from "./constants.mjs";
 
 // #135: the Accounts list redesign (mockup artifacts/accounts/Accounts.html) at 1440×900 and 390×844, plus 768 and 320 for the
-// default state. One serial flow over one synthetic fixture (local Supabase only): empty, default, notes, hidden amounts,
-// a missing rate, a stale rate, a stale value, Include in net worth, then layout, contrast, keyboard and console checks.
-// Every expected amount is computed here from the fixture numbers, never copied from the screen.
-
+// default state. One serial flow over one synthetic fixture (local Supabase only). Each spec file runs with its own owner
+// (tests/browser/run.mjs), so the first test really sees an owner with no accounts. Expected amounts are computed here from
+// the fixture numbers, never copied from the screen. The unavailable state is injected through the local failure proxy.
 const SUPABASE_URL = process.env.LOCAL_SUPABASE_URL ?? "";
 const PUBLISHABLE_KEY = process.env.LOCAL_SUPABASE_PUBLISHABLE_KEY ?? "";
 const OWNER_ID = process.env.FAYLO_BROWSER_TEST_OWNER_ID ?? "";
+const PROXY = process.env.FAYLO_BROWSER_PROXY_URL ?? "";
 const SHOTS = path.join(os.homedir(), ".cache", "faylo-redesign-notes", "135-shots");
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 768, height: 1024 };
 const NARROW = { width: 320, height: 640 };
-const CURRENCY_TEXT = /[¥$₫€]\s?\d/;
 
 test.describe.configure({ mode: "serial" });
 test.use({ viewport: DESKTOP });
 
 const state = {};
 const consoleProblems = [];
+
+// Every test gets its own page, so the console and page-error listeners are attached to each one.
+test.beforeEach(({ page }) => {
+  page.on("console", (message) => {
+    if (message.type() === "error" || message.type() === "warning") consoleProblems.push(`${message.type()}: ${message.text()}`);
+  });
+  page.on("pageerror", (error) => consoleProblems.push(`pageerror: ${error.message}`));
+});
 
 function tokyoDate(offsetDays = 0) {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
@@ -35,11 +42,7 @@ function tokyoDate(offsetDays = 0) {
   return date.toISOString().slice(0, 10);
 }
 
-// "Dec 15, 2026" as the list writes an as-of or value date, and "Dec 15" for a price or a stale note.
-function longDate(isoDate) {
-  return new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short", timeZone: "UTC", year: "numeric" }).format(new Date(`${isoDate}T00:00:00Z`));
-}
-
+// "Dec 15": the year-less date the list and the notes box use (the mockup's form).
 function shortDate(isoDate) {
   return new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${isoDate}T00:00:00Z`));
 }
@@ -93,6 +96,11 @@ function recordGold(request, token, accountId, entry) {
   });
 }
 
+async function setFailures(request, paths) {
+  const response = await request.post(`${PROXY}/__control`, { data: { fail: paths } });
+  assert.ok(response.ok(), "the failure proxy accepts the control request");
+}
+
 // The Accounts list at the given viewport, once hydrated (the amount toggle and the notes box are client parts).
 async function openList(page, viewport = DESKTOP) {
   await page.setViewportSize(viewport);
@@ -109,6 +117,10 @@ function netWorthRegion(page) {
   return page.getByRole("region", { name: "Estimated net worth", exact: true });
 }
 
+function notesButton(page) {
+  return netWorthRegion(page).getByRole("button", { name: "Net worth notes" });
+}
+
 function rowLink(page, name) {
   return listRegion(page).getByRole("link", { name: new RegExp(`^${name}\\b`) });
 }
@@ -119,48 +131,75 @@ function group(page, title) {
 
 async function saveShot(page, name, viewport = DESKTOP) {
   await mkdir(SHOTS, { recursive: true });
-  // Earlier clicks in the flow scroll the list; each state is shot from its top, as the mockup shows it.
-  await page.evaluate(() => document.querySelector("[data-master-list-scroll]")?.scrollTo(0, 0));
+  // Earlier clicks in the flow scroll the page or the list; each state is shot from its top, as the mockup shows it.
+  await page.evaluate(() => {
+    window.scrollTo({ top: 0, behavior: "instant" });
+    document.querySelector("[data-master-list-scroll]")?.scrollTo({ top: 0, behavior: "instant" });
+  });
   await page.screenshot({ path: path.join(SHOTS, `${name}-${viewport.width}x${viewport.height}.png`) });
 }
 
-async function noAmountDigitsVisible(page) {
-  const text = await listRegion(page).innerText();
-  assert.equal(CURRENCY_TEXT.test(text), false, `an amount is visible while hidden: ${text.match(CURRENCY_TEXT)?.[0]}`);
-  assert.ok(text.includes("••••"), "hidden amounts show bullets");
+// Every money string the page exposes: text nodes (scripts and styles excluded), aria-label, title, alt, description and
+// input values. A hidden amount is bullets only, so this list is empty while the toggle is off (#135).
+async function moneyStringsOnPage(page) {
+  return page.evaluate(() => {
+    const pattern = /[¥$₫€]\s?\d|\d,\d{3}/;
+    const hits = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      if (["SCRIPT", "STYLE", "NOSCRIPT"].includes(node.parentElement?.tagName ?? "")) continue;
+      const text = node.textContent ?? "";
+      if (pattern.test(text)) hits.push(`text: ${text.trim().slice(0, 80)}`);
+    }
+    for (const element of document.querySelectorAll("*")) {
+      for (const attribute of ["aria-label", "title", "alt", "aria-description"]) {
+        const value = element.getAttribute(attribute);
+        if (value && pattern.test(value)) hits.push(`${attribute}: ${value.slice(0, 80)}`);
+      }
+      if (element instanceof HTMLInputElement && pattern.test(element.value)) hits.push(`value: ${element.value.slice(0, 80)}`);
+    }
+    return hits;
+  });
 }
 
-// Every test gets its own page, so the console and page-error listeners are attached to each one.
-test.beforeEach(({ page }) => {
-  page.on("console", (message) => {
-    if (message.type() === "error" || message.type() === "warning") consoleProblems.push(`${message.type()}: ${message.text()}`);
-  });
-  page.on("pageerror", (error) => consoleProblems.push(`pageerror: ${error.message}`));
-});
+// Bounding boxes of the total and the first group, read before and after an action that must not move them.
+async function layoutAnchors(page) {
+  const total = await netWorthRegion(page).getByTestId("accounts-net-worth-total").boundingBox();
+  const firstGroup = await listRegion(page).locator(".account-workspace-group").first().boundingBox();
+  return { total, firstGroup };
+}
 
-test("with no accounts the list shows the net worth card as a dash and the empty state", async ({ page, request }) => {
+function assertNoShift(before, after, label) {
+  for (const key of ["total", "firstGroup"]) {
+    assert.ok(Math.abs(before[key].x - after[key].x) <= 0.5 && Math.abs(before[key].y - after[key].y) <= 0.5, `${label}: ${key} did not move`);
+  }
+}
+
+test("with no accounts the card reads a dash, there is no notes button and no second empty-state button", async ({ page, request }) => {
   const token = await authorised();
+  // Each spec file runs with its own owner (tests/browser/run.mjs), so this owner has no accounts: the state is always tested.
   const existing = await api(request, "GET", "/rest/v1/accounts?select=id", token);
-  test.skip(existing.length > 0, "the flow needs an owner with no accounts at its start (run after a database reset)");
+  assert.equal(existing.length, 0, "the owner of this spec file starts with no accounts");
   await openList(page);
   await expect(page.getByRole("heading", { name: "No accounts yet" })).toBeVisible();
   await expect(netWorthRegion(page)).toContainText("—");
-  await expect(netWorthRegion(page).getByRole("button", { name: "Net worth notes" })).toHaveCount(0);
+  await expect(notesButton(page)).toHaveCount(0);
   await expect(netWorthRegion(page)).not.toContainText("accounts counted");
+  await expect(listRegion(page).getByRole("link", { name: "Create your first account" })).toHaveCount(0);
   await saveShot(page, "empty", DESKTOP);
   await openList(page, PHONE);
   await expect(page.getByRole("heading", { name: "No accounts yet" })).toBeVisible();
   await saveShot(page, "empty", PHONE);
-  await openList(page, DESKTOP);
 });
 
-test("the default fixture: total, groups, subtotals, rows, the gold row, the excluded row and the archived group", async ({ page, request }) => {
+test("the default fixture: total, groups, subtotals, rows, tiles, the gold row, the excluded row and the archived group", async ({ page, request }) => {
   const token = await authorised();
   const today = tokyoDate();
   const opened = tokyoDate(-120);
   const everyday = await insertAccount(request, token, { name: "Everyday", account_kind: "bank", currency_code: "JPY", opening_balance: "842310", opening_as_of: opened });
-  const savings = await insertAccount(request, token, { name: "Savings", account_kind: "bank", currency_code: "JPY", opening_balance: "2500000", opening_as_of: opened });
-  const vietnam = await insertAccount(request, token, { name: "Vietnam bank", account_kind: "bank", currency_code: "VND", opening_balance: "12000000", opening_as_of: opened });
+  await insertAccount(request, token, { name: "Savings", account_kind: "bank", currency_code: "JPY", opening_balance: "2500000", opening_as_of: opened });
+  await insertAccount(request, token, { name: "Vietnam bank", account_kind: "bank", currency_code: "VND", opening_balance: "12000000", opening_as_of: opened });
   await insertAccount(request, token, { name: "Wallet", account_kind: "cash", currency_code: "JPY", opening_balance: "18400", opening_as_of: opened });
   const sbi = await insertAccount(request, token, { name: "SBI Securities", account_kind: "investment", currency_code: "JPY", opening_balance: "1000000", opening_as_of: opened });
   await insertAccount(request, token, { name: "Brokerage 2", account_kind: "investment", currency_code: "JPY", opening_balance: "0", opening_as_of: tokyoDate(-20) });
@@ -181,18 +220,18 @@ test("the default fixture: total, groups, subtotals, rows, the gold row, the exc
     p_fetched_at: new Date().toISOString(),
     p_observations: [{ effective_on: tokyoDate(-1), rate: "0.006", providers: ["frankfurter"] }],
   });
-  Object.assign(state, { everyday, savings, vietnam, sbi, gold, priceOn, sbiValuedOn, today });
+  Object.assign(state, { everyday, sbi, gold, priceOn, sbiValuedOn, today });
 
   // Expected, from the fixture: bank and cash 842,310 + 2,500,000 + 12,000,000 × 0.006 + 18,400; investments 1,212,400 + 60 g × 14,850.
+  // Gold is counted (the ticket: Investments, gold included); the mockup's numbers predate that.
   const vietnamYen = Math.round(12000000 * 0.006);
   const bankTotal = 842310 + 2500000 + vietnamYen + 18400;
   const goldValue = (50 + 20 - 10) * 14850;
   const investmentsTotal = 1212400 + goldValue;
-  const total = bankTotal + investmentsTotal;
-  Object.assign(state, { bankTotal, investmentsTotal, total, counted: 6 });
+  Object.assign(state, { bankTotal, investmentsTotal, total: bankTotal + investmentsTotal, counted: 6 });
 
   await openList(page);
-  await expect(netWorthRegion(page).getByTestId("accounts-net-worth-total")).toHaveText(yen(total));
+  await expect(netWorthRegion(page).getByTestId("accounts-net-worth-total")).toHaveText(yen(state.total));
   // Counted: Everyday, Savings, Vietnam bank, Wallet, SBI Securities and Gold 24K. Brokerage 2 (no value) and Joint account are not.
   await expect(netWorthRegion(page)).toContainText("6 accounts counted");
 
@@ -202,11 +241,18 @@ test("the default fixture: total, groups, subtotals, rows, the gold row, the exc
   await expect(bank.locator("li")).toHaveCount(4);
   await expect(rowLink(page, "Everyday")).toContainText(yen(842310));
   await expect(rowLink(page, "Vietnam bank")).toContainText(`≈ ${yen(vietnamYen)}`);
-  await expect(rowLink(page, "Vietnam bank")).toContainText(`As of ${longDate(today)}`);
+  await expect(rowLink(page, "Vietnam bank")).toContainText(`As of ${shortDate(today)}`);
+  await expect(rowLink(page, "Vietnam bank")).not.toContainText(/As of [A-Z][a-z]{2} \d{1,2}, \d{4}/);
+
+  // Icons follow the data: bank blue, a non-JPY account the violet globe, cash green (the design system's one fixed tint per icon).
+  await expect(rowLink(page, "Everyday").locator(".account-tile")).toHaveAttribute("data-tint", "blue");
+  await expect(rowLink(page, "Vietnam bank").locator(".account-tile")).toHaveAttribute("data-tint", "violet");
+  await expect(rowLink(page, "Wallet").locator(".account-tile")).toHaveAttribute("data-tint", "green");
 
   const investments = group(page, "Investments");
   await expect(investments).toContainText(yen(investmentsTotal));
-  await expect(rowLink(page, "SBI Securities")).toContainText(`Value ${longDate(sbiValuedOn)}`);
+  await expect(rowLink(page, "SBI Securities")).toContainText(`Value ${shortDate(sbiValuedOn)}`);
+  await expect(rowLink(page, "SBI Securities").locator(".account-tile")).toHaveAttribute("data-tint", "teal");
   await expect(rowLink(page, "Brokerage 2")).toContainText("No value yet");
   await expect(rowLink(page, "Brokerage 2")).toContainText("Ledger balance");
   await expect(rowLink(page, "Gold 24K")).toContainText("Gold · 60 g");
@@ -227,85 +273,127 @@ test("the default fixture: total, groups, subtotals, rows, the gold row, the exc
   await expect(archived.locator("summary")).toContainText("Not in net worth");
   await archived.locator("summary").click();
   await expect(rowLink(page, "Old savings")).toContainText("Read-only");
+  await expect(rowLink(page, "Old savings").locator(".account-tile")).toHaveAttribute("data-tint", "neutral");
   await archived.locator("summary").click();
 
-  await expect(page.getByRole("button", { name: "Net worth notes" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Hide amounts" })).toBeVisible();
+  // No account is selected: the list is the page. The inspector pane is not rendered and the page, not a box, scrolls.
+  await expect(page.getByRole("complementary", { name: "Account inspector" })).toBeHidden();
+  const listWidth = (await listRegion(page).boundingBox()).width;
+  assert.ok(listWidth > 1000, `the list takes the content width at 1440 (was ${listWidth})`);
+  const scroll = await page.evaluate(() => {
+    const list = document.querySelector("[data-master-list-scroll]");
+    window.scrollTo({ top: 0, behavior: "instant" });
+    const before = window.scrollY;
+    window.scrollTo({ top: 240, behavior: "instant" });
+    const frame = document.querySelector(".master-detail-frame");
+    const chain = [];
+    for (let node = frame; node && chain.length < 8; node = node.parentElement) chain.push(`${node.tagName}.${String(node.className).slice(0, 30)} ov=${getComputedStyle(node).overflowY} h=${getComputedStyle(node).height}`);
+    return { pageScrolls: window.scrollY === 240 && before === 0, after: window.scrollY, before, innerScrollBox: list ? list.scrollHeight > list.clientHeight + 1 : true, scrollHeight: document.documentElement.scrollHeight, clientHeight: document.documentElement.clientHeight, chain: chain.join(" | ") };
+  });
+  assert.equal(scroll.pageScrolls, true, `the page scrolls with no account selected (page ${scroll.scrollHeight}px, viewport ${scroll.clientHeight}px, scrollY ${scroll.before}->${scroll.after}; ${scroll.chain})`);
+  assert.equal(scroll.innerScrollBox, false, "no inner scroll box with no account selected");
+
+  await expect(notesButton(page)).toBeVisible();
+  await expect(netWorthRegion(page).getByRole("button", { name: "Hide amounts" })).toBeVisible();
   await saveShot(page, "default", DESKTOP);
+  await saveShot(page, "excluded", DESKTOP);
   await openList(page, PHONE);
-  await expect(netWorthRegion(page).getByTestId("accounts-net-worth-total")).toHaveText(yen(total));
+  await expect(netWorthRegion(page).getByTestId("accounts-net-worth-total")).toHaveText(yen(state.total));
   await saveShot(page, "default", PHONE);
+  await saveShot(page, "excluded", PHONE);
   await openList(page, DESKTOP);
 });
 
-test("the ⚠ notes open on hover, on a click, close with Escape, and never shift the total", async ({ page }) => {
+test("the ⚠ notes box sits under the label, left-aligned, and opening it moves neither the total nor the first group", async ({ page }) => {
   await openList(page);
-  const total = netWorthRegion(page).getByTestId("accounts-net-worth-total");
-  const before = await total.boundingBox();
-  const button = netWorthRegion(page).getByRole("button", { name: "Net worth notes" });
+  const button = notesButton(page);
+  const before = await layoutAnchors(page);
   await expect(button).toHaveAttribute("aria-expanded", "false");
   await button.hover();
   await expect(button).toHaveAttribute("aria-expanded", "true");
-  const boxId = await button.getAttribute("aria-controls");
-  const box = page.locator(`[id="${boxId}"]`);
+  const box = page.locator(`[id="${await button.getAttribute("aria-controls")}"]`);
+  await expect(box).toContainText("Net worth notes");
   await expect(box).toContainText("Excludes unpaid card balances.");
   await expect(box).toContainText("Brokerage 2: no value yet, not counted");
-  const after = await total.boundingBox();
-  assert.deepEqual({ x: after.x, y: after.y }, { x: before.x, y: before.y }, "the total does not move");
+  const label = await netWorthRegion(page).getByRole("heading", { name: "Estimated net worth" }).boundingBox();
+  const boxBox = await box.boundingBox();
+  assert.ok(Math.abs(boxBox.x - label.x) <= 1, "the box starts at the label's left edge");
+  assert.ok(boxBox.y > label.y + label.height, "the box sits under the label");
+  assertNoShift(before, await layoutAnchors(page), "hover");
   await page.mouse.move(5, 5);
   await expect(button).toHaveAttribute("aria-expanded", "false");
   await button.click();
   await expect(button).toHaveAttribute("aria-expanded", "true");
   await page.keyboard.press("Escape");
   await expect(button).toHaveAttribute("aria-expanded", "false");
-  await saveShot(page, "notes-open", DESKTOP);
+  await expect(button).toBeFocused();
   await button.click();
   await expect(button).toHaveAttribute("aria-expanded", "true");
   await saveShot(page, "notes-open", DESKTOP);
   await button.click();
-  // The button is a native button: the keyboard opens it with Enter.
-  await button.focus();
-  await page.keyboard.press("Enter");
-  await expect(button).toHaveAttribute("aria-expanded", "true");
-  await page.keyboard.press("Escape");
   await expect(button).toHaveAttribute("aria-expanded", "false");
 });
 
-test.describe("touch on a phone", () => {
-  test.use({ hasTouch: true, viewport: PHONE });
-
-  test("the ⚠ notes open on tap and close on a second tap, with no shift of the total", async ({ page }) => {
-    await openList(page, PHONE);
-    const total = netWorthRegion(page).getByTestId("accounts-net-worth-total");
-    const before = await total.boundingBox();
-    const button = netWorthRegion(page).getByRole("button", { name: "Net worth notes" });
-    await button.tap();
-    await expect(button).toHaveAttribute("aria-expanded", "true");
-    const after = await total.boundingBox();
-    assert.deepEqual({ x: after.x, y: after.y }, { x: before.x, y: before.y }, "the total does not move on phone");
-    await saveShot(page, "notes-open", PHONE);
-    await button.tap();
-    await expect(button).toHaveAttribute("aria-expanded", "false");
-  });
+test("keyboard focus opens the notes box, Escape closes it and keeps focus, and leaving the button closes it", async ({ page }) => {
+  await openList(page);
+  const button = notesButton(page);
+  await button.focus();
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Escape");
+  await expect(button).toHaveAttribute("aria-expanded", "false");
+  await expect(button).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(button).toHaveAttribute("aria-expanded", "false");
+  await button.focus();
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Tab");
+  await expect(button).toHaveAttribute("aria-expanded", "false");
 });
 
-test("the eye toggle hides every amount on the page and shares the Dashboard setting", async ({ page }) => {
+test("the Dashboard's notes box keeps its place: right-aligned under the card's header row", async ({ page }) => {
+  await page.setViewportSize(DESKTOP);
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  const button = page.getByRole("region", { name: "Estimated net worth", exact: true }).getByRole("button", { name: "Net worth notes" });
+  await button.hover();
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  // The box is positioned against its containing block (right-0 under the header row): its right edge meets that edge.
+  const geometry = await page.evaluate((id) => {
+    const box = document.getElementById(id);
+    const container = box.offsetParent?.getBoundingClientRect();
+    const boxRect = box.getBoundingClientRect();
+    const buttonRect = document.querySelector(`[aria-controls="${id}"]`).getBoundingClientRect();
+    return { boxRight: boxRect.right, containerRight: container?.right ?? -1, boxTop: boxRect.top, buttonBottom: buttonRect.bottom };
+  }, await button.getAttribute("aria-controls"));
+  assert.ok(Math.abs(geometry.boxRight - geometry.containerRight) <= 1, `the Dashboard box keeps its right edge (${JSON.stringify(geometry)})`);
+  assert.ok(geometry.boxTop >= geometry.buttonBottom, "the Dashboard box keeps its place under the button");
+  await page.mouse.move(5, 5);
+});
+
+test("the eye toggle hides every amount on the page, including the inspector, and is shared with the Dashboard", async ({ page }) => {
   await openList(page);
+  expect(await moneyStringsOnPage(page), "amounts are visible before the toggle").not.toEqual([]);
   await netWorthRegion(page).getByRole("button", { name: "Hide amounts" }).click();
   await expect(netWorthRegion(page).getByRole("button", { name: "Show amounts" })).toBeVisible();
-  await noAmountDigitsVisible(page);
+  assert.deepEqual(await moneyStringsOnPage(page), [], "no money string on the list while hidden");
   await saveShot(page, "hidden", DESKTOP);
+  await openList(page, PHONE);
+  assert.deepEqual(await moneyStringsOnPage(page), [], "no money string on the phone list while hidden");
+  await saveShot(page, "hidden", PHONE);
+  // The inspector shows the balance and gain of a selected investment: hidden too.
+  await page.setViewportSize(DESKTOP);
+  await page.goto(`/accounts?selected=${state.sbi}`);
+  await expect(page.getByRole("complementary", { name: "Account inspector" })).toBeVisible();
+  // The inspector has no toggle of its own: the setting is shared, so its amounts render as the hidden marker.
+  await expect(page.getByRole("complementary", { name: "Account inspector" }).getByText("Amount hidden").first()).toBeAttached();
+  assert.deepEqual(await moneyStringsOnPage(page), [], "no money string in the inspector while hidden");
+  // Shared with the Dashboard: hidden here, hidden there; shown there, shown here.
   await page.goto("/");
   await expect(page.getByRole("region", { name: "Estimated net worth" }).getByRole("button", { name: "Show amounts" })).toBeVisible();
+  await page.getByRole("region", { name: "Estimated net worth" }).getByRole("button", { name: "Show amounts" }).click();
   await openList(page);
-  await expect(netWorthRegion(page).getByRole("button", { name: "Show amounts" })).toBeVisible();
-  await noAmountDigitsVisible(page);
-  await openList(page, PHONE);
-  await noAmountDigitsVisible(page);
-  await saveShot(page, "hidden", PHONE);
-  await openList(page, DESKTOP);
-  await netWorthRegion(page).getByRole("button", { name: "Show amounts" }).click();
   await expect(netWorthRegion(page).getByTestId("accounts-net-worth-total")).toHaveText(yen(state.total));
+  assert.ok((await moneyStringsOnPage(page)).length > 0, "amounts show again after the Dashboard toggle");
 });
 
 test("a missing rate is excluded, named, and shown as Rate missing; the total does not change", async ({ page, request }) => {
@@ -342,10 +430,9 @@ test("a stale rate is still used and marked Stale rate, and the footer names its
   state.counted += 1;
   await openList(page);
   await expect(netWorthRegion(page).getByTestId("accounts-net-worth-total")).toHaveText(yen(state.total));
-  await expect(netWorthRegion(page)).toContainText(`${state.counted} accounts counted`);
   await expect(rowLink(page, "Euro savings")).toContainText(yen(170000));
   await expect(rowLink(page, "Euro savings")).toContainText("Stale rate");
-  await expect(netWorthRegion(page)).toContainText(`EUR stale rate · ${longDate(rateOn)} (still used)`);
+  await expect(netWorthRegion(page)).toContainText(`EUR stale rate · ${shortDate(rateOn)} (still used)`);
   // Travel cash still has no USD rate, so the exclusion line stays for it; the EUR amount is not excluded.
   await expect(netWorthRegion(page)).not.toContainText("Excludes €");
   await saveShot(page, "stale-rate", DESKTOP);
@@ -368,37 +455,71 @@ test("a value older than 30 days is marked Stale value, still counts, and is nam
   await expect(rowLink(page, "Old fund")).toContainText(yen(oldFundValue));
   await expect(netWorthRegion(page).getByTestId("accounts-net-worth-total")).toHaveText(yen(state.total));
   await expect(netWorthRegion(page)).toContainText(`${state.counted} accounts counted`);
-  const notes = netWorthRegion(page).getByRole("button", { name: "Net worth notes" });
-  await notes.click();
-  await expect(page.locator(`[id="${await notes.getAttribute("aria-controls")}"]`)).toContainText(`Old fund: value last updated ${shortDate(staleOn)}`);
-  await notes.click();
+  await notesButton(page).click();
+  await expect(page.locator(`[id="${await notesButton(page).getAttribute("aria-controls")}"]`)).toContainText(`Old fund: value last updated ${shortDate(staleOn)}`);
+  await notesButton(page).click();
   await saveShot(page, "stale-value", DESKTOP);
   await openList(page, PHONE);
   await saveShot(page, "stale-value", PHONE);
   await openList(page, DESKTOP);
 });
 
-test("Include in net worth on an excluded row updates the total, the groups and the Dashboard", async ({ page }) => {
+test("Include in net worth on the excluded row updates the total, the groups and the Dashboard", async ({ page }) => {
   await openList(page);
-  const joint = rowLink(page, "Joint account");
-  await expect(joint).toBeVisible();
+  await expect(rowLink(page, "Joint account")).toBeVisible();
   await group(page, "Other accounts").getByRole("button", { name: "Include in net worth" }).click();
   await expect(page).toHaveURL(/notice=included/);
   await expect(page.getByRole("status")).toContainText("Account included in net worth");
-  const after = state.total + 350000;
-  state.total = after;
+  state.total += 350000;
   state.bankTotal += 350000;
   state.counted += 1;
-  await expect(netWorthRegion(page).getByTestId("accounts-net-worth-total")).toHaveText(yen(after));
+  await expect(netWorthRegion(page).getByTestId("accounts-net-worth-total")).toHaveText(yen(state.total));
   await expect(netWorthRegion(page)).toContainText(`${state.counted} accounts counted`);
   await expect(listRegion(page).getByRole("heading", { name: /Other accounts/ })).toHaveCount(0);
   await expect(group(page, "Bank & cash")).toContainText(yen(state.bankTotal));
   await expect(rowLink(page, "Joint account")).toContainText(yen(350000));
   await page.goto("/");
-  await expect(page.getByRole("region", { name: "Estimated net worth" }).getByTestId("tracked-assets-total")).toHaveText(yen(after));
+  await expect(page.getByRole("region", { name: "Estimated net worth" }).getByTestId("tracked-assets-total")).toHaveText(yen(state.total));
 });
 
-test("the layout holds at 768, 390 and 320: no sideways overflow, text 12px or larger, 44px targets, readable contrast", async ({ page }) => {
+// #135 acceptance: an excluded row's action changes every total, at each viewport, through the existing inclusion setting.
+for (const viewport of [DESKTOP, PHONE]) {
+  test.describe(`Include in net worth at ${viewport.width}×${viewport.height}`, () => {
+    test.use({ viewport });
+
+    test("the action on an excluded row updates the total, the group subtotal, the counts and the group, and sets include_in_assets", async ({ page, request }) => {
+      const token = await authorised();
+      const value = 77000;
+      const accountId = await insertAccount(request, token, {
+        name: `Included at ${viewport.width}`,
+        account_kind: "bank",
+        currency_code: "JPY",
+        opening_balance: String(value),
+        opening_as_of: tokyoDate(-120),
+        include_in_assets: false,
+      });
+      const before = { total: state.total, bank: state.bankTotal, counted: state.counted };
+      await openList(page, viewport);
+      await expect(netWorthRegion(page).getByTestId("accounts-net-worth-total")).toHaveText(yen(before.total));
+      await expect(netWorthRegion(page)).toContainText(`${before.counted} accounts counted`);
+      await expect(group(page, "Other accounts")).toContainText("1");
+      await group(page, "Other accounts").getByRole("button", { name: "Include in net worth" }).click();
+      await expect(page).toHaveURL(/notice=included/);
+      const after = { total: before.total + value, bank: before.bank + value, counted: before.counted + 1 };
+      await expect(netWorthRegion(page).getByTestId("accounts-net-worth-total")).toHaveText(yen(after.total));
+      await expect(netWorthRegion(page)).toContainText(`${after.counted} accounts counted`);
+      await expect(group(page, "Bank & cash")).toContainText(yen(after.bank));
+      await expect(listRegion(page).getByRole("heading", { name: /Other accounts/ })).toHaveCount(0);
+      const [row] = await api(request, "GET", `/rest/v1/accounts?id=eq.${accountId}&select=include_in_assets`, token);
+      assert.equal(row.include_in_assets, true, "the existing inclusion setting is set");
+      state.total = after.total;
+      state.bankTotal = after.bank;
+      state.counted = after.counted;
+    });
+  });
+}
+
+test("the default state holds at 768, 390 and 320: no sideways overflow, text 12px or larger, 44px targets, readable contrast", async ({ page }) => {
   for (const viewport of [TABLET, PHONE, NARROW]) {
     await openList(page, viewport);
     const report = await page.evaluate(() => {
@@ -449,18 +570,50 @@ test("the layout holds at 768, 390 and 320: no sideways overflow, text 12px or l
   await openList(page, DESKTOP);
 });
 
-test("keyboard order goes Add account, the scrolling list, Net worth notes, Hide amounts, then the first account row", async ({ page }) => {
+test.describe("touch on a phone", () => {
+  test.use({ hasTouch: true, viewport: PHONE });
+
+  test("a tap opens the ⚠ notes box and a second tap closes it, with no shift of the total or the first group", async ({ page }) => {
+    await openList(page, PHONE);
+    const button = notesButton(page);
+    const before = await layoutAnchors(page);
+    await button.tap();
+    await expect(button).toHaveAttribute("aria-expanded", "true");
+    assertNoShift(before, await layoutAnchors(page), "tap");
+    await saveShot(page, "notes-open", PHONE);
+    await button.tap();
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+  });
+});
+
+test("the keyboard reaches Add account, then the notes button, the amount toggle and the first account row, in that order", async ({ page }) => {
   await openList(page);
   await page.getByRole("link", { name: "Add account", exact: true }).focus();
   await page.keyboard.press("Tab");
-  await expect(page.locator("[data-master-list-scroll]")).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(netWorthRegion(page).getByRole("button", { name: "Net worth notes" })).toBeFocused();
+  await expect(notesButton(page)).toBeFocused();
+  await expect(notesButton(page)).toHaveAttribute("aria-expanded", "true");
   await page.keyboard.press("Tab");
   await expect(netWorthRegion(page).getByRole("button", { name: "Hide amounts" })).toBeFocused();
   await page.keyboard.press("Tab");
-  // The first account row in the list is the first stop after the amount toggle.
   await expect(page.locator("a.account-workspace-row").first()).toBeFocused();
+});
+
+test("when the balances cannot be read, the card reads Unavailable and the list says so (fault injection)", async ({ page, request }) => {
+  assert.ok(PROXY.length > 0, "tests/browser/run.mjs starts the failure proxy for this spec");
+  await setFailures(request, ["/rest/v1/rpc/account_balances_as_of"]);
+  try {
+    await openList(page);
+    await expect(page.getByRole("alert").filter({ hasText: "Accounts unavailable" })).toBeVisible();
+    await expect(netWorthRegion(page)).toContainText("Unavailable");
+    await expect(netWorthRegion(page)).toContainText("Balances could not be loaded.");
+    await expect(notesButton(page)).toHaveCount(0);
+    await saveShot(page, "unavailable", DESKTOP);
+    await openList(page, PHONE);
+    await saveShot(page, "unavailable", PHONE);
+  } finally {
+    await setFailures(request, []);
+    await openList(page, DESKTOP);
+  }
 });
 
 test("the flow ran without console errors or warnings on any page", async () => {

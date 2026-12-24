@@ -23,6 +23,12 @@ function dateLabel(isoDate) {
     .format(new Date(`${isoDate}T00:00:00Z`));
 }
 
+// The Accounts list row drops the year (#135: the mockup's "Value Dec 20"); the inspector keeps dateLabel.
+function listDateLabel(isoDate) {
+  return new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short", timeZone: "UTC" })
+    .format(new Date(`${isoDate}T00:00:00Z`));
+}
+
 async function screenshot(page, viewport, name) {
   if (!SCREENSHOT_DIR) return;
   await mkdir(SCREENSHOT_DIR, { recursive: true });
@@ -94,7 +100,7 @@ for (const viewport of VIEWPORTS) {
       // No transfers since the value yet, so the inspector does not mention them.
       await expect(currentValue(page)).toContainText(`Value as of ${dateLabel(firstDate)}`);
       await expect(currentValue(page)).not.toContainText("transfers since");
-      await expect(accountRow(page, sbiName)).toContainText(`Value ${dateLabel(firstDate)}`);
+      await expect(accountRow(page, sbiName)).toContainText(`Value ${listDateLabel(firstDate)}`);
       await expectNoHorizontalOverflow(page);
       await screenshot(page, viewport, "accounts-first-value-saved");
 

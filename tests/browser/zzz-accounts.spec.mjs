@@ -166,7 +166,8 @@ test("Accounts workspace preserves native balances, real movements, account edit
   await expect(inspector.getByRole("heading", { name: "Everyday bank" })).toBeVisible();
   await expect(inspector.getByRole("heading", { name: "Actual movements" })).toBeVisible();
   await expect(inspector.getByText("Recorded history may include voided or future-dated entries excluded from the current balance. A later investment valuation can supersede earlier ledger entries.", { exact: true })).toBeVisible();
-  await expect(inspector.getByText("To Long-term ledger · +¥15,000", { exact: true })).toBeVisible();
+  // The counterpart amount sits in its own Amount span (#135), so the line is checked as one contiguous text.
+  await expect(inspector).toContainText("To Long-term ledger · +¥15,000");
   await expect(inspector.getByText("From Travel cash · −$12.34", { exact: true })).toBeVisible();
   await expect(inspector.getByText("¥86,234", { exact: true })).toBeVisible();
   const collapsedSettings = inspector.locator("details.account-inspector-settings");
@@ -224,7 +225,7 @@ test("Accounts workspace preserves native balances, real movements, account edit
   assert.ok(accountCloseBox && accountCloseBox.width >= 44 && accountCloseBox.height >= 44, "mobile account inspector close target must be at least 44×44px");
   await expect(mobileInspector.getByRole("heading", { name: "Everyday checking" })).toBeVisible();
   await expect(mobileInspector.getByText("¥86,234", { exact: true })).toBeVisible();
-  await expect(mobileInspector.getByText("To Long-term ledger · +¥15,000", { exact: true })).toBeVisible();
+  await expect(mobileInspector).toContainText("To Long-term ledger · +¥15,000");
   await expect(mobileInspector.getByText("From Travel cash · −$12.34", { exact: true })).toBeVisible();
   await expect(mobile.locator("details.account-inspector-settings")).not.toHaveAttribute("open", "");
   await capture(mobile, "accounts-selected-mobile.png");
