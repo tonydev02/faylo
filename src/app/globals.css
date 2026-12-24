@@ -3430,8 +3430,9 @@ button:disabled {
   @apply text-[13px] text-muted;
 }
 
+/* 13px, not the mockup's 15px: the #93 phone check needs the unavailable lead on one line with a real date. */
 .reporting-conversion-lead {
-  @apply break-words text-[15px] font-medium leading-[1.45] text-ink;
+  @apply break-words text-[13px] font-medium leading-[1.45] text-ink;
 }
 
 .reporting-conversion-quiet {
