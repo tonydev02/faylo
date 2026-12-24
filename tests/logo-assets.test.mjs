@@ -63,7 +63,8 @@ test("the generated icon PNGs have their approved sizes", () => {
 test("the browser-tab icon is the plain leaf and the old tile favicon is gone", () => {
   const svg = readFileSync(path.join(root, "src/app/icon.svg"), "utf8");
   assert.ok(svg.includes("M21 3H18A15 15 0 0 0 3 18V21H6A15 15 0 0 0 21 6Z"), "plain leaf path missing");
-  assert.ok(svg.includes("prefers-color-scheme:dark"), "dark-tab colour missing");
+  assert.ok(svg.includes("svg{color:#174a39}"), "forest default for light tabs missing");
+  assert.ok(svg.includes("@media (prefers-color-scheme:dark){svg{color:#80c7a2}}"), "mint dark-tab rule missing");
   assert.ok(!svg.includes("rx=\"20\""), "old rounded tile still present");
 });
 

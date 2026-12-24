@@ -118,3 +118,68 @@ test.describe("signed in", () => {
     expect(paths.some((d) => d.includes(OLD_MARK_FRAGMENT))).toBe(false);
   });
 });
+
+// The browser-tab icon is the plain leaf: forest on a light tab, mint on a dark one. Both checks read computed colour in
+// an emulated scheme: the served SVG as a document (its own media query), and the pixels an <img> of it rasterises.
+const TAB_FOREST = "rgb(23, 74, 57)";
+const TAB_MINT = "rgb(128, 199, 162)";
+
+async function rasterisedLeafColour(page) {
+  return page.evaluate(async () => {
+    const image = new Image();
+    image.src = "/icon.svg";
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = 32;
+    canvas.height = 32;
+    const context = canvas.getContext("2d");
+    context.drawImage(image, 0, 0, 32, 32);
+    const pixels = context.getImageData(0, 0, 32, 32).data;
+    const counts = new Map();
+    for (let index = 0; index < pixels.length; index += 4) {
+      if (pixels[index + 3] !== 255) continue;
+      const key = `rgb(${pixels[index]}, ${pixels[index + 1]}, ${pixels[index + 2]})`;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  });
+}
+
+// WCAG 2.x contrast ratio, written out from the spec's formula (the graphic needs 3:1).
+function contrast(hexA, hexB) {
+  const luminance = (hex) => {
+    const [r, g, b] = [0, 2, 4].map((offset) => {
+      const value = parseInt(hex.slice(offset, offset + 2), 16) / 255;
+      return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const [light, dark] = [luminance(hexA), luminance(hexB)].sort((a, b) => b - a);
+  return (light + 0.05) / (dark + 0.05);
+}
+
+test.describe("tab icon, light tab", () => {
+  test.use({ storageState: SIGNED_OUT, colorScheme: "light" });
+
+  test("the leaf is forest on a light tab and clears 3:1 against #F3F3F3", async ({ page }) => {
+    await page.goto("/icon.svg");
+    await expect.poll(() => page.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches)).toBe(false);
+    expect(await page.evaluate(() => getComputedStyle(document.querySelector("path")).fill)).toBe(TAB_FOREST);
+    await page.goto("/login");
+    expect(await rasterisedLeafColour(page)).toBe(TAB_FOREST);
+    expect(contrast("174a39", "f3f3f3")).toBeGreaterThanOrEqual(3);
+  });
+});
+
+test.describe("tab icon, dark tab", () => {
+  test.use({ storageState: SIGNED_OUT, colorScheme: "dark" });
+
+  test("the leaf is mint on a dark tab and clears 3:1 against #202124", async ({ page }) => {
+    await page.goto("/icon.svg");
+    await expect.poll(() => page.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches)).toBe(true);
+    expect(await page.evaluate(() => getComputedStyle(document.querySelector("path")).fill)).toBe(TAB_MINT);
+    await page.goto("/login");
+    expect(await rasterisedLeafColour(page)).toBe(TAB_MINT);
+    expect(contrast("80c7a2", "202124")).toBeGreaterThanOrEqual(3);
+  });
+});
