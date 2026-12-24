@@ -1729,6 +1729,7 @@ button:disabled {
   background: var(--color-canvas);
   padding-left: 14px;
   font-size: 14px;
+  font-weight: 400;
   color: var(--color-ink);
   color-scheme: dark;
 }
@@ -2107,6 +2108,13 @@ button:disabled {
 
 .tx-filter-scrim[hidden] {
   display: none;
+}
+
+/* Desktop: the popover does not dim the page (the mockup); a click outside still closes it, and the open Filters button stays visible. */
+@media (min-width: 701px) {
+  .tx-filter-scrim {
+    background: transparent;
+  }
 }
 
 /* The list: one card at its natural height; day headers are quiet text; rows are divided by hairlines, not boxes. */
@@ -2499,6 +2507,13 @@ button:disabled {
     flex: 1 1 190px;
   }
 
+  /* The shared month select's wrapper is inline; on phone it fills the picker so the picker takes the width beside Filters. */
+  .tx-period span {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+  }
+
   .tx-period select {
     width: 100%;
     min-width: 0;
@@ -2538,7 +2553,7 @@ button:disabled {
   }
 
   .tx-count {
-    font-size: 12px;
+    font-size: 13px;
     text-align: right;
   }
 
@@ -2567,6 +2582,10 @@ button:disabled {
 
   .tx-pager {
     padding: 4px 16px 0;
+  }
+
+  .tx-empty {
+    padding: 32px 16px;
   }
 }
 
