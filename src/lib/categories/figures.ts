@@ -432,3 +432,55 @@ export function sumPeriodSpend(spends: PeriodSpend[]): PeriodSpend {
     natives: sumByCurrency(spends.flatMap((spend) => spend.natives)),
   };
 }
+
+// Income (#130): what an income category received in the period, from monthly_category_income. It is the sum of the
+// stored conversions only; an unconverted transaction is never counted as zero (the same rule as expenses).
+export type IncomeInput = Omit<SpendInput, "budgetLimitJpy">;
+
+export type IncomeFigures = { amountText: string; rateMissing: boolean; nativeNote: string | null };
+
+export function incomeFigures(input: IncomeInput): IncomeFigures {
+  const resolved = BigInt(input.resolvedJpyTotal ?? "0");
+  const rateMissing = input.unresolvedTransactionCount > 0;
+  const amountText = rateMissing ? (resolved === ZERO ? "Rate missing" : `At least ${yen(resolved)}`) : yen(resolved);
+  return { amountText, rateMissing, nativeNote: nativeNote(input.natives, input.unresolvedTransactionCount) };
+}
+
+export type IncomeSummaryInput = {
+  // The period's income total from monthly_dashboard_totals (the first income row carries the kind total).
+  resolvedJpyTotal: string | null;
+  unresolvedTransactionCount: number;
+  activeCategoryCount: number;
+  rateMissingCategoryCount: number;
+  // Partial coverage and insufficient history are caveats and show their note (the same labels as the expense side);
+  // full coverage has none.
+  coverage: CoverageStatus | null;
+};
+
+// The one card on the Income tab (the mockup's "Received" card). The rate-missing part of the foot is amber, so it is
+// returned apart from the rest of the foot.
+export type IncomeSummaryCard = {
+  label: string;
+  value: string;
+  foot: string;
+  missingFoot: string | null;
+  note: string | null;
+};
+
+// Null when the period's income totals could not be read.
+export function incomeSummaryCard(input: IncomeSummaryInput | null): IncomeSummaryCard {
+  if (input === null) return { label: "Received", value: "Unavailable", foot: "Income could not be loaded.", missingFoot: null, note: null };
+  const resolved = BigInt(input.resolvedJpyTotal ?? "0");
+  const value = input.unresolvedTransactionCount > 0
+    ? (resolved === ZERO ? "Rate missing" : `At least ${yen(resolved)}`)
+    : yen(resolved);
+  const categories = input.activeCategoryCount;
+  const missing = input.rateMissingCategoryCount;
+  return {
+    label: "Received",
+    value,
+    foot: `${categories} income ${categories === 1 ? "category" : "categories"} · not budgeted`,
+    missingFoot: missing === 0 ? null : `${missing} ${missing === 1 ? "rate" : "rates"} missing`,
+    note: coverageNote(input.coverage),
+  };
+}

@@ -491,6 +491,15 @@ button:disabled {
   color: var(--color-apricot);
 }
 
+/* The Income tab (#130): one Received card, one column, as the mockup's income state. */
+.cat-summary[data-mode="income"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.cat-stat-foot [data-tone="amber"] {
+  color: var(--color-apricot);
+}
+
 .cat-stat-note {
   color: var(--color-muted);
   font-size: 13px;
@@ -834,11 +843,6 @@ button:disabled {
   white-space: nowrap;
 }
 
-.cat-row-income-note {
-  color: var(--color-muted);
-  font-size: 13px;
-}
-
 .cat-row-budget {
   color: var(--color-muted);
   font-size: 15px;
@@ -927,39 +931,6 @@ button:disabled {
   border-bottom: 1px solid var(--color-border);
   padding: 14px 24px;
   text-align: left;
-}
-
-.cat-income-total {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 12px;
-  border-bottom: 1px solid var(--color-border);
-  padding: 16px 24px;
-}
-
-.cat-income-total-label {
-  color: var(--color-muted);
-  font-size: 13px;
-}
-
-.cat-income-total-value {
-  color: var(--color-ink);
-  font-size: 20px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.cat-income-total-note {
-  flex-basis: 100%;
-  color: var(--color-muted);
-  font-size: 12px;
-}
-
-.cat-footnote {
-  padding: 12px 24px;
-  color: var(--color-muted);
-  font-size: 12px;
 }
 
 .cat-notice {
@@ -1754,11 +1725,6 @@ button:disabled {
     padding: 0 16px;
   }
 
-  .cat-income-total,
-  .cat-footnote {
-    padding-left: 16px;
-    padding-right: 16px;
-  }
 }
 
 @media (max-width: 359px) {

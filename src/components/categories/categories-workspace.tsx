@@ -12,7 +12,7 @@ import { CategoryCreateForm, CategoryRow } from "@/components/transactions/categ
 import { formatMoney } from "@/lib/accounts/money";
 import { periodLabel, periodOptions } from "@/lib/dashboard/period-label";
 import { sumByCurrency, type CurrencyAmount } from "@/lib/dashboard/presentation";
-import type { MonthlyBudget, MonthlyCategorySpending, MonthlyDashboardTotal } from "@/lib/dashboard/repository";
+import type { MonthlyBudget, MonthlyCategoryIncome, MonthlyCategorySpending, MonthlyDashboardTotal } from "@/lib/dashboard/repository";
 import type { ReportingPeriod } from "@/lib/dashboard/reporting-period";
 import { healthCounts, type HealthCounts } from "@/lib/categories/health";
 import { categoryIconFor } from "@/lib/categories/icons";
@@ -22,6 +22,8 @@ import {
   budgetSummaryModel,
   budgetTotals,
   expenseFigures,
+  incomeFigures,
+  incomeSummaryCard,
   monthlyAllocationLine,
   monthlyBudgetSummaryModel,
   MONTHLY_SELECTION,
@@ -29,6 +31,8 @@ import {
   type CoverageStatus,
   type BudgetSummaryModel,
   type ExpenseFigures,
+  type IncomeInput,
+  type IncomeSummaryCard,
   type PeriodSpend,
   type SpendInput,
   type SummaryCard as SummaryCardModel,
@@ -38,10 +42,13 @@ import {
 import type { TransactionCategory } from "@/lib/transactions/repository";
 
 type CategorySummary = MonthlyCategorySpending & { nativeTotals: CurrencyAmount[] };
+type IncomeSummaryRow = MonthlyCategoryIncome & { nativeTotals: CurrencyAmount[] };
 type CategoriesWorkspaceProps = {
   email: string | null;
   categories: TransactionCategory[] | null;
   categoryRows: MonthlyCategorySpending[] | null;
+  // Each income category's received total for the period (#130). Null when its read failed.
+  categoryIncome: MonthlyCategoryIncome[] | null;
   monthlyTotals: MonthlyDashboardTotal[] | null;
   // The reporting period being viewed (#103). Null only when the owner's periods are unavailable.
   period: ReportingPeriod | null;
@@ -79,8 +86,8 @@ function yen(amount: string | bigint): string {
   return formatMoney(amount.toString(), "JPY");
 }
 
-function groupCategoryRows(rows: MonthlyCategorySpending[]): CategorySummary[] {
-  const grouped = new Map<string, { summary: MonthlyCategorySpending; nativeAmounts: CurrencyAmount[] }>();
+function groupCategoryRows<T extends MonthlyCategoryIncome>(rows: T[]): (T & { nativeTotals: CurrencyAmount[] })[] {
+  const grouped = new Map<string, { summary: T; nativeAmounts: CurrencyAmount[] }>();
   for (const row of rows) {
     let group = grouped.get(row.categoryId);
     if (!group) {
@@ -95,6 +102,17 @@ function groupCategoryRows(rows: MonthlyCategorySpending[]): CategorySummary[] {
     ...summary,
     nativeTotals: sumByCurrency(nativeAmounts),
   }));
+}
+
+// The reads for one income category (#130), as the figures module takes them. No row means nothing received.
+function incomeInput(income: IncomeSummaryRow | undefined): IncomeInput {
+  return {
+    resolvedJpyTotal: income?.resolvedJpyTotal ?? null,
+    resolvedTransactionCount: income?.resolvedTransactionCount ?? 0,
+    unresolvedTransactionCount: income?.unresolvedTransactionCount ?? 0,
+    includedTransactionCount: income?.includedTransactionCount ?? 0,
+    natives: income?.nativeTotals ?? [],
+  };
 }
 
 // The reads for one category, as the figures module takes them. A category with no spending row has no spend and no budget.
@@ -145,6 +163,34 @@ function expenseRowView(
     budgetText: !figures ? "Unavailable" : figures.budget === null ? "No budget" : yen(figures.budget),
     usage: figures?.usage ? { band: figures.usage.band, fillHundredths: figures.usage.fillHundredths, percentLabel: figures.usage.percentLabel, valueText: figures.usage.valueText } : null,
     note: figures ? figures.note : "Spending data unavailable",
+  };
+}
+
+// An income row (#130). The amount column reads the received figure, so it carries spentText and spentNote; no budget
+// or usage. A category with no income row this period received nothing, which reads ¥0 (never a missing rate).
+function incomeRowView(
+  category: TransactionCategory,
+  parentName: string | null,
+  income: IncomeSummaryRow | undefined,
+  available: boolean,
+  monthStart: string,
+  selected: boolean,
+): CategoryRowView {
+  const figures = available ? incomeFigures(incomeInput(income)) : null;
+  return {
+    id: category.id,
+    name: category.name,
+    icon: categoryIconFor(category),
+    parentName,
+    kind: "income",
+    archived: category.archivedAt !== null,
+    selected,
+    href: categoriesHref(monthStart, "income", { selectedId: category.id }),
+    spentText: figures ? figures.amountText : "Unavailable",
+    spentNote: figures?.nativeNote ?? null,
+    budgetText: null,
+    usage: null,
+    note: null,
   };
 }
 
@@ -235,24 +281,34 @@ function BudgetSummary({ model, monthlyAction }: { model: BudgetSummaryModel | n
   );
 }
 
-function incomeTotal(totals: MonthlyDashboardTotal[] | null): { label: string; value: string; note: string | null } {
-  if (totals === null) return { label: "Received this period", value: "Unavailable", note: "Income totals could not be loaded." };
-  const rows = totals.filter((row) => row.kind === "income");
-  const nativeTotals = sumByCurrency(rows.flatMap((row) => row.currencyCode !== null && row.totalAmount !== null
-    ? [{ currencyCode: row.currencyCode, amount: row.totalAmount }]
-    : []));
-  const first = rows[0];
-  const value = nativeTotals.length > 0
-    ? nativeTotals.map((total) => `${total.currencyCode} ${formatMoney(total.amount, total.currencyCode)}`).join(" · ")
-    : first === undefined || first.includedTransactionCount === 0 ? "No income recorded" : "Native totals unavailable";
-  const coverage = first?.coverageStatus === "fully_tracked" ? "Full account coverage"
-    : first?.coverageStatus === "partial_account_coverage" ? "Partial account coverage"
-      : "Insufficient tracking history";
-  return {
-    label: "Received this period",
-    value,
-    note: `${coverage}${first?.unresolvedTransactionCount ? ` · ${first.unresolvedTransactionCount} unresolved JPY conversion${first.unresolvedTransactionCount === 1 ? "" : "s"}` : ""}`,
-  };
+// The Income tab's one card (#130, the mockup's Received card). The period's total comes from the dashboard's income
+// row; the rate-missing count comes from the income categories. Null totals show Unavailable.
+function incomeSummary(totals: MonthlyDashboardTotal[] | null, activeCategoryCount: number, rateMissingCategoryCount: number): IncomeSummaryCard {
+  if (totals === null) return incomeSummaryCard(null);
+  const first = totals.find((row) => row.kind === "income");
+  return incomeSummaryCard({
+    resolvedJpyTotal: first?.resolvedJpyTotal ?? null,
+    unresolvedTransactionCount: first?.unresolvedTransactionCount ?? 0,
+    activeCategoryCount,
+    rateMissingCategoryCount,
+    coverage: first?.coverageStatus ?? null,
+  });
+}
+
+function IncomeSummaryCardView({ card }: { card: IncomeSummaryCard }) {
+  return (
+    <section aria-label="Income summary" className="cat-summary" data-mode="income">
+      <article className="cat-stat">
+        <p className="cat-stat-label">{card.label}</p>
+        <p className="cat-stat-value">{card.value}</p>
+        <p className="cat-stat-foot">
+          {card.foot}
+          {card.missingFoot && <>{" · "}<span data-tone="amber">{card.missingFoot}</span></>}
+        </p>
+        {card.note && <p className="cat-stat-note">{card.note}</p>}
+      </article>
+    </section>
+  );
 }
 
 // The period picker is the Dashboard's (#99 decision 3): a month input cannot show a period's range.
@@ -441,7 +497,7 @@ function CategoryDrawerBody({
         )
         : (
           <>
-            <section className="cat-drawer-section"><p className="cat-drawer-note">Income categories are not budgeted. Income is shown as a total on the list.</p></section>
+            <section className="cat-drawer-section"><p className="cat-drawer-note">Income categories are not budgeted.</p></section>
             <ul className="cat-drawer-list">
               <SettingsItem category={category} returnTo={returnTo} />
             </ul>
@@ -452,8 +508,9 @@ function CategoryDrawerBody({
 }
 
 export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
-  const { categories, categoryRows, creating, selectedId, tab } = props;
+  const { categories, categoryIncome, categoryRows, creating, selectedId, tab } = props;
   const spendingById = new Map(categoryRows === null ? [] : groupCategoryRows(categoryRows).map((row) => [row.categoryId, row]));
+  const incomeById = new Map(categoryIncome === null ? [] : groupCategoryRows(categoryIncome).map((row) => [row.categoryId, row]));
   const monthStart = props.period?.periodKey ?? "";
   const periodText = props.period && props.currentPeriodKey ? periodLabel(props.period, props.currentPeriodKey) : "Unavailable";
   const closeHref = categoriesHref(monthStart, tab);
@@ -535,6 +592,9 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
     </>;
   }
 
+  // The Received card counts every income category, archived ones included, as the mockup does.
+  const incomeMissingCount = categoryIncome === null ? 0
+    : (categories ?? []).filter((category) => category.kind === "income" && (incomeById.get(category.id)?.unresolvedTransactionCount ?? 0) > 0).length;
   const expenseActive: CategoryRowView[] = [];
   const expenseArchived: CategoryRowView[] = [];
   const incomeActive: CategoryRowView[] = [];
@@ -544,21 +604,7 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
     const isSelected = selectedId === category.id;
     const archived = category.archivedAt !== null;
     if (category.kind === "income") {
-      const row: CategoryRowView = {
-        id: category.id,
-        name: category.name,
-        icon: categoryIconFor(category),
-        parentName,
-        kind: "income",
-        archived,
-        selected: isSelected,
-        href: categoriesHref(monthStart, "income", { selectedId: category.id }),
-        spentText: null,
-        spentNote: null,
-        budgetText: null,
-        usage: null,
-        note: null,
-      };
+      const row = incomeRowView(category, parentName, incomeById.get(category.id), categoryIncome !== null, monthStart, isSelected);
       (archived ? incomeArchived : incomeActive).push(row);
       continue;
     }
@@ -586,12 +632,14 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
           </div>
         </header>
 
-        <BudgetSummary
-          model={summary}
-          monthlyAction={summary !== null && props.period
-            ? <Link className="cat-link" data-confirm-discard="true" href={categoriesHref(monthStart, tab, { selectedId: MONTHLY_SELECTION })} scroll={false}>{monthlyLimit === null ? "Set monthly budget" : "Edit monthly budget"}</Link>
-            : undefined}
-        />
+        {tab === "income"
+          ? <IncomeSummaryCardView card={incomeSummary(categories === null ? null : props.monthlyTotals, incomeActive.length, incomeMissingCount)} />
+          : <BudgetSummary
+            model={summary}
+            monthlyAction={summary !== null && props.period
+              ? <Link className="cat-link" data-confirm-discard="true" href={categoriesHref(monthStart, tab, { selectedId: MONTHLY_SELECTION })} scroll={false}>{monthlyLimit === null ? "Set monthly budget" : "Edit monthly budget"}</Link>
+              : undefined}
+          />}
 
         {props.notice && !drawerOpen && <p className="cat-notice" role="status">{NOTICE_TEXT[props.notice]}</p>}
 
@@ -609,7 +657,6 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
               expense={{ active: expenseActive, archived: expenseArchived }}
               expenseUnavailable={!rowsAvailable}
               income={{ active: incomeActive, archived: incomeArchived }}
-              incomeTotal={incomeTotal(props.monthlyTotals)}
               tab={tab}
               tabHrefs={{ expense: categoriesHref(monthStart, "expense"), income: categoriesHref(monthStart, "income") }}
             />
