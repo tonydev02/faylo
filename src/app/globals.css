@@ -1163,6 +1163,115 @@ button:disabled {
   padding: 4px 0 12px;
 }
 
+/* The budget form under the Monthly budget row (#152), as the mockup's edit-budget state: a label, a full-width input
+   with the ¥ prefix, the message if any, then one action row (Remove budget on the left; Cancel and Save on the right). */
+.cat-budget-form {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.cat-budget-label {
+  display: block;
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.cat-budget-yen {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-top: 6px;
+}
+
+.cat-budget-yen > span {
+  position: absolute;
+  left: 12px;
+  color: var(--color-muted);
+  pointer-events: none;
+}
+
+.cat-budget-yen input {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--color-stone);
+  border-radius: 10px;
+  background: var(--color-canvas);
+  padding: 0 12px 0 28px;
+  color: var(--color-ink);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cat-budget-yen input:hover {
+  border-color: var(--color-haze);
+}
+
+.cat-budget-yen input::placeholder {
+  color: var(--color-muted);
+  opacity: 1;
+}
+
+.cat-budget-message {
+  color: var(--color-danger-ink);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.cat-budget-message-success {
+  color: var(--color-mint);
+}
+
+/* The refusal's follow-up link (#152) stays inline, so the message keeps its line spacing. Its 44px tap target is a
+   pseudo-element around the text, which does not change the line box. */
+.cat-budget-message .cat-link {
+  position: relative;
+  display: inline;
+  min-height: 0;
+  font-size: 13px;
+  line-height: inherit;
+}
+
+.cat-budget-message .cat-link::before {
+  position: absolute;
+  inset: -13px -6px;
+  content: "";
+}
+
+.cat-budget-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.cat-budget-remove {
+  display: inline-flex;
+  min-height: 44px;
+  margin-right: auto;
+  align-items: center;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  padding: 0 8px;
+  color: var(--color-danger-ink);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.cat-budget-remove:hover {
+  background: var(--color-danger-surface);
+}
+
+.cat-budget-remove:active {
+  background: var(--color-danger-hover);
+}
+
 /* Category settings: a section toggle styled as a drawer row (15px, ink, chevron), then its form. */
 .cat-settings-disclosure {
   border-top: 0;

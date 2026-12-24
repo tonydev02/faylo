@@ -83,6 +83,7 @@ The approved Categories mockup is the visual target (local review artifact, not 
 - **List (#144).** On desktop (960px and up) the list is one card with a header row: Category, Spent, Budget, Usage. Budget is plain (¥25,000); on phone the budget follows the percentage on the usage line as "of ¥25,000". Rows show no Expense or Income line; a subcategory shows its parent, and an archived category shows Archived.
 - **Page width (#144).** The Categories page fills the width beside the sidebar at every desktop width (`AppShell wide`). Other pages keep the 1440px column.
 - **Income.** The income tab shows the income total only; per-category income comes with #130.
+- **Budget form (#152).** The Monthly budget row keeps its label (Set budget or Edit budget) while the form is open; only its state changes. The form is the mockup's edit-budget state and is shared by the monthly drawer and the category drawer: a "Monthly limit · JPY" label, a full-width input with the ¥ prefix and thousands separators, the message under it (a refusal's follow-up link stays inline, with a 44px tap target that does not change the line spacing), then one action row: Remove budget as a text link on the left (only when a budget exists), and Cancel and Save on the right. The input's accessible name starts with the visible label, then the drawer's title. The submitted value is the whole-yen digits.
 
 ## Taste skill
 
