@@ -11,11 +11,13 @@ import { TransactionFilterToolbar } from "@/components/transactions/transaction-
 import { TransactionPeriodPicker, TransactionPeriodTotals } from "@/components/transactions/transaction-period-bar";
 import { TransactionForm } from "@/components/transactions/transaction-form";
 import { TransactionList } from "@/components/transactions/transaction-list";
+import { TransactionPager } from "@/components/transactions/transaction-pager";
 import { VoidTransactionForm } from "@/components/transactions/void-transaction-form";
 import { supportedCurrencies } from "@/lib/accounts/money";
 import { periodCashFlow, periodTotalsFilterNote, transactionPeriodEmptyLabel } from "@/lib/dashboard/period-totals";
 import { getReportingPeriod, listMonthlyDashboardTotals, listReportingPeriods } from "@/lib/dashboard/repository";
 import { matchPeriodToRange } from "@/lib/dashboard/reporting-period";
+import { clampPage, pageCount, pageItems, pageSpan, parsePageParam, TRANSACTION_LIST_PAGE_SIZE } from "@/lib/transactions/pager";
 import { dateInTimezone, formatRecordingTime, formatSignedAmount, formatTransactionAmount, formatTransactionDate } from "@/lib/transactions/presentation";
 import { tokyoDateToday } from "@/lib/transactions/fx-types";
 import { transactionListRow, transactionTitle, fundingLabel, type ListCategory, type TransactionListRow } from "@/lib/transactions/list-rows";
@@ -419,8 +421,7 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
     ? { ...parsedFilters, occurredFrom: pickedPeriod.startOn, occurredThrough: pickedPeriod.endOn }
     : parsedFilters;
 
-  const requestedPage = Number(scalar(query, "page") || "1");
-  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 && requestedPage <= 20_000 ? requestedPage : 1;
+  const page = parsePageParam(scalar(query, "page"));
   const invalidFilters = filters.search.length > 120
     || (filters.occurredFrom !== "" && !isValidTransactionDate(filters.occurredFrom))
     || (filters.occurredThrough !== "" && !isValidTransactionDate(filters.occurredThrough))
@@ -429,12 +430,12 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
   // Phase two: the history list needs the range the filters resolved to, and the totals need the selected period.
   const narrowed = Boolean(filters.search || filters.kind !== "all" || filters.status !== "all" || filters.missingJpyConversion);
   const [requestedHistoryResult, periodTotalsResult, rangeResult] = await Promise.all([
-    invalidFilters ? Promise.resolve(null) : listTransactions(owner.id, filters, page),
+    invalidFilters ? Promise.resolve(null) : listTransactions(owner.id, filters, page, null, TRANSACTION_LIST_PAGE_SIZE),
     // The same monthly rows as the Dashboard Monthly summary, so the two agree for one period.
     selectedPeriod !== null ? listMonthlyDashboardTotals(owner.id, selectedPeriod.periodKey, 1) : Promise.resolve(null),
     // "Showing N of M" counts the period range alone, so the total is read with the other filters cleared.
     narrowed && !invalidFilters
-      ? listTransactions(owner.id, { ...EMPTY_FILTERS, occurredFrom: filters.occurredFrom, occurredThrough: filters.occurredThrough }, 1)
+      ? listTransactions(owner.id, { ...EMPTY_FILTERS, occurredFrom: filters.occurredFrom, occurredThrough: filters.occurredThrough }, 1, null, TRANSACTION_LIST_PAGE_SIZE)
       : Promise.resolve(null),
   ]);
   const totalInRange = rangeResult?.ok ? rangeResult.value.totalCount : null;
@@ -450,15 +451,21 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
     },
   };
   if (selectedId && selectedResult?.ok && selectedResult.value.rows.length === 0) notFound();
-  const pageFallback = filters.missingJpyConversion
-    && page > 1
-    && requestedHistoryResult?.ok === true
-    && requestedHistoryResult.value.rows.length === 0;
-  const effectivePage = pageFallback ? 1 : page;
-  const historyResult = pageFallback
-    ? await listTransactions(owner.id, filters, effectivePage)
-    : requestedHistoryResult;
+  // A page past the last one comes back empty, and its total is then unknown. The total is read from page 1 and the last
+  // page is shown instead (#161). If that read fails, the page stays as requested with Previous and Next only.
+  const pastLastPage = !invalidFilters && page > 1 && requestedHistoryResult?.ok === true && requestedHistoryResult.value.rows.length === 0;
+  const firstPageResult = pastLastPage ? await listTransactions(owner.id, filters, 1, null, TRANSACTION_LIST_PAGE_SIZE) : null;
+  const lastPageCount = firstPageResult?.ok ? pageCount(firstPageResult.value.totalCount, TRANSACTION_LIST_PAGE_SIZE) : null;
+  const effectivePage = pastLastPage && lastPageCount !== null ? clampPage(page, lastPageCount) : page;
+  const historyResult = effectivePage === page
+    ? requestedHistoryResult
+    : effectivePage === 1
+      ? firstPageResult
+      : await listTransactions(owner.id, filters, effectivePage, null, TRANSACTION_LIST_PAGE_SIZE);
   const history = historyResult?.ok ? historyResult.value : null;
+  // The page count is known whenever the history loaded, except past the last page when the total read failed.
+  const pageTotal = history !== null && !(pastLastPage && lastPageCount === null) ? pageCount(history.totalCount, TRANSACTION_LIST_PAGE_SIZE) : null;
+  const pagerItems = pageTotal !== null && pageTotal > 1 ? pageItems(effectivePage, pageTotal) : null;
   const selectedRecord = selectedResult?.ok ? selectedResult.value.rows[0] ?? null : null;
   const setup = setupResult?.ok ? setupResult.value : null;
   const isCreating = createMode !== null;
@@ -467,7 +474,6 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
   const hasActiveFilters = Boolean(filters.search || filters.kind !== "all" || filters.status !== "all" || filters.occurredFrom || filters.occurredThrough || filters.missingJpyConversion);
   // Only the list's own state carries a just-resolved row: a Missing JPY conversion list redirected here after a save.
   const resolvedId = filters.missingJpyConversion && selectedId && (success === "fx-suggested" || success === "fx-updated") ? selectedId : null;
-  const pagedHistory = history && (history.hasPrevious || history.hasMore) ? history : null;
   const summary = (
     <TransactionPeriodTotals
       filterNote={periodTotalsFilterNote(parsedFilters)}
@@ -503,12 +509,17 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
           {!hasActiveFilters && <div className="tx-empty-links"><Link data-confirm-discard="true" href={transactionHref(filters, effectivePage, { create: "transfer" })} scroll={false}>Transfer</Link><Link data-confirm-discard="true" href={transactionHref(filters, effectivePage, { create: "adjustment" })} scroll={false}>Adjust balance</Link></div>}
         </div>
       ) : null}
-      pagination={pagedHistory ? (
-        <nav aria-label="Transaction history pages" className="tx-pager">
-          {pagedHistory.hasPrevious ? <Link data-confirm-discard="true" href={transactionHref(filters, effectivePage - 1)} scroll={false}>Previous</Link> : <span />}
-          {pagedHistory.hasMore ? <Link data-confirm-discard="true" href={transactionHref(filters, effectivePage + 1)} scroll={false}>Next</Link> : <span />}
-        </nav>
+      pagination={history && (pagerItems !== null || history.hasPrevious || history.hasMore) ? (
+        <TransactionPager
+          count={pageTotal}
+          current={effectivePage}
+          items={pagerItems?.map((item) => item.type === "page" ? { ...item, href: transactionHref(filters, item.page) } : item) ?? null}
+          nextHref={history.hasMore ? transactionHref(filters, effectivePage + 1) : null}
+          previousHref={effectivePage > 1 && (pagerItems !== null || history.hasPrevious) ? transactionHref(filters, effectivePage - 1) : null}
+        />
       ) : null}
+      page={effectivePage}
+      showing={history && pageTotal !== null && pageTotal > 1 ? pageSpan(effectivePage, TRANSACTION_LIST_PAGE_SIZE, history.rows.length) : null}
       resolvedId={resolvedId}
       rows={history ? history.rows.map((record) => listRow(record, filters, effectivePage, today, categories)) : []}
       scope={transactionHref(filters, effectivePage)}

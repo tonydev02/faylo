@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CategoryIcon } from "@/components/categories/category-icon";
 import { Icon } from "@/components/shell/icons";
 import { categoryIconTint } from "@/lib/categories/tints";
@@ -20,6 +20,10 @@ type Props = {
   scope: string;
   // The row the owner just resolved from a Missing JPY conversion list, from the redirect. Null otherwise.
   resolvedId: string | null;
+  // The page shown. A change of page moves the view and focus to the top of the list (#161).
+  page: number;
+  // The rows this page shows, as "Showing 41–50 of 118 transactions". Null when the list has one page.
+  showing: { first: number; last: number } | null;
   selectedId: string | null;
   // The page's totals, period picker, filters (with chips), alerts, empty state and pager, in that order.
   summary: ReactNode;
@@ -42,7 +46,8 @@ function dateGroups(items: ShownItem<TransactionListRow>[]): { date: string; lab
   return groups;
 }
 
-function countText(total: number, narrowed: boolean, totalInRange: number | null): string {
+function countText(total: number, narrowed: boolean, totalInRange: number | null, showing: { first: number; last: number } | null): string {
+  if (showing !== null) return `Showing ${showing.first.toLocaleString()}–${showing.last.toLocaleString()} of ${total.toLocaleString()} transactions`;
   if (narrowed && totalInRange !== null) return `Showing ${total.toLocaleString()} of ${totalInRange.toLocaleString()} transactions`;
   return `${total.toLocaleString()} ${total === 1 ? "transaction" : "transactions"}`;
 }
@@ -66,6 +71,8 @@ export function TransactionList({
   totalInRange,
   scope,
   resolvedId,
+  page,
+  showing,
   selectedId,
   summary,
   picker,
@@ -75,6 +82,16 @@ export function TransactionList({
   pagination,
 }: Props) {
   const [stored, setStored] = useState<ListView>(() => ({ scope, source: rows, items: shownItems(rows) }));
+  const cardRef = useRef<HTMLDivElement>(null);
+  const shownPage = useRef(page);
+  useEffect(() => {
+    if (shownPage.current === page) return;
+    shownPage.current = page;
+    const card = cardRef.current;
+    if (!card) return;
+    card.scrollIntoView({ block: "start" });
+    card.querySelector<HTMLElement>("a")?.focus({ preventScroll: true });
+  }, [page]);
   let view = stored;
   if (stored.scope !== scope || stored.source !== rows) {
     view = {
@@ -100,7 +117,7 @@ export function TransactionList({
       <div className="tx-toolbar">
         {picker}
         {filters}
-        {total !== null && total > 0 && <p className="tx-count" data-count>{countText(total, narrowed, totalInRange)}</p>}
+        {total !== null && total > 0 && <p className="tx-count" data-count>{countText(total, narrowed, totalInRange, showing)}</p>}
       </div>
       {alerts}
       <p aria-live="polite" className="sr-only transaction-kept-announcement">{announcement}</p>
@@ -110,7 +127,7 @@ export function TransactionList({
         <div className="tx-list-card">{emptyState}</div>
       ) : (
         <>
-          <div aria-label="Transactions by date" className="tx-list-card">
+          <div aria-label="Transactions by date" className="tx-list-card" ref={cardRef}>
             {dateGroups(items).map((group) => (
               <section aria-labelledby={`transaction-date-${group.date}`} className="tx-day" key={group.date}>
                 <h2 id={`transaction-date-${group.date}`}>{group.label}</h2>
