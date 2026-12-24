@@ -153,7 +153,9 @@ export function SettingsDraftGuard({ children, resetDraftKey }: { children: Reac
       if (!section) return false;
       event.preventDefault();
       event.stopImmediatePropagation();
-      router.replace(`${pathname}${window.location.search}${anchor.hash}`, { scroll: false });
+      // The hash changes in place. A router.replace to the same route would be a soft navigation, and the intercepting
+      // @modal route (the Settings dialog) would open over the page (#164).
+      window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}${anchor.hash}`);
       section.scrollIntoView({ block: "start" });
       return true;
     }
