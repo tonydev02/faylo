@@ -12,17 +12,23 @@ import { CategoryCreateForm, CategoryRow } from "@/components/transactions/categ
 import { formatMoney } from "@/lib/accounts/money";
 import { periodLabel, periodOptions } from "@/lib/dashboard/period-label";
 import { sumByCurrency, type CurrencyAmount } from "@/lib/dashboard/presentation";
-import type { MonthlyCategorySpending, MonthlyDashboardTotal } from "@/lib/dashboard/repository";
+import type { MonthlyBudget, MonthlyCategorySpending, MonthlyDashboardTotal } from "@/lib/dashboard/repository";
 import type { ReportingPeriod } from "@/lib/dashboard/reporting-period";
 import { categoryIconFor } from "@/lib/categories/icons";
 import { categoryTabQuery, type CategoryTab } from "@/lib/categories/tabs";
 import { categoryIconTint } from "@/lib/categories/tints";
 import {
   budgetSummaryModel,
+  budgetTotals,
   expenseFigures,
+  monthlyAllocationLine,
+  monthlyBudgetSummaryModel,
+  MONTHLY_SELECTION,
+  sumPeriodSpend,
   type CoverageStatus,
   type BudgetSummaryModel,
   type ExpenseFigures,
+  type PeriodSpend,
   type SpendInput,
   type SummaryCard as SummaryCardModel,
   type SummaryEntry,
@@ -46,6 +52,9 @@ type CategoriesWorkspaceProps = {
   notice: "categoryCreated" | "categorySaved" | "categoryArchived" | null;
   // The selected tab (#144), from the URL: Expenses unless ?tab=income.
   tab: CategoryTab;
+  // The period's overall monthly budget (#145), null when none is set. Unavailable when its read failed.
+  monthlyBudget: MonthlyBudget | null;
+  monthlyBudgetUnavailable: boolean;
 };
 
 const NOTICE_TEXT = {
@@ -146,6 +155,23 @@ function expenseCoverage(totals: MonthlyDashboardTotal[] | null): CoverageStatus
   return first?.coverageStatus ?? "insufficient_history";
 }
 
+// Every expense of the period, as the Dashboard's expense total reads it (#145): the first expense row carries the
+// period's resolved total and counts, and the native totals are summed by currency. Null when the totals are unavailable.
+function periodExpenseSpend(totals: MonthlyDashboardTotal[] | null): PeriodSpend | null {
+  if (totals === null) return null;
+  const rows = totals.filter((row) => row.kind === "expense");
+  const first = rows[0];
+  return {
+    resolvedJpyTotal: first?.resolvedJpyTotal ?? null,
+    resolvedTransactionCount: first?.resolvedTransactionCount ?? 0,
+    unresolvedTransactionCount: first?.unresolvedTransactionCount ?? 0,
+    includedTransactionCount: first?.includedTransactionCount ?? 0,
+    natives: sumByCurrency(rows.flatMap((row) => row.currencyCode !== null && row.totalAmount !== null
+      ? [{ currencyCode: row.currencyCode, amount: row.totalAmount }]
+      : [])),
+  };
+}
+
 // The summary reads every expense category, archived ones included, so a budget or spend on an archived category counts.
 function summaryEntries(categories: TransactionCategory[] | null, spendingById: Map<string, CategorySummary>): SummaryEntry[] {
   if (categories === null) {
@@ -156,7 +182,7 @@ function summaryEntries(categories: TransactionCategory[] | null, spendingById: 
     .map((category) => ({ archived: category.archivedAt !== null, ...spendInput(spendingById.get(category.id)) }));
 }
 
-function SummaryCard({ card, hero = false }: { card: SummaryCardModel; hero?: boolean }) {
+function SummaryCard({ card, hero = false, action }: { card: SummaryCardModel; hero?: boolean; action?: ReactNode }) {
   return (
     <article className="cat-stat" data-hero={hero ? "true" : undefined}>
       <p className="cat-stat-label">{card.label}</p>
@@ -168,11 +194,12 @@ function SummaryCard({ card, hero = false }: { card: SummaryCardModel; hero?: bo
         </span>
       )}
       {card.note && <p className="cat-stat-note">{card.note}</p>}
+      {action && <p className="cat-stat-action">{action}</p>}
     </article>
   );
 }
 
-function BudgetSummary({ model }: { model: BudgetSummaryModel | null }) {
+function BudgetSummary({ model, monthlyAction }: { model: BudgetSummaryModel | null; monthlyAction: ReactNode }) {
   if (model === null) {
     return (
       <section aria-label="Monthly budget summary" className="cat-summary">
@@ -184,7 +211,7 @@ function BudgetSummary({ model }: { model: BudgetSummaryModel | null }) {
   }
   return (
     <section aria-label="Monthly budget summary" className="cat-summary">
-      <SummaryCard card={model.budget} />
+      <SummaryCard action={monthlyAction} card={model.budget} />
       <SummaryCard card={model.spent} hero />
       <SummaryCard card={model.remaining} />
     </section>
@@ -320,6 +347,56 @@ function SettingsItem({ category, returnTo }: { category: TransactionCategory; r
   );
 }
 
+// The Monthly budget drawer (#145): the period's spend against the monthly budget (or the sum of category budgets when none is
+// set), the budget row with its edit form, and the allocation line. There is no Category settings section.
+function MonthlyBudgetDrawerBody({
+  monthStart,
+  monthlyLimit,
+  categoryBudgetsJpy,
+  figures,
+  unavailable,
+  notice,
+}: {
+  monthStart: string;
+  monthlyLimit: string | null;
+  categoryBudgetsJpy: string;
+  figures: ExpenseFigures | null;
+  unavailable: boolean;
+  notice: CategoriesWorkspaceProps["notice"];
+}) {
+  if (unavailable) {
+    return <p className="cat-unavailable-note" role="alert">Monthly budget could not be loaded. Reload before making a change.</p>;
+  }
+  return (
+    <>
+      {notice && <p className="cat-notice" role="status">{NOTICE_TEXT[notice]}</p>}
+      {monthlyLimit === null && figures === null
+        ? (
+          <section className="cat-drawer-section">
+            <p className="cat-drawer-label">Spent this month</p>
+            <p className="cat-drawer-amount">—</p>
+            <p className="cat-drawer-note">No category budgets this month yet.</p>
+          </section>
+        )
+        : <ExpenseSpendBlock budget={figures?.budget ?? null} figures={figures} />}
+      <ul className="cat-drawer-list">
+        <li className="cat-drawer-item">
+          <BudgetToggle
+            closeLabel="Cancel"
+            openLabel={monthlyLimit === null ? "Set budget" : "Edit budget"}
+            valueMuted={monthlyLimit === null}
+            valueText={monthlyLimit === null ? "No budget" : yen(monthlyLimit)}
+          >
+            <BudgetEditor categoryName="Monthly budget" editable key={`monthly:${monthStart}`} limitJpy={monthlyLimit ?? ""} monthStart={monthStart} monthly />
+          </BudgetToggle>
+          <p className="cat-drawer-note">{monthlyAllocationLine(monthlyLimit, categoryBudgetsJpy)}</p>
+          {monthlyLimit === null && <p className="cat-drawer-note">No monthly budget is set, so the budget above is the sum of the category budgets.</p>}
+        </li>
+      </ul>
+    </>
+  );
+}
+
 function CategoryDrawerBody({
   category,
   spending,
@@ -371,6 +448,30 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
   const drawerOpen = Boolean(selectedId || creating);
   const categoryById = new Map((categories ?? []).map((category) => [category.id, category]));
   const selected = selectedId && categories ? categories.find((category) => category.id === selectedId) ?? null : null;
+  const monthlySelected = selectedId === MONTHLY_SELECTION;
+  const entries = summaryEntries(categories, spendingById);
+  const totals = budgetTotals(entries);
+  const monthlyLimit = props.monthlyBudget?.limitJpy ?? null;
+  const expenseSpend = periodExpenseSpend(props.monthlyTotals);
+  const coverage = expenseCoverage(props.monthlyTotals);
+  // With a monthly budget (#145) the card and Remaining come from it; without one the card is the sum of category budgets.
+  const summary: BudgetSummaryModel | null = categoryRows === null || props.monthlyBudgetUnavailable ? null
+    : monthlyLimit !== null
+      ? monthlyBudgetSummaryModel({
+        monthlyLimitJpy: monthlyLimit,
+        categoryBudgetsJpy: totals.sumJpy,
+        budgetedCount: totals.budgetedCount,
+        budgetableCount: totals.budgetableCount,
+        expense: expenseSpend,
+        coverage,
+      })
+      : budgetSummaryModel(entries, coverage);
+  // The drawer's figures: the monthly budget against every expense, or the budgeted categories against their sum.
+  const budgetedSpends = [...spendingById.values()].filter((spending) => spending.budgetLimitJpy !== null).map(spendInput);
+  const monthlyFigures: ExpenseFigures | null = monthlyLimit !== null
+    ? (expenseSpend === null ? null : expenseFigures({ ...expenseSpend, budgetLimitJpy: monthlyLimit }))
+    : totals.budgetedCount === 0 ? null
+      : expenseFigures({ ...sumPeriodSpend(budgetedSpends), budgetLimitJpy: totals.sumJpy });
 
   let drawerTitle = "Category unavailable";
   let drawerSize: "default" | "form" = "default";
@@ -386,6 +487,17 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
         {props.notice && <p className="cat-notice" role="status">{NOTICE_TEXT[props.notice]}</p>}
         <CategoryCreateForm categories={categories} key={monthStart} returnTo={closeHref} />
       </>;
+  } else if (monthlySelected) {
+    drawerTitle = "Monthly budget";
+    drawerSubtitle = <span className="cat-drawer-meta">All expenses · {periodText}</span>;
+    drawerBody = <MonthlyBudgetDrawerBody
+      categoryBudgetsJpy={totals.sumJpy}
+      figures={monthlyFigures}
+      monthStart={monthStart}
+      monthlyLimit={monthlyLimit}
+      notice={props.notice}
+      unavailable={props.monthlyBudgetUnavailable || categoryRows === null}
+    />;
   } else if (selected) {
     const parentName = selected.parentId ? categoryById.get(selected.parentId)?.name ?? null : null;
     drawerTitle = selected.name;
@@ -460,7 +572,12 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
           </div>
         </header>
 
-        <BudgetSummary model={categoryRows === null ? null : budgetSummaryModel(summaryEntries(categories, spendingById), expenseCoverage(props.monthlyTotals))} />
+        <BudgetSummary
+          model={summary}
+          monthlyAction={summary !== null && props.period
+            ? <Link className="cat-link" data-confirm-discard="true" href={categoriesHref(monthStart, tab, { selectedId: MONTHLY_SELECTION })} scroll={false}>{monthlyLimit === null ? "Set monthly budget" : "Edit monthly budget"}</Link>
+            : undefined}
+        />
 
         {props.notice && !drawerOpen && <p className="cat-notice" role="status">{NOTICE_TEXT[props.notice]}</p>}
 

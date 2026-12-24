@@ -1,15 +1,22 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
-import { saveCategoryBudgetAction } from "@/app/budgets/actions";
+import { saveCategoryBudgetAction, saveMonthlyBudgetAction } from "@/app/budgets/actions";
 import type { TransactionCategory } from "@/lib/transactions/repository";
 import type { BudgetActionState } from "@/lib/dashboard/validation";
 
 const INITIAL_STATE: BudgetActionState = {};
 
+// A refusal can carry one follow-up link (#145): "Raise the monthly budget first." opens the monthly budget drawer.
 function ActionMessage({ state }: { state: BudgetActionState }) {
   if (!state.message) return null;
-  return <p className={state.kind === "success" ? "account-success-message" : "account-form-message"} role={state.kind === "success" ? "status" : "alert"}>{state.message}</p>;
+  return (
+    <p className={state.kind === "success" ? "account-success-message" : "account-form-message"} role={state.kind === "success" ? "status" : "alert"}>
+      {state.message}
+      {state.action && <>{" "}<Link className="cat-link" data-confirm-discard="true" href={state.action.href} scroll={false}>{state.action.label}</Link></>}
+    </p>
+  );
 }
 
 function useDraftSaveSignal(state: BudgetActionState) {
@@ -65,33 +72,38 @@ export function AddBudgetForm({
   );
 }
 
+// The edit form of a budget, for one category or for the period's monthly budget (#145, monthly = true, no categoryId).
+// An empty limitJpy means no monthly budget is set yet: the form saves a first budget and offers no removal.
 export function BudgetEditor({
   categoryId,
   categoryName,
   monthStart,
   limitJpy,
   editable,
+  monthly = false,
 }: {
-  categoryId: string;
+  categoryId?: string;
   categoryName: string;
   monthStart: string;
   limitJpy: string;
   editable: boolean;
+  monthly?: boolean;
 }) {
-  const [state, formAction, pending] = useActionState(saveCategoryBudgetAction, INITIAL_STATE);
+  const [state, formAction, pending] = useActionState(monthly ? saveMonthlyBudgetAction : saveCategoryBudgetAction, INITIAL_STATE);
   const formRef = useDraftSaveSignal(state);
   const [limit, setLimit] = useState(limitJpy);
-  const inputId = `budget-limit-${categoryId}`;
+  const inputId = monthly ? "monthly-budget-limit" : `budget-limit-${categoryId}`;
+  const inputLabel = monthly ? "Monthly budget limit in JPY" : `${categoryName} monthly limit in JPY`;
   return (
     <form action={formAction} className="mt-3 grid gap-2 sm:grid-cols-[minmax(130px,190px)_auto_auto] sm:items-end" data-draft-guard="true" data-draft-submit="true" ref={formRef}>
-      <input name="categoryId" type="hidden" value={categoryId} />
+      {categoryId && <input name="categoryId" type="hidden" value={categoryId} />}
       <input name="monthStart" type="hidden" value={monthStart} />
       <div>
         <label className="account-field-label" htmlFor={inputId}>Monthly limit · JPY</label>
-        <input aria-label={`${categoryName} monthly limit in JPY`} className="account-field-control" disabled={!editable || pending} id={inputId} min="0" name="limitJpy" onChange={(event) => setLimit(event.target.value)} step="1" type="number" value={limit} />
+        <input aria-label={inputLabel} className="account-field-control" disabled={!editable || pending} id={inputId} min="0" name="limitJpy" onChange={(event) => setLimit(event.target.value)} step="1" type="number" value={limit} />
       </div>
       <button className="inline-flex min-h-11 items-center justify-center rounded-xl bg-mint px-4 text-[12px] font-semibold text-canvas transition-colors hover:bg-mint-hover disabled:cursor-not-allowed disabled:opacity-50" disabled={!editable || pending} name="intent" type="submit" value="save">{pending ? "Saving…" : "Save"}</button>
-      <button className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border px-4 text-[12px] font-medium text-muted transition-colors hover:bg-raised disabled:cursor-wait disabled:opacity-60" disabled={pending} formNoValidate name="intent" type="submit" value="remove">Remove</button>
+      {limitJpy !== "" && <button className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border px-4 text-[12px] font-medium text-muted transition-colors hover:bg-raised disabled:cursor-wait disabled:opacity-60" disabled={pending} formNoValidate name="intent" type="submit" value="remove">{monthly ? "Remove budget" : "Remove"}</button>}
       <div className="sm:col-span-3"><ActionMessage state={state} /></div>
     </form>
   );

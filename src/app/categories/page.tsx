@@ -1,12 +1,13 @@
 import { notFound } from "next/navigation";
 import { CategoriesWorkspace } from "@/components/categories/categories-workspace";
 import { parseMonthParameter } from "@/lib/dashboard/presentation";
-import { getReportingPeriod, listMonthlyCategorySpending, listMonthlyDashboardTotals, listReportingPeriods } from "@/lib/dashboard/repository";
+import { getMonthlyBudget, getReportingPeriod, listMonthlyCategorySpending, listMonthlyDashboardTotals, listReportingPeriods } from "@/lib/dashboard/repository";
 import type { ReportingPeriod } from "@/lib/dashboard/reporting-period";
 import { requireOwner } from "@/lib/auth/server";
 import { listTransactionSetup } from "@/lib/transactions/repository";
 import { validateTransactionId } from "@/lib/transactions/validation";
 import { parseCategoryTab } from "@/lib/categories/tabs";
+import { MONTHLY_SELECTION } from "@/lib/categories/figures";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +34,9 @@ export default async function CategoriesPage({ searchParams }: { searchParams: S
   const currentPeriod = periods[0] ?? null;
   const selectedId = scalar(query, "selected") || null;
   const creating = scalar(query, "create") === "category";
-  if (selectedId && (!validateTransactionId(selectedId) || creating)) notFound();
+  // The monthly budget drawer (#145) is selected by ?selected=monthly, which is not a category id.
+  const monthlySelected = selectedId === MONTHLY_SELECTION;
+  if (selectedId && (creating || (!monthlySelected && !validateTransactionId(selectedId)))) notFound();
 
   // The month parameter names a reporting period (#103). It is clamped to the current period, which comes from the
   // database; a period older than the recent list is looked up directly.
@@ -46,13 +49,14 @@ export default async function CategoriesPage({ searchParams }: { searchParams: S
       period = lookup.ok ? lookup.value : null;
     }
   }
-  const [categoryRowsResult, monthlyTotalsResult] = period === null
-    ? [null, null]
+  const [categoryRowsResult, monthlyTotalsResult, monthlyBudgetResult] = period === null
+    ? [null, null, null]
     : await Promise.all([
       listMonthlyCategorySpending(owner.id, period.periodKey),
       listMonthlyDashboardTotals(owner.id, period.periodKey, 1),
+      getMonthlyBudget(owner.id, period.periodKey),
     ]);
-  if (selectedId && setupResult.ok && !setupResult.value.categories.some((category) => category.id === selectedId)) notFound();
+  if (selectedId && !monthlySelected && setupResult.ok && !setupResult.value.categories.some((category) => category.id === selectedId)) notFound();
 
   return <CategoriesWorkspace
     categories={setupResult.ok ? setupResult.value.categories : null}
@@ -60,6 +64,8 @@ export default async function CategoriesPage({ searchParams }: { searchParams: S
     creating={creating}
     currentPeriodKey={currentPeriod?.periodKey ?? null}
     email={owner.email}
+    monthlyBudget={monthlyBudgetResult !== null && monthlyBudgetResult.ok ? monthlyBudgetResult.value : null}
+    monthlyBudgetUnavailable={monthlyBudgetResult !== null && !monthlyBudgetResult.ok}
     monthlyTotals={monthlyTotalsResult !== null && monthlyTotalsResult.ok ? monthlyTotalsResult.value : null}
     notice={categoryNotice(query)}
     period={period}
