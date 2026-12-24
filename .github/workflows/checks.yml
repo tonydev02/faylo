@@ -54,11 +54,16 @@ jobs:
           key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
-      - name: Repeat the test 20 times
+      - name: Repeat the test 20 times, one fresh owner and dev server per run
+        env:
+          REPRO_FILE: ${{ matrix.file }}
+          REPRO_GREP: ${{ matrix.grep }}
         run: |
-          set -o pipefail
           mkdir -p repro-logs
-          node tests/browser/run.mjs "${{ matrix.file }}" -g "${{ matrix.grep }}" --repeat-each=20 2>&1 | tee repro-logs/repeat.log
+          for i in $(seq 1 20); do
+            echo "=== run $i ==="
+            node tests/browser/run.mjs "$REPRO_FILE" -g "$REPRO_GREP" 2>&1 | tee -a repro-logs/repeat.log || true
+          done
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4

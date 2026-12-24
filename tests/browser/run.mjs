@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
+import { cpSync, existsSync } from "node:fs";
 import { requireDisposableTarget, resolveWorkdir } from "../target-guard.mjs";
 import { APP_ORIGIN } from "./constants.mjs";
 import { checkShardCoverage, filesForShard, listSpecNames } from "./shards.mjs";
@@ -58,5 +59,7 @@ for (const testArguments of testRuns) {
     delete env.FAYLO_BROWSER_MISSING_FILTER_ERROR;
   }
   const result = run("npx", ["playwright", "test", ...testArguments], { env, stdio: "inherit" });
+  // THROWAWAY: Playwright clears test-results/ at the start of each run, so keep each run's output.
+  if (existsSync("test-results")) cpSync("test-results", `repro-logs/results-${Date.now()}-${result.status}`, { recursive: true });
   if (result.status !== 0) process.exitCode = result.status ?? 1;
 }
