@@ -1,5 +1,6 @@
 import { MONTH_START_PATTERN } from "../validation-patterns.ts";
-export type BudgetActionState = { kind?: "success" | "error"; message?: string };
+// A refusal can carry one follow-up link, for example to the monthly budget that must be raised first (#145).
+export type BudgetActionState = { kind?: "success" | "error"; message?: string; action?: { href: string; label: string } };
 
 const WHOLE_YEN_PATTERN = /^(0|[1-9][0-9]*)$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
