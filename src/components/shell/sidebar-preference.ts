@@ -4,9 +4,9 @@ export const SIDEBAR_COOKIE = "faylo-sidebar";
 
 const ONE_YEAR_SECONDS = 60 * 60 * 24 * 365;
 
-// Only an explicit "expanded" opens the rail. No cookie, or any other value, means collapsed (the default).
+// Only an explicit "collapsed" closes the rail. No cookie, or any other value, means expanded (the default).
 export function sidebarExpandedFromCookie(value: string | undefined): boolean {
-  return value === "expanded";
+  return value !== "collapsed";
 }
 
 export function sidebarCookieString(expanded: boolean): string {

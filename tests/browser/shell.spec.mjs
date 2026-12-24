@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 test.describe("desktop shell", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("icon-only sidebar, keyboard search, avatar menu, and no runtime Google font requests", async ({ page }) => {
+  test("sidebar, keyboard search, avatar menu, and no runtime Google font requests", async ({ page }) => {
     const googleRequests = [];
     page.on("request", (request) => {
       if (new URL(request.url()).hostname.includes("google")) googleRequests.push(request.url());
@@ -25,18 +25,19 @@ test.describe("desktop shell", () => {
     await expect(activeLink).toHaveAttribute("aria-current", "page");
     await expect(activeLink).toHaveCSS("background-color", "rgb(34, 43, 39)");
 
-    const toggle = sidebar.getByRole("button", { name: "Expand sidebar" });
-    await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    const collapsedLabel = await sidebar.locator(".sidebar-label", { hasText: "Transactions" }).boundingBox();
-    assert.ok(collapsedLabel && collapsedLabel.width <= 2, "labels are visually hidden while the sidebar is collapsed");
+    // A first visit starts expanded (owner decision 2026-12-24).
+    const toggle = sidebar.getByRole("button", { name: "Collapse sidebar" });
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const expandedLabel = await sidebar.locator(".sidebar-label", { hasText: "Transactions" }).boundingBox();
+    assert.ok(expandedLabel && expandedLabel.width > 40, "labels are shown while the sidebar is expanded");
     // Keyboard activation: the Next.js dev indicator sits over the bottom-left corner in development.
     await toggle.focus();
     await page.keyboard.press("Enter");
-    await expect(sidebar.getByRole("button", { name: "Collapse sidebar" })).toHaveAttribute("aria-expanded", "true");
-    const expandedLabel = await sidebar.locator(".sidebar-label", { hasText: "Transactions" }).boundingBox();
-    assert.ok(expandedLabel && expandedLabel.width > 40, "labels are shown once the sidebar is expanded");
-    await page.keyboard.press("Enter");
     await expect(sidebar.getByRole("button", { name: "Expand sidebar" })).toHaveAttribute("aria-expanded", "false");
+    const collapsedLabel = await sidebar.locator(".sidebar-label", { hasText: "Transactions" }).boundingBox();
+    assert.ok(collapsedLabel && collapsedLabel.width <= 2, "labels are visually hidden once the sidebar is collapsed");
+    await page.keyboard.press("Enter");
+    await expect(sidebar.getByRole("button", { name: "Collapse sidebar" })).toHaveAttribute("aria-expanded", "true");
 
     await page.keyboard.press("Control+k");
     await expect(page.locator("#header-search-input")).toBeFocused();

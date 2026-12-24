@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { APP_ORIGIN } from "./constants.mjs";
 
 // #162: the sidebar matches the approved mockup (artifacts/sidebar). Expanded 204px, collapsed 72px. The choice is
 // remembered in a cookie that the server renders on first paint. A custom tooltip replaces native title tooltips.
@@ -65,6 +66,11 @@ async function clearChoice(page) {
   await page.context().clearCookies({ name: COOKIE });
 }
 
+// A first visit starts expanded, so tests of the collapsed rail set the saved choice before loading the page.
+async function chooseCollapsed(page) {
+  await page.context().addCookies([{ name: COOKIE, value: "collapsed", url: APP_ORIGIN, sameSite: "Lax" }]);
+}
+
 async function savedChoice(page) {
   const cookie = (await page.context().cookies()).find((entry) => entry.name === COOKIE);
   return cookie?.value ?? null;
@@ -92,35 +98,47 @@ test.describe("desktop sidebar", () => {
     page.on("pageerror", (error) => messages.push(`pageerror: ${error.message}`));
     await clearChoice(page);
 
+    // First visit: no cookie, expanded in the server's HTML and on screen (owner decision 2026-12-24).
+    const serverRail = async (expanded, offset) => {
+      const html = await (await page.request.get("/transactions")).text();
+      expect(html).toMatch(new RegExp(`<aside[^>]*data-expanded="${expanded}"[^>]*id="app-sidebar"|<aside[^>]*id="app-sidebar"[^>]*data-expanded="${expanded}"`));
+      expect(html).toContain(offset);
+    };
+    const offset = () => page.locator("#app-sidebar + div").evaluate((node) => getComputedStyle(node).paddingLeft);
+    await serverRail(true, "lg:pl-[204px]");
     await gotoShell(page, "/transactions");
-    await expect(toggle(page)).toHaveAttribute("aria-expanded", "false");
-    await expectRailWidth(page, 72);
+    await expect(toggle(page)).toHaveAttribute("aria-expanded", "true");
+    await expectRailWidth(page, 204);
     expect(await savedChoice(page)).toBeNull();
 
     await pressToggle(page);
-    await expect(toggle(page)).toHaveAttribute("aria-expanded", "true");
-    await expectRailWidth(page, 204);
-    await expect.poll(() => savedChoice(page)).toBe("expanded");
-
-    // The first paint comes from the server: the raw HTML of a new request already carries the expanded rail and offset.
-    const html = await (await page.request.get("/transactions")).text();
-    expect(html).toMatch(/<aside[^>]*data-expanded="true"[^>]*>/);
-    expect(html).toContain("lg:pl-[204px]");
-
-    await page.reload();
-    await shellSettled(page);
-    await expect(toggle(page)).toHaveAttribute("aria-expanded", "true");
-    await expectRailWidth(page, 204);
-    expect(await page.locator("#app-sidebar + div").evaluate((node) => getComputedStyle(node).paddingLeft)).toBe("204px");
-
-    await pressToggle(page);
+    await expect(toggle(page)).toHaveAttribute("aria-expanded", "false");
     await expectRailWidth(page, 72);
     await expect.poll(() => savedChoice(page)).toBe("collapsed");
+
+    // The first paint of the next visit comes from the server too.
+    await serverRail(false, "lg:pl-[72px]");
     await page.reload();
     await shellSettled(page);
     await expect(toggle(page)).toHaveAttribute("aria-expanded", "false");
     await expectRailWidth(page, 72);
-    expect(await page.locator("#app-sidebar + div").evaluate((node) => getComputedStyle(node).paddingLeft)).toBe("72px");
+    expect(await offset()).toBe("72px");
+
+    await pressToggle(page);
+    await expectRailWidth(page, 204);
+    await expect.poll(() => savedChoice(page)).toBe("expanded");
+    await page.reload();
+    await shellSettled(page);
+    await expect(toggle(page)).toHaveAttribute("aria-expanded", "true");
+    await expectRailWidth(page, 204);
+    expect(await offset()).toBe("204px");
+
+    // A value that is not a choice counts as no choice.
+    await page.context().addCookies([{ name: COOKIE, value: "nonsense", url: APP_ORIGIN, sameSite: "Lax" }]);
+    await serverRail(true, "lg:pl-[204px]");
+    await page.reload();
+    await shellSettled(page);
+    await expect(toggle(page)).toHaveAttribute("aria-expanded", "true");
 
     expect(messages).toEqual([]);
   });
@@ -142,12 +160,12 @@ test.describe("desktop sidebar", () => {
       await expect(sidebar(page).locator('[aria-current="page"]')).toHaveCount(1);
     }
 
-    await expect(toggle(page)).toHaveAttribute("aria-expanded", "false");
-    await expect(toggle(page)).toHaveAccessibleName("Expand sidebar");
-    await expect(toggle(page)).toHaveAttribute("aria-controls", "app-sidebar");
-    await pressToggle(page);
     await expect(toggle(page)).toHaveAttribute("aria-expanded", "true");
     await expect(toggle(page)).toHaveAccessibleName("Collapse sidebar");
+    await expect(toggle(page)).toHaveAttribute("aria-controls", "app-sidebar");
+    await pressToggle(page);
+    await expect(toggle(page)).toHaveAttribute("aria-expanded", "false");
+    await expect(toggle(page)).toHaveAccessibleName("Expand sidebar");
   });
 
   test("native title tooltips are gone; links keep their accessible names", async ({ page }) => {
@@ -161,7 +179,6 @@ test.describe("desktop sidebar", () => {
   test("the active row, row size, hover and focus follow the mockup", async ({ page }) => {
     await clearChoice(page);
     await gotoShell(page, "/transactions");
-    await pressToggle(page);
     await expectRailWidth(page, 204);
 
     const active = item(page, "Transactions");
@@ -191,7 +208,7 @@ test.describe("desktop sidebar", () => {
   });
 
   test("keyboard order is brand, the four items, then Collapse", async ({ page }) => {
-    await clearChoice(page);
+    await chooseCollapsed(page);
     await gotoShell(page, "/transactions");
     await page.keyboard.press("Tab");
     await expect(page.getByRole("link", { name: "Skip to main content" })).toBeFocused();
@@ -209,7 +226,6 @@ test.describe("desktop sidebar", () => {
   test("the lockup follows the logo: 24px mark, 7px gap, mark centred on the cap height", async ({ page }) => {
     await clearChoice(page);
     await gotoShell(page, "/transactions");
-    await pressToggle(page);
     await expectRailWidth(page, 204);
     const lockup = await sidebar(page).getByRole("link", { name: "Faylo dashboard" }).evaluate(async (link) => {
       await document.fonts.ready;
@@ -238,7 +254,6 @@ test.describe("desktop sidebar", () => {
   test("the collapsed icons keep their vertical position", async ({ page }) => {
     await clearChoice(page);
     await gotoShell(page, "/transactions");
-    await pressToggle(page);
     await expectRailWidth(page, 204);
     const expandedY = {};
     for (const label of ITEMS) {
@@ -254,7 +269,7 @@ test.describe("desktop sidebar", () => {
   });
 
   test("collapsed tooltips: hover and keyboard focus show them, Escape dismisses them, and the tooltip is topmost", async ({ page }) => {
-    await clearChoice(page);
+    await chooseCollapsed(page);
     await gotoShell(page, "/transactions");
     await expectRailWidth(page, 72);
 
@@ -286,7 +301,7 @@ test.describe("desktop sidebar", () => {
   });
 
   test("the collapsed toggle shows an Expand tooltip on focus", async ({ page }) => {
-    await clearChoice(page);
+    await chooseCollapsed(page);
     await gotoShell(page, "/transactions");
     await page.getByRole("link", { name: "Categories", exact: true }).focus();
     await page.keyboard.press("Tab");
@@ -299,11 +314,11 @@ test.describe("desktop sidebar", () => {
     await page.setViewportSize(WIDE);
     await clearChoice(page);
     await gotoShell(page, "/transactions");
-    await expectRailWidth(page, 72);
-    expect(await page.locator("#app-sidebar + div").evaluate((node) => getComputedStyle(node).paddingLeft)).toBe("72px");
-    await pressToggle(page);
     await expectRailWidth(page, 204);
     expect(await page.locator("#app-sidebar + div").evaluate((node) => getComputedStyle(node).paddingLeft)).toBe("204px");
+    await pressToggle(page);
+    await expectRailWidth(page, 72);
+    expect(await page.locator("#app-sidebar + div").evaluate((node) => getComputedStyle(node).paddingLeft)).toBe("72px");
   });
 
   test("reduced motion removes the width transition; otherwise it runs", async ({ page }) => {

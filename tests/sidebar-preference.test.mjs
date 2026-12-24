@@ -2,15 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { SIDEBAR_COOKIE, sidebarCookieString, sidebarExpandedFromCookie } from "../src/components/shell/sidebar-preference.ts";
 
-// #162: the sidebar choice is one cookie. Only an explicit "expanded" opens the rail; anything else (no cookie, a
-// stale or forged value) renders the collapsed rail, which is the default.
-test("only the expanded value opens the sidebar", () => {
+// #162: the sidebar choice is one cookie. Only an explicit "collapsed" closes the rail; anything else (no cookie, a
+// stale or forged value) renders the expanded rail, which is the default (owner decision 2026-12-24).
+test("only the collapsed value closes the sidebar", () => {
   assert.equal(SIDEBAR_COOKIE, "faylo-sidebar");
   assert.equal(sidebarExpandedFromCookie("expanded"), true);
   assert.equal(sidebarExpandedFromCookie("collapsed"), false);
-  assert.equal(sidebarExpandedFromCookie(undefined), false);
-  assert.equal(sidebarExpandedFromCookie(""), false);
-  assert.equal(sidebarExpandedFromCookie("EXPANDED"), false);
+  assert.equal(sidebarExpandedFromCookie(undefined), true);
+  assert.equal(sidebarExpandedFromCookie(""), true);
+  assert.equal(sidebarExpandedFromCookie("COLLAPSED"), true);
 });
 
 test("the cookie written on toggle is readable, long-lived and site-wide", () => {
