@@ -7,6 +7,8 @@ import { AUTH_STATE_PATH } from "./constants.mjs";
 
 // #131: the count line reads "N transactions", or "Showing N of M transactions" while a filter or search narrows the list.
 const transactionCount = (count) => new RegExp(`^(Showing ${count} of \\d+|${count}) transactions?$`);
+// A paged list (#161, 10 rows per page): "Showing 41–50 of 50 transactions".
+const pagedCount = (first, last, count) => new RegExp(`^Showing ${first}–${last} of ${count} transactions$`);
 
 
 const SUPABASE_URL = process.env.LOCAL_SUPABASE_URL ?? "";
@@ -404,8 +406,8 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
     });
     await addSnapshot(request, token, transactionId, "unavailable");
   }
-  await page.goto(`/transactions?missingJpy=1&from=${reportMonth}&to=${reportEnd}&page=2`);
-  await expect(page.locator(".tx-count")).toHaveText(transactionCount(51));
+  await page.goto(`/transactions?missingJpy=1&from=${reportMonth}&to=${reportEnd}&page=6`);
+  await expect(page.locator(".tx-count")).toHaveText(pagedCount(51, 51, 51));
   await expect(page.getByRole("navigation", { name: "Transaction history pages" }).getByRole("link", { name: "Previous" })).toBeVisible();
   const pageTwoRows = page.locator(".tx-row").filter({ hasText: "Issue 88 pagination fixture" });
   await expect(pageTwoRows).toHaveCount(1);
@@ -421,19 +423,41 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
   await pageTwoPanel.getByLabel("Rate effective date").fill(pageTwoDate);
   await pageTwoPanel.getByLabel("Explanation · required").fill("Synthetic Issue 88 page-two override; not an executed rate.");
   await pageTwoPanel.getByRole("button", { name: "Save rate" }).click();
-  await expect(page).toHaveURL((url) => url.pathname === "/transactions" && url.searchParams.get("missingJpy") === "1" && url.searchParams.get("selected") === pageTwoSelectedId && url.searchParams.get("fx") === "updated" && url.searchParams.get("page") === "2");
+  await expect(page).toHaveURL((url) => url.pathname === "/transactions" && url.searchParams.get("missingJpy") === "1" && url.searchParams.get("selected") === pageTwoSelectedId && url.searchParams.get("fx") === "updated" && url.searchParams.get("page") === "6");
   await expect(pageTwoPanel.getByText("Manual override", { exact: true }).filter({ visible: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: pageTwoMerchant })).toBeVisible();
-  await expect(page.locator(".tx-count")).toHaveText(transactionCount(50));
-  await expect(page.locator(".tx-row")).toHaveCount(50);
+  await expect(page.locator(".tx-count")).toHaveText(pagedCount(41, 50, 50));
+  await expect(page.locator(".tx-row")).toHaveCount(10);
   await expect(page.getByRole("heading", { name: "No matching transactions" })).toHaveCount(0);
   await capture(page, "transactions-page-two-resolution-fallback-desktop.png");
   await page.getByRole("link", { name: "Close transaction inspector" }).click();
-  await expect(page).toHaveURL((url) => url.pathname === "/transactions" && url.searchParams.get("missingJpy") === "1" && !url.searchParams.has("page") && !url.searchParams.has("selected"));
-  await expect(page.locator(".tx-count")).toHaveText(transactionCount(50));
-  await expect(page.locator(".tx-row")).toHaveCount(50);
+  // Closing returns to the same page: the last page the resolved row left (#161), not page one.
+  await expect(page).toHaveURL((url) => url.pathname === "/transactions" && url.searchParams.get("missingJpy") === "1" && url.searchParams.get("page") === "5" && !url.searchParams.has("selected"));
+  await expect(page.locator(".tx-count")).toHaveText(pagedCount(41, 50, 50));
+  await expect(page.locator(".tx-row")).toHaveCount(10);
   await expect(page.getByRole("heading", { name: "No matching transactions" })).toHaveCount(0);
   await capture(page, "transactions-page-two-resolution-list-desktop.png");
+
+  // #161: a resolved row stays in its place on the page it was on. The range and the total come from the server's rows
+  // only, so a page that shows the kept row still reads "Showing 11–20 of 49" and the pager counts the same total.
+  await page.goto(`/transactions?missingJpy=1&from=${reportMonth}&to=${reportEnd}&page=2`);
+  await expect(page.locator(".tx-count")).toHaveText(pagedCount(11, 20, 50));
+  await expect(page.locator(".tx-row")).toHaveCount(10);
+  const keptRowTarget = page.locator(".tx-row").filter({ hasText: "Issue 88 pagination fixture" }).first();
+  const keptRowMerchant = (await keptRowTarget.locator(".transaction-row-title").innerText()).trim();
+  await keptRowTarget.click();
+  await expect(page).toHaveURL((url) => url.pathname === "/transactions" && url.searchParams.has("selected"));
+  const keptRowPanel = page.getByRole("region", { name: "Reporting conversion" });
+  await keptRowPanel.getByRole("button", { name: "Enter rate", exact: true }).click();
+  await keptRowPanel.getByLabel("Rate · JPY per $1").fill("150.00");
+  await keptRowPanel.getByLabel("Rate effective date").fill(pageTwoDate);
+  await keptRowPanel.getByLabel("Explanation · required").fill("Synthetic Issue 88 page-two kept-row override; not an executed rate.");
+  await keptRowPanel.getByRole("button", { name: "Save rate" }).click();
+  await expect(page).toHaveURL((url) => url.pathname === "/transactions" && url.searchParams.get("fx") === "updated" && url.searchParams.get("page") === "2");
+  await expect(page.getByRole("heading", { name: keptRowMerchant })).toBeVisible();
+  await expect(page.locator(".tx-count")).toHaveText(pagedCount(11, 20, 49));
+  await expect(page.locator(".tx-row")).toHaveCount(11);
+  await expect(page.locator(".tx-row").filter({ has: page.locator(".transaction-row-resolved") })).toHaveCount(1);
 
   await page.goto(`/transactions?missingJpy=1&q=${encodeURIComponent("Issue 88 synthetic failure query")}&from=${reportMonth}&to=${reportEnd}`);
   await expect(page.locator(".tx-page").getByRole("alert")).toContainText("Transaction history is unavailable.", { timeout: 15_000 });
@@ -543,7 +567,7 @@ test("Issue 88 removing the Missing JPY chip applies only that removal and ignor
 
   // Applied filters: Type expense, Status posted, the chip month, Missing JPY, and page two.
   await page.goto(`/transactions?kind=expense&status=posted&from=${chipMonth}&to=${chipEnd}&missingJpy=1&page=2`);
-  await expect(page.locator(".tx-count")).toHaveText(transactionCount(51));
+  await expect(page.locator(".tx-count")).toHaveText(pagedCount(11, 20, 51));
   await expect(page.getByRole("navigation", { name: "Transaction history pages" }).getByRole("link", { name: "Previous" })).toBeVisible();
 
   // Unapplied edits in the popover (From, Type, Status) and the search field, closed without Apply.
@@ -569,9 +593,9 @@ test("Issue 88 removing the Missing JPY chip applies only that removal and ignor
   });
 
   // The list reflects the applied filters on page one.
-  await expect(page.locator(".tx-count")).toHaveText(transactionCount(51));
+  await expect(page.locator(".tx-count")).toHaveText(pagedCount(1, 10, 51));
   await expect(page.getByRole("navigation", { name: "Transaction history pages" }).getByRole("link", { name: "Previous" })).toHaveCount(0);
-  await expect(page.locator(".tx-row")).toHaveCount(50);
+  await expect(page.locator(".tx-row")).toHaveCount(10);
   await expect(page.locator(".tx-row").filter({ hasText: "Issue 88 chip filter unrelated income" })).toHaveCount(0);
   await expect(page.locator("#header-search-input")).toHaveValue("");
 

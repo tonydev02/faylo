@@ -2586,30 +2586,158 @@ button:disabled {
   color: var(--color-muted);
 }
 
+/* The pager (#161): Previous, page numbers and Next, centred under the list card. Every control is at least 44px. The
+   current page is raised with ink text and is not a link. Below lg (1023px) the numbers give way to "Page N of M"; the
+   Previous and Next labels stay for screen readers. */
 .tx-pager {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 4px 24px 0;
+  justify-content: center;
+  gap: 12px;
+  padding: 16px 24px 0;
+  font-size: 14px;
 }
 
-.tx-pager span {
-  display: block;
-}
-
-.tx-pager a {
+/* Hierarchy (#161): the current page is the only filled chip. Previous and Next are mint with no underline at rest. */
+.tx-pager-step {
+  position: relative;
   display: inline-flex;
+  min-width: 44px;
   min-height: 44px;
   align-items: center;
-  font-size: 14px;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 8px;
+  border-radius: 10px;
   font-weight: 500;
-  text-decoration: underline;
+  text-decoration: none;
   text-underline-offset: 4px;
   color: var(--color-mint);
 }
 
-.tx-pager a:hover {
+.tx-pager-step:hover,
+.tx-pager-step:focus-visible {
   color: var(--color-mint-hover);
+  text-decoration: underline;
+}
+
+.tx-pager-step.is-disabled {
+  color: var(--color-muted);
+}
+
+.tx-pager-chevron {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+}
+
+.tx-pager-pages {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tx-pager-number {
+  position: relative;
+  display: inline-flex;
+  min-width: 44px;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  border-radius: 10px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  text-decoration: none;
+  color: var(--color-muted);
+}
+
+/* A hover on a number changes its text colour only; it must not look like the current page's chip. */
+.tx-pager-number:hover {
+  color: var(--color-ink);
+}
+
+/* The current page: ink text, a mint-tinted fill and a moss edge that shows against the canvas. */
+.tx-pager-number.is-current {
+  background: var(--color-chip-mint);
+  box-shadow: inset 0 0 0 1px var(--color-moss);
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+/* The gap mark is centred on the numerals' midline (U+22EF). Screen readers hear "pages skipped" from the item. */
+.tx-pager-gap {
+  display: inline-flex;
+  min-width: 28px;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--color-muted);
+}
+
+/* A pending page change: a fixed-size bar that only changes opacity, so nothing moves. */
+.tx-pager-busy {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  width: 16px;
+  height: 2px;
+  margin-left: -8px;
+  border-radius: 2px;
+  background: var(--color-mint);
+  opacity: 0;
+  transition: opacity 150ms ease-out;
+}
+
+.tx-pager-busy.is-pending {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tx-pager-busy {
+    transition: none;
+  }
+}
+
+.tx-pager-status {
+  display: none;
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (max-width: 1023px) {
+  .tx-pager {
+    padding: 16px 16px 0;
+  }
+
+  .tx-pager-pages {
+    display: none;
+  }
+
+  .tx-pager-status {
+    display: inline;
+  }
+
+  .tx-pager-step {
+    padding: 0;
+  }
+
+  .tx-pager-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
 }
 
 /* The page scrolls as in the mockup: the frame grows with its rows, so the list card is at its natural height and the
@@ -2833,10 +2961,6 @@ button:disabled {
 
   .tx-row .tx-row-sub {
     overflow-wrap: anywhere;
-  }
-
-  .tx-pager {
-    padding: 4px 16px 0;
   }
 
   .tx-empty {
