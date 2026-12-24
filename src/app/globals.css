@@ -163,7 +163,6 @@ button:disabled {
   background: #80c7a2;
 }
 
-
 .skip-link {
   position: fixed;
   top: 8px;
@@ -377,6 +376,13 @@ button:disabled {
   transform: rotate(180deg);
 }
 
+/* The mockup draws the navigation's focus rings inside the row, not 3px outside it like the global rule. */
+.app-sidebar a:focus-visible,
+.app-sidebar button:focus-visible,
+.mobile-nav-shell a:focus-visible {
+  outline-offset: -2px;
+}
+
 /* Collapsed tooltips: shown on hover or keyboard focus of an item or of the toggle, never with native title (#162). */
 .sidebar-tip {
   position: absolute;
@@ -413,9 +419,8 @@ button:disabled {
   white-space: nowrap;
 }
 
-
 .mobile-nav-shell {
-  padding-bottom: max(8px, env(safe-area-inset-bottom));
+  padding-bottom: calc(6px + env(safe-area-inset-bottom));
 }
 
 

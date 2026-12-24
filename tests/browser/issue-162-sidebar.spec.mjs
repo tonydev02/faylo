@@ -50,6 +50,17 @@ async function pressToggle(page) {
   await page.keyboard.press("Enter");
 }
 
+// Each view renders its own shell and the loading fallback renders one too, so while React streams a route there can
+// be a second, hidden copy. Wait until one is left before reading it.
+async function shellSettled(page) {
+  await expect(sidebar(page)).toHaveCount(1);
+}
+
+async function gotoShell(page, path) {
+  await page.goto(path);
+  await shellSettled(page);
+}
+
 async function clearChoice(page) {
   await page.context().clearCookies({ name: COOKIE });
 }
@@ -81,7 +92,7 @@ test.describe("desktop sidebar", () => {
     page.on("pageerror", (error) => messages.push(`pageerror: ${error.message}`));
     await clearChoice(page);
 
-    await page.goto("/transactions");
+    await gotoShell(page, "/transactions");
     await expect(toggle(page)).toHaveAttribute("aria-expanded", "false");
     await expectRailWidth(page, 72);
     expect(await savedChoice(page)).toBeNull();
@@ -97,14 +108,16 @@ test.describe("desktop sidebar", () => {
     expect(html).toContain("lg:pl-[204px]");
 
     await page.reload();
+    await shellSettled(page);
     await expect(toggle(page)).toHaveAttribute("aria-expanded", "true");
-    expect(await widthOf(sidebar(page))).toBe(204);
+    await expectRailWidth(page, 204);
     expect(await page.locator("#app-sidebar + div").evaluate((node) => getComputedStyle(node).paddingLeft)).toBe("204px");
 
     await pressToggle(page);
     await expectRailWidth(page, 72);
     await expect.poll(() => savedChoice(page)).toBe("collapsed");
     await page.reload();
+    await shellSettled(page);
     await expect(toggle(page)).toHaveAttribute("aria-expanded", "false");
     await expectRailWidth(page, 72);
     expect(await page.locator("#app-sidebar + div").evaluate((node) => getComputedStyle(node).paddingLeft)).toBe("72px");
@@ -121,7 +134,7 @@ test.describe("desktop sidebar", () => {
       ["/categories", "Categories"],
     ];
     for (const [path, active] of pages) {
-      await page.goto(path);
+      await gotoShell(page, path);
       for (const label of ITEMS) {
         if (label === active) await expect(item(page, label)).toHaveAttribute("aria-current", "page");
         else await expect(item(page, label)).not.toHaveAttribute("aria-current");
@@ -139,7 +152,7 @@ test.describe("desktop sidebar", () => {
 
   test("native title tooltips are gone; links keep their accessible names", async ({ page }) => {
     await clearChoice(page);
-    await page.goto("/transactions");
+    await gotoShell(page, "/transactions");
     await expect(sidebar(page).locator("[title]")).toHaveCount(0);
     for (const label of ITEMS) await expect(item(page, label)).toHaveAccessibleName(label);
     await expect(sidebar(page).getByRole("link", { name: "Faylo dashboard" })).toBeVisible();
@@ -147,7 +160,7 @@ test.describe("desktop sidebar", () => {
 
   test("the active row, row size, hover and focus follow the mockup", async ({ page }) => {
     await clearChoice(page);
-    await page.goto("/transactions");
+    await gotoShell(page, "/transactions");
     await pressToggle(page);
     await expectRailWidth(page, 204);
 
@@ -174,11 +187,12 @@ test.describe("desktop sidebar", () => {
     await expect(item(page, "Dashboard")).toHaveCSS("outline-style", "solid");
     await expect(item(page, "Dashboard")).toHaveCSS("outline-color", MINT);
     await expect(item(page, "Dashboard")).toHaveCSS("outline-width", "2px");
+    await expect(item(page, "Dashboard")).toHaveCSS("outline-offset", "-2px");
   });
 
   test("keyboard order is brand, the four items, then Collapse", async ({ page }) => {
     await clearChoice(page);
-    await page.goto("/transactions");
+    await gotoShell(page, "/transactions");
     await page.keyboard.press("Tab");
     await expect(page.getByRole("link", { name: "Skip to main content" })).toBeFocused();
     await page.keyboard.press("Tab");
@@ -192,9 +206,38 @@ test.describe("desktop sidebar", () => {
     await expect(toggle(page)).toHaveAccessibleName("Expand sidebar");
   });
 
+  test("the lockup follows the logo: 24px mark, 7px gap, mark centred on the cap height", async ({ page }) => {
+    await clearChoice(page);
+    await gotoShell(page, "/transactions");
+    await pressToggle(page);
+    await expectRailWidth(page, 204);
+    const lockup = await sidebar(page).getByRole("link", { name: "Faylo dashboard" }).evaluate(async (link) => {
+      await document.fonts.ready;
+      const mark = link.querySelector("svg").getBoundingClientRect();
+      const word = link.querySelector("span");
+      const style = getComputedStyle(word);
+      const context = document.createElement("canvas").getContext("2d");
+      context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const capHeight = context.measureText("H").actualBoundingBoxAscent;
+      // A zero-size inline block sits on the text baseline.
+      const probe = word.appendChild(document.createElement("i"));
+      probe.style.display = "inline-block";
+      const baseline = probe.getBoundingClientRect().bottom;
+      probe.remove();
+      return {
+        box: [mark.width, mark.height],
+        gap: word.getBoundingClientRect().left - mark.right,
+        offset: mark.top + mark.height / 2 - (baseline - capHeight / 2),
+      };
+    });
+    expect(lockup.box).toEqual([24, 24]);
+    expect(lockup.gap).toBeCloseTo(7, 1);
+    expect(Math.abs(lockup.offset), `mark centre is ${lockup.offset}px from the cap-height middle`).toBeLessThanOrEqual(0.75);
+  });
+
   test("the collapsed icons keep their vertical position", async ({ page }) => {
     await clearChoice(page);
-    await page.goto("/transactions");
+    await gotoShell(page, "/transactions");
     await pressToggle(page);
     await expectRailWidth(page, 204);
     const expandedY = {};
@@ -212,7 +255,7 @@ test.describe("desktop sidebar", () => {
 
   test("collapsed tooltips: hover and keyboard focus show them, Escape dismisses them, and the tooltip is topmost", async ({ page }) => {
     await clearChoice(page);
-    await page.goto("/transactions");
+    await gotoShell(page, "/transactions");
     await expectRailWidth(page, 72);
 
     await item(page, "Transactions").hover();
@@ -244,7 +287,7 @@ test.describe("desktop sidebar", () => {
 
   test("the collapsed toggle shows an Expand tooltip on focus", async ({ page }) => {
     await clearChoice(page);
-    await page.goto("/transactions");
+    await gotoShell(page, "/transactions");
     await page.getByRole("link", { name: "Categories", exact: true }).focus();
     await page.keyboard.press("Tab");
     await expect(toggle(page)).toBeFocused();
@@ -255,7 +298,7 @@ test.describe("desktop sidebar", () => {
   test("the rail and offset widths hold at 1920 wide", async ({ page }) => {
     await page.setViewportSize(WIDE);
     await clearChoice(page);
-    await page.goto("/transactions");
+    await gotoShell(page, "/transactions");
     await expectRailWidth(page, 72);
     expect(await page.locator("#app-sidebar + div").evaluate((node) => getComputedStyle(node).paddingLeft)).toBe("72px");
     await pressToggle(page);
@@ -266,12 +309,13 @@ test.describe("desktop sidebar", () => {
   test("reduced motion removes the width transition; otherwise it runs", async ({ page }) => {
     await clearChoice(page);
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    await page.goto("/transactions");
+    await gotoShell(page, "/transactions");
     const normal = await sidebar(page).evaluate((node) => parseFloat(getComputedStyle(node).transitionDuration));
     expect(normal).toBeGreaterThan(0.1);
 
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.reload();
+    await shellSettled(page);
     const reduced = await sidebar(page).evaluate((node) => parseFloat(getComputedStyle(node).transitionDuration));
     expect(reduced).toBeLessThanOrEqual(0.001);
   });
@@ -281,7 +325,7 @@ test.describe("breakpoint", () => {
   test("the sidebar starts at 1024px; the phone bottom navigation shows below it", async ({ page }) => {
     await clearChoice(page);
     await page.setViewportSize({ width: 1023, height: 900 });
-    await page.goto("/transactions");
+    await gotoShell(page, "/transactions");
     await expect(sidebar(page)).toBeHidden();
     await expect(mobileNav(page)).toBeVisible();
 
@@ -296,7 +340,7 @@ test.describe("phone bottom navigation", () => {
 
   test("the active item takes the tinted tile with a mint top bar, and items are at least 44px", async ({ page }) => {
     await clearChoice(page);
-    await page.goto("/transactions");
+    await gotoShell(page, "/transactions");
     const nav = mobileNav(page);
     await expect(nav).toBeVisible();
     await expect(sidebar(page)).toBeHidden();
