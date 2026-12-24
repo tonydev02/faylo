@@ -4753,6 +4753,280 @@ button:disabled {
   color: #f2c5c5;
 }
 
+/* Payment methods (#165): list rows, the shared drawer's forms and footers, and the archive disclosure. Tokens only. */
+.settings-methods {
+  display: grid;
+  gap: 16px;
+}
+
+.settings-method-toolbar {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.settings-card {
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-surface);
+  overflow: hidden;
+}
+
+.settings-method-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-method-list > li + li {
+  border-top: 1px solid var(--color-border);
+}
+
+.settings-method-row {
+  display: flex;
+  width: 100%;
+  min-height: 64px;
+  align-items: center;
+  gap: 12px;
+  border: 0;
+  background: transparent;
+  padding: 12px 20px;
+  color: var(--color-ink);
+  font: inherit;
+  text-align: left;
+}
+
+.settings-method-row:hover {
+  background: var(--color-raised);
+}
+
+.settings-method-row:focus-visible {
+  outline: 2px solid var(--color-mint);
+  outline-offset: -2px;
+}
+
+.settings-method-text {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 auto;
+  gap: 2px;
+}
+
+.settings-method-name {
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.settings-method-meta {
+  overflow-wrap: anywhere;
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.settings-method-row.is-archived .settings-method-name {
+  color: var(--color-muted);
+}
+
+.settings-method-chevron {
+  flex: none;
+  color: var(--color-muted);
+}
+
+.settings-chip {
+  display: inline-flex;
+  min-height: 24px;
+  flex: none;
+  align-items: center;
+  border-radius: 999px;
+  background: var(--color-chip-neutral);
+  padding: 0 10px;
+  color: var(--color-chip-neutral-ink);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.settings-empty {
+  border-style: dashed;
+  background: transparent;
+  padding: 32px 20px;
+  text-align: center;
+}
+
+.settings-empty h3 {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.settings-empty p {
+  max-width: 420px;
+  margin: 6px auto 0;
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.settings-empty .page-add-button {
+  margin-top: 16px;
+}
+
+/* Drawer forms: one column, the field spacing of the mockup. The fields keep the shared account field styling but take
+   the mockup's 44px height, 10px radius and stone border, which reaches the 3:1 contrast of a control edge. */
+.settings-drawer-form,
+.settings-archive-form,
+.settings-drawer-readonly {
+  display: grid;
+  gap: 20px;
+  padding-top: 4px;
+}
+
+.settings-field {
+  display: grid;
+  min-width: 0;
+}
+
+.settings-drawer-form .account-field-control {
+  min-height: 44px;
+  border-color: var(--color-stone);
+  border-radius: 10px;
+  background: var(--color-canvas);
+}
+
+.settings-field-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.settings-required {
+  color: var(--color-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.settings-hints {
+  display: grid;
+  gap: 6px;
+}
+
+.settings-hint {
+  color: var(--color-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* A 44px touch target that does not add line height: the negative vertical margin cancels the extra box. */
+.settings-inline-link {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  margin: -12px 0;
+  color: var(--color-mint);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.settings-drawer-note {
+  color: var(--color-ink);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.settings-drawer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.settings-drawer-actions .settings-primary {
+  min-width: 128px;
+}
+
+/* Pending labels: both texts in one grid cell, so the button keeps its width. */
+.settings-swap {
+  display: inline-grid;
+  justify-items: center;
+  align-items: center;
+}
+
+.settings-swap > span {
+  grid-area: 1 / 1;
+  white-space: nowrap;
+}
+
+.settings-swap > .is-off {
+  visibility: hidden;
+}
+
+.settings-danger-button {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--color-danger-line);
+  border-radius: 10px;
+  background: var(--color-danger-surface);
+  padding: 0 16px;
+  color: var(--color-danger-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.settings-danger-button:hover {
+  background: var(--color-danger-hover);
+}
+
+.settings-danger-button:disabled,
+.settings-danger-button:disabled:hover,
+.settings-primary:disabled {
+  opacity: 0.6;
+}
+
+.settings-check {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 10px;
+  color: var(--color-ink);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* The archive disclosure inside the drawer (the mockup's d-link). */
+.settings-archive {
+  border-top: 1px solid var(--color-border);
+  padding-top: 12px;
+}
+
+.settings-archive .app-disclosure-heading {
+  font-size: inherit;
+}
+
+.settings-archive .app-disclosure-toggle {
+  min-height: 44px;
+  color: var(--color-ink);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.settings-archive .app-disclosure-panel {
+  padding-top: 8px;
+}
+
+@media (max-width: 700px) {
+  .settings-drawer-actions .cat-secondary-button,
+  .settings-drawer-actions .cat-primary-button,
+  .settings-drawer-actions .settings-danger-button {
+    flex: 1 1 auto;
+  }
+
+  .settings-method-row {
+    padding: 12px 16px;
+  }
+}
+
 .settings-dialog {
   width: min(880px, calc(100vw - 48px));
   max-width: none;
