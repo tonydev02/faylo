@@ -9,12 +9,15 @@ export function MasterDetailFrame({
   inspectorOpen,
   listLabel,
   inspectorLabel,
+  className,
 }: {
   list: ReactNode;
   inspector: ReactNode;
   inspectorOpen: boolean;
   listLabel: string;
   inspectorLabel: string;
+  // Page-specific layout hook. The Transactions page (#131) lays the list out at full width while no row is open.
+  className?: string;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -224,7 +227,7 @@ export function MasterDetailFrame({
   return (
     <div
       ref={frameRef}
-      className={`master-detail-frame${inspectorOpen ? " is-inspector-open" : ""}`}
+      className={`master-detail-frame${className ? ` ${className}` : ""}${inspectorOpen ? " is-inspector-open" : ""}`}
       data-inspector-open={inspectorOpen ? "true" : "false"}
       onChangeCapture={handleChangeCapture}
       onInputCapture={handleChangeCapture}

@@ -85,12 +85,15 @@ export function AppShell({
   activeSection = "overview",
   addTransactionHref = "/transactions/new",
   wide = false,
+  search,
 }: {
   children: React.ReactNode;
   activeSection?: AppSection;
   addTransactionHref?: string;
-  // Fills the width beside the sidebar rather than the 1440px column (Categories, #144).
+  // Fills the width beside the sidebar rather than the 1440px column (Categories, #144; Transactions, #131).
   wide?: boolean;
+  // The applied search text and the filters a search keeps. Only the Transactions page passes it (#131).
+  search?: { query: string; hiddenFields: Record<string, string> };
 }) {
   return (
     <>
@@ -103,7 +106,7 @@ export function AppShell({
               <div className="mr-auto lg:hidden">
                 <Brand />
               </div>
-              <SearchForm />
+              <SearchForm applied={search?.query} hiddenFields={search?.hiddenFields} key={JSON.stringify([search?.query ?? "", search?.hiddenFields ?? {}])} />
               <div className="flex shrink-0 items-center gap-2 lg:gap-[18px]">
                 <Link
                   aria-label="Add transaction"
