@@ -10,6 +10,8 @@ import {
 } from "@/lib/transactions/filter-chips";
 import { transactionFilterHref } from "@/lib/transactions/workspace-url";
 
+// The Filters button, its popover (a bottom sheet on phone) and the chips of applied filters (#131). The search text is
+// not here: it is the shell's top-bar search, and chips, Apply and Clear keep the applied search.
 export type TransactionToolbarFilters = {
   search: string;
   kind: string;
@@ -34,7 +36,6 @@ export function TransactionFilterToolbar({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const popoverRef = useRef<HTMLDivElement>(null);
   const filtersButtonRef = useRef<HTMLButtonElement>(null);
   const restoreFiltersFocusRef = useRef(false);
   const chips = activeTransactionFilterChips(filters);
@@ -70,7 +71,8 @@ export function TransactionFilterToolbar({
     }
     const next = new URLSearchParams();
     const clear = values.get("clear") === "1";
-    const search = clear ? "" : String(values.get("q") ?? "").trim();
+    // The applied search text is kept: it is changed only from the top-bar search.
+    const search = filters.search;
     const kind = clear ? "all" : String(values.get("kind") ?? "all");
     const status = clear ? "all" : String(values.get("status") ?? "all");
     const occurredFrom = clear ? "" : String(values.get("from") ?? "");
@@ -92,103 +94,115 @@ export function TransactionFilterToolbar({
   }
 
   return (
-    <div className="transaction-toolbar" onKeyDown={handleKeyDown}>
-      <form data-draft-guard="true" data-draft-ignore="true" data-preserve-draft={createMode ? "true" : undefined} key={`${filters.search}|${filters.kind}|${filters.status}|${filters.occurredFrom}|${filters.occurredThrough}|${filters.missingJpyConversion}`} onSubmit={submitFilters}>
-        {/* The first submit button is the implicit default for Enter in the search field. Keep it a plain Apply, since the sheet shows Clear first. */}
-        <button aria-hidden="true" hidden tabIndex={-1} type="submit" />
-        <label className="sr-only" htmlFor="transaction-search">Search</label>
-        <div className="transaction-search-field">
-          <svg aria-hidden="true" className="size-4 shrink-0 text-muted" fill="none" viewBox="0 0 24 24">
-            <circle cx="10.8" cy="10.8" r="6.8" stroke="currentColor" strokeWidth="1.7" />
-            <path d="m16 16 4 4" stroke="currentColor" strokeLinecap="round" strokeWidth="1.7" />
-          </svg>
-          <input autoComplete="off" data-master-list-focus id="transaction-search" defaultValue={filters.search} maxLength={120} name="q" placeholder="Search transactions" type="search" />
-          {filters.search && <span className="transaction-search-hint">Enter</span>}
-        </div>
-        <button
-          aria-expanded={open}
-          aria-haspopup="dialog"
-          className={open || hasFilters ? "transaction-filter-button is-active" : "transaction-filter-button"}
-          onClick={() => setOpen(!open)}
-          ref={filtersButtonRef}
-          type="button"
-        >
-          <svg aria-hidden="true" className="size-4" fill="none" viewBox="0 0 24 24">
-            <path d="M4 6h16M7 12h10m-7 6h4" stroke="currentColor" strokeLinecap="round" strokeWidth="1.7" />
-          </svg>
-          Filters{chips.length > 0 && <span className="transaction-filter-count">{chips.length}</span>}
-        </button>
-        <div aria-label="Transaction filters" className="transaction-filter-popover" hidden={!open} ref={popoverRef} role="dialog">
-          <div aria-hidden="true" className="transaction-filter-grip" />
-          <div className="transaction-filter-popover-head">
-            <p className="text-[13px] font-semibold text-ink">Filter transactions</p>
-            <button aria-label="Close filters" className="transaction-filter-close" onClick={() => setOpen(false)} type="button">×</button>
-          </div>
-          <div className="transaction-filter-fields">
-            <div>
-              <label htmlFor="transaction-kind-filter">Type</label>
-              <select defaultValue={filters.kind} id="transaction-kind-filter" name="kind">
-                <option value="all">All types</option>
-                <option value="expense">Expenses</option>
-                <option value="income">Income</option>
-                <option value="transfer">Transfers</option>
-                <option value="balance_adjustment">Balance adjustments</option>
-                <option value="card_settlement">Card settlements</option>
-              </select>
+    <>
+      <form
+        className="tx-filter-form"
+        data-draft-guard="true"
+        data-draft-ignore="true"
+        data-preserve-draft={createMode ? "true" : undefined}
+        key={`${filters.search}|${filters.kind}|${filters.status}|${filters.occurredFrom}|${filters.occurredThrough}|${filters.missingJpyConversion}`}
+        onSubmit={submitFilters}
+      >
+        <div className="tx-filter-anchor" onKeyDown={handleKeyDown}>
+          <button
+            aria-controls="transaction-filter-pop"
+            aria-expanded={open}
+            aria-haspopup="dialog"
+            className={open ? "tx-filter-button is-open" : "tx-filter-button"}
+            data-master-list-focus
+            id="filter-btn"
+            onClick={() => setOpen(!open)}
+            ref={filtersButtonRef}
+            type="button"
+          >
+            <svg aria-hidden="true" className="tx-filter-icon" fill="none" viewBox="0 0 24 24">
+              <path d="M4 6h16M7 12h10m-7 6h4" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" />
+            </svg>
+            Filters
+            {chips.length > 0 && <span className="tx-filter-count" id="filter-count">{chips.length}</span>}
+          </button>
+          <div aria-label="Filter transactions" className="tx-filter-pop" hidden={!open} id="transaction-filter-pop" role="dialog">
+            <div aria-hidden="true" className="tx-filter-grip" />
+            <div className="tx-filter-head">
+              <p className="tx-filter-title">Filter transactions</p>
+              <button aria-label="Close filters" className="tx-filter-close" onClick={() => setOpen(false)} type="button">
+                <svg aria-hidden="true" className="tx-filter-icon" fill="none" viewBox="0 0 24 24">
+                  <path d="m6 6 12 12M18 6 6 18" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" />
+                </svg>
+              </button>
             </div>
-            <div>
-              <label htmlFor="transaction-status-filter">Status</label>
-              <select defaultValue={filters.status} id="transaction-status-filter" name="status">
-                <option value="all">All statuses</option>
-                <option value="posted">Posted</option>
-                <option value="voided">Voided</option>
-              </select>
+            <div className="tx-filter-fields">
+              <div className="tx-field">
+                <label htmlFor="transaction-kind-filter">Type</label>
+                <span className="tx-select">
+                  <select defaultValue={filters.kind} id="transaction-kind-filter" name="kind">
+                    <option value="all">All types</option>
+                    <option value="expense">Expenses</option>
+                    <option value="income">Income</option>
+                    <option value="transfer">Transfers</option>
+                    <option value="balance_adjustment">Balance adjustments</option>
+                    <option value="card_settlement">Card settlements</option>
+                  </select>
+                  <svg aria-hidden="true" className="tx-chevron" fill="none" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" /></svg>
+                </span>
+              </div>
+              <div className="tx-field">
+                <label htmlFor="transaction-status-filter">Status</label>
+                <span className="tx-select">
+                  <select defaultValue={filters.status} id="transaction-status-filter" name="status">
+                    <option value="all">All statuses</option>
+                    <option value="posted">Posted</option>
+                    <option value="voided">Voided</option>
+                  </select>
+                  <svg aria-hidden="true" className="tx-chevron" fill="none" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" /></svg>
+                </span>
+              </div>
+              <div className="tx-field">
+                <label htmlFor="transaction-from">From</label>
+                <input className="tx-input" defaultValue={filters.occurredFrom} id="transaction-from" name="from" type="date" />
+              </div>
+              <div className="tx-field">
+                <label htmlFor="transaction-to">Through</label>
+                <input className="tx-input" defaultValue={filters.occurredThrough} id="transaction-to" name="to" type="date" />
+              </div>
+              <label className="tx-switch-row">
+                <span>Missing JPY conversion</span>
+                <span className="tx-switch">
+                  <input className="tx-switch-input" defaultChecked={filters.missingJpyConversion} name="missingJpy" role="switch" type="checkbox" value="1" />
+                  <span aria-hidden="true" className="tx-switch-track" />
+                </span>
+              </label>
             </div>
-            <div>
-              <label htmlFor="transaction-from">From</label>
-              <input defaultValue={filters.occurredFrom} id="transaction-from" name="from" type="date" />
+            <div className="tx-filter-actions">
+              <button className="tx-button tx-button-secondary" disabled={!hasFilters} name="clear" type="submit" value="1">Clear</button>
+              <button className="tx-button tx-button-primary" type="submit">Apply filters</button>
             </div>
-            <div>
-              <label htmlFor="transaction-to">Through</label>
-              <input defaultValue={filters.occurredThrough} id="transaction-to" name="to" type="date" />
-            </div>
-            <label className="transaction-switch-row">
-              <span>Missing JPY conversion</span>
-              <span className="transaction-switch">
-                <input className="transaction-switch-input" defaultChecked={filters.missingJpyConversion} name="missingJpy" role="switch" type="checkbox" value="1" />
-                <span aria-hidden="true" className="transaction-switch-track" />
-              </span>
-            </label>
-          </div>
-          <div className="transaction-filter-actions">
-            <button className="transaction-filter-clear" disabled={!hasFilters} name="clear" type="submit" value="1">Clear</button>
-            <button className="transaction-filter-apply" type="submit">Apply filters</button>
           </div>
         </div>
         {chips.length > 0 && (
-          <div aria-label="Active transaction filters" className="transaction-active-filters" role="group">
+          <div aria-label="Active transaction filters" className="tx-chips" role="group">
             {chips.map((chip) => (
               <button
                 aria-label={`Remove ${chip.label} filter`}
-                className="transaction-filter-chip"
+                className="tx-chip"
                 key={chip.key}
                 name="removeFilter"
                 type="submit"
                 value={chip.key}
               >
-                <span className="transaction-filter-chip-visual">
+                <span className="tx-chip-visual">
                   {chip.label}
-                  <svg aria-hidden="true" className="transaction-filter-chip-icon" fill="none" viewBox="0 0 24 24">
+                  <svg aria-hidden="true" className="tx-chip-icon" fill="none" viewBox="0 0 24 24">
                     <path d="m7 7 10 10M17 7 7 17" stroke="currentColor" strokeLinecap="round" strokeWidth="2" />
                   </svg>
                 </span>
               </button>
             ))}
-            <button className="transaction-filter-clear-all" name="clearFilters" type="submit" value="1">Clear all</button>
+            <button className="tx-chip-clear" name="clearFilters" type="submit" value="1">Clear all</button>
           </div>
         )}
       </form>
-      <div aria-hidden="true" className="transaction-filter-scrim" hidden={!open} onClick={() => setOpen(false)} />
-    </div>
+      <div aria-hidden="true" className="tx-filter-scrim" hidden={!open} onClick={() => setOpen(false)} />
+    </>
   );
 }

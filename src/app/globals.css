@@ -1667,230 +1667,349 @@ button:disabled {
   }
 }
 
-.transaction-list-pane {
-  display: flex;
-  height: 100%;
-  min-height: 0;
-  flex-direction: column;
+/* Transactions list (#131): the approved mockup's page, summary, toolbar, list and pager. The page is one column with the
+   page scroll; the period totals are three cards (a card on phone); the list is one card of day groups, each row one line
+   of icon, title and amount. Desktop is the 1440px-wide content area; the list is full width while no row is open. */
+.tx-page {
+  min-width: 0;
 }
 
-.transaction-list-header {
-  position: relative;
-  z-index: 5;
-  flex: none;
-  border-bottom: 1px solid #292929;
-  padding: 18px 20px 15px;
-}
-
-.transaction-list-title-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 15px;
-}
-
-.transaction-list-title-row h1 {
-  margin: 0;
-  color: #f1f3f2;
-  font-size: 20px;
-  font-weight: 580;
-  letter-spacing: -0.035em;
+.tx-title {
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
   line-height: 1.2;
+  color: var(--color-ink);
 }
 
-.transaction-list-title-row p {
-  margin: 5px 0 0;
-  color: #89928d;
-  font-size: 11px;
+.tx-mint {
+  color: var(--color-mint);
+  font-weight: 600;
+}
+
+.tx-amber {
+  color: var(--color-apricot);
+}
+
+.tx-muted {
+  color: var(--color-muted);
+}
+
+/* Summary: three cards, Income and Expenses with Net to the right. The values are large; a "At least" lead is small. */
+.tx-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 24px;
+}
+
+.tx-stat {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+  border-radius: 12px;
+  background: var(--color-surface);
+  padding: 24px;
+}
+
+.tx-stat-label {
+  font-size: 13px;
+  color: var(--color-muted);
+}
+
+.tx-stat-value {
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink);
+}
+
+.tx-stat-value.is-income {
+  color: var(--color-mint);
+}
+
+.tx-stat-value.is-muted {
+  color: var(--color-muted);
+}
+
+.tx-lead {
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--color-muted);
+}
+
+.tx-stat-foot {
+  min-height: 20px;
+  font-size: 13px;
+  color: var(--color-muted);
   font-variant-numeric: tabular-nums;
 }
 
-.transaction-page-indicator {
-  color: #89928d;
-  font-size: 11px;
-  white-space: nowrap;
-}
-
-.transaction-toolbar form {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px;
-}
-
-.transaction-search-field {
-  display: flex;
-  min-width: 0;
-  height: 40px;
+.tx-stat-link {
+  display: inline-flex;
+  min-height: 44px;
   align-items: center;
-  gap: 9px;
-  border: 1px solid var(--color-meter);
+  padding: 0;
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.tx-summary-note {
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-muted);
+}
+
+.tx-summary-empty {
+  margin-top: 24px;
+  border-radius: 12px;
+  background: var(--color-surface);
+  padding: 20px 24px;
+  font-size: 15px;
+  color: var(--color-ink);
+}
+
+.tx-summary-empty[data-tone="muted"] {
+  color: var(--color-muted);
+}
+
+/* Toolbar: period, Filters, chips and the count on one line; chips and count wrap under on a phone. */
+.tx-toolbar {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  margin-top: 20px;
+}
+
+.tx-period {
+  min-width: 0;
+}
+
+.tx-period select {
+  min-width: 200px;
+  min-height: 44px;
+  border-color: var(--color-stone);
   border-radius: 10px;
   background: var(--color-canvas);
-  padding: 0 11px;
-}
-
-.transaction-search-field:focus-within {
-  border-color: var(--color-moss);
-  box-shadow: 0 0 0 1px var(--color-moss);
-}
-
-.transaction-search-field input {
-  width: 100%;
-  min-width: 0;
-  border: 0;
-  outline: 0;
-  background: transparent;
+  padding-left: 14px;
+  font-size: 14px;
+  font-weight: 400;
   color: var(--color-ink);
-  font-size: 12px;
+  color-scheme: dark;
 }
 
-.transaction-search-field input::placeholder {
-  color: var(--color-ash);
+.tx-period select:hover {
+  border-color: var(--color-haze);
 }
 
-.transaction-search-hint {
-  border: 1px solid var(--color-meter-alt);
-  border-radius: 5px;
-  padding: 1px 5px;
-  color: var(--color-ash);
-  font-size: 9px;
+/* The form only groups the controls for submission; its children lay out in the toolbar line. */
+.tx-filter-form {
+  display: contents;
 }
 
-.transaction-filter-button {
+.tx-filter-anchor {
+  position: relative;
+  flex: none;
+}
+
+.tx-filter-button {
   display: inline-flex;
-  min-height: 40px;
+  min-height: 44px;
   align-items: center;
-  justify-content: center;
-  gap: 7px;
-  border: 1px solid var(--color-meter);
+  gap: 8px;
+  border: 1px solid var(--color-stone);
   border-radius: 10px;
-  background: var(--color-surface);
-  padding: 0 11px;
-  color: var(--color-mist);
-  font-size: 12px;
-  font-weight: 550;
-  transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+  background: var(--color-raised);
+  padding: 0 14px;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--color-ink);
 }
 
-.transaction-filter-button:hover,
-.transaction-filter-button.is-active {
-  border-color: var(--color-moss);
-  background: var(--color-chip-mint);
-  color: var(--color-sage);
+.tx-filter-button:hover {
+  background: var(--color-raised-hover);
 }
 
-.transaction-filter-count {
+.tx-filter-button:active {
+  background: var(--color-track);
+}
+
+.tx-filter-button.is-open {
+  border-color: var(--color-mint);
+  color: var(--color-mint);
+}
+
+.tx-filter-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.tx-filter-count {
   display: inline-grid;
-  min-width: 17px;
-  height: 17px;
+  min-width: 22px;
+  height: 22px;
   place-items: center;
   border-radius: 999px;
-  background: var(--color-forest);
-  padding: 0 4px;
-  color: var(--color-ink);
-  font-size: 10px;
+  background: var(--color-chip-sage);
+  padding: 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-chip-sage-ink);
   font-variant-numeric: tabular-nums;
 }
 
-.transaction-filter-popover {
+.tx-filter-pop {
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  z-index: 12;
-  display: grid;
-  width: min(340px, calc(100vw - 32px));
-  gap: 14px;
-  border: 1px solid var(--color-tooltip-border);
-  border-radius: 14px;
-  background: var(--color-surface);
-  padding: 15px;
-  box-shadow: 0 18px 44px rgb(0 0 0 / 38%);
+  z-index: 21;
+  width: 360px;
+  max-width: calc(100vw - 32px);
+  border: 1px solid var(--color-stone);
+  border-radius: 12px;
+  background: var(--color-raised);
+  padding: 20px;
 }
 
-.transaction-filter-popover[hidden] {
+.tx-filter-pop[hidden] {
   display: none;
 }
 
-.transaction-filter-grip {
+.tx-filter-grip {
   display: none;
 }
 
-.transaction-filter-popover-head {
+.tx-filter-head {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.transaction-filter-close {
-  display: grid;
-  width: 32px;
-  height: 32px;
-  place-items: center;
-  border-radius: 8px;
-  color: var(--color-muted);
-  font-size: 20px;
-}
-
-.transaction-filter-close:focus-visible,
-.transaction-filter-apply:focus-visible,
-.transaction-filter-clear:focus-visible {
-  outline: 2px solid var(--color-mint);
-  outline-offset: 2px;
-}
-
-.transaction-filter-fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 11px;
-}
-
-.transaction-filter-fields label {
-  display: block;
-  margin-bottom: 6px;
-  color: var(--color-muted);
-  font-size: 11px;
-  font-weight: 550;
-}
-
-.transaction-filter-fields select,
-.transaction-filter-fields input:not([type="checkbox"]) {
-  width: 100%;
-  min-height: 40px;
-  border: 1px solid var(--color-meter-alt);
-  border-radius: 8px;
-  background: var(--color-canvas);
-  padding: 0 9px;
-  color: var(--color-ink);
-  font-size: 12px;
-}
-
-/* Missing JPY conversion: full-width switch row, label left, 44px switch right. */
-.transaction-filter-fields .transaction-switch-row {
-  display: flex;
-  grid-column: 1 / -1;
-  min-height: 44px;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin: 0;
-  border-top: 1px solid var(--color-border);
+}
+
+.tx-filter-title {
+  font-size: 15px;
+  font-weight: 600;
   color: var(--color-ink);
+}
+
+.tx-filter-close {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--color-muted);
+}
+
+.tx-filter-close:hover {
+  background: var(--color-raised-hover);
+  color: var(--color-ink);
+}
+
+.tx-filter-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.tx-field {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+}
+
+.tx-field > label {
   font-size: 13px;
-  font-weight: 500;
+  color: var(--color-muted);
+}
+
+.tx-select {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+
+.tx-select select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  appearance: none;
+  border: 1px solid var(--color-stone);
+  border-radius: 10px;
+  background: var(--color-canvas);
+  padding: 0 40px 0 12px;
+  font-size: 14px;
+  color: var(--color-ink);
+  color-scheme: dark;
+}
+
+.tx-select > .tx-chevron {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  width: 16px;
+  height: 16px;
+  margin-top: -8px;
+  pointer-events: none;
+}
+
+.tx-input {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--color-stone);
+  border-radius: 10px;
+  background: var(--color-canvas);
+  padding: 0 12px;
+  font-size: 14px;
+  color: var(--color-ink);
+  color-scheme: dark;
+  font-variant-numeric: tabular-nums;
+}
+
+.tx-input:hover,
+.tx-select select:hover {
+  border-color: var(--color-haze);
+}
+
+.tx-switch-row {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  font-size: 14px;
+  color: var(--color-ink);
   cursor: pointer;
 }
 
-.transaction-switch {
+.tx-switch {
   position: relative;
-  display: block;
+  display: inline-flex;
   width: 44px;
   height: 44px;
   flex: none;
+  align-items: center;
+  justify-content: center;
 }
 
-.transaction-switch-input {
+.tx-switch-input {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -1900,20 +2019,17 @@ button:disabled {
   cursor: pointer;
 }
 
-.transaction-switch-track {
-  position: absolute;
-  top: 9px;
-  left: 0;
+.tx-switch-track {
+  position: relative;
   width: 44px;
   height: 26px;
   border: 1px solid var(--color-stone);
   border-radius: 999px;
-  background: var(--color-meter);
+  background: var(--color-track);
   pointer-events: none;
-  transition: background-color 160ms ease, border-color 160ms ease;
 }
 
-.transaction-switch-track::after {
+.tx-switch-track::after {
   content: "";
   position: absolute;
   top: 3px;
@@ -1921,358 +2037,656 @@ button:disabled {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: var(--color-fog);
-  transition: transform 160ms ease;
+  background: var(--color-haze);
+  transition: transform 140ms ease;
 }
 
-.transaction-switch-input:checked ~ .transaction-switch-track {
-  border-color: var(--color-moss);
-  background: var(--color-moss);
+.tx-switch-input:checked ~ .tx-switch-track {
+  border-color: var(--color-mint);
+  background: var(--color-forest);
 }
 
-.transaction-switch-input:checked ~ .transaction-switch-track::after {
-  background: var(--color-white);
+.tx-switch-input:checked ~ .tx-switch-track::after {
   transform: translateX(18px);
+  background: var(--color-mint);
 }
 
-.transaction-switch-input:focus-visible ~ .transaction-switch-track {
+.tx-switch-input:focus-visible ~ .tx-switch-track {
   outline: 2px solid var(--color-mint);
   outline-offset: 2px;
 }
 
-.transaction-filter-actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  border-top: 1px solid var(--color-meter);
-  padding-top: 12px;
+.tx-filter-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
 }
 
-.transaction-filter-apply,
-.transaction-filter-clear {
+.tx-button {
+  display: inline-flex;
   min-height: 44px;
-  width: 100%;
-  border-radius: 9px;
-  padding: 0 12px;
-  font-size: 13px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  padding: 0 16px;
+  font-size: 14px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
-.transaction-filter-apply {
+.tx-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.tx-button-primary {
   background: var(--color-mint);
   color: var(--color-canvas);
 }
 
-.transaction-filter-apply:hover {
+.tx-button-primary:hover {
   background: var(--color-mint-hover);
 }
 
-.transaction-filter-clear {
-  color: var(--color-muted);
-}
-
-.transaction-filter-clear:hover:not(:disabled) {
-  background: var(--color-raised-hover);
+.tx-button-secondary {
+  border-color: var(--color-stone);
+  background: var(--color-raised);
   color: var(--color-ink);
 }
 
-.transaction-filter-clear:disabled {
-  opacity: 0.45;
+.tx-button-secondary:hover:not(:disabled) {
+  background: var(--color-raised-hover);
 }
 
-/* Active filter chips: one per applied filter, 32px pill inside a 44px target, then Clear all. */
-.transaction-active-filters {
+.tx-chips {
   display: flex;
-  grid-column: 1 / -1;
+  min-width: 0;
+  flex: 1 1 auto;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0 4px;
+  gap: 0 2px;
 }
 
-.transaction-filter-chip {
+.tx-chip {
   display: inline-flex;
   min-height: 44px;
   align-items: center;
+  padding: 0;
   border: 0;
   background: transparent;
-  padding: 0;
-  color: var(--color-ink);
 }
 
-.transaction-filter-chip:focus-visible {
-  outline: none;
-}
-
-.transaction-filter-chip-visual {
+.tx-chip-visual {
   display: inline-flex;
   height: 32px;
   align-items: center;
   gap: 6px;
   border-radius: 999px;
-  background: var(--color-chip-sage);
+  background: var(--color-chip-neutral);
   padding: 0 8px 0 12px;
-  color: var(--color-chip-sage-ink);
-  font-size: 12px;
-  font-weight: 500;
+  font-size: 13px;
   white-space: nowrap;
+  color: var(--color-chip-neutral-ink);
 }
 
-.transaction-filter-chip:hover .transaction-filter-chip-visual {
-  background: var(--color-chip-mint);
+.tx-chip:hover .tx-chip-visual {
+  background: var(--color-raised-hover);
+  color: var(--color-ink);
 }
 
-.transaction-filter-chip:focus-visible .transaction-filter-chip-visual {
+.tx-chip:active .tx-chip-visual {
+  background: var(--color-track);
+}
+
+.tx-chip:focus-visible .tx-chip-visual {
   outline: 2px solid var(--color-mint);
   outline-offset: 2px;
 }
 
-.transaction-filter-chip-icon {
+.tx-chip-icon {
   width: 14px;
   height: 14px;
   flex: none;
 }
 
-.transaction-filter-clear-all {
+.tx-chip-clear {
   min-height: 44px;
-  margin-left: 4px;
   border: 0;
   background: transparent;
-  padding: 0 4px;
-  color: var(--color-muted);
-  font-size: 12px;
+  padding: 0 10px;
+  font-size: 13px;
+  font-weight: 500;
   text-decoration: underline;
   text-underline-offset: 4px;
+  color: var(--color-mint);
 }
 
-.transaction-filter-clear-all:hover {
+.tx-chip-clear:hover {
+  color: var(--color-mint-hover);
+}
+
+.tx-count {
+  margin: 0 0 0 auto;
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--color-muted);
+}
+
+.tx-filter-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: var(--color-scrim);
+}
+
+.tx-filter-scrim[hidden] {
+  display: none;
+}
+
+/* Desktop: the popover does not dim the page (the mockup); a click outside still closes it, and the open Filters button stays visible. */
+@media (min-width: 701px) {
+  .tx-filter-scrim {
+    background: transparent;
+  }
+}
+
+/* The list: one card at its natural height; day headers are quiet text; rows are divided by hairlines, not boxes. */
+.tx-list-card {
+  display: flex;
+  flex-direction: column;
+  margin-top: 16px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--color-surface);
+}
+
+/* The mockup's alert under the toolbar: full content width, no border, the same colours as the app's error surfaces. */
+.tx-notice {
+  margin-top: 16px;
+  border-radius: 10px;
+  background: var(--color-danger-surface);
+  padding: 12px 16px;
+  font-size: 13px;
+  color: var(--color-danger-ink);
+}
+
+/* No rows: the card holds the message at its natural height (the mockup's empty state; no icon, no count line). */
+.tx-empty {
+  padding: 40px 24px;
+  text-align: center;
+}
+
+.tx-empty h2 {
+  font-size: 17px;
+  font-weight: 600;
   color: var(--color-ink);
 }
 
-.transaction-filter-clear-all:focus-visible {
-  outline: 2px solid var(--color-mint);
-  outline-offset: 2px;
+.tx-empty p {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--color-muted);
 }
 
-.transaction-filter-scrim {
-  display: none;
-}
-
-.transaction-filter-scrim[hidden] {
-  display: none;
-}
-
-/* Phone: Filters is a full-width bottom sheet over a scrim. */
-@media (max-width: 767px) {
-  .transaction-list-header {
-    z-index: auto;
-  }
-
-  .transaction-filter-popover {
-    position: fixed;
-    top: auto;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    z-index: 40;
-    width: auto;
-    max-height: 84dvh;
-    overflow-y: auto;
-    gap: 14px;
-    border-width: 1px 0 0;
-    border-radius: 16px 16px 0 0;
-    padding: 8px 16px calc(16px + env(safe-area-inset-bottom));
-    box-shadow: 0 -18px 44px rgb(0 0 0 / 38%);
-  }
-
-  .transaction-filter-grip {
-    display: block;
-    width: 40px;
-    height: 4px;
-    margin: 0 auto;
-    border-radius: 2px;
-    background: var(--color-stone);
-  }
-
-  .transaction-filter-scrim:not([hidden]) {
-    position: fixed;
-    inset: 0;
-    z-index: 35;
-    display: block;
-    background: var(--color-canvas);
-    opacity: 0.72;
-  }
-}
-
-.transaction-list-scroll {
-  min-height: 0;
-  flex: 1;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-color: #353a37 transparent;
-  scrollbar-width: thin;
-}
-
-.transaction-date-group h2 {
-  position: sticky;
-  top: 0;
-  z-index: 2;
+.tx-empty-links {
   display: flex;
-  min-height: 34px;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 12px;
+}
+
+.tx-empty-links a {
+  display: inline-flex;
+  min-height: 44px;
   align-items: center;
-  justify-content: space-between;
-  border-bottom: 1px solid #232625;
-  background: #151616;
-  padding: 0 20px;
-  color: #a6afaa;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  color: var(--color-mint);
 }
 
-.transaction-date-group h2 span {
-  color: #89938d;
-  font-size: 10px;
-  font-variant-numeric: tabular-nums;
+.tx-day {
+  border-top: 1px solid var(--color-border);
 }
 
-.transaction-date-group ul {
+.tx-day:first-child {
+  border-top: 0;
+}
+
+.tx-day h2 {
+  padding: 14px 24px 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+
+.tx-day ul {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.transaction-date-group li {
-  margin: 0;
-}
-
-.transaction-list-row {
-  position: relative;
+.tx-row {
   display: grid;
-  min-height: 68px;
-  grid-template-columns: 34px minmax(0, 1fr) auto;
+  width: 100%;
+  min-height: 64px;
+  grid-template-columns: 40px minmax(0, 1fr) auto 16px;
   align-items: center;
-  gap: 10px;
-  border-bottom: 1px solid #232625;
-  padding: 9px 16px 9px 19px;
+  column-gap: 16px;
+  border-bottom: 1px solid var(--color-border);
+  padding: 10px 24px;
   color: inherit;
   text-decoration: none;
-  transition: background-color 140ms ease;
+  transition: background-color 120ms ease;
 }
 
-.transaction-list-row:hover {
-  background: #1b1e1c;
+.tx-day li:last-child .tx-row {
+  border-bottom: 0;
 }
 
-.transaction-list-row.is-selected {
-  border-left: 2px solid #80c7a2;
-  background: #173025;
-  padding-left: 17px;
+.tx-row:hover,
+.tx-row.is-selected {
+  background: var(--color-raised);
 }
 
-.transaction-list-row:focus-visible {
-  z-index: 1;
-  outline-offset: -3px;
+.tx-row:active {
+  background: var(--color-track);
 }
 
-.transaction-row-icon {
+.tx-row:focus-visible {
+  outline: 2px solid var(--color-mint);
+  outline-offset: -2px;
+}
+
+.tx-tile {
   display: grid;
-  width: 32px;
-  height: 32px;
-  place-items: center;
-  border: 1px solid #343937;
-  border-radius: 9px;
-  background: #202322;
-  color: #aab2ad;
-}
-
-.transaction-row-icon.is-income {
-  border-color: #315c48;
-  background: #1b3327;
-  color: #80c7a2;
-}
-
-.transaction-row-main {
-  display: grid;
-  min-width: 0;
-  gap: 3px;
-}
-
-.transaction-row-title {
-  overflow: hidden;
-  color: #edf0ee;
-  font-size: 12.5px;
-  font-weight: 570;
-  line-height: 1.35;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.transaction-row-subtitle {
-  overflow: hidden;
-  color: #8e9792;
-  font-size: 10.5px;
-  line-height: 1.35;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.transaction-row-meta {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  gap: 7px;
-  color: #727b76;
-  font-size: 9.5px;
-  line-height: 1.3;
-}
-
-/* A row resolved from the Missing JPY conversion list: text marker, not colour alone.
-   mint-hover is 8.75:1 on the selected row, the lowest background it sits on. */
-.transaction-row-resolved {
-  color: var(--color-mint-hover);
-  font-weight: 600;
-}
-
-.transaction-row-amount {
-  display: grid;
-  max-width: 150px;
-  gap: 3px;
-  color: #e6eae7;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.35;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-
-.transaction-row-amount.is-income {
-  color: #9ed9b5;
-}
-
-.transaction-list-pagination {
-  display: flex;
+  width: 40px;
+  height: 40px;
   flex: none;
-  justify-content: space-between;
-  border-top: 1px solid #292929;
-  padding: 10px 16px;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--color-chip-neutral);
+  color: var(--color-chip-neutral-ink);
 }
 
-.transaction-list-pagination a {
-  display: inline-flex;
-  min-height: 36px;
+.tx-tile[data-tint="green"] {
+  background: var(--color-tint-green-bg);
+  color: var(--color-tint-green);
+}
+
+.tx-tile[data-tint="blue"] {
+  background: var(--color-tint-blue-bg);
+  color: var(--color-tint-blue);
+}
+
+.tx-tile[data-tint="violet"] {
+  background: var(--color-tint-violet-bg);
+  color: var(--color-tint-violet);
+}
+
+.tx-tile[data-tint="teal"] {
+  background: var(--color-tint-teal-bg);
+  color: var(--color-tint-teal);
+}
+
+.tx-tile-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.tx-tile svg {
+  width: 20px;
+  height: 20px;
+}
+
+.tx-row-main {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.tx-row-title {
+  display: block;
+  font-size: 15px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  color: var(--color-ink);
+}
+
+.tx-row-sub {
+  display: block;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  color: var(--color-muted);
+}
+
+.tx-row-meta {
+  display: block;
+  font-size: 12px;
+  color: var(--color-muted);
+}
+
+.tx-row.is-void .tx-row-title,
+.tx-row.is-void .tx-amount-primary {
+  color: var(--color-muted);
+}
+
+.tx-amount {
+  display: grid;
+  justify-items: end;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.tx-amount-primary {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--color-ink);
+}
+
+.tx-amount.is-income .tx-amount-primary {
+  color: var(--color-mint);
+}
+
+.tx-amount-secondary {
+  font-size: 13px;
+  color: var(--color-muted);
+}
+
+.tx-chevron {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  color: var(--color-muted);
+}
+
+.tx-pager {
+  display: flex;
   align-items: center;
-  border: 1px solid #343937;
-  border-radius: 8px;
-  padding: 0 12px;
-  color: #c3cbc6;
-  font-size: 11px;
-  text-decoration: none;
+  justify-content: space-between;
+  padding: 4px 24px 0;
 }
 
-.transaction-list-pagination a:hover {
-  background: #222624;
-  color: #f1f3f2;
+.tx-pager span {
+  display: block;
+}
+
+.tx-pager a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  color: var(--color-mint);
+}
+
+.tx-pager a:hover {
+  color: var(--color-mint-hover);
+}
+
+/* The page scrolls as in the mockup: the frame grows with its rows, so the list card is at its natural height and the
+   pager follows it. The page's scroll position is the listScroll contract (MasterDetailFrame pageScroll). */
+.master-detail-frame.transactions-frame {
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
+}
+
+/* Visible overflow lets the Filters popover extend past the frame. */
+.master-detail-frame.transactions-frame .master-detail-list {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  overflow: visible;
+  border-right: 0;
+}
+
+/* Desktop: with a row open, the inspector stays in view beside the list as the page scrolls. */
+@media (min-width: 1024px) {
+  .master-detail-frame.transactions-frame {
+    column-gap: 24px;
+  }
+
+  .master-detail-frame.transactions-frame.is-inspector-open .master-detail-inspector {
+    position: sticky;
+    top: 16px;
+    align-self: start;
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+    border-radius: 12px;
+  }
+}
+
+.master-detail-frame.transactions-frame .tx-page {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+.master-detail-frame.transactions-frame:not(.is-inspector-open) .master-detail-inspector {
+  display: none;
+}
+
+/* No open row: the list takes the full width; the hidden inspector track must not keep its share of the grid. */
+.master-detail-frame.transactions-frame:not(.is-inspector-open) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 1024px) {
+  .tx-summary {
+    margin-top: 24px;
+  }
+}
+
+/* Phone (700px and narrower): the summary is one compact card, Net below; the toolbar and rows are the mockup's compact
+   layout; Filters is a bottom sheet over a scrim. */
+@media (max-width: 700px) {
+  /* The sheet and its scrim sit above the shell's bottom tab bar, so the toolbar must not trap them in its stacking context. */
+  .tx-toolbar {
+    z-index: auto;
+  }
+
+  .tx-filter-scrim {
+    z-index: 59;
+  }
+
+  .tx-title {
+    font-size: 24px;
+  }
+
+  .tx-summary {
+    margin-top: 12px;
+    column-gap: 16px;
+    row-gap: 0;
+    border-radius: 12px;
+    background: var(--color-surface);
+    padding: 12px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .tx-summary > .tx-stat {
+    gap: 2px;
+    border-radius: 0;
+    background: transparent;
+    padding: 0;
+  }
+
+  .tx-stat-label {
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  .tx-stat-value {
+    font-size: clamp(20px, 6vw, 26px);
+    line-height: 26px;
+  }
+
+  .tx-stat-foot {
+    min-height: 0;
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  #card-net {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: end;
+    column-gap: 12px;
+    margin-top: 12px;
+    border-top: 1px solid var(--color-border);
+    padding-top: 12px;
+  }
+
+  #card-net .tx-stat-label {
+    grid-column: 1 / -1;
+  }
+
+  #card-net .tx-stat-value {
+    font-size: 18px;
+    line-height: 22px;
+  }
+
+  #card-net .tx-stat-foot {
+    text-align: left;
+  }
+
+  .tx-summary-note {
+    margin-top: 6px;
+    font-size: 12px;
+  }
+
+  .tx-summary-empty {
+    padding: 16px;
+  }
+
+  .tx-toolbar {
+    margin-top: 10px;
+    gap: 8px;
+  }
+
+  .tx-period {
+    flex: 1 1 190px;
+  }
+
+  /* The shared month select's wrapper is inline; on phone it fills the picker so the picker takes the width beside Filters. */
+  .tx-period span {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .tx-period select {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .tx-filter-pop {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    top: auto;
+    z-index: 60;
+    width: auto;
+    max-width: none;
+    max-height: 85vh;
+    overflow: auto;
+    border-width: 1px 0 0;
+    border-radius: 16px 16px 0 0;
+    padding: 8px 20px calc(24px + env(safe-area-inset-bottom));
+  }
+
+  .tx-filter-grip {
+    display: block;
+    width: 40px;
+    height: 4px;
+    margin: 8px auto 4px;
+    border-radius: 2px;
+    background: var(--color-stone);
+  }
+
+  .tx-filter-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tx-chips {
+    flex: 1 1 auto;
+  }
+
+  .tx-count {
+    font-size: 13px;
+    text-align: right;
+  }
+
+  .tx-list-card {
+    margin-top: 12px;
+  }
+
+  .tx-day h2 {
+    padding: 10px 16px 6px;
+  }
+
+  .tx-row {
+    min-height: 60px;
+    column-gap: 12px;
+    padding: 8px 16px;
+  }
+
+  .tx-row .tx-sub-cat,
+  .tx-row .tx-sub-sep {
+    display: none;
+  }
+
+  .tx-row .tx-row-sub {
+    overflow-wrap: anywhere;
+  }
+
+  .tx-pager {
+    padding: 4px 16px 0;
+  }
+
+  .tx-empty {
+    padding: 32px 16px;
+  }
+}
+
+@media (max-width: 359px) {
+  .tx-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #card-net {
+    grid-column: auto;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tx-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .tx-filter-anchor {
+    width: 100%;
+  }
+
+  .tx-filter-button {
+    width: 100%;
+    justify-content: center;
+  }
 }
 
 .transaction-list-alert {
@@ -3083,24 +3497,6 @@ button:disabled {
     display: block;
   }
 
-  .transaction-list-header {
-    padding: 15px 16px 13px;
-  }
-
-  .transaction-date-group h2 {
-    padding-right: 16px;
-    padding-left: 16px;
-  }
-
-  .transaction-list-row {
-    padding-right: 14px;
-    padding-left: 15px;
-  }
-
-  .transaction-list-row.is-selected {
-    padding-left: 13px;
-  }
-
   .transaction-inspector-scroll {
     padding: 17px 16px calc(20px + env(safe-area-inset-bottom));
   }
@@ -3116,44 +3512,6 @@ button:disabled {
 }
 
 @media (max-width: 479px) {
-  .transaction-list-title-row h1 {
-    font-size: 19px;
-  }
-
-  .transaction-list-header {
-    padding-right: 13px;
-    padding-left: 13px;
-  }
-
-  .transaction-list-row {
-    grid-template-columns: 30px minmax(0, 1fr) minmax(74px, 30%);
-    gap: 8px;
-    padding-right: 11px;
-    padding-left: 12px;
-  }
-
-  .transaction-list-row.is-selected {
-    padding-left: 10px;
-  }
-
-  .transaction-row-icon {
-    width: 29px;
-    height: 29px;
-  }
-
-  .transaction-row-title {
-    font-size: 12px;
-  }
-
-  .transaction-row-subtitle {
-    font-size: 9.5px;
-  }
-
-  .transaction-row-amount {
-    max-width: 100%;
-    font-size: 11px;
-  }
-
   .transaction-inspector-heading h2,
   .transaction-create-header h2 {
     font-size: 20px;

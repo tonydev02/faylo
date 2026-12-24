@@ -5,6 +5,10 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE_PATH } from "./constants.mjs";
 
+// #131: the count line reads "N transactions", or "Showing N of M transactions" while a filter or search narrows the list.
+const transactionCount = (count) => new RegExp(`^(Showing ${count} of \\d+|${count}) transactions?$`);
+
+
 const SUPABASE_URL = process.env.LOCAL_SUPABASE_URL ?? "";
 const PUBLISHABLE_KEY = process.env.LOCAL_SUPABASE_PUBLISHABLE_KEY ?? "";
 const OWNER_ID = process.env.FAYLO_BROWSER_TEST_OWNER_ID ?? "";
@@ -185,8 +189,8 @@ function missingListUrl(token) {
   return `/transactions?missingJpy=1&q=${encodeURIComponent(token)}`;
 }
 
-const keptRow = (page, merchant) => page.locator(".transaction-list-row").filter({ hasText: merchant });
-const listCount = (page) => page.locator(".transaction-list-title-row p");
+const keptRow = (page, merchant) => page.locator(".tx-row").filter({ hasText: merchant });
+const listCount = (page) => page.locator(".tx-count");
 
 test("Issue 95 Use this rate keeps the only match in the list as Resolved until reload, then the empty state shows", async ({ page, request }) => {
   const { token, categoryId } = await setup(request);
@@ -213,7 +217,7 @@ test("Issue 95 Use this rate keeps the only match in the list as Resolved until 
   await expect(kept).toContainText("Posted · Resolved");
   await expect(kept).not.toContainText("Missing JPY conversion");
   await expect(page.getByRole("heading", { name: "No matching transactions" })).toHaveCount(0);
-  await expect(listCount(page)).toHaveText("1 transaction");
+  await expect(listCount(page)).toHaveText(transactionCount(1));
   await expect(page.locator(".transaction-kept-announcement")).toContainText(merchant);
   await expect(panel.locator(".reporting-conversion-amount")).toHaveText("¥1,786");
   await capturePage(page, "desktop-kept-resolved-1440x900.png");
@@ -222,7 +226,8 @@ test("Issue 95 Use this rate keeps the only match in the list as Resolved until 
   await page.reload();
   await expect(keptRow(page, merchant)).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "No matching transactions" })).toBeVisible();
-  await expect(listCount(page)).toHaveText("0 transactions");
+  // An empty list shows no count line (#131 mockup); the message in the list card is the empty state.
+  await expect(listCount(page)).toHaveCount(0);
 });
 
 test("Issue 95 Enter my own then Save rate keeps the row as Resolved, and a new search drops it", async ({ page, request }) => {
@@ -246,7 +251,7 @@ test("Issue 95 Enter my own then Save rate keeps the row as Resolved, and a new 
 
   await expect(keptRow(page, merchant).locator(".transaction-row-resolved")).toHaveText("Resolved");
   await expect(keptRow(page, otherMerchant)).toHaveCount(1);
-  await expect(listCount(page)).toHaveText("2 transactions");
+  await expect(listCount(page)).toHaveText(transactionCount(2));
 
   // Removing the filter is a new list: the kept row is dropped and the count is the server's.
   await page.getByRole("button", { name: "Remove Missing JPY conversion filter" }).click();
@@ -269,25 +274,25 @@ test("Issue 95 resolving one of several matches keeps the others and the resolve
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${missingListUrl(token95)}&selected=${firstId}`);
-  await expect(listCount(page)).toHaveText("3 transactions");
-  const orderBefore = await page.locator(".transaction-list-row .transaction-row-title").allInnerTexts();
+  await expect(listCount(page)).toHaveText(transactionCount(3));
+  const orderBefore = await page.locator(".tx-row .transaction-row-title").allInnerTexts();
   const panel = page.getByRole("region", { name: "Reporting conversion" });
   await clickHydrated(panel.getByRole("button", { name: "Use this rate", exact: true }));
   await expect(page).toHaveURL(/fx=suggested/, { timeout: 30_000 });
 
-  const titles = () => page.locator(".transaction-list-row .transaction-row-title").allInnerTexts();
+  const titles = () => page.locator(".tx-row .transaction-row-title").allInnerTexts();
   await expect(keptRow(page, first).locator(".transaction-row-resolved")).toHaveText("Resolved");
   await expect(keptRow(page, middle).locator(".transaction-row-resolved")).toHaveCount(0);
   // The open match keeps its current row line (issue 88/94 wording), not the Resolved marker.
   await expect(keptRow(page, middle)).toContainText("JPY conversion unresolved");
-  await expect(listCount(page)).toHaveText("3 transactions");
+  await expect(listCount(page)).toHaveText(transactionCount(3));
   assert.deepEqual(await titles(), orderBefore, "the resolved row keeps its place in the list");
 
   await page.reload();
   await expect(keptRow(page, first)).toHaveCount(0);
   await expect(keptRow(page, middle)).toHaveCount(1);
   await expect(keptRow(page, last)).toHaveCount(1);
-  await expect(listCount(page)).toHaveText("2 transactions");
+  await expect(listCount(page)).toHaveText(transactionCount(2));
   await expect(page.locator(".transaction-row-resolved")).toHaveCount(0);
 });
 
