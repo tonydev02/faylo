@@ -111,7 +111,8 @@ export function SettingsDraftGuard({ children, resetDraftKey }: { children: Reac
       baselineForms.set(key, form);
       baselineValues.set(key, firstCapture ? snapshotFormValues(form, "server") : snapshotFormValues(form));
       if (firstCapture) markSettingsDraft(form);
-      const draft = dirtyValues.get(key);
+      // A first capture already shows the owner's values, so nothing is restored into it.
+      const draft = firstCapture ? undefined : dirtyValues.get(key);
       if (draft) {
         restoreForm(form, draft);
         dirtyForms.set(key, form);
