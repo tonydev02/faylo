@@ -5,7 +5,7 @@ import { BudgetToggle } from "@/components/categories/budget-toggle";
 import { CategoryDrawer } from "@/components/categories/category-drawer";
 import { CategoryIcon } from "@/components/categories/category-icon";
 import { CategoryLists, type CategoryRowView } from "@/components/categories/category-lists";
-import { AddBudgetForm, BudgetEditor } from "@/components/dashboard/budget-forms";
+import { BudgetEditor } from "@/components/dashboard/budget-forms";
 import { MonthSelect } from "@/components/dashboard/month-select";
 import { Disclosure } from "@/components/ui/disclosure";
 import { CategoryCreateForm, CategoryRow } from "@/components/transactions/category-management-forms";
@@ -377,14 +377,11 @@ function BudgetItem({ category, figures, rowsAvailable, monthStart }: {
   return (
     <li className="cat-drawer-item">
       <BudgetToggle
-        closeLabel="Cancel"
         openLabel={budget === null ? "Set budget" : "Edit budget"}
         valueMuted={budget === null}
         valueText={budget === null ? "No budget" : yen(budget)}
       >
-        {budget === null
-          ? <AddBudgetForm budgetedCategoryIds={[]} categories={[category]} key={`${category.id}:${monthStart}`} monthStart={monthStart} />
-          : <BudgetEditor categoryId={category.id} categoryName={category.name} editable key={`${category.id}:${monthStart}`} limitJpy={budget} monthStart={monthStart} />}
+        <BudgetEditor categoryId={category.id} categoryName={category.name} editable key={`${category.id}:${monthStart}`} limitJpy={budget ?? ""} monthStart={monthStart} />
       </BudgetToggle>
     </li>
   );
@@ -438,7 +435,6 @@ function MonthlyBudgetDrawerBody({
       <ul className="cat-drawer-list">
         <li className="cat-drawer-item">
           <BudgetToggle
-            closeLabel="Cancel"
             openLabel={monthlyLimit === null ? "Set budget" : "Edit budget"}
             valueMuted={monthlyLimit === null}
             valueText={monthlyLimit === null ? "No budget" : yen(monthlyLimit)}
