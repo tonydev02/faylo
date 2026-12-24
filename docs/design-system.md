@@ -84,6 +84,19 @@ The approved Categories mockup is the visual target (local review artifact, not 
 - **Page width (#144).** The Categories page fills the width beside the sidebar at every desktop width (`AppShell wide`). Other pages keep the 1440px column.
 - **Income.** The income tab shows the income total only; per-category income comes with #130.
 
+## Transactions (#131)
+
+The approved Transactions mockup is the visual target (local review artifact, not committed). The page is one column (`AppShell wide`) with the title, three period cards and the list.
+
+- **Period cards.** Income, Expenses and Net for the selected reporting period (#97). Income and Expenses read "At least" with the resolved part while some rates are missing, and "Rate missing" when nothing is resolved; a figure is never shown as a zero it does not have. Net is a dash while any rate is missing. Each side's foot counts posted rows and missing rates; Net links the missing count to the Missing JPY filter. Transfers, card settlements and balance adjustments stay out of the totals (note under the cards). The figures are computed in `src/lib/dashboard/period-totals.ts`. Phone shows one card, with Net below.
+- **Search.** The top-bar search is the only search field. It applies on Enter; while the typed text is not yet applied, the field shows an Enter hint. Applied search is kept by Filters, chips and Clear all.
+- **Filters.** One Filters button with a count of active filters, opening a popover (a bottom sheet on phone) for Type, Status, From, Through and Missing JPY conversion. Active filters show as removable chips with Clear all. Category and account filters are not built (#134).
+- **Count.** "N transactions" when nothing narrows the list; "Showing N of M transactions" when a filter or search narrows it, where M is the period's total.
+- **Rows.** Grouped by day (date headers only). Each row: the category icon tile (or an icon for transfers, card settlements and balance adjustments), the title, "Category · Account", and the amount with the native amount first and the JPY reference second in muted text (`≈ ¥X`). Markers name voided, corrected, pending (future-dated) and unconverted rows; a kept resolved row shows Resolved. Income is green only when posted.
+- **Paging.** 50 rows per page, with Previous and Next links; there is no page-number indicator.
+- **No amount hiding.** The Transactions page has no Hide amounts toggle.
+- **Not on this page yet.** The transaction details drawer (#132), the Add transaction drawer (#133), category and account filters (#134) and bulk "Use suggested rates" (#96).
+
 ## Taste skill
 
 Taste Skill is the public [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill) project. Its README documents this installation command from the development workspace:

@@ -5,6 +5,10 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE_PATH } from "./constants.mjs";
 
+// #131: the count line reads "N transactions", or "Showing N of M transactions" while a filter or search narrows the list.
+const transactionCount = (count) => new RegExp(`^(Showing ${count} of \\d+|${count}) transactions?$`);
+
+
 const SUPABASE_URL = process.env.LOCAL_SUPABASE_URL ?? "";
 const PUBLISHABLE_KEY = process.env.LOCAL_SUPABASE_PUBLISHABLE_KEY ?? "";
 const OWNER_ID = process.env.FAYLO_BROWSER_TEST_OWNER_ID ?? "";
@@ -144,7 +148,7 @@ test.beforeAll(async ({ request }) => {
 });
 
 function listCount(page) {
-  return page.locator(".transaction-list-title-row p");
+  return page.locator(".tx-count");
 }
 
 function chipGroup(page) {
@@ -156,7 +160,7 @@ function chipButtons(page) {
 }
 
 function filterBadge(page) {
-  return page.locator(".transaction-filter-count");
+  return page.locator(".tx-filter-count");
 }
 
 // Full-viewport capture (1440×900 or 390×844). The Next.js dev indicator is hidden for the capture only.
@@ -178,12 +182,12 @@ test("Issue 92 Missing JPY conversion is a 44px switch row below the date fields
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/transactions?from=${MONTH_A}&to=${MONTH_A_END}`);
   await page.getByRole("button", { name: /Filters/ }).click();
-  const dialog = page.getByRole("dialog", { name: "Transaction filters" });
+  const dialog = page.getByRole("dialog", { name: "Filter transactions" });
   const toggle = dialog.getByRole("switch", { name: "Missing JPY conversion" });
   await expect(toggle).toBeVisible();
   await expect(toggle).not.toBeChecked();
 
-  const row = dialog.locator("label.transaction-switch-row");
+  const row = dialog.locator("label.tx-switch-row");
   const rowBox = await row.boundingBox();
   const fromBox = await dialog.getByLabel("From").boundingBox();
   const throughBox = await dialog.getByLabel("Through").boundingBox();
@@ -193,7 +197,7 @@ test("Issue 92 Missing JPY conversion is a 44px switch row below the date fields
   assert.ok(rowBox.width >= 300, `switch row should span the popover width, got ${rowBox.width}`);
 
   // Off and on look different: the track colour changes with the switch state.
-  const track = row.locator(".transaction-switch-track");
+  const track = row.locator(".tx-switch-track");
   const offColour = await track.evaluate((element) => getComputedStyle(element).backgroundColor);
   await row.getByText("Missing JPY conversion", { exact: true }).click();
   await expect(toggle).toBeChecked();
@@ -204,15 +208,15 @@ test("Issue 92 Missing JPY conversion is a 44px switch row below the date fields
 test("Issue 92 applying the switch filters the list and the badge counts the applied chips", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/transactions?from=${MONTH_A}&to=${MONTH_A_END}`);
-  await expect(listCount(page)).toHaveText("4 transactions");
+  await expect(listCount(page)).toHaveText(transactionCount(4));
 
   await page.getByRole("button", { name: /Filters/ }).click();
-  const dialog = page.getByRole("dialog", { name: "Transaction filters" });
+  const dialog = page.getByRole("dialog", { name: "Filter transactions" });
   await dialog.getByRole("switch", { name: "Missing JPY conversion" }).check();
   await dialog.getByRole("button", { name: "Apply filters" }).click();
 
   await expect(page).toHaveURL((url) => url.searchParams.get("missingJpy") === "1");
-  await expect(listCount(page)).toHaveText("3 transactions");
+  await expect(listCount(page)).toHaveText(transactionCount(3));
   await expect(chipButtons(page)).toHaveCount(2);
   await expect(filterBadge(page)).toHaveText("2");
   await expect(chipGroup(page).getByRole("button", { name: "Remove Missing JPY conversion filter" })).toBeVisible();
@@ -223,13 +227,13 @@ test("Issue 92 each chip removes only its own filter and the list and badge foll
   await page.goto(`/transactions?${COMBINED}`);
   await expect(chipButtons(page)).toHaveCount(4);
   await expect(filterBadge(page)).toHaveText("4");
-  await expect(listCount(page)).toHaveText("3 transactions");
+  await expect(listCount(page)).toHaveText(transactionCount(3));
   await capture(page, "desktop-02-chips");
 
   await chipGroup(page).getByRole("button", { name: "Remove Type: Expenses filter" }).click();
   await expect(page).toHaveURL((url) => !url.searchParams.has("kind"));
   assert.deepEqual(searchParams(page), { status: "posted", from: MONTH_B, to: MONTH_A_END, missingJpy: "1" });
-  await expect(listCount(page)).toHaveText("4 transactions");
+  await expect(listCount(page)).toHaveText(transactionCount(4));
   await expect(chipButtons(page)).toHaveCount(3);
   await expect(filterBadge(page)).toHaveText("3");
 
@@ -242,7 +246,7 @@ test("Issue 92 each chip removes only its own filter and the list and badge foll
   await chipGroup(page).getByRole("button", { name: "Remove Missing JPY conversion filter" }).click();
   await expect(page).toHaveURL((url) => !url.searchParams.has("missingJpy"));
   assert.deepEqual(searchParams(page), { from: MONTH_B, to: MONTH_A_END });
-  await expect(listCount(page)).toHaveText("5 transactions");
+  await expect(listCount(page)).toHaveText(transactionCount(5));
   await expect(chipButtons(page)).toHaveCount(1);
   await expect(filterBadge(page)).toHaveText("1");
 
@@ -258,15 +262,15 @@ test("Issue 92 Clear all removes every chip filter and keeps the search text", a
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/transactions?q=cafe&${COMBINED}`);
   await expect(chipButtons(page)).toHaveCount(4);
-  await expect(page.locator("#transaction-search")).toHaveValue("cafe");
+  await expect(page.locator("#header-search-input")).toHaveValue("cafe");
 
   await chipGroup(page).getByRole("button", { name: "Clear all" }).click();
   await expect(page).toHaveURL((url) => url.searchParams.get("q") === "cafe" && url.searchParams.size === 1);
   assert.deepEqual(searchParams(page), { q: "cafe" });
   await expect(chipGroup(page)).toHaveCount(0);
   await expect(filterBadge(page)).toHaveCount(0);
-  await expect(page.locator("#transaction-search")).toHaveValue("cafe");
-  await expect(listCount(page)).toHaveText("1 transaction");
+  await expect(page.locator("#header-search-input")).toHaveValue("cafe");
+  await expect(listCount(page)).toHaveText(transactionCount(1));
 });
 
 test("Issue 92 badge count equals the chip count in every combination tested", async ({ page }) => {
@@ -297,18 +301,18 @@ test("Issue 92 removing a chip after unapplied popover edits applies only the ch
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/transactions?kind=expense&from=${MONTH_B}&to=${MONTH_A_END}&missingJpy=1`);
   await page.getByRole("button", { name: /Filters/ }).click();
-  const dialog = page.getByRole("dialog", { name: "Transaction filters" });
+  const dialog = page.getByRole("dialog", { name: "Filter transactions" });
   await dialog.getByLabel("Type").selectOption("income");
   await dialog.getByLabel("From").fill(MONTH_A);
   await dialog.getByRole("switch", { name: "Missing JPY conversion" }).uncheck();
   await dialog.getByRole("button", { name: "Close filters" }).click();
   await expect(dialog).toBeHidden();
-  await page.locator("#transaction-search").fill("unapplied search");
+  await page.locator("#header-search-input").fill("unapplied search");
 
   await chipGroup(page).getByRole("button", { name: "Remove Type: Expenses filter" }).click();
   await expect(page).toHaveURL((url) => !url.searchParams.has("kind"));
   assert.deepEqual(searchParams(page), { from: MONTH_B, to: MONTH_A_END, missingJpy: "1" });
-  await expect(page.locator("#transaction-search")).toHaveValue("");
+  await expect(page.locator("#header-search-input")).toHaveValue("");
   await expect(chipButtons(page)).toHaveCount(2);
 
   await chipGroup(page).getByRole("button", { name: "Remove Missing JPY conversion filter" }).click();
@@ -324,7 +328,7 @@ test("Issue 92 switch, chips and Clear all are keyboard reachable and operable, 
   const filtersButton = page.getByRole("button", { name: /Filters/ });
   await filtersButton.focus();
   await page.keyboard.press("Enter");
-  const dialog = page.getByRole("dialog", { name: "Transaction filters" });
+  const dialog = page.getByRole("dialog", { name: "Filter transactions" });
   await expect(dialog).toBeVisible();
   const toggle = dialog.getByRole("switch", { name: "Missing JPY conversion" });
   await dialog.getByLabel("Type").focus();
@@ -334,7 +338,7 @@ test("Issue 92 switch, chips and Clear all are keyboard reachable and operable, 
   }
   await expect(toggle).toBeFocused();
   const focusOutline = await toggle.evaluate((element) => {
-    const track = element.parentElement?.querySelector(".transaction-switch-track");
+    const track = element.parentElement?.querySelector(".tx-switch-track");
     return track ? getComputedStyle(track).outlineStyle : "";
   });
   // The track carries the focus ring for the visually hidden input.
@@ -374,19 +378,19 @@ test("Issue 92 switch, chips and Clear all are keyboard reachable and operable, 
   await expect(filtersButton).toBeFocused();
 });
 
-test("Issue 92 on a 390px phone Filters opens as a full-width bottom sheet with chips under the search", async ({ page }) => {
+test("Issue 92 on a 390px phone Filters opens as a full-width bottom sheet with chips under the Filters button", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/transactions?${COMBINED}`);
   await expect(chipButtons(page)).toHaveCount(4);
   await expect(filterBadge(page)).toHaveText("4");
   const chipsBox = await chipGroup(page).boundingBox();
-  const searchBox = await page.locator(".transaction-search-field").boundingBox();
-  assert.ok(chipsBox && searchBox, "chips and search must have layout boxes");
-  assert.ok(chipsBox.y >= searchBox.y + searchBox.height, "chips must sit below the search box");
+  const filtersBox = await page.locator("#filter-btn").boundingBox();
+  assert.ok(chipsBox && filtersBox, "chips and the Filters button must have layout boxes");
+  assert.ok(chipsBox.y >= filtersBox.y + filtersBox.height, "chips must sit below the Filters button");
   await capture(page, "phone-02-chips");
 
   await page.getByRole("button", { name: /Filters/ }).click();
-  const dialog = page.getByRole("dialog", { name: "Transaction filters" });
+  const dialog = page.getByRole("dialog", { name: "Filter transactions" });
   await expect(dialog).toBeVisible();
   const sheet = await dialog.boundingBox();
   assert.ok(sheet, "sheet must have a layout box");

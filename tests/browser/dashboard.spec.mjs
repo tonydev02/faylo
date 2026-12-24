@@ -452,15 +452,15 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   for (const surface of reviewSurfaces) {
     await page.goto(surface.path);
     await expect(page.locator("h1")).toHaveText(surface.heading);
-    if (surface.name === "transactions") await expect(page.locator(".transaction-list-row").first()).toBeVisible();
+    if (surface.name === "transactions") await expect(page.locator(".tx-row").first()).toBeVisible();
     if (surface.name === "accounts") await expect(page.locator(".account-workspace-row").first()).toBeVisible();
     if (surface.name === "categories") await expect(categoryRow(page, longCategoryName)).toBeVisible();
     await captureReview(page, `${surface.name}-populated-desktop`);
     await mobile.goto(surface.path);
     await expect(mobile.locator("h1")).toHaveText(surface.heading);
     if (surface.name === "transactions") {
-      await expect(mobile.locator(".transaction-list-row").first()).toBeVisible();
-      const longTransaction = mobile.locator(".transaction-list-row").filter({ hasText: "Large appliance and apartment maintenance payment" });
+      await expect(mobile.locator(".tx-row").first()).toBeVisible();
+      const longTransaction = mobile.locator(".tx-row").filter({ hasText: "Large appliance and apartment maintenance payment" });
       await expect(longTransaction).toHaveAccessibleName(/Large appliance and apartment maintenance payment/);
     }
     if (surface.name === "categories") {
@@ -535,7 +535,7 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
     for (const surface of responsiveSurfaces) {
       await page.goto(surface.path);
       await expect(page.locator("h1")).toHaveText(surface.heading);
-      if (surface.path === "/transactions") await expect(page.locator(".transaction-list-row").first()).toBeVisible();
+      if (surface.path === "/transactions") await expect(page.locator(".tx-row").first()).toBeVisible();
       const dimensionsAtWidth = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, viewportWidth: window.innerWidth }));
       assert.ok(dimensionsAtWidth.scrollWidth <= dimensionsAtWidth.viewportWidth, `${surface.path} overflows at ${width}px by ${dimensionsAtWidth.scrollWidth - dimensionsAtWidth.viewportWidth}px`);
       if (surface.path === "/") await assertDashboardAmountsFit(page, `Dashboard at ${width}px`);

@@ -33,7 +33,8 @@ async function verifyBackTarget(page) {
   await back.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Transactions", exact: true })).toBeVisible({ timeout: 20_000 });
-  await expect(page.locator("#transaction-search")).toBeFocused({ timeout: 20_000 });
+  // #131: the search moved to the top bar, so focus returns to the list's first control, the Filters button.
+  await expect(page.locator("#filter-btn")).toBeFocused({ timeout: 20_000 });
 }
 
 test("transaction query failure exposes loading and unavailable states with restored keyboard focus", async ({ page, browser }) => {
