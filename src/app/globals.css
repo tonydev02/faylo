@@ -3933,20 +3933,33 @@ button:disabled {
   height: 100%;
   min-height: 0;
   flex-direction: column;
-  background: #121313;
+  background: var(--color-canvas);
 }
 
+/* Accounts list (#135, mockup artifacts/accounts/Accounts.html). Tokens only; the mockup's sizes. */
 .account-workspace-list-header {
   display: flex;
   flex: none;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  border-bottom: 1px solid #292929;
-  padding: 18px 20px 16px;
+  padding: 20px 20px 0;
 }
 
-.account-workspace-list-header > div > p,
+.account-workspace-list-header h1 {
+  color: var(--color-ink);
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+
+.account-workspace-list-header p {
+  margin-top: 4px;
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
 .account-inspector-header > div > p,
 .account-inspector-section-heading > div > p {
   color: #8d9691;
@@ -3956,54 +3969,140 @@ button:disabled {
   text-transform: uppercase;
 }
 
-.account-workspace-list-header h1 {
-  margin-top: 3px;
-  color: #f1f3f2;
-  font-size: 21px;
-  font-weight: 600;
-  letter-spacing: -0.04em;
-}
-
-.account-workspace-list-header > div > span {
-  display: block;
-  margin-top: 4px;
-  color: #89928d;
-  font-size: 12px;
-}
-
 .account-workspace-scroll {
   min-height: 0;
   flex: 1;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 8px 16px 18px;
+  padding: 16px 20px 24px;
 }
 
-.account-workspace-group + .account-workspace-group {
-  margin-top: 15px;
+.account-networth {
+  padding: 24px;
+  border-radius: 12px;
+  background: var(--color-surface);
+  min-width: 0;
 }
 
-.account-workspace-group > h2 {
+.account-networth-title-row {
+  position: relative;
   display: flex;
-  min-height: 31px;
   align-items: center;
-  justify-content: space-between;
-  border-bottom: 1px solid #292d2a;
-  padding: 5px 4px;
-  color: #a4ada7;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.075em;
-  text-transform: uppercase;
+  min-height: 44px;
 }
 
-.account-workspace-group > h2 > span {
-  color: #758079;
-  font-size: 12px;
+.account-networth-title-row h2 {
+  color: var(--color-muted);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.account-networth-amount {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.account-networth-value {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: 48px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.account-networth-value.is-none {
+  color: var(--color-muted);
+  font-size: 36px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.account-networth-count,
+.account-networth-note {
+  margin: 8px 0 0;
+  color: var(--color-muted);
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
 
-.account-workspace-group ul {
+.account-networth-count {
+  margin-top: 6px;
+}
+
+.account-networth-note.is-amber,
+.account-group-note.is-amber,
+.account-balance-line.is-amber {
+  color: var(--color-apricot);
+}
+
+.account-workspace-groups {
+  display: grid;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.account-workspace-group {
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--color-surface);
+}
+
+.account-group-head {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  min-height: 44px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.account-group-head h2 {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow-wrap: break-word;
+  color: var(--color-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.account-group-count {
+  margin-left: 8px;
+  color: var(--color-muted);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.account-group-total {
+  flex: none;
+  max-width: 60%;
+  margin: 0;
+  text-align: right;
+  color: var(--color-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.account-group-total strong {
+  color: var(--color-ink);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.account-group-note {
+  display: block;
+  font-size: 12px;
+}
+
+.account-group-list {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -4011,82 +4110,237 @@ button:disabled {
 
 .account-workspace-row {
   display: grid;
-  min-height: 72px;
-  grid-template-columns: minmax(0, 1fr) minmax(125px, auto);
+  grid-template-columns: 40px minmax(0, 1fr) auto 16px;
+  column-gap: 16px;
   align-items: center;
-  gap: 12px;
-  border-bottom: 1px solid #242826;
-  border-left: 2px solid transparent;
-  padding: 8px 9px;
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--color-border);
   color: inherit;
   text-decoration: none;
-  transition: background-color 120ms ease, border-color 120ms ease;
+  transition: background-color 120ms ease;
+}
+
+.account-group-list > li:last-child > .account-workspace-row {
+  border-bottom: 0;
 }
 
 .account-workspace-row:hover {
-  background: #191d1b;
+  background: var(--color-raised);
+}
+
+.account-workspace-row:active {
+  background: var(--color-track);
+}
+
+.account-workspace-row:focus-visible {
+  outline: 2px solid var(--color-mint);
+  outline-offset: -2px;
 }
 
 .account-workspace-row.is-selected {
-  border-left-color: #80c7a2;
-  background: #1b2520;
+  background: var(--color-chip-mint);
+  box-shadow: inset 2px 0 0 var(--color-mint);
 }
 
-.account-workspace-row.is-archived .account-workspace-row-balance {
-  color: #a3aaa6;
+.account-workspace-row.is-archived .account-workspace-row-name,
+.account-workspace-row.is-excluded .account-workspace-row-name {
+  color: var(--color-muted);
 }
 
-.account-workspace-row-main,
-.account-workspace-row-balance {
-  display: block;
+.account-tile {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 10px;
+  background: var(--color-chip-neutral);
+  color: var(--color-chip-neutral-ink);
+}
+
+.account-tile[data-tint="blue"] {
+  background: var(--color-tint-blue-bg);
+  color: var(--color-tint-blue);
+}
+
+.account-tile[data-tint="green"] {
+  background: var(--color-tint-green-bg);
+  color: var(--color-tint-green);
+}
+
+.account-tile[data-tint="teal"] {
+  background: var(--color-tint-teal-bg);
+  color: var(--color-tint-teal);
+}
+
+.account-workspace-row-main {
+  display: grid;
+  gap: 2px;
   min-width: 0;
 }
 
-.account-workspace-row-meta,
-.account-workspace-row-balance > span {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .account-workspace-row-name {
-  color: #e9eeea;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.3;
+  color: var(--color-ink);
+  font-size: 15px;
+  font-weight: 500;
   overflow-wrap: anywhere;
 }
 
-.account-workspace-row-meta,
-.account-workspace-row-balance > span {
-  margin-top: 4px;
-  color: #89938d;
+.account-workspace-row-meta {
+  color: var(--color-muted);
   font-size: 12px;
+  overflow-wrap: break-word;
 }
 
 .account-workspace-row-balance {
-  color: #f1f3f2;
-  font-size: 17px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 650;
-  letter-spacing: -0.025em;
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  min-width: 0;
   text-align: right;
+}
+
+.account-balance-main,
+.account-balance-none {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.account-workspace-group-empty,
-.account-workspace-footnote {
-  padding: 12px 4px;
-  color: #89938d;
+.account-balance-main {
+  color: var(--color-ink);
+  font-weight: 500;
+}
+
+.account-balance-none {
+  color: var(--color-muted);
+  font-weight: 400;
+}
+
+.account-balance-lines {
+  display: flex;
+  max-width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px 8px;
+}
+
+.account-balance-line {
+  color: var(--color-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.account-row-chev {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--color-muted);
+}
+
+.account-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  background: var(--color-chip-neutral);
+  color: var(--color-chip-neutral-ink);
+}
+
+.account-chip-stale {
+  border: 1px solid var(--color-amber-border);
+  background: var(--color-amber-surface);
+  color: var(--color-amber);
+}
+
+.account-row-foot {
+  margin: 0;
+  padding: 0 20px 6px 76px;
+}
+
+.account-row-action {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-mint);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.account-row-action:hover {
+  color: var(--color-mint-hover);
+}
+
+.account-row-action:focus-visible {
+  outline: 2px solid var(--color-mint);
+  outline-offset: 2px;
+}
+
+.account-workspace-group.archived-group > summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 20px;
+  list-style: none;
+  cursor: pointer;
+  color: var(--color-ink);
   font-size: 13px;
-  line-height: 1.5;
+  font-weight: 600;
+}
+
+.account-workspace-group.archived-group > summary::-webkit-details-marker {
+  display: none;
+}
+
+.account-workspace-group.archived-group > summary:hover {
+  background: var(--color-raised);
+}
+
+.account-workspace-group.archived-group > summary:focus-visible {
+  outline: 2px solid var(--color-mint);
+  outline-offset: -2px;
+}
+
+.account-workspace-group.archived-group > summary .account-group-note {
+  margin-left: auto;
+  color: var(--color-muted);
+  font-weight: 500;
+}
+
+.account-archived-chev {
+  transition: transform 160ms ease;
+}
+
+.archived-group[open] > summary .account-archived-chev {
+  transform: rotate(180deg);
+}
+
+.archived-group[open] > summary {
+  border-bottom: 1px solid var(--color-border);
 }
 
 .account-workspace-footnote {
-  border-top: 1px solid #292d2a;
-  margin-top: 14px;
-  padding-top: 12px;
+  margin-top: 16px;
+  padding: 0 4px;
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 1.5;
 }
 
 .account-workspace-state,
@@ -4538,31 +4792,64 @@ button:disabled {
 
 @media (max-width: 767px) {
   .account-workspace-list-header {
-    padding: 14px 13px 12px;
+    padding: 16px 16px 0;
   }
 
   .account-workspace-list-header h1 {
-    font-size: 20px;
+    font-size: 24px;
   }
 
   .account-workspace-scroll {
-    padding: 8px 10px calc(16px + env(safe-area-inset-bottom));
+    padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+  }
+
+  .account-networth {
+    padding: 16px;
+  }
+
+  .account-networth-value {
+    font-size: 36px;
+  }
+
+  .account-networth-value.is-none {
+    font-size: 28px;
+  }
+
+  .account-workspace-groups {
+    gap: 12px;
+    margin-top: 12px;
+  }
+
+  .account-group-head {
+    padding: 12px 16px;
+  }
+
+  .account-group-total {
+    max-width: 55%;
   }
 
   .account-workspace-row {
-    min-height: 67px;
-    grid-template-columns: minmax(0, 1fr) minmax(104px, auto);
-    gap: 8px;
-    padding: 7px 6px;
+    grid-template-columns: 40px minmax(0, 1fr) auto 16px;
+    column-gap: 12px;
+    padding: 10px 16px;
   }
 
   .account-workspace-row-balance {
-    font-size: 14px;
+    align-items: end;
   }
 
-  .account-workspace-row-meta,
-  .account-workspace-row-balance > span {
-    font-size: 12px;
+  .account-balance-lines {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+  }
+
+  .account-row-foot {
+    padding: 0 16px 6px 68px;
+  }
+
+  .archived-group > summary {
+    padding: 0 16px;
   }
 
   .account-inspector-scroll {
@@ -4573,6 +4860,27 @@ button:disabled {
     font-size: 20px;
   }
 }
+@media (max-width: 359px) {
+  .account-networth-value {
+    font-size: 30px;
+  }
+
+  .account-workspace-row {
+    column-gap: 10px;
+    padding: 10px 12px;
+  }
+
+  .account-group-head,
+  .account-workspace-scroll {
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+
+  .account-networth {
+    padding: 14px;
+  }
+}
+
 .settings-page {
   max-width: 880px;
   margin: 0 auto;
