@@ -1,15 +1,8 @@
 import type { ReactNode } from "react";
 
-export type IconName = "mark" | "overview" | "activity" | "accounts" | "categories" | "insights" | "settings" | "arrow" | "plus" | "shield" | "spark" | "search" | "user" | "sidebar" | "chevrons" | "transfer" | "pie" | "cardcheck" | "sliders";
+export type IconName = "overview" | "activity" | "accounts" | "categories" | "insights" | "settings" | "arrow" | "plus" | "shield" | "spark" | "search" | "user" | "sidebar" | "chevrons" | "transfer" | "pie" | "cardcheck" | "sliders";
 
 const iconPaths: Record<IconName, ReactNode> = {
-  mark: (
-    <>
-      <path d="M5.5 14.2c0-4.4 3.1-7.3 8.8-9.4-.2 5.8-2.1 9.4-6.4 10.8" />
-      <path d="M7 18.5c2.1-3.3 4.6-5.5 8.3-7.6" />
-      <path d="M13.5 18.5h5" />
-    </>
-  ),
   overview: (
     <>
       <rect x="3.5" y="3.5" width="7" height="7" rx="1.8" />
