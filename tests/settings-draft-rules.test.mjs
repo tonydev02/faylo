@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { discardMessageFor, draftsMatch } from "../src/components/settings/settings-draft-rules.ts";
+import { discardMessageFor, draftsMatch } from "../src/lib/forms/draft-rules.ts";
 
 const saved = [{ name: "periodStartDay", index: 0, value: "25" }];
 
