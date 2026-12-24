@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
@@ -13,10 +14,34 @@ async function failPaths(request, paths) {
   expect(response.ok()).toBe(true);
 }
 
+// Collects the console errors and warnings a page logs (#164). Same rule as the frame spec.
+function consoleErrorsOf(page) {
+  const messages = [];
+  page.on("console", (message) => {
+    if (["error", "warning"].includes(message.type())) messages.push(`${message.type()}: ${message.text()}`);
+  });
+  page.on("pageerror", (error) => messages.push(`pageerror: ${error.message}`));
+  return () => messages;
+}
+
+// Waits until React is attached and the draft guard's listeners are registered (#154: an edit before that is not recorded).
+async function waitForDraftGuard(page) {
+  await page.getByRole("button", { name: "Edit reporting period", exact: true }).evaluate(async (element) => {
+    for (let attempt = 0; attempt < 200; attempt += 1) {
+      if (Object.keys(element).some((key) => key.startsWith("__reactProps"))) break;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    if (!Object.keys(element).some((key) => key.startsWith("__reactProps"))) throw new Error("the page did not hydrate");
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+}
+
 async function shot(page, name) {
   if (!SHOT_DIR) return;
   await mkdir(SHOT_DIR, { recursive: true });
-  await page.screenshot({ path: path.join(SHOT_DIR, `${name}.png`) });
+  // caret "initial": Playwright's default "hide" writes an inline caret-color into the inputs, which can land
+  // before hydration and make React log a hydration mismatch (the dev overlay's "1 Issue" badge, see #164).
+  await page.screenshot({ path: path.join(SHOT_DIR, `${name}.png`), caret: "initial" });
 }
 
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
@@ -43,7 +68,9 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     });
 
     test(`a save that fails keeps the values and shows the save alert above the buttons at ${size} (F19, F21)`, async ({ page, request }) => {
+      const consoleProblems = consoleErrorsOf(page);
       await page.goto("/settings");
+      await waitForDraftGuard(page);
       await page.getByRole("button", { name: "Edit reporting period", exact: true }).click();
       const startDay = page.locator("#period-start-day");
       const saved = await startDay.inputValue();
@@ -54,6 +81,9 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await expect(page.getByRole("alert").filter({ hasText: "The reporting period could not be saved. Try again." })).toBeVisible();
       await expect(startDay).toHaveValue(changed);
       await expect(page.getByRole("button", { name: "Save reporting period" })).toBeEnabled();
+      assert.deepEqual(consoleProblems(), [], "the error state logs no console errors, warnings or hydration messages");
+      // Frame the General section from its top, as the mockup does (the save moved the view to the alert).
+      await page.evaluate(() => document.getElementById("general")?.scrollIntoView({ behavior: "instant", block: "start" }));
       await shot(page, `general-error-${size}`);
     });
   });

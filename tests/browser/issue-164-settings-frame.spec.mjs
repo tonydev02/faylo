@@ -22,10 +22,26 @@ function consoleErrorsOf(page) {
   return () => messages;
 }
 
+// Waits until React is attached to the page and the draft guard's listeners are registered (they are added in an effect
+// after hydration). An edit made before that is not recorded as a draft (#154), so tests that type or leave a dirty form
+// wait here first.
+async function waitForDraftGuard(page) {
+  await page.getByRole("button", { name: "Edit reporting period", exact: true }).evaluate(async (element) => {
+    for (let attempt = 0; attempt < 200; attempt += 1) {
+      if (Object.keys(element).some((key) => key.startsWith("__reactProps"))) break;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    if (!Object.keys(element).some((key) => key.startsWith("__reactProps"))) throw new Error("the page did not hydrate");
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+}
+
 async function shot(page, name) {
   if (!SHOT_DIR) return;
   await mkdir(SHOT_DIR, { recursive: true });
-  await page.screenshot({ path: path.join(SHOT_DIR, `${name}.png`) });
+  // caret "initial": Playwright's default "hide" writes an inline caret-color into the inputs, which can land
+  // before hydration and make React log a hydration mismatch (the dev overlay's "1 Issue" badge, see #164).
+  await page.screenshot({ path: path.join(SHOT_DIR, `${name}.png`), caret: "initial" });
 }
 
 // WCAG contrast for an element's text colour against the nearest opaque background above it.
@@ -240,6 +256,64 @@ test.describe("Settings page frame, General and Owner account (#164)", () => {
     await navigation;
     await expect(page).toHaveURL(/\/settings$/);
     await expect(page.locator("#period-start-day")).toHaveValue("17");
+  });
+
+  test("the Transactions and Categories links into Settings and Categories are wired (F6, F24)", async ({ page }) => {
+    // The link sits in the create inspector for the expense and income kinds.
+    await page.goto("/transactions/new?kind=expense");
+    const toSettings = page.getByRole("link", { name: "Manage payment methods", exact: true });
+    await expect(toSettings).toHaveAttribute("href", "/settings");
+    await toSettings.click();
+    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page.getByRole("dialog").getByRole("link", { name: "Payment methods", exact: true })).toBeVisible();
+
+    await page.goto("/settings");
+    const toCategories = page.getByRole("link", { name: /^Manage categories/ });
+    await expect(toCategories).toHaveAttribute("href", "/categories");
+    await toCategories.click();
+    await expect(page).toHaveURL(/\/categories/);
+    await expect(page.getByRole("heading", { level: 1, name: "Categories", exact: true })).toBeVisible();
+  });
+
+  test("Sign out asks first when the reporting period draft is dirty; Cancel keeps it (F48)", async ({ page }) => {
+    await page.goto("/settings");
+    await waitForDraftGuard(page);
+    await page.getByRole("button", { name: "Edit reporting period", exact: true }).click();
+    await page.locator("#period-start-day").selectOption("17");
+    const prompt = page.waitForEvent("dialog");
+    const signOut = page.getByRole("button", { name: "Sign out", exact: true }).click();
+    const dialog = await prompt;
+    assert.equal(dialog.message(), "Discard your unsaved reporting period change and continue?");
+    await dialog.dismiss();
+    await signOut;
+    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page.locator("#period-start-day")).toHaveValue("17");
+  });
+
+  test("the editing and saved states record no console errors or warnings (#164)", async ({ page }) => {
+    const consoleProblems = consoleErrorsOf(page);
+    await page.goto("/settings");
+    await waitForDraftGuard(page);
+    await page.getByRole("button", { name: "Edit reporting period", exact: true }).click();
+    await page.locator("#period-start-day").selectOption("17");
+    await page.getByRole("radio", { name: "Move to the previous business day" }).check();
+    await expect(page.getByText("Every past period will be regrouped")).toBeVisible();
+    assert.deepEqual(consoleProblems(), [], "the editing state logs no console errors, warnings or hydration messages");
+
+    // Saves and restores the period (the default is restored in finally, as settings.spec.mjs does).
+    try {
+      await page.getByRole("button", { name: "Save reporting period" }).click();
+      await expect(page.getByRole("status").filter({ hasText: "Reporting period saved" })).toBeVisible();
+      assert.deepEqual(consoleProblems(), [], "the saved state logs no console errors, warnings or hydration messages");
+    } finally {
+      await page.goto("/settings");
+      await waitForDraftGuard(page);
+      await page.getByRole("button", { name: "Edit reporting period", exact: true }).click();
+      await page.locator("#period-start-day").selectOption("1");
+      await page.getByRole("radio", { name: "Keep the start day" }).check();
+      await page.getByRole("button", { name: "Save reporting period" }).click();
+      await expect(page.getByRole("status").filter({ hasText: "Reporting period saved" })).toBeVisible();
+    }
   });
 
   test("visible controls in the jump links and General are at least 44px tall (targets)", async ({ page }) => {
