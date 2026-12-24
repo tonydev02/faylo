@@ -311,17 +311,53 @@ export async function listTransactionSetup(ownerId: string): Promise<ServiceResu
   }
 }
 
+type RawDisplayCategory = { id: string; name: string; icon: string | null; parent_id: string | null };
+
+function isRawDisplayCategory(value: unknown): value is RawDisplayCategory {
+  if (typeof value !== "object" || value === null) return false;
+  const row = value as Record<string, unknown>;
+  return typeof row.id === "string" && UUID_PATTERN.test(row.id)
+    && typeof row.name === "string"
+    && (row.icon === null || typeof row.icon === "string")
+    && (row.parent_id === null || (typeof row.parent_id === "string" && UUID_PATTERN.test(row.parent_id)));
+}
+
+// The icon and parent name of each category, for the Transactions list rows (#131). Read on its own so the list does not
+// need the account query of the setup. Callers fall back to the name-based icon when this read fails.
+export async function listCategoryDisplay(ownerId: string): Promise<ServiceResult<Map<string, { name: string; icon: string | null; parentName: string | null }>>> {
+  if (!UUID_PATTERN.test(ownerId)) return { ok: false, kind: "unavailable" };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.from("categories").select("id,name,icon,parent_id").eq("user_id", ownerId);
+    if (error || !Array.isArray(data) || !data.every(isRawDisplayCategory)) return { ok: false, kind: "unavailable" };
+    const names = new Map(data.map((row) => [row.id, row.name]));
+    return {
+      ok: true,
+      value: new Map(data.map((row) => [row.id, {
+        name: row.name,
+        icon: row.icon,
+        parentName: row.parent_id === null ? null : names.get(row.parent_id) ?? null,
+      }])),
+    };
+  } catch {
+    return { ok: false, kind: "unavailable" };
+  }
+}
+
+// The Transactions list passes TRANSACTION_LIST_PAGE_SIZE. Other callers (Dashboard, recent activity) keep the 50-row default.
 export async function listTransactions(
   ownerId: string,
   filters: TransactionFilters,
   page = 1,
   transactionId: string | null = null,
+  listPageSize = 50,
 ): Promise<ServiceResult<TransactionHistory>> {
   if (!UUID_PATTERN.test(ownerId) || !Number.isSafeInteger(page) || page < 1 || page > 20_000) {
     return { ok: false, kind: "unavailable" };
   }
+  if (!Number.isSafeInteger(listPageSize) || listPageSize < 1 || listPageSize > 100) return { ok: false, kind: "unavailable" };
   if (transactionId !== null && !UUID_PATTERN.test(transactionId)) return { ok: true, value: { rows: [], totalCount: 0, hasMore: false, hasPrevious: false, page } };
-  const pageSize = transactionId === null ? 50 : 1;
+  const pageSize = transactionId === null ? listPageSize : 1;
   const offset = (page - 1) * pageSize;
   try {
     const supabase = await createSupabaseServerClient();

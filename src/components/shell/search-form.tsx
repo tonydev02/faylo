@@ -16,10 +16,14 @@ function readShortcutLabel() {
   return readIsMac() ? "⌘ K" : "Ctrl K";
 }
 
-export function SearchForm() {
+// The applied search text and the other filters a search keeps (#131). Typing does not apply the text: Enter does, and the
+// Enter hint shows while the field differs from what the list is showing.
+export function SearchForm({ applied = "", hiddenFields = {} }: { applied?: string; hiddenFields?: Record<string, string> }) {
   const [open, setOpen] = useState(false);
   const [focusRequest, setFocusRequest] = useState(0);
-    const shortcutLabel = useSyncExternalStore(noopSubscribe, readShortcutLabel, () => "Ctrl K");
+  const [draft, setDraft] = useState(applied);
+  const dirty = draft.trim() !== applied.trim();
+  const shortcutLabel = useSyncExternalStore(noopSubscribe, readShortcutLabel, () => "Ctrl K");
   const inputRef = useRef<HTMLInputElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
 
@@ -81,11 +85,15 @@ export function SearchForm() {
               setOpen(false);
               toggleRef.current?.focus();
             }}
+            onChange={(event) => setDraft(event.target.value)}
             placeholder="Search transactions"
             ref={inputRef}
             type="search"
+            value={draft}
           />
-          <kbd aria-hidden="true" className="hidden shrink-0 rounded border border-border bg-raised px-1.5 py-0.5 text-[12px] text-muted lg:inline-block">{shortcutLabel}</kbd>
+          {dirty && <span aria-hidden="true" className="shrink-0 rounded border border-mint px-1.5 py-0.5 text-[11px] text-mint">Enter</span>}
+          {!dirty && <kbd aria-hidden="true" className="hidden shrink-0 rounded border border-border bg-raised px-1.5 py-0.5 text-[12px] text-muted lg:inline-block">{shortcutLabel}</kbd>}
+          {Object.entries(hiddenFields).map(([name, value]) => <input key={name} name={name} type="hidden" value={value} />)}
         </div>
       </form>
     </div>

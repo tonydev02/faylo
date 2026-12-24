@@ -1,36 +1,37 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { CategoryIcon } from "@/components/categories/category-icon";
 import { Icon } from "@/components/shell/icons";
+import { formatCount } from "@/lib/accounts/money";
+import { categoryIconTint } from "@/lib/categories/tints";
 import { mergeKeptRows, shownItems, type ShownItem } from "@/lib/transactions/kept-rows";
+import type { TransactionListRow } from "@/lib/transactions/list-rows";
+import { showingLabel } from "@/lib/transactions/pager";
+import { PagerPendingContext } from "./pager-link";
 
-// One row as the server describes it. The list needs no full transaction record.
-export type TransactionListRow = {
-  id: string;
-  href: string;
-  dateLabel: string;
-  occurredOn: string;
-  title: string;
-  subtitle: string;
-  statusLabel: string;
-  // The reporting conversion line. Null when the row has none. Replaced by "Resolved" once kept.
-  reportingText: string | null;
-  amountLines: string[];
-  income: boolean;
-};
+export type { TransactionListRow } from "@/lib/transactions/list-rows";
 
 type Props = {
   rows: TransactionListRow[];
   // Server total for the current filters. Null when the history is unavailable.
   count: number | null;
-  pageNumber: number | null;
+  // Total for the period range alone, shown as "Showing N of M" when other filters narrow the list. Null otherwise.
+  totalInRange: number | null;
   // The list's URL without row, notice or editing state. A different scope (filter, search or page) drops kept rows.
   scope: string;
   // The row the owner just resolved from a Missing JPY conversion list, from the redirect. Null otherwise.
   resolvedId: string | null;
+  // The page shown. A change of page moves the view and focus to the top of the list (#161).
+  page: number;
+  // The rows this page shows, as "Showing 41–50 of 118 transactions". Null when the list has one page.
+  showing: { first: number; last: number } | null;
   selectedId: string | null;
-  toolbar: ReactNode;
+  // The page's totals, period picker, filters (with chips), alerts, empty state and pager, in that order.
+  summary: ReactNode;
+  picker: ReactNode;
+  filters: ReactNode;
   alerts: ReactNode;
   emptyState: ReactNode;
   pagination: ReactNode;
@@ -48,21 +49,66 @@ function dateGroups(items: ShownItem<TransactionListRow>[]): { date: string; lab
   return groups;
 }
 
+// The list's URL without its page parameter, to tell a page change from a filter change.
+function scopeWithoutPage(value: string): string {
+  const url = new URL(value, "http://faylo.invalid");
+  url.searchParams.delete("page");
+  return `${url.pathname}${url.search}`;
+}
+
+// On a paged list the range and the total are the server's rows only, so they agree with the pager (#161). Kept rows
+// count only where the list is one page, as #95 set.
+function countText(serverCount: number, keptCount: number, narrowed: boolean, totalInRange: number | null, showing: { first: number; last: number } | null): string {
+  if (showing !== null) return showingLabel(showing, serverCount, formatCount);
+  const total = serverCount + keptCount;
+  if (narrowed && totalInRange !== null) return `Showing ${formatCount(total)} of ${formatCount(totalInRange)} transactions`;
+  return `${formatCount(total)} ${total === 1 ? "transaction" : "transactions"}`;
+}
+
+function TileIcon({ row }: { row: TransactionListRow }) {
+  if (row.tile.kind === "category") {
+    return <span aria-hidden="true" className="tx-tile" data-tint={categoryIconTint(row.tile.icon)}><CategoryIcon className="tx-tile-icon" icon={row.tile.icon} /></span>;
+  }
+  return (
+    <span aria-hidden="true" className="tx-tile" data-tint="neutral">
+      <Icon className="size-5" name={row.tile.name} />
+    </span>
+  );
+}
+
 // Rows the owner resolved here stay in place, marked Resolved, until the list's scope changes or the page reloads.
 // Nothing is stored: client state only, so a reload starts with no kept rows.
 export function TransactionList({
   rows,
   count,
-  pageNumber,
+  totalInRange,
   scope,
   resolvedId,
+  page,
+  showing,
   selectedId,
-  toolbar,
+  summary,
+  picker,
+  filters,
   alerts,
   emptyState,
   pagination,
 }: Props) {
   const [stored, setStored] = useState<ListView>(() => ({ scope, source: rows, items: shownItems(rows) }));
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [pagePending, setPagePending] = useState(false);
+  const shown = useRef({ page, base: scopeWithoutPage(scope) });
+  // Focus and scroll move only when the page itself changed (a pager link). A filter or search change that also drops
+  // the page keeps focus where it was, e.g. on the Filters button after a chip is removed.
+  useEffect(() => {
+    const base = scopeWithoutPage(scope);
+    const pageOnlyChange = shown.current.page !== page && shown.current.base === base;
+    shown.current = { page, base };
+    const card = cardRef.current;
+    if (!pageOnlyChange || !card) return;
+    card.scrollIntoView({ block: "start" });
+    card.querySelector<HTMLElement>("a")?.focus({ preventScroll: true });
+  }, [page, scope]);
   let view = stored;
   if (stored.scope !== scope || stored.source !== rows) {
     view = {
@@ -75,33 +121,32 @@ export function TransactionList({
 
   const items = view.items;
   const keptItems = items.filter((item) => item.kept);
-  const total = count === null ? null : count + keptItems.length;
+  const narrowed = totalInRange !== null;
   const announcement = keptItems.length > 0
     ? `${keptItems.at(-1)!.row.title} is marked Resolved. It stays in this list until you reload or change the filters or page.`
     : "";
 
   return (
-    <div className="transaction-list-pane">
-      <header className="transaction-list-header">
-        <div className="transaction-list-title-row">
-          <div>
-            <h1>Transactions</h1>
-            <p>{total === null ? "Activity" : `${total.toLocaleString()} ${total === 1 ? "transaction" : "transactions"}`}</p>
-          </div>
-          {pageNumber !== null && <span className="transaction-page-indicator">Page {pageNumber}</span>}
-        </div>
-        {toolbar}
-      </header>
-
+    <div className="tx-page">
+      <h1 className="tx-title">Transactions</h1>
+      {summary}
+      <div className="tx-toolbar">
+        {picker}
+        {filters}
+        {count !== null && count + keptItems.length > 0 && <p className="tx-count" data-count>{countText(count, keptItems.length, narrowed, totalInRange, showing)}</p>}
+      </div>
       {alerts}
       <p aria-live="polite" className="sr-only transaction-kept-announcement">{announcement}</p>
 
-      {items.length === 0 ? emptyState : (
+      {items.length === 0 ? (
+        // The empty state sits in the list card, at its natural height, as in the mockup.
+        <div className="tx-list-card">{emptyState}</div>
+      ) : (
         <>
-          <div aria-label="Transactions by date" className="transaction-list-scroll" data-master-list-scroll>
+          <div aria-busy={pagePending || undefined} aria-label="Transactions by date" className="tx-list-card" ref={cardRef} role="region">
             {dateGroups(items).map((group) => (
-              <section aria-labelledby={`transaction-date-${group.date}`} className="transaction-date-group" key={group.date}>
-                <h2 id={`transaction-date-${group.date}`}>{group.label}<span>{group.items.length}</span></h2>
+              <section aria-labelledby={`transaction-date-${group.date}`} className="tx-day" key={group.date}>
+                <h2 id={`transaction-date-${group.date}`}>{group.label}</h2>
                 <ul>
                   {group.items.map(({ row, kept }) => {
                     const selected = selectedId === row.id;
@@ -109,26 +154,32 @@ export function TransactionList({
                       <li key={row.id}>
                         <Link
                           aria-current={selected ? "true" : undefined}
-                          className={`transaction-list-row${selected ? " is-selected" : ""}`}
+                          className={`transaction-list-row tx-row${selected ? " is-selected" : ""}${row.voided ? " is-void" : ""}`}
                           data-confirm-discard="true"
                           data-master-item-id={row.id}
                           href={row.href}
                           scroll={false}
                         >
-                          <span aria-hidden="true" className={row.income ? "transaction-row-icon is-income" : "transaction-row-icon"}>
-                            <Icon className="size-[17px]" name={row.income ? "arrow" : "activity"} />
+                          <TileIcon row={row} />
+                          <span className="tx-row-main">
+                            <span className="transaction-row-title tx-row-title">{row.title}</span>{" "}
+                            <span className="tx-row-sub">
+                              {row.category && <><span className="tx-sub-cat">{row.category}</span>{" "}<span aria-hidden="true" className="tx-sub-sep">· </span></>}
+                              <span className="tx-sub-account">{row.account}</span>
+                            </span>{" "}
+                            {(kept || row.marker) && (
+                              <span className="tx-row-meta">
+                                {kept
+                                  ? <>Posted · <span className="transaction-row-resolved tx-mint">Resolved</span></>
+                                  : <span className={row.marker?.tone === "amber" ? "tx-amber" : undefined}>{row.marker?.text}</span>}
+                              </span>
+                            )}
+                          </span>{" "}
+                          <span className={row.income ? "tx-amount is-income" : "tx-amount"}>
+                            <span aria-label="Native transaction amount" className="tx-amount-primary">{row.primary}</span>{" "}
+                            {row.secondary && <span className="tx-amount-secondary">{row.secondary}</span>}
                           </span>
-                          <span className="transaction-row-main">
-                            <span className="transaction-row-title">{row.title}</span>
-                            <span className="transaction-row-subtitle">{row.subtitle}</span>
-                            <span className="transaction-row-meta">
-                              <span>{row.statusLabel}</span>
-                              {kept
-                                ? <><span aria-hidden="true"> · </span><span className="transaction-row-resolved">Resolved</span></>
-                                : row.reportingText && <span>{row.reportingText}</span>}
-                            </span>
-                          </span>
-                          {row.amountLines.length > 0 && <span aria-label="Native transaction amount" className={row.income ? "transaction-row-amount is-income" : "transaction-row-amount"}>{row.amountLines.map((line) => <span key={line}>{line}</span>)}</span>}
+                          <svg aria-hidden="true" className="tx-chevron" fill="none" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" /></svg>
                         </Link>
                       </li>
                     );
@@ -137,7 +188,7 @@ export function TransactionList({
               </section>
             ))}
           </div>
-          {pagination}
+          <PagerPendingContext.Provider value={setPagePending}>{pagination}</PagerPendingContext.Provider>
         </>
       )}
     </div>

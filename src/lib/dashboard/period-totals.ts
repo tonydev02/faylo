@@ -1,7 +1,6 @@
 // Period totals shared by the Dashboard Monthly summary and the Transactions period totals (#103), so both read the
 // same figures and wording for one period. Pure: the rows come from monthly_dashboard_totals.
 import { formatMoney } from "../accounts/money.ts";
-import { formatSignedAmount } from "../transactions/presentation.ts";
 import { summarizeMonthlyCashFlow, type MonthlyCashFlowSummary, type MonthlyKindJpyTotals } from "./monthly-summary.ts";
 import type { MonthlyDashboardTotal } from "./repository.ts";
 
@@ -59,17 +58,60 @@ export function periodCashFlow(totals: MonthlyDashboardTotal[], periodKey: strin
   };
 }
 
-// What a period's totals show, with the Dashboard's wording. An empty period shows one line instead of figures. A
-// non-empty period shows its coverage and missing-rate markers; an unknown figure is "—", never zero.
+// What the Transactions period totals show (#131). An empty period shows one line instead of figures. A figure with
+// rates still missing reads "At least" with its resolved part; with nothing resolved it reads "Rate missing". Net is a
+// dash while any rate is missing. A figure is never shown as a zero it does not have. The Dashboard reads periodCashFlow
+// directly and keeps its own wording.
+export type TotalFigure = {
+  // A signed amount, "Rate missing", or "¥0" for a complete zero.
+  text: string;
+  // True when rates are missing and the text is the resolved part only.
+  atLeast: boolean;
+  // Posted transactions of this kind in the period.
+  posted: number;
+  // Transactions of this kind whose JPY conversion is not resolved.
+  missing: number;
+};
+
 export type PeriodTotalsDisplay =
   | { kind: "empty"; message: string }
-  | { kind: "figures"; income: string; expense: string; net: string; markers: string[] };
+  | {
+    kind: "figures";
+    income: TotalFigure;
+    expense: TotalFigure;
+    net: { text: string; missing: number };
+    markers: string[];
+  };
 
-function figure(amount: string | null): string {
-  return amount === null ? "—" : formatMoney(amount, "JPY");
+// Posted and unresolved counts of one side (income or expense) for the period, from the same monthly rows.
+export type SideCounts = { posted: number; missing: number };
+export type PeriodSides = { income: SideCounts; expense: SideCounts };
+
+function signedFigure(amount: string, sign: "+" | "−"): string {
+  if (/^0+$/.test(amount)) return formatMoney(amount, "JPY");
+  return `${sign}${formatMoney(amount.replace(/^-/, ""), "JPY")}`;
 }
 
-export function periodTotalsDisplay(summary: MonthlyCashFlowSummary, coverageStatus: CoverageStatus): PeriodTotalsDisplay {
+// Net is a dash while any rate is missing, and signed otherwise (a negative net reads with a minus sign).
+function netText(summary: MonthlyCashFlowSummary): string {
+  if (summary.missingRateCount > 0 || summary.net.amount === null) return "—";
+  const amount = summary.net.amount;
+  if (/^0+$/.test(amount)) return formatMoney("0", "JPY");
+  return amount.startsWith("-") ? `−${formatMoney(amount.slice(1), "JPY")}` : `+${formatMoney(amount, "JPY")}`;
+}
+
+// A side's figure. With nothing resolved (or a zero with rates missing) it reads Rate missing, never a zero.
+function totalFigure(amount: string | null, sign: "+" | "−", sides: SideCounts): TotalFigure {
+  const { posted, missing } = sides;
+  if (amount === null || (missing > 0 && /^0+$/.test(amount))) return { text: "Rate missing", atLeast: false, posted, missing };
+  return { text: signedFigure(amount, sign), atLeast: missing > 0, posted, missing };
+}
+
+export function periodTotalsDisplay(
+  summary: MonthlyCashFlowSummary,
+  coverageStatus: CoverageStatus,
+  sides: PeriodSides = { income: { posted: 0, missing: 0 }, expense: { posted: 0, missing: 0 } },
+): PeriodTotalsDisplay {
   if (summary.isEmpty) {
     return {
       kind: "empty",
@@ -79,13 +121,11 @@ export function periodTotalsDisplay(summary: MonthlyCashFlowSummary, coverageSta
   const markers: string[] = [];
   if (coverageStatus === "partial_account_coverage") markers.push("Partial account coverage.");
   if (coverageStatus === "insufficient_history") markers.push("Insufficient tracking history.");
-  const missing = summary.missingRateCount;
-  if (missing > 0) markers.push(`${missing} ${missing === 1 ? "rate" : "rates"} missing`);
   return {
     kind: "figures",
-    income: figure(summary.income.amount),
-    expense: figure(summary.expense.amount),
-    net: summary.net.amount === null ? "—" : formatSignedAmount(summary.net.amount, "JPY"),
+    income: totalFigure(summary.income.amount, "+", sides.income),
+    expense: totalFigure(summary.expense.amount, "−", sides.expense),
+    net: { text: netText(summary), missing: summary.missingRateCount },
     markers,
   };
 }

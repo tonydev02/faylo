@@ -171,7 +171,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await page.getByLabel(/Merchant or source/).fill("Lunch");
   await page.getByLabel(/^Note/).fill("Synthetic browser smoke entry");
   await page.getByRole("button", { name: "Save transaction" }).click();
-  const originalUrl = await expectWorkspaceAction(page, "notice", "created", { q: "Lunch", kind: "expense", status: "posted", page: "2" });
+  const originalUrl = await expectWorkspaceAction(page, "notice", "created", { q: "Lunch", kind: "expense", status: "posted", page: null });
   await expect(page.getByRole("status")).toContainText("Transaction posted.");
   await expect(page.getByRole("heading", { name: "Lunch" })).toBeVisible();
   await expect(page.getByText("Original currency amount", { exact: true })).toBeVisible();
@@ -562,7 +562,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await page.getByLabel("Category").selectOption({ label: "Transit" });
   await page.getByLabel("Why is this being corrected?").fill("Corrected amount and category");
   await page.getByRole("button", { name: "Save correction" }).click();
-  const replacementUrl = await expectWorkspaceAction(page, "notice", "corrected", { q: "Lunch", kind: "expense", status: "posted", from: economicDate, to: economicDate, page: "2" });
+  const replacementUrl = await expectWorkspaceAction(page, "notice", "corrected", { q: "Lunch", kind: "expense", status: "posted", from: economicDate, to: economicDate, page: null });
   await expect(page.getByRole("status")).toContainText("Correction saved.");
   await expect(page.getByRole("complementary", { name: "Transaction inspector" }).getByText("−¥1,500", { exact: true })).toBeVisible();
 
@@ -580,7 +580,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await page.getByLabel("Reason for voiding").fill("Synthetic standalone void smoke test");
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Void transaction" }).click();
-  await expectWorkspaceAction(page, "notice", "voided", { q: "Lunch", kind: "expense", status: "posted", from: economicDate, to: economicDate, page: "2" });
+  await expectWorkspaceAction(page, "notice", "voided", { q: "Lunch", kind: "expense", status: "posted", from: economicDate, to: economicDate, page: null });
   await expect(page.getByRole("status")).toContainText("Transaction voided.");
 
   await page.goto("/");
@@ -596,7 +596,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await page.getByLabel("Payment method and account").selectOption({ label: "Pocket cash · cash · Browser cash account" });
   await page.getByLabel(/Merchant or source/).fill("Salary");
   await page.getByRole("button", { name: "Save transaction" }).click();
-  await expectWorkspaceAction(page, "notice", "created", { q: "Salary", kind: "income", status: "posted", page: "2" });
+  await expectWorkspaceAction(page, "notice", "created", { q: "Salary", kind: "income", status: "posted", page: null });
 
   await page.goto("/");
   const income = page.getByRole("region", { name: "Monthly summary" });
@@ -653,7 +653,8 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await draftRowClick;
   await expect(page.getByLabel("Amount", { exact: true })).toHaveValue("999");
   await page.getByRole("button", { name: "Filters" }).click();
-  await page.getByLabel("Search", { exact: true }).fill("Lunch");
+  // #131: search is in the top bar now; the popover edit is the Status filter.
+  await page.getByLabel("Status", { exact: true }).selectOption("posted");
   await page.getByRole("button", { name: "Apply filters" }).click();
   await expect(page).toHaveURL(/create=expense/);
   await expect(page.getByLabel("Amount", { exact: true })).toHaveValue("999");
@@ -671,14 +672,16 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(page).toHaveURL("/");
 
   await page.goto("/transactions");
-  await page.getByLabel("Search", { exact: true }).fill("Lunch");
+  // #131: search is the top-bar field, applied on Enter; Filters keeps it.
+  await page.locator("#header-search-input").fill("Lunch");
+  await page.locator("#header-search-input").press("Enter");
   await page.getByRole("button", { name: "Filters" }).click();
   await page.getByLabel("Type").selectOption("expense");
   await page.getByLabel("Status").selectOption("voided");
   await page.getByLabel("From").fill(economicDate);
   await page.getByLabel("Through").fill(economicDate);
   await page.getByRole("button", { name: "Apply filters" }).click();
-  await expect(page.getByText("2 transactions", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^Showing 2 of \d+ transactions$/)).toBeVisible();
   await expect(page.getByRole("link", { name: /Lunch/ })).toHaveCount(2);
   await expect(page.getByRole("link", { name: /Lunch Food .*Voided · corrected/ })).toBeVisible();
   await capture(page, "issue-5-transactions-desktop.png");
@@ -709,7 +712,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await page.getByLabel("Payment method and account").selectOption({ label: "Travel card · credit card" });
   await page.getByLabel(/Merchant or source/).fill("Card purchase");
   await page.getByRole("button", { name: "Save transaction" }).click();
-  await expectWorkspaceAction(page, "notice", "created", { q: "Card", kind: "expense", status: "posted", page: "2" });
+  await expectWorkspaceAction(page, "notice", "created", { q: "Card", kind: "expense", status: "posted", page: null });
   await expect(page.getByRole("complementary", { name: "Transaction inspector" }).getByText("−¥10,000", { exact: true })).toBeVisible();
   await expect(page.getByText("Credit-card expense · no account movement", { exact: true })).toBeVisible();
 
@@ -728,7 +731,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(page.getByText(/Faylo does not track outstanding card balances/)).toBeVisible();
   await capture(page, "issue-6-card-settlement-desktop.png");
   await page.getByRole("button", { name: "Record card settlement" }).click();
-  await expectWorkspaceAction(page, "notice", "settled", { q: "Travel", kind: "card_settlement", status: "posted", from: futurePaymentDate, to: futurePaymentDate, page: "2" });
+  await expectWorkspaceAction(page, "notice", "settled", { q: "Travel", kind: "card_settlement", status: "posted", from: futurePaymentDate, to: futurePaymentDate, page: null });
   await expect(page.getByRole("status")).toHaveText("Card settlement recorded. The selected account balance reflects it from the payment date; spending totals are unchanged.");
   await expect(page.getByText("Paid from Browser cash account · one debit in JPY", { exact: true })).toBeVisible();
 
@@ -736,7 +739,8 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(page.getByRole("region", { name: "Monthly summary" }).getByText("¥10,000", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Estimated net worth" }).getByTestId("tracked-assets-total")).toHaveText("¥105,000");
   await page.goto("/transactions");
-  await page.getByLabel("Search", { exact: true }).fill("Travel card");
+  await page.locator("#header-search-input").fill("Travel card");
+  await page.locator("#header-search-input").press("Enter");
   await page.getByRole("button", { name: "Filters" }).click();
   await page.getByLabel("Type").selectOption("card_settlement");
   await page.getByLabel("Status").selectOption("posted");
@@ -757,7 +761,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(page.getByText("To · Browser investment account", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Confirm and post transfer" })).toBeVisible();
   await page.getByRole("button", { name: "Confirm and post transfer" }).click();
-  const sameCurrencyTransferUrl = await expectWorkspaceAction(page, "notice", "transferred", { q: "Browser", kind: "transfer", status: "posted", page: "2" });
+  const sameCurrencyTransferUrl = await expectWorkspaceAction(page, "notice", "transferred", { q: "Browser", kind: "transfer", status: "posted", page: null });
   await expect(page.getByRole("heading", { name: "Browser cash account → Browser investment account" })).toBeVisible();
   await expect(page.getByText("Amounts sent and received", { exact: true })).toBeVisible();
   await expect(page.getByText("−¥3,000", { exact: true }).first()).toBeVisible();
@@ -767,7 +771,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await page.getByLabel("Reason for voiding").fill("Synthetic transfer reversal");
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Void transaction" }).click();
-  await expectWorkspaceAction(page, "notice", "voided", { q: "Browser", kind: "transfer", status: "posted", page: "2" });
+  await expectWorkspaceAction(page, "notice", "voided", { q: "Browser", kind: "transfer", status: "posted", page: null });
   await expect(page.getByRole("heading", { name: "Voiding audit" })).toBeVisible();
   await expect(page.getByText("Synthetic transfer reversal", { exact: true })).toBeVisible();
   await page.goto(sameCurrencyTransferUrl);
@@ -795,7 +799,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(page.getByRole("heading", { name: "Review balance adjustment" })).toBeVisible();
   await expect(page.getByText("+₫100", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Confirm and post adjustment" }).click();
-  await expectWorkspaceAction(page, "notice", "adjusted", { q: "Synthetic", kind: "balance_adjustment", status: "posted", from: cardDate, to: cardDate, page: "2" });
+  await expectWorkspaceAction(page, "notice", "adjusted", { q: "Synthetic", kind: "balance_adjustment", status: "posted", from: cardDate, to: cardDate, page: null });
   await expect(page.getByRole("heading", { name: "Adjustment explanation" })).toBeVisible();
   await expect(page.getByText("Synthetic VND reconciliation", { exact: true })).toBeVisible();
 
@@ -805,7 +809,8 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(page.getByRole("region", { name: "Estimated net worth" })).toContainText("₫180,100");
 
   await page.goto("/transactions");
-  await page.getByLabel("Search", { exact: true }).fill("Browser cash account");
+  await page.locator("#header-search-input").fill("Browser cash account");
+  await page.locator("#header-search-input").press("Enter");
   await page.getByRole("button", { name: "Filters" }).click();
   await page.getByLabel("Type").selectOption("transfer");
   await page.getByLabel("Status").selectOption("posted");
@@ -813,7 +818,8 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(page.getByRole("link", { name: /Browser cash account → Browser VND account/ })).toHaveCount(1);
 
   await page.goto("/transactions");
-  await page.getByLabel("Search", { exact: true }).fill("Synthetic VND reconciliation");
+  await page.locator("#header-search-input").fill("Synthetic VND reconciliation");
+  await page.locator("#header-search-input").press("Enter");
   await page.getByRole("button", { name: "Filters" }).click();
   await page.getByLabel("Type").selectOption("balance_adjustment");
   await page.getByLabel("Status").selectOption("posted");
@@ -859,7 +865,9 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   });
   const mobile = await mobileContext.newPage();
   await mobile.goto("/transactions");
-  await mobile.getByLabel("Search", { exact: true }).fill("Salary");
+  await mobile.getByRole("button", { name: "Search transactions" }).click();
+  await mobile.locator("#header-search-input").fill("Salary");
+  await mobile.locator("#header-search-input").press("Enter");
   await mobile.getByRole("button", { name: "Filters" }).click();
   await mobile.getByLabel("Type").selectOption("income");
   await mobile.getByLabel("Status").selectOption("posted");
@@ -872,7 +880,11 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await mobile.getByRole("region", { name: "Transaction list" }).scrollIntoViewIfNeeded();
   await capture(mobile, "issue-5-transactions-mobile.png", false);
 
-  await mobile.getByLabel("Search", { exact: true }).fill("no matching synthetic transaction");
+  await mobile.getByRole("button", { name: "Search transactions" }).click();
+
+  await mobile.locator("#header-search-input").fill("no matching synthetic transaction");
+
+  await mobile.locator("#header-search-input").press("Enter");
   await mobile.getByRole("button", { name: "Filters" }).click();
   await mobile.getByRole("button", { name: "Apply filters" }).click();
   await expect(mobile.getByRole("heading", { name: "No matching transactions" })).toBeVisible();
@@ -920,26 +932,24 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   }
 
   await page.goto("/transactions");
-  const listScroll = page.locator("[data-master-list-scroll]");
-  await expect(listScroll).toBeVisible();
-  const scrollDiagnostics = await listScroll.evaluate((element) => {
-    element.scrollTop = 160;
-    const rect = element.getBoundingClientRect();
+  // The page scrolls as in the mockup (#131): the list card grows with its rows and the window carries the position.
+  await expect(page.locator(".tx-list-card")).toBeVisible();
+  const scrollDiagnostics = await page.evaluate(() => {
+    window.scrollTo({ top: 160, behavior: "instant" });
     return {
-      initialScroll: element.scrollTop,
-      clientHeight: element.clientHeight,
-      scrollHeight: element.scrollHeight,
-      overflowY: getComputedStyle(element).overflowY,
-      rectHeight: rect.height,
+      initialScroll: window.scrollY,
+      clientHeight: window.innerHeight,
+      scrollHeight: document.documentElement.scrollHeight,
       viewport: { width: window.innerWidth, height: window.innerHeight },
-      rows: element.querySelectorAll("[data-master-item-id]").length,
-      totalCount: document.querySelector(".transaction-list-title-row p")?.textContent ?? null,
+      rows: document.querySelectorAll("[data-master-item-id]").length,
+      totalCount: document.querySelector(".tx-count")?.textContent ?? null,
     };
   });
-  assert.ok(scrollDiagnostics.rows >= 40, `pagination fixture should render enough rows: ${JSON.stringify(scrollDiagnostics)}`);
-  assert.ok(scrollDiagnostics.scrollHeight > scrollDiagnostics.clientHeight, `transaction list should overflow its viewport: ${JSON.stringify(scrollDiagnostics)}`);
+  // #161: a full page is ten rows. The seeded rows are on later pages; this page only has to overflow the viewport.
+  assert.ok(scrollDiagnostics.rows >= 10, `pagination fixture should render enough rows: ${JSON.stringify(scrollDiagnostics)}`);
+  assert.ok(scrollDiagnostics.scrollHeight > scrollDiagnostics.clientHeight, `transaction page should overflow its viewport: ${JSON.stringify(scrollDiagnostics)}`);
   const initialScroll = scrollDiagnostics.initialScroll;
-  assert.ok(initialScroll > 0, `transaction list should have a scrollable history: ${JSON.stringify(scrollDiagnostics)}`);
+  assert.ok(initialScroll > 0, `transaction page should have a scrollable history: ${JSON.stringify(scrollDiagnostics)}`);
   await page.getByRole("link", { name: "Add transaction" }).click();
   await page.getByLabel("Amount", { exact: true }).fill("25");
   await page.getByLabel("Category").selectOption({ label: "Transit" });
@@ -948,14 +958,14 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await page.getByRole("button", { name: "Save transaction" }).click();
   await expectWorkspaceAction(page, "notice", "created");
   await expect(page).not.toHaveURL(/listScroll=/);
-  await expect.poll(() => listScroll.evaluate((element) => element.scrollTop)).toBe(initialScroll);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(initialScroll);
 
   await page.goto("/transactions");
-  await expect(page.getByRole("link", { name: "Next", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Next page", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Add transaction" }).click();
   await page.getByLabel("Amount", { exact: true }).fill("500");
   const cancelPageWarningPromise = page.waitForEvent("dialog");
-  const cancelPageNavigation = page.getByRole("link", { name: "Next", exact: true }).click();
+  const cancelPageNavigation = page.getByRole("link", { name: "Next page", exact: true }).click();
   const cancelPageWarning = await cancelPageWarningPromise;
   await cancelPageWarning.dismiss();
   await cancelPageNavigation;
@@ -963,7 +973,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(page.getByLabel("Amount", { exact: true })).toHaveValue("500");
 
   const confirmPageWarningPromise = page.waitForEvent("dialog");
-  const confirmPageNavigation = page.getByRole("link", { name: "Next", exact: true }).click();
+  const confirmPageNavigation = page.getByRole("link", { name: "Next page", exact: true }).click();
   const confirmPageWarning = await confirmPageWarningPromise;
   await confirmPageWarning.accept();
   await confirmPageNavigation;

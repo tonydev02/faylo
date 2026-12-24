@@ -8,18 +8,20 @@ import { AccountMovementForm } from "@/components/transactions/account-movement-
 import { CardSettlementForm } from "@/components/transactions/card-settlement-form";
 import { ReportingConversionLoading, ReportingConversionSection } from "@/components/transactions/reporting-conversion-section";
 import { TransactionFilterToolbar } from "@/components/transactions/transaction-filter-toolbar";
-import { TransactionPeriodBar } from "@/components/transactions/transaction-period-bar";
+import { TransactionPeriodPicker, TransactionPeriodTotals } from "@/components/transactions/transaction-period-bar";
 import { TransactionForm } from "@/components/transactions/transaction-form";
-import { TransactionList, type TransactionListRow } from "@/components/transactions/transaction-list";
+import { TransactionList } from "@/components/transactions/transaction-list";
+import { TransactionPager } from "@/components/transactions/transaction-pager";
 import { VoidTransactionForm } from "@/components/transactions/void-transaction-form";
-import { supportedCurrencies, formatMoney } from "@/lib/accounts/money";
-import { periodLabel } from "@/lib/dashboard/period-label";
+import { supportedCurrencies } from "@/lib/accounts/money";
 import { periodCashFlow, periodTotalsFilterNote, transactionPeriodEmptyLabel } from "@/lib/dashboard/period-totals";
 import { getReportingPeriod, listMonthlyDashboardTotals, listReportingPeriods } from "@/lib/dashboard/repository";
 import { matchPeriodToRange } from "@/lib/dashboard/reporting-period";
+import { clampPage, pageCount, pageItems, pageSpan, parsePageParam, TRANSACTION_LIST_PAGE_SIZE } from "@/lib/transactions/pager";
 import { dateInTimezone, formatRecordingTime, formatSignedAmount, formatTransactionAmount, formatTransactionDate } from "@/lib/transactions/presentation";
 import { tokyoDateToday } from "@/lib/transactions/fx-types";
-import { getUserTimezone, listTransactionSetup, listTransactions, type TransactionFilters, type TransactionRecord, type TransactionSetup } from "@/lib/transactions/repository";
+import { transactionListRow, transactionTitle, fundingLabel, type ListCategory, type TransactionListRow } from "@/lib/transactions/list-rows";
+import { getUserTimezone, listCategoryDisplay, listTransactionSetup, listTransactions, type TransactionFilters, type TransactionRecord, type TransactionSetup } from "@/lib/transactions/repository";
 import { isValidTransactionDate, validateTransactionId, type TransactionEventKind, type TransactionStatus } from "@/lib/transactions/validation";
 import { postAccountTransferAction, postBalanceAdjustmentAction, recordCardSettlementAction, createTransactionAction, correctTransactionAction } from "@/app/transactions/actions";
 
@@ -95,37 +97,6 @@ function parseSuccess(query: SearchParams): string | null {
   return FX_NOTICE_VALUES.includes(fx) ? `fx-${fx}` : null;
 }
 
-function transactionTitle(record: TransactionRecord): string {
-  if (record.kind === "transfer") {
-    const [source, destination] = record.accountMovements;
-    return source && destination ? `${source.accountName} → ${destination.accountName}` : "Own-account transfer";
-  }
-  if (record.kind === "balance_adjustment") return "Balance adjustment";
-  return record.merchant ?? record.categoryName;
-}
-
-function fundingLabel(record: TransactionRecord): string {
-  if (record.kind === "card_settlement") return `Paid from ${record.fundingAccountName ?? "tracked account"} · ${record.paymentMethodName ?? "credit card"}`;
-  if (record.kind === "transfer") {
-    const [source, destination] = record.accountMovements;
-    return source && destination ? `${source.accountName} → ${destination.accountName}` : "Two account movements";
-  }
-  if (record.kind === "balance_adjustment") return record.accountMovements[0]?.accountName ?? "Tracked account";
-  if (record.fundingStatus === "unassigned") return "Unassigned · reconcile";
-  if (record.fundingStatus === "credit_card") return `${record.paymentMethodName ?? "Credit card"} · no card balance tracked`;
-  return `${record.fundingAccountName ?? "Tracked account"}${record.paymentMethodName ? ` · ${record.paymentMethodName}` : ""}`;
-}
-
-function reportingFxText(record: TransactionRecord, today: string): string | null {
-  if ((record.kind !== "income" && record.kind !== "expense") || !record.currencyCode || record.currencyCode === "JPY") return null;
-  if (record.reportingFx?.status === "resolved" && record.reportingFx.convertedAmountJpy !== null) {
-    return `JPY reference · ${formatMoney(record.reportingFx.convertedAmountJpy, "JPY")}`;
-  }
-  if (record.occurredOn > today) return "JPY conversion pending";
-  if (record.reportingFx?.status === "unavailable") return "JPY conversion unavailable";
-  return "JPY conversion unresolved";
-}
-
 function eventLabel(record: TransactionRecord): string {
   if (record.kind === "balance_adjustment") return "Balance adjustment";
   if (record.kind === "card_settlement") return "Card settlement";
@@ -156,25 +127,13 @@ function successMessage(success: string | null): string | null {
   }
 }
 
-// The list receives only what each row shows; the client list keeps just-resolved rows in place.
-function listRow(record: TransactionRecord, filters: TransactionFilters, page: number, today: string): TransactionListRow {
-  const amountLines = record.kind === "transfer"
-    ? record.accountMovements.map((movement, index) => `${index === 0 ? "Sent" : "Received"} ${formatSignedAmount(movement.amount, movement.currencyCode)}`)
-    : record.amount !== null && record.currencyCode !== null
-      ? [formatTransactionAmount(record.amount, record.currencyCode, record.kind)]
-      : [];
-  return {
-    id: record.id,
+// The list receives only what each row shows (#131): the row view model comes from the pure list-rows module.
+function listRow(record: TransactionRecord, filters: TransactionFilters, page: number, today: string, categories: Map<string, ListCategory>): TransactionListRow {
+  return transactionListRow(record, {
     href: transactionHref(filters, page, { selected: record.id }),
-    dateLabel: formatTransactionDate(record.occurredOn),
-    occurredOn: record.occurredOn,
-    title: transactionTitle(record),
-    subtitle: `${record.categoryName}${record.categoryName && " · "}${fundingLabel(record)}`,
-    statusLabel: record.status === "posted" ? "Posted" : record.correctedByTransactionId ? "Voided · corrected" : "Voided",
-    reportingText: reportingFxText(record, today),
-    amountLines,
-    income: record.kind === "income",
-  };
+    today,
+    category: record.categoryId ? categories.get(record.categoryId) ?? null : null,
+  });
 }
 
 function TransactionInspector({
@@ -411,6 +370,17 @@ function periodPickerHiddenFields(filters: TransactionFilters): Record<string, s
   return fields;
 }
 
+// The top-bar search applies its text and keeps the other filters (#131). The period range is kept as the list shows it.
+function searchHiddenFields(filters: TransactionFilters): Record<string, string> {
+  const fields: Record<string, string> = {};
+  if (filters.kind !== "all") fields.kind = filters.kind;
+  if (filters.status !== "all") fields.status = filters.status;
+  if (filters.occurredFrom) fields.from = filters.occurredFrom;
+  if (filters.occurredThrough) fields.to = filters.occurredThrough;
+  if (filters.missingJpyConversion) fields.missingJpy = "1";
+  return fields;
+}
+
 export async function TransactionWorkspace({ query, owner }: { query: SearchParams; owner: Owner }) {
   const parsedFilters = parseFilters(query);
   const selectedId = scalar(query, "selected") || null;
@@ -428,13 +398,16 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
 
   // Phase one: the listed periods, a picked period's bounds and the setup queries run together. A picked period that is
   // in the future is refused by the database, so it resolves to null here.
-  const [periodsResult, pickedResult, selectedResult, setupResult, timezone] = await Promise.all([
+  const [periodsResult, pickedResult, selectedResult, setupResult, timezone, categoriesResult] = await Promise.all([
     listReportingPeriods(owner.id, 12),
     pickedKey !== null ? getReportingPeriod(owner.id, pickedKey) : Promise.resolve(null),
     selectedId ? listTransactions(owner.id, EMPTY_FILTERS, 1, selectedId) : Promise.resolve(null),
     needsSetup ? listTransactionSetup(owner.id) : Promise.resolve(null),
     needsTimezone ? getUserTimezone(owner.id) : Promise.resolve(null),
+    // The category icons and parents for the list rows. A failed read leaves the rows to their name-based icons.
+    listCategoryDisplay(owner.id),
   ]);
+  const categories: Map<string, ListCategory> = categoriesResult.ok ? categoriesResult.value : new Map();
   const periods = periodsResult.ok ? periodsResult.value : [];
   const currentPeriod = periods[0] ?? null;
   // A picked period (?period=YYYY-MM) sets the From/To range to its bounds. Without one, the selected period is the listed
@@ -448,33 +421,51 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
     ? { ...parsedFilters, occurredFrom: pickedPeriod.startOn, occurredThrough: pickedPeriod.endOn }
     : parsedFilters;
 
-  const requestedPage = Number(scalar(query, "page") || "1");
-  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 && requestedPage <= 20_000 ? requestedPage : 1;
+  const page = parsePageParam(scalar(query, "page"));
   const invalidFilters = filters.search.length > 120
     || (filters.occurredFrom !== "" && !isValidTransactionDate(filters.occurredFrom))
     || (filters.occurredThrough !== "" && !isValidTransactionDate(filters.occurredThrough))
     || Boolean(filters.occurredFrom && filters.occurredThrough && filters.occurredFrom > filters.occurredThrough);
 
   // Phase two: the history list needs the range the filters resolved to, and the totals need the selected period.
-  const [requestedHistoryResult, periodTotalsResult] = await Promise.all([
-    invalidFilters ? Promise.resolve(null) : listTransactions(owner.id, filters, page),
+  const narrowed = Boolean(filters.search || filters.kind !== "all" || filters.status !== "all" || filters.missingJpyConversion);
+  const [requestedHistoryResult, periodTotalsResult, rangeResult] = await Promise.all([
+    invalidFilters ? Promise.resolve(null) : listTransactions(owner.id, filters, page, null, TRANSACTION_LIST_PAGE_SIZE),
     // The same monthly rows as the Dashboard Monthly summary, so the two agree for one period.
     selectedPeriod !== null ? listMonthlyDashboardTotals(owner.id, selectedPeriod.periodKey, 1) : Promise.resolve(null),
+    // "Showing N of M" counts the period range alone, so the total is read with the other filters cleared.
+    narrowed && !invalidFilters
+      ? listTransactions(owner.id, { ...EMPTY_FILTERS, occurredFrom: filters.occurredFrom, occurredThrough: filters.occurredThrough }, 1, null, TRANSACTION_LIST_PAGE_SIZE)
+      : Promise.resolve(null),
   ]);
+  const totalInRange = rangeResult?.ok ? rangeResult.value.totalCount : null;
   const periodCashFlowResult = selectedPeriod !== null && periodTotalsResult?.ok
     ? periodCashFlow(periodTotalsResult.value, selectedPeriod.periodKey)
     : null;
-  const periodTotals = periodCashFlowResult === null ? null : { summary: periodCashFlowResult.summary, coverageStatus: periodCashFlowResult.coverageStatus };
+  const periodTotals = periodCashFlowResult === null ? null : {
+    summary: periodCashFlowResult.summary,
+    coverageStatus: periodCashFlowResult.coverageStatus,
+    sides: {
+      income: { posted: periodCashFlowResult.income?.includedTransactionCount ?? 0, missing: periodCashFlowResult.income?.unresolvedTransactionCount ?? 0 },
+      expense: { posted: periodCashFlowResult.expense?.includedTransactionCount ?? 0, missing: periodCashFlowResult.expense?.unresolvedTransactionCount ?? 0 },
+    },
+  };
   if (selectedId && selectedResult?.ok && selectedResult.value.rows.length === 0) notFound();
-  const pageFallback = filters.missingJpyConversion
-    && page > 1
-    && requestedHistoryResult?.ok === true
-    && requestedHistoryResult.value.rows.length === 0;
-  const effectivePage = pageFallback ? 1 : page;
-  const historyResult = pageFallback
-    ? await listTransactions(owner.id, filters, effectivePage)
-    : requestedHistoryResult;
+  // A page past the last one comes back empty, and its total is then unknown. The total is read from page 1 and the last
+  // page is shown instead (#161). If that read fails, the page stays as requested with Previous and Next only.
+  const pastLastPage = !invalidFilters && page > 1 && requestedHistoryResult?.ok === true && requestedHistoryResult.value.rows.length === 0;
+  const firstPageResult = pastLastPage ? await listTransactions(owner.id, filters, 1, null, TRANSACTION_LIST_PAGE_SIZE) : null;
+  const lastPageCount = firstPageResult?.ok ? pageCount(firstPageResult.value.totalCount, TRANSACTION_LIST_PAGE_SIZE) : null;
+  const effectivePage = pastLastPage && lastPageCount !== null ? clampPage(page, lastPageCount) : page;
+  const historyResult = effectivePage === page
+    ? requestedHistoryResult
+    : effectivePage === 1
+      ? firstPageResult
+      : await listTransactions(owner.id, filters, effectivePage, null, TRANSACTION_LIST_PAGE_SIZE);
   const history = historyResult?.ok ? historyResult.value : null;
+  // The page count is known whenever the history loaded, except past the last page when the total read failed.
+  const pageTotal = history !== null && !(pastLastPage && lastPageCount === null) ? pageCount(history.totalCount, TRANSACTION_LIST_PAGE_SIZE) : null;
+  const pagerItems = pageTotal !== null && pageTotal > 1 ? pageItems(effectivePage, pageTotal) : null;
   const selectedRecord = selectedResult?.ok ? selectedResult.value.rows[0] ?? null : null;
   const setup = setupResult?.ok ? setupResult.value : null;
   const isCreating = createMode !== null;
@@ -483,55 +474,64 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
   const hasActiveFilters = Boolean(filters.search || filters.kind !== "all" || filters.status !== "all" || filters.occurredFrom || filters.occurredThrough || filters.missingJpyConversion);
   // Only the list's own state carries a just-resolved row: a Missing JPY conversion list redirected here after a save.
   const resolvedId = filters.missingJpyConversion && selectedId && (success === "fx-suggested" || success === "fx-updated") ? selectedId : null;
-  const pagedHistory = history && (history.hasPrevious || history.hasMore) ? history : null;
+  const summary = (
+    <TransactionPeriodTotals
+      filterNote={periodTotalsFilterNote(parsedFilters)}
+      missingHref={transactionHref({ ...filters, missingJpyConversion: true }, 1)}
+      selected={selectedPeriod}
+      totals={periodTotals}
+      totalsUnavailable={selectedPeriod !== null && periodTotals === null}
+    />
+  );
+  const picker = (
+    <TransactionPeriodPicker
+      currentPeriodKey={currentPeriod?.periodKey ?? null}
+      emptyLabel={transactionPeriodEmptyLabel(selectedPeriod !== null, parsedFilters.occurredFrom !== "" || parsedFilters.occurredThrough !== "")}
+      hiddenFields={periodPickerHiddenFields(parsedFilters)}
+      periods={periods}
+      selected={selectedPeriod}
+    />
+  );
+  const filterToolbar = <TransactionFilterToolbar createMode={createMode} filters={filters} key={`${selectedId ?? ""}|${createMode ?? ""}`} />;
   const list = (
     <TransactionList
       alerts={(
         <>
-          {invalidFilters && <p className="transaction-list-alert" role="alert">Search or date range is invalid. Use real calendar dates and keep the start date on or before the end date.</p>}
-          {!invalidFilters && history === null && <p className="transaction-list-alert" role="alert">Transaction history is unavailable. Try again after the transaction-history migration is deployed.</p>}
+          {invalidFilters && <p className="tx-notice" role="alert">Search or date range is invalid. Use real calendar dates and keep the start date on or before the end date.</p>}
+          {!invalidFilters && history === null && <p className="tx-notice" role="alert">Transaction history is unavailable. Try again after the transaction-history migration is deployed.</p>}
         </>
       )}
       count={history ? history.totalCount : null}
       emptyState={history ? (
-        <div className="transaction-empty-state">
-          <span className="transaction-empty-icon"><Icon className="size-[18px]" name="activity" /></span>
+        <div className="tx-empty">
           <h2>{hasActiveFilters ? "No matching transactions" : "No transactions yet"}</h2>
           <p>{hasActiveFilters ? "Change or clear the filters to see other activity." : "Record an income, expense, transfer, or account adjustment."}</p>
-          {!hasActiveFilters && <div className="transaction-empty-links"><Link data-confirm-discard="true" href={transactionHref(filters, effectivePage, { create: "transfer" })} scroll={false}>Transfer</Link><Link data-confirm-discard="true" href={transactionHref(filters, effectivePage, { create: "adjustment" })} scroll={false}>Adjust balance</Link></div>}
+          {!hasActiveFilters && <div className="tx-empty-links"><Link data-confirm-discard="true" href={transactionHref(filters, effectivePage, { create: "transfer" })} scroll={false}>Transfer</Link><Link data-confirm-discard="true" href={transactionHref(filters, effectivePage, { create: "adjustment" })} scroll={false}>Adjust balance</Link></div>}
         </div>
       ) : null}
-      pageNumber={pagedHistory?.page ?? null}
-      pagination={pagedHistory ? (
-        <nav aria-label="Transaction history pages" className="transaction-list-pagination">
-          {pagedHistory.hasPrevious ? <Link data-confirm-discard="true" href={transactionHref(filters, effectivePage - 1)} scroll={false}>Previous</Link> : <span />}
-          {pagedHistory.hasMore ? <Link data-confirm-discard="true" href={transactionHref(filters, effectivePage + 1)} scroll={false}>Next</Link> : <span />}
-        </nav>
+      pagination={history && (pagerItems !== null || history.hasPrevious || history.hasMore) ? (
+        <TransactionPager
+          count={pageTotal}
+          current={effectivePage}
+          items={pagerItems?.map((item) => item.type === "page" ? { ...item, href: transactionHref(filters, item.page) } : item) ?? null}
+          nextHref={history.hasMore ? transactionHref(filters, effectivePage + 1) : null}
+          previousHref={effectivePage > 1 && (pagerItems !== null || history.hasPrevious) ? transactionHref(filters, effectivePage - 1) : null}
+        />
       ) : null}
+      page={effectivePage}
+      showing={history && pageTotal !== null && pageTotal > 1 ? pageSpan(effectivePage, TRANSACTION_LIST_PAGE_SIZE, history.rows.length) : null}
       resolvedId={resolvedId}
-      rows={history ? history.rows.map((record) => listRow(record, filters, effectivePage, today)) : []}
+      rows={history ? history.rows.map((record) => listRow(record, filters, effectivePage, today, categories)) : []}
       scope={transactionHref(filters, effectivePage)}
       selectedId={selectedId}
-      toolbar={(
-        <>
-          <TransactionPeriodBar
-            currentPeriodKey={currentPeriod?.periodKey ?? null}
-            emptyLabel={transactionPeriodEmptyLabel(selectedPeriod !== null, parsedFilters.occurredFrom !== "" || parsedFilters.occurredThrough !== "")}
-            filterNote={periodTotalsFilterNote(parsedFilters)}
-            hiddenFields={periodPickerHiddenFields(parsedFilters)}
-            periodLabelText={selectedPeriod !== null && currentPeriod !== null ? periodLabel(selectedPeriod, currentPeriod.periodKey) : null}
-            periods={periods}
-            selected={selectedPeriod}
-            totals={periodTotals}
-            totalsUnavailable={selectedPeriod !== null && periodTotals === null}
-          />
-          <TransactionFilterToolbar createMode={createMode} filters={filters} key={`${selectedId ?? ""}|${createMode ?? ""}`} />
-        </>
-      )}
+      summary={summary}
+      picker={picker}
+      filters={filterToolbar}
+      totalInRange={totalInRange}
     />
   );
   const inspector = isCreating || editing
-    ? <TransactionCreateInspector mode={isCreating ? createMode : null} selectedRecord={selectedRecord} setup={setup} filters={filters} page={page} timezone={timezone ?? "Asia/Tokyo"} />
+    ? <TransactionCreateInspector mode={isCreating ? createMode : null} selectedRecord={selectedRecord} setup={setup} filters={filters} page={effectivePage} timezone={timezone ?? "Asia/Tokyo"} />
       : selectedId && selectedResult && !selectedResult.ok
       ? <div className="transaction-inspector-unavailable"><p>Transaction details</p><h2 tabIndex={-1} data-inspector-heading>Transaction unavailable</h2><span>Faylo could not load this transaction.</span><Link aria-label="Back to transactions" className="transaction-inspector-unavailable-link" href={transactionHref(filters, effectivePage)} scroll={false}>Back to transactions</Link></div>
       : selectedId
@@ -539,8 +539,8 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
         : <div className="transaction-inspector-empty"><div className="transaction-inspector-empty-mark"><Icon className="size-5" name="activity" /></div><p>Transaction details</p><h2 tabIndex={-1} data-inspector-heading>Select a transaction</h2><span>Choose a row to review its account impact and history.</span></div>;
 
   return (
-    <AppShell activeSection="transactions" addTransactionHref={addHref}>
-      <MasterDetailFrame inspector={inspector} inspectorLabel="Transaction inspector" inspectorOpen={inspectorOpen} list={list} listLabel="Transaction list" />
+    <AppShell activeSection="transactions" addTransactionHref={addHref} search={{ query: filters.search, hiddenFields: searchHiddenFields(filters) }} wide>
+      <MasterDetailFrame className="transactions-frame" inspector={inspector} inspectorLabel="Transaction inspector" inspectorOpen={inspectorOpen} list={list} listLabel="Transaction list" pageScroll />
     </AppShell>
   );
 }
