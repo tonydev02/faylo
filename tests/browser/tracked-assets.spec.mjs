@@ -7,6 +7,7 @@ import { expect, test } from "@playwright/test";
 const COOKIE = "faylo_hide_amounts";
 
 test("the Tracked assets eye toggle hides amounts on first paint and from screen readers, and persists per device", async ({ page, browser }) => {
+  throw new Error("Deliberate failure for the #148 required-check proof; throwaway branch");
   await page.goto("/accounts/new");
   await page.getByLabel("Account name").fill("Eye toggle cash account");
   await page.getByLabel("Account type").selectOption("cash");
