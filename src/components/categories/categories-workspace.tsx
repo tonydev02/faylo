@@ -14,6 +14,7 @@ import { periodLabel, periodOptions } from "@/lib/dashboard/period-label";
 import { sumByCurrency, type CurrencyAmount } from "@/lib/dashboard/presentation";
 import type { MonthlyBudget, MonthlyCategorySpending, MonthlyDashboardTotal } from "@/lib/dashboard/repository";
 import type { ReportingPeriod } from "@/lib/dashboard/reporting-period";
+import { healthCounts, type HealthCounts } from "@/lib/categories/health";
 import { categoryIconFor } from "@/lib/categories/icons";
 import { categoryTabQuery, type CategoryTab } from "@/lib/categories/tabs";
 import { categoryIconTint } from "@/lib/categories/tints";
@@ -182,6 +183,18 @@ function summaryEntries(categories: TransactionCategory[] | null, spendingById: 
     .map((category) => ({ archived: category.archivedAt !== null, ...spendInput(spendingById.get(category.id)) }));
 }
 
+// The Remaining card's legend (#155): three counts, each with a coloured dot and its text, so colour is never the only
+// signal. A zero count still shows. The dots are decorative; the list reads as text.
+function HealthLegend({ counts }: { counts: HealthCounts }) {
+  return (
+    <ul aria-label="Category health" className="cat-legend">
+      <li><span aria-hidden="true" className="cat-legend-dot" data-band="green" />{counts.healthy} Healthy</li>
+      <li><span aria-hidden="true" className="cat-legend-dot" data-band="amber" />{counts.near} Near limit</li>
+      <li><span aria-hidden="true" className="cat-legend-dot" data-band="red" />{counts.over} Over</li>
+    </ul>
+  );
+}
+
 function SummaryCard({ card, hero = false, action }: { card: SummaryCardModel; hero?: boolean; action?: ReactNode }) {
   return (
     <article className="cat-stat" data-hero={hero ? "true" : undefined}>
@@ -195,6 +208,7 @@ function SummaryCard({ card, hero = false, action }: { card: SummaryCardModel; h
       )}
       {card.note && <p className="cat-stat-note">{card.note}</p>}
       {action && <p className="cat-stat-action">{action}</p>}
+      {card.legend && <HealthLegend counts={card.legend} />}
     </article>
   );
 }
@@ -203,9 +217,9 @@ function BudgetSummary({ model, monthlyAction }: { model: BudgetSummaryModel | n
   if (model === null) {
     return (
       <section aria-label="Monthly budget summary" className="cat-summary">
-        <SummaryCard card={{ label: "Monthly budget", value: "Unavailable", tone: "muted", foot: "Budgets could not be loaded.", footTone: "default", bar: null, note: null }} />
-        <SummaryCard card={{ label: "Total spent", value: "Unavailable", tone: "muted", foot: "Spending could not be loaded.", footTone: "default", bar: null, note: null }} hero />
-        <SummaryCard card={{ label: "Remaining", value: "Unavailable", tone: "muted", foot: null, footTone: "default", bar: null, note: null }} />
+        <SummaryCard card={{ label: "Monthly budget", value: "Unavailable", tone: "muted", foot: "Budgets could not be loaded.", footTone: "default", bar: null, note: null, legend: null }} />
+        <SummaryCard card={{ label: "Total spent", value: "Unavailable", tone: "muted", foot: "Spending could not be loaded.", footTone: "default", bar: null, note: null, legend: null }} hero />
+        <SummaryCard card={{ label: "Remaining", value: "Unavailable", tone: "muted", foot: null, footTone: "default", bar: null, note: null, legend: null }} />
       </section>
     );
   }
@@ -460,6 +474,7 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
         budgetableCount: totals.budgetableCount,
         expense: expenseSpend,
         coverage,
+        health: healthCounts(entries),
       })
       : budgetSummaryModel(entries, coverage);
   // The drawer's figures: the monthly budget against every expense, or the budgeted categories against their sum.

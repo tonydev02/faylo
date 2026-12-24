@@ -497,6 +497,45 @@ button:disabled {
   line-height: 1.4;
 }
 
+/* The Remaining card's health legend (#155): at the card's foot, a coloured dot and its text per group. */
+.cat-legend {
+  display: flex;
+  margin: auto 0 0;
+  padding: 8px 0 0;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  list-style: none;
+}
+
+.cat-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cat-legend-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 999px;
+}
+
+.cat-legend-dot[data-band="green"] {
+  background: var(--color-mint);
+}
+
+.cat-legend-dot[data-band="amber"] {
+  background: var(--color-apricot);
+}
+
+.cat-legend-dot[data-band="red"] {
+  background: var(--color-rose);
+}
+
 /* The Monthly budget card's text link (#145): a link, not a button, sits under the card's figures. */
 .cat-stat-action {
   margin: 6px 0 0;
@@ -1648,6 +1687,13 @@ button:disabled {
 
   .cat-stat-foot {
     min-height: 0;
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  .cat-legend {
+    gap: 4px 16px;
+    padding-top: 4px;
     font-size: 12px;
     line-height: 16px;
   }
