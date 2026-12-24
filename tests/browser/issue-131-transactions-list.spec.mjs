@@ -59,7 +59,7 @@ async function apiJson(request, pathName, token, body) {
 const state = {};
 
 // The mockup's content, dated from today: the current month up to today (no row after today), and an earlier month
-// (October) with 55 rows so the list pages at 50 rows per page. November stays empty.
+// (October) with 55 rows so the list pages at 10 rows per page (#161). November stays empty.
 test.describe.configure({ mode: "serial" });
 
 test("the synthetic Transactions fixture is created through the API", async ({ request }) => {
@@ -239,7 +239,7 @@ test("the synthetic Transactions fixture is created through the API", async ({ r
   // The correction replaces the voided original and is a JPY expense, so it takes the same identity snapshot.
   await snapshot(correctedId, { status: "resolved", rate: "1", sourceKind: "identity", effectiveOn: day(1), reason: null });
 
-  // An earlier month with 55 rows, so the list pages at 50 rows per page.
+  // An earlier month with 55 rows, so the list pages at 10 rows per page (#161).
   for (let index = 1; index <= 55; index += 1) {
     const date = `${october}-${String(((index - 1) % 28) + 1).padStart(2, "0")}`;
     const id = await expense({ date, amount: String(300 + index * 10), currency: "JPY", category: category("Groceries"), account: main, method: everyday, merchant: `Synthetic filler ${String(index).padStart(2, "0")}` });
@@ -264,7 +264,8 @@ test.describe("Transactions list at 1440x900", () => {
   });
 
   test("the native amount comes first and the JPY reference second, muted; there is no hide-amounts toggle", async ({ page }) => {
-    await page.goto(`/transactions?period=${state.monthKey}`);
+    // Searched, so the row is on the first page of ten (#161).
+    await page.goto(`/transactions?period=${state.monthKey}&q=Online%20game`);
     const game = page.locator(".tx-row").filter({ hasText: "Online game" });
     await expect(game.locator(".tx-amount-primary")).toHaveText("−$12.00");
     const amount = game.locator(".tx-amount");

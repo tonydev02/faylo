@@ -171,7 +171,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await page.getByLabel(/Merchant or source/).fill("Lunch");
   await page.getByLabel(/^Note/).fill("Synthetic browser smoke entry");
   await page.getByRole("button", { name: "Save transaction" }).click();
-  const originalUrl = await expectWorkspaceAction(page, "notice", "created", { q: "Lunch", kind: "expense", status: "posted", page: "2" });
+  const originalUrl = await expectWorkspaceAction(page, "notice", "created", { q: "Lunch", kind: "expense", status: "posted", page: null });
   await expect(page.getByRole("status")).toContainText("Transaction posted.");
   await expect(page.getByRole("heading", { name: "Lunch" })).toBeVisible();
   await expect(page.getByText("Original currency amount", { exact: true })).toBeVisible();
@@ -562,7 +562,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await page.getByLabel("Category").selectOption({ label: "Transit" });
   await page.getByLabel("Why is this being corrected?").fill("Corrected amount and category");
   await page.getByRole("button", { name: "Save correction" }).click();
-  const replacementUrl = await expectWorkspaceAction(page, "notice", "corrected", { q: "Lunch", kind: "expense", status: "posted", from: economicDate, to: economicDate, page: "2" });
+  const replacementUrl = await expectWorkspaceAction(page, "notice", "corrected", { q: "Lunch", kind: "expense", status: "posted", from: economicDate, to: economicDate, page: null });
   await expect(page.getByRole("status")).toContainText("Correction saved.");
   await expect(page.getByRole("complementary", { name: "Transaction inspector" }).getByText("−¥1,500", { exact: true })).toBeVisible();
 
@@ -580,7 +580,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await page.getByLabel("Reason for voiding").fill("Synthetic standalone void smoke test");
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Void transaction" }).click();
-  await expectWorkspaceAction(page, "notice", "voided", { q: "Lunch", kind: "expense", status: "posted", from: economicDate, to: economicDate, page: "2" });
+  await expectWorkspaceAction(page, "notice", "voided", { q: "Lunch", kind: "expense", status: "posted", from: economicDate, to: economicDate, page: null });
   await expect(page.getByRole("status")).toContainText("Transaction voided.");
 
   await page.goto("/");
@@ -596,7 +596,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await page.getByLabel("Payment method and account").selectOption({ label: "Pocket cash · cash · Browser cash account" });
   await page.getByLabel(/Merchant or source/).fill("Salary");
   await page.getByRole("button", { name: "Save transaction" }).click();
-  await expectWorkspaceAction(page, "notice", "created", { q: "Salary", kind: "income", status: "posted", page: "2" });
+  await expectWorkspaceAction(page, "notice", "created", { q: "Salary", kind: "income", status: "posted", page: null });
 
   await page.goto("/");
   const income = page.getByRole("region", { name: "Monthly summary" });
@@ -712,7 +712,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await page.getByLabel("Payment method and account").selectOption({ label: "Travel card · credit card" });
   await page.getByLabel(/Merchant or source/).fill("Card purchase");
   await page.getByRole("button", { name: "Save transaction" }).click();
-  await expectWorkspaceAction(page, "notice", "created", { q: "Card", kind: "expense", status: "posted", page: "2" });
+  await expectWorkspaceAction(page, "notice", "created", { q: "Card", kind: "expense", status: "posted", page: null });
   await expect(page.getByRole("complementary", { name: "Transaction inspector" }).getByText("−¥10,000", { exact: true })).toBeVisible();
   await expect(page.getByText("Credit-card expense · no account movement", { exact: true })).toBeVisible();
 
@@ -731,7 +731,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(page.getByText(/Faylo does not track outstanding card balances/)).toBeVisible();
   await capture(page, "issue-6-card-settlement-desktop.png");
   await page.getByRole("button", { name: "Record card settlement" }).click();
-  await expectWorkspaceAction(page, "notice", "settled", { q: "Travel", kind: "card_settlement", status: "posted", from: futurePaymentDate, to: futurePaymentDate, page: "2" });
+  await expectWorkspaceAction(page, "notice", "settled", { q: "Travel", kind: "card_settlement", status: "posted", from: futurePaymentDate, to: futurePaymentDate, page: null });
   await expect(page.getByRole("status")).toHaveText("Card settlement recorded. The selected account balance reflects it from the payment date; spending totals are unchanged.");
   await expect(page.getByText("Paid from Browser cash account · one debit in JPY", { exact: true })).toBeVisible();
 
@@ -761,7 +761,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(page.getByText("To · Browser investment account", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Confirm and post transfer" })).toBeVisible();
   await page.getByRole("button", { name: "Confirm and post transfer" }).click();
-  const sameCurrencyTransferUrl = await expectWorkspaceAction(page, "notice", "transferred", { q: "Browser", kind: "transfer", status: "posted", page: "2" });
+  const sameCurrencyTransferUrl = await expectWorkspaceAction(page, "notice", "transferred", { q: "Browser", kind: "transfer", status: "posted", page: null });
   await expect(page.getByRole("heading", { name: "Browser cash account → Browser investment account" })).toBeVisible();
   await expect(page.getByText("Amounts sent and received", { exact: true })).toBeVisible();
   await expect(page.getByText("−¥3,000", { exact: true }).first()).toBeVisible();
@@ -771,7 +771,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await page.getByLabel("Reason for voiding").fill("Synthetic transfer reversal");
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Void transaction" }).click();
-  await expectWorkspaceAction(page, "notice", "voided", { q: "Browser", kind: "transfer", status: "posted", page: "2" });
+  await expectWorkspaceAction(page, "notice", "voided", { q: "Browser", kind: "transfer", status: "posted", page: null });
   await expect(page.getByRole("heading", { name: "Voiding audit" })).toBeVisible();
   await expect(page.getByText("Synthetic transfer reversal", { exact: true })).toBeVisible();
   await page.goto(sameCurrencyTransferUrl);
@@ -799,7 +799,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(page.getByRole("heading", { name: "Review balance adjustment" })).toBeVisible();
   await expect(page.getByText("+₫100", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Confirm and post adjustment" }).click();
-  await expectWorkspaceAction(page, "notice", "adjusted", { q: "Synthetic", kind: "balance_adjustment", status: "posted", from: cardDate, to: cardDate, page: "2" });
+  await expectWorkspaceAction(page, "notice", "adjusted", { q: "Synthetic", kind: "balance_adjustment", status: "posted", from: cardDate, to: cardDate, page: null });
   await expect(page.getByRole("heading", { name: "Adjustment explanation" })).toBeVisible();
   await expect(page.getByText("Synthetic VND reconciliation", { exact: true })).toBeVisible();
 
@@ -945,7 +945,8 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
       totalCount: document.querySelector(".tx-count")?.textContent ?? null,
     };
   });
-  assert.ok(scrollDiagnostics.rows >= 40, `pagination fixture should render enough rows: ${JSON.stringify(scrollDiagnostics)}`);
+  // #161: a full page is ten rows. The seeded rows are on later pages; this page only has to overflow the viewport.
+  assert.ok(scrollDiagnostics.rows >= 10, `pagination fixture should render enough rows: ${JSON.stringify(scrollDiagnostics)}`);
   assert.ok(scrollDiagnostics.scrollHeight > scrollDiagnostics.clientHeight, `transaction page should overflow its viewport: ${JSON.stringify(scrollDiagnostics)}`);
   const initialScroll = scrollDiagnostics.initialScroll;
   assert.ok(initialScroll > 0, `transaction page should have a scrollable history: ${JSON.stringify(scrollDiagnostics)}`);
