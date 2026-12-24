@@ -1,12 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CategoryIcon } from "@/components/categories/category-icon";
 import { Icon } from "@/components/shell/icons";
+import { formatCount } from "@/lib/accounts/money";
 import { categoryIconTint } from "@/lib/categories/tints";
 import { mergeKeptRows, shownItems, type ShownItem } from "@/lib/transactions/kept-rows";
 import type { TransactionListRow } from "@/lib/transactions/list-rows";
+import { showingLabel } from "@/lib/transactions/pager";
+import { PagerPendingContext } from "./pager-link";
 
 export type { TransactionListRow } from "@/lib/transactions/list-rows";
 
@@ -20,6 +23,10 @@ type Props = {
   scope: string;
   // The row the owner just resolved from a Missing JPY conversion list, from the redirect. Null otherwise.
   resolvedId: string | null;
+  // The page shown. A change of page moves the view and focus to the top of the list (#161).
+  page: number;
+  // The rows this page shows, as "Showing 41–50 of 118 transactions". Null when the list has one page.
+  showing: { first: number; last: number } | null;
   selectedId: string | null;
   // The page's totals, period picker, filters (with chips), alerts, empty state and pager, in that order.
   summary: ReactNode;
@@ -42,9 +49,20 @@ function dateGroups(items: ShownItem<TransactionListRow>[]): { date: string; lab
   return groups;
 }
 
-function countText(total: number, narrowed: boolean, totalInRange: number | null): string {
-  if (narrowed && totalInRange !== null) return `Showing ${total.toLocaleString()} of ${totalInRange.toLocaleString()} transactions`;
-  return `${total.toLocaleString()} ${total === 1 ? "transaction" : "transactions"}`;
+// The list's URL without its page parameter, to tell a page change from a filter change.
+function scopeWithoutPage(value: string): string {
+  const url = new URL(value, "http://faylo.invalid");
+  url.searchParams.delete("page");
+  return `${url.pathname}${url.search}`;
+}
+
+// On a paged list the range and the total are the server's rows only, so they agree with the pager (#161). Kept rows
+// count only where the list is one page, as #95 set.
+function countText(serverCount: number, keptCount: number, narrowed: boolean, totalInRange: number | null, showing: { first: number; last: number } | null): string {
+  if (showing !== null) return showingLabel(showing, serverCount, formatCount);
+  const total = serverCount + keptCount;
+  if (narrowed && totalInRange !== null) return `Showing ${formatCount(total)} of ${formatCount(totalInRange)} transactions`;
+  return `${formatCount(total)} ${total === 1 ? "transaction" : "transactions"}`;
 }
 
 function TileIcon({ row }: { row: TransactionListRow }) {
@@ -66,6 +84,8 @@ export function TransactionList({
   totalInRange,
   scope,
   resolvedId,
+  page,
+  showing,
   selectedId,
   summary,
   picker,
@@ -75,6 +95,20 @@ export function TransactionList({
   pagination,
 }: Props) {
   const [stored, setStored] = useState<ListView>(() => ({ scope, source: rows, items: shownItems(rows) }));
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [pagePending, setPagePending] = useState(false);
+  const shown = useRef({ page, base: scopeWithoutPage(scope) });
+  // Focus and scroll move only when the page itself changed (a pager link). A filter or search change that also drops
+  // the page keeps focus where it was, e.g. on the Filters button after a chip is removed.
+  useEffect(() => {
+    const base = scopeWithoutPage(scope);
+    const pageOnlyChange = shown.current.page !== page && shown.current.base === base;
+    shown.current = { page, base };
+    const card = cardRef.current;
+    if (!pageOnlyChange || !card) return;
+    card.scrollIntoView({ block: "start" });
+    card.querySelector<HTMLElement>("a")?.focus({ preventScroll: true });
+  }, [page, scope]);
   let view = stored;
   if (stored.scope !== scope || stored.source !== rows) {
     view = {
@@ -87,7 +121,6 @@ export function TransactionList({
 
   const items = view.items;
   const keptItems = items.filter((item) => item.kept);
-  const total = count === null ? null : count + keptItems.length;
   const narrowed = totalInRange !== null;
   const announcement = keptItems.length > 0
     ? `${keptItems.at(-1)!.row.title} is marked Resolved. It stays in this list until you reload or change the filters or page.`
@@ -100,7 +133,7 @@ export function TransactionList({
       <div className="tx-toolbar">
         {picker}
         {filters}
-        {total !== null && total > 0 && <p className="tx-count" data-count>{countText(total, narrowed, totalInRange)}</p>}
+        {count !== null && count + keptItems.length > 0 && <p className="tx-count" data-count>{countText(count, keptItems.length, narrowed, totalInRange, showing)}</p>}
       </div>
       {alerts}
       <p aria-live="polite" className="sr-only transaction-kept-announcement">{announcement}</p>
@@ -110,7 +143,7 @@ export function TransactionList({
         <div className="tx-list-card">{emptyState}</div>
       ) : (
         <>
-          <div aria-label="Transactions by date" className="tx-list-card">
+          <div aria-busy={pagePending || undefined} aria-label="Transactions by date" className="tx-list-card" ref={cardRef} role="region">
             {dateGroups(items).map((group) => (
               <section aria-labelledby={`transaction-date-${group.date}`} className="tx-day" key={group.date}>
                 <h2 id={`transaction-date-${group.date}`}>{group.label}</h2>
@@ -155,7 +188,7 @@ export function TransactionList({
               </section>
             ))}
           </div>
-          {pagination}
+          <PagerPendingContext.Provider value={setPagePending}>{pagination}</PagerPendingContext.Provider>
         </>
       )}
     </div>

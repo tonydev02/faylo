@@ -344,17 +344,20 @@ export async function listCategoryDisplay(ownerId: string): Promise<ServiceResul
   }
 }
 
+// The Transactions list passes TRANSACTION_LIST_PAGE_SIZE. Other callers (Dashboard, recent activity) keep the 50-row default.
 export async function listTransactions(
   ownerId: string,
   filters: TransactionFilters,
   page = 1,
   transactionId: string | null = null,
+  listPageSize = 50,
 ): Promise<ServiceResult<TransactionHistory>> {
   if (!UUID_PATTERN.test(ownerId) || !Number.isSafeInteger(page) || page < 1 || page > 20_000) {
     return { ok: false, kind: "unavailable" };
   }
+  if (!Number.isSafeInteger(listPageSize) || listPageSize < 1 || listPageSize > 100) return { ok: false, kind: "unavailable" };
   if (transactionId !== null && !UUID_PATTERN.test(transactionId)) return { ok: true, value: { rows: [], totalCount: 0, hasMore: false, hasPrevious: false, page } };
-  const pageSize = transactionId === null ? 50 : 1;
+  const pageSize = transactionId === null ? listPageSize : 1;
   const offset = (page - 1) * pageSize;
   try {
     const supabase = await createSupabaseServerClient();

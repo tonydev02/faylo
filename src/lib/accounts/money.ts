@@ -58,6 +58,11 @@ const INTEGER_FORMATTER = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 0,
 });
 
+// Whole counts (transactions, pages) in the app's pinned locale.
+export function formatCount(value: number): string {
+  return INTEGER_FORMATTER.format(value);
+}
+
 function currencyPattern(currencyCode: string, fractionDigits: number) {
   const cached = CURRENCY_PATTERNS.get(currencyCode);
   if (cached) return cached;
