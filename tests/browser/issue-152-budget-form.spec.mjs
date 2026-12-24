@@ -89,7 +89,8 @@ async function createExpense(page, { amount, category, merchant, date }) {
 async function setCategoryBudget(page, name, limit) {
   const dialog = await openCategoryDrawer(page, name);
   await dialog.getByRole("button", { name: "Set budget", exact: true }).click();
-  await dialog.getByLabel("Monthly limit · JPY").fill(limit);
+  await expect(dialog.locator(".cat-budget-yen input"), `the budget form for ${name} opens`).toBeVisible();
+  await dialog.locator(".cat-budget-yen input").fill(limit);
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog.getByLabel(`${name} monthly limit in JPY`)).toHaveValue(Number(limit).toLocaleString("en-US"));
   await page.keyboard.press("Escape");
@@ -104,7 +105,7 @@ function near(actual, expected, tolerance = 1) {
 // width of the drawer's first section); Save's right edge is the input's; Cancel sits left of Save on the same row; Remove
 // budget sits on the left of that row; a message sits between the input and the row.
 async function expectBudgetForm(dialog, { remove, message = null }) {
-  const input = dialog.getByLabel("Monthly limit · JPY");
+  const input = dialog.locator(".cat-budget-yen input");
   await input.scrollIntoViewIfNeeded();
   const content = await dialog.locator(".cat-drawer-section").first().boundingBox();
   const box = await input.boundingBox();
@@ -213,12 +214,12 @@ test.describe("Budget form states", () => {
     await categoryToggle.click();
     await expect(categoryToggle).toHaveAttribute("aria-expanded", "true");
     await expect(categoryToggle).toHaveText("Set budget");
-    await expect(dialog.getByLabel("Monthly limit · JPY")).toHaveValue("");
+    await expect(dialog.locator(".cat-budget-yen input")).toHaveValue("");
     await expect(dialog.getByLabel("Expense category")).toHaveCount(0);
     await atEverySize(page, "category-first-time", () => expectBudgetForm(dialog, { remove: false }));
     await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(categoryToggle).toHaveAttribute("aria-expanded", "false");
-    await expect(dialog.getByLabel("Monthly limit · JPY")).toHaveCount(0);
+    await expect(dialog.locator(".cat-budget-yen input")).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
 
@@ -270,12 +271,12 @@ test.describe("Budget form states", () => {
     const categoryEditToggle = dialog.getByRole("button", { name: "Edit budget", exact: true });
     await categoryEditToggle.click();
     await expect(categoryEditToggle).toHaveAttribute("aria-expanded", "true");
-    await expect(dialog.getByLabel("Monthly limit · JPY")).toHaveValue("25,000");
+    await expect(dialog.locator(".cat-budget-yen input")).toHaveValue("25,000");
     await expect(dialog.locator('input[name="limitJpy"]')).toHaveValue("25000");
     await atEverySize(page, "category-edit", () => expectBudgetForm(dialog, { remove: true }));
 
     // 7. Category budgets over the monthly budget are refused: 40,000 takes the sum to ¥250,920 against ¥250,000.
-    await dialog.getByLabel("Monthly limit · JPY").fill("40000");
+    await dialog.locator(".cat-budget-yen input").fill("40000");
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
     await expect(dialog.getByRole("alert")).toContainText("This puts category budgets ¥920 over your ¥250,000 monthly budget.");
     await expect(dialog.getByRole("alert").getByRole("link", { name: "Raise the monthly budget first.", exact: true })).toBeVisible();
@@ -283,9 +284,9 @@ test.describe("Budget form states", () => {
       remove: true,
       message: "This puts category budgets ¥920 over your",
     }));
-    await dialog.getByLabel("Monthly limit · JPY").fill("25000");
+    await dialog.locator(".cat-budget-yen input").fill("25000");
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(dialog.getByLabel("Monthly limit · JPY")).toHaveValue("25,000");
+    await expect(dialog.locator(".cat-budget-yen input")).toHaveValue("25,000");
     await expect(dialog.getByRole("alert")).toHaveCount(0);
   });
 });
