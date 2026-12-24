@@ -226,7 +226,8 @@ test("Issue 95 Use this rate keeps the only match in the list as Resolved until 
   await page.reload();
   await expect(keptRow(page, merchant)).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "No matching transactions" })).toBeVisible();
-  await expect(listCount(page)).toHaveText(transactionCount(0));
+  // An empty list shows no count line (#131 mockup); the message in the list card is the empty state.
+  await expect(listCount(page)).toHaveCount(0);
 });
 
 test("Issue 95 Enter my own then Save rate keeps the row as Resolved, and a new search drops it", async ({ page, request }) => {

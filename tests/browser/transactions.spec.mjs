@@ -929,26 +929,23 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   }
 
   await page.goto("/transactions");
-  const listScroll = page.locator("[data-master-list-scroll]");
-  await expect(listScroll).toBeVisible();
-  const scrollDiagnostics = await listScroll.evaluate((element) => {
-    element.scrollTop = 160;
-    const rect = element.getBoundingClientRect();
+  // The page scrolls as in the mockup (#131): the list card grows with its rows and the window carries the position.
+  await expect(page.locator(".tx-list-card")).toBeVisible();
+  const scrollDiagnostics = await page.evaluate(() => {
+    window.scrollTo({ top: 160, behavior: "instant" });
     return {
-      initialScroll: element.scrollTop,
-      clientHeight: element.clientHeight,
-      scrollHeight: element.scrollHeight,
-      overflowY: getComputedStyle(element).overflowY,
-      rectHeight: rect.height,
+      initialScroll: window.scrollY,
+      clientHeight: window.innerHeight,
+      scrollHeight: document.documentElement.scrollHeight,
       viewport: { width: window.innerWidth, height: window.innerHeight },
-      rows: element.querySelectorAll("[data-master-item-id]").length,
+      rows: document.querySelectorAll("[data-master-item-id]").length,
       totalCount: document.querySelector(".tx-count")?.textContent ?? null,
     };
   });
   assert.ok(scrollDiagnostics.rows >= 40, `pagination fixture should render enough rows: ${JSON.stringify(scrollDiagnostics)}`);
-  assert.ok(scrollDiagnostics.scrollHeight > scrollDiagnostics.clientHeight, `transaction list should overflow its viewport: ${JSON.stringify(scrollDiagnostics)}`);
+  assert.ok(scrollDiagnostics.scrollHeight > scrollDiagnostics.clientHeight, `transaction page should overflow its viewport: ${JSON.stringify(scrollDiagnostics)}`);
   const initialScroll = scrollDiagnostics.initialScroll;
-  assert.ok(initialScroll > 0, `transaction list should have a scrollable history: ${JSON.stringify(scrollDiagnostics)}`);
+  assert.ok(initialScroll > 0, `transaction page should have a scrollable history: ${JSON.stringify(scrollDiagnostics)}`);
   await page.getByRole("link", { name: "Add transaction" }).click();
   await page.getByLabel("Amount", { exact: true }).fill("25");
   await page.getByLabel("Category").selectOption({ label: "Transit" });
@@ -957,7 +954,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await page.getByRole("button", { name: "Save transaction" }).click();
   await expectWorkspaceAction(page, "notice", "created");
   await expect(page).not.toHaveURL(/listScroll=/);
-  await expect.poll(() => listScroll.evaluate((element) => element.scrollTop)).toBe(initialScroll);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(initialScroll);
 
   await page.goto("/transactions");
   await expect(page.getByRole("link", { name: "Next", exact: true })).toBeVisible();

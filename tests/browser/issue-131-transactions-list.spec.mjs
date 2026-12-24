@@ -7,8 +7,8 @@ import { expect, test } from "@playwright/test";
 import { AUTH_STATE_PATH } from "./constants.mjs";
 
 // #131: the Transactions list matches the approved mockup. The owner's synthetic fixture (created through the API in
-// this run's own owner's data, local Supabase only) has several days, foreign-currency rows, a missing rate, a pending
-// conversion and a corrected row, plus an earlier month with 55 rows for paging. Screenshots go to the local notes folder.
+// this run's own owner's data, local Supabase only) has several days, foreign-currency rows, missing rates and a corrected
+// row, plus an earlier month with 55 rows for paging. Screenshots go to the local notes folder.
 const SUPABASE_URL = process.env.LOCAL_SUPABASE_URL ?? "";
 const PUBLISHABLE_KEY = process.env.LOCAL_SUPABASE_PUBLISHABLE_KEY ?? "";
 const OWNER_ID = process.env.FAYLO_BROWSER_TEST_OWNER_ID ?? "";
@@ -58,7 +58,7 @@ async function apiJson(request, pathName, token, body) {
 
 const state = {};
 
-// The mockup's content, dated from today: the current month up to today, one pending row tomorrow, and an earlier month
+// The mockup's content, dated from today: the current month up to today (no row after today), and an earlier month
 // (October) with 55 rows so the list pages at 50 rows per page. November stays empty.
 test.describe.configure({ mode: "serial" });
 
@@ -174,8 +174,8 @@ test("the synthetic Transactions fixture is created through the API", async ({ r
   });
 
   // Current month, newest first in the mockup's order.
-  const pendingId = await post({ kind: "expense", date: shiftDate(today, 1), occurredAt: tokyoMidnight(shiftDate(today, 1)), amount: "210.00", currency: "USD", category: category("Shopping"), method: usdMethod, entries: single(usd, usdMethod, "-", "210.00", "USD"), merchant: "Flight deposit" });
-  await snapshot(pendingId, { status: "pending_future", rate: null, sourceKind: "unresolved", effectiveOn: null, reason: "Synthetic fixture: future-effective foreign-currency row." });
+  // No row is dated after today. Two foreign-currency expenses have no rate: Software subscription and Online course.
+  await expense({ date: day(2), amount: "48.00", currency: "USD", category: category("Subscriptions"), account: usd, method: usdMethod, merchant: "Online course" });
   await expense({ date: day(0), amount: "620", currency: "JPY", category: coffee, account: main, method: everyday, merchant: "Morning coffee" });
   await expense({ date: day(0), amount: "4403", currency: "JPY", category: category("Groceries"), account: main, method: everyday, merchant: "Supermarket" });
   await post({ kind: "transfer", date: day(1), entries: [
@@ -186,7 +186,7 @@ test("the synthetic Transactions fixture is created through the API", async ({ r
   await override(hanoi, "0.0062", day(3), "Synthetic fixture rate.");
   await expense({ date: day(1), amount: "2400", currency: "JPY", category: category("Entertainment"), account: main, method: everyday, merchant: "Cinema" });
   const pharmacy = await expense({ date: day(1), amount: "3200", currency: "JPY", category: category("Health & fitness"), account: main, method: everyday, merchant: "Pharmacy" });
-  await apiJson(request, "/rest/v1/rpc/correct_transaction", token, {
+  const correctedId = await apiJson(request, "/rest/v1/rpc/correct_transaction", token, {
     p_transaction_id: pharmacy,
     p_idempotency_key: randomUUID(),
     p_transaction_kind: "expense",
@@ -235,6 +235,8 @@ test("the synthetic Transactions fixture is created through the API", async ({ r
     if (row.id === pharmacy || (row.kind !== "income" && row.kind !== "expense")) continue;
     await snapshot(row.id, { status: "resolved", rate: "1", sourceKind: "identity", effectiveOn: row.date, reason: null });
   }
+  // The correction replaces the voided original and is a JPY expense, so it takes the same identity snapshot.
+  await snapshot(correctedId, { status: "resolved", rate: "1", sourceKind: "identity", effectiveOn: day(1), reason: null });
 
   // An earlier month with 55 rows, so the list pages at 50 rows per page.
   for (let index = 1; index <= 55; index += 1) {
@@ -295,8 +297,32 @@ test.describe("Transactions list at 1440x900", () => {
     // Three chips: the reporting period's range, the kind and the Missing JPY conversion filter.
     await expect(page.locator(".tx-filter-count")).toHaveText("3");
     await expect(page.locator(".tx-chip")).toHaveCount(3);
+    // Chips alone do not make the button green: only an open popover does (the mockup's aria-expanded state).
+    await expect(page.locator("#filter-btn")).not.toHaveClass(/is-open/);
+    await expect(page.locator("#filter-btn")).toHaveAttribute("aria-expanded", "false");
     await page.locator("#filter-btn").click();
+    await expect(page.locator("#filter-btn")).toHaveClass(/is-open/);
     await expect(page.getByRole("dialog", { name: "Filter transactions" })).toBeVisible();
+  });
+
+  test("an empty range shows its message in the list card with no count line, and an invalid range is a full-width notice", async ({ page }) => {
+    const year = state.monthKey.slice(0, 4);
+    await page.goto(`/transactions?from=${year}-11-01&to=${year}-11-30`);
+    const card = page.locator(".tx-list-card");
+    await expect(card.getByRole("heading", { name: "No matching transactions" })).toBeVisible();
+    await expect(card.locator("svg")).toHaveCount(0);
+    await expect(page.locator(".tx-count")).toHaveCount(0);
+    const emptyBox = await card.boundingBox();
+    assert.ok(emptyBox && emptyBox.height < 240, `empty card should be at its natural height, got ${emptyBox?.height}px`);
+
+    await page.goto(`/transactions?from=${year}-12-22&to=${year}-12-01`);
+    const notice = page.getByRole("alert").filter({ hasText: "Search or date range is invalid" });
+    await expect(notice).toBeVisible();
+    await expect(notice).toHaveCSS("border-top-width", "0px");
+    const noticeBox = await notice.boundingBox();
+    const toolbarBox = await page.locator(".tx-toolbar").boundingBox();
+    assert.ok(noticeBox && toolbarBox, "the notice and toolbar must be laid out");
+    assert.ok(Math.abs(noticeBox.x - toolbarBox.x) < 2 && Math.abs(noticeBox.width - toolbarBox.width) < 2, `the notice spans the toolbar width, got x ${noticeBox.x} width ${noticeBox.width} against ${toolbarBox.x}/${toolbarBox.width}`);
   });
 });
 

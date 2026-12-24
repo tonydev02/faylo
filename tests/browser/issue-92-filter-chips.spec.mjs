@@ -399,12 +399,13 @@ test("Issue 92 on a 390px phone Filters opens as a full-width bottom sheet with 
   const toggle = dialog.getByRole("switch", { name: "Missing JPY conversion" });
   const toggleBox = await toggle.locator("xpath=ancestor::label[1]").boundingBox();
   assert.ok(toggleBox && toggleBox.height >= 44, "switch row must be a 44px target on phone");
-  // Sheet actions: Clear on the left, Apply filters on the right, equal widths, each at least 44px tall.
+  // Sheet actions (#131 mockup): Clear and Apply filters are compact, Clear to the left of Apply, both right-aligned.
   const clearBox = await dialog.getByRole("button", { name: "Clear", exact: true }).boundingBox();
   const applyBox = await dialog.getByRole("button", { name: "Apply filters" }).boundingBox();
   assert.ok(clearBox && applyBox, "Clear and Apply filters must have layout boxes");
   assert.ok(clearBox.x + clearBox.width <= applyBox.x, "Clear must sit to the left of Apply filters");
-  assert.ok(Math.abs(clearBox.width - applyBox.width) <= 1, `Clear and Apply filters must be equal width, got ${clearBox.width} and ${applyBox.width}`);
+  assert.ok(clearBox.width < 160 && applyBox.width < 200, `sheet actions must be compact, got ${clearBox.width} and ${applyBox.width}`);
+  assert.ok(Math.abs((applyBox.x + applyBox.width) - (sheet.x + sheet.width - 20)) <= 2, `Apply filters must sit at the sheet's 20px right padding, got right edge ${applyBox.x + applyBox.width} in a sheet ending at ${sheet.x + sheet.width}`);
   assert.ok(clearBox.height >= 44 && applyBox.height >= 44, `sheet actions must be 44px tall, got ${clearBox.height} and ${applyBox.height}`);
   await capture(page, "phone-01-filters");
 

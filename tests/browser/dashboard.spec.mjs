@@ -541,10 +541,10 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
       if (surface.path === "/") await assertDashboardAmountsFit(page, `Dashboard at ${width}px`);
       if (width === 390) {
         const mobileNav = page.locator(".mobile-nav-shell");
-        if (surface.path.startsWith("/categories")) {
-          // The categories page (#128) is normal flow, so its wrapper is taller than the viewport. At the bottom of the scroll, its last element must clear the fixed navigation.
-          const lastElement = page.locator(".cat-page > :last-child");
-          await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        if (surface.path.startsWith("/categories") || surface.path === "/transactions") {
+          // The categories (#128) and Transactions (#131) pages are normal flow: the page is taller than the viewport. At the bottom of the scroll, the page's last element must clear the fixed navigation.
+          const lastElement = page.locator(surface.path === "/transactions" ? ".tx-page > :last-child" : ".cat-page > :last-child");
+          await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
           if (await lastElement.isVisible() && await mobileNav.isVisible()) {
             const [lastBox, navBox] = await Promise.all([lastElement.boundingBox(), mobileNav.boundingBox()]);
             assert.ok(lastBox && navBox, `${surface.path} last element and navigation must have measurable bounds`);

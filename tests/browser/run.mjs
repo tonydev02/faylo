@@ -43,7 +43,8 @@ for (const testArguments of testRuns) {
     FAYLO_FX_PROVIDER_REFRESH: "disabled",
   };
   const needsTransactionFailureProxy = testArguments.some((argument) => argument.endsWith("issue-40-transaction-error.spec.mjs")
-    || argument.endsWith("issue-88-missing-jpy-conversion.spec.mjs"));
+    || argument.endsWith("issue-88-missing-jpy-conversion.spec.mjs")
+    || argument.endsWith("issue-131-unavailable.spec.mjs"));
   if (needsTransactionFailureProxy) env.FAYLO_BROWSER_PROXY_URL = "http://127.0.0.1:55321";
   else delete env.FAYLO_BROWSER_PROXY_URL;
   if (testArguments.some((argument) => argument.endsWith("issue-88-missing-jpy-conversion.spec.mjs"))) {
