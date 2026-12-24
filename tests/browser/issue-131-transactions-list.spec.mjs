@@ -178,12 +178,13 @@ test("the synthetic Transactions fixture is created through the API", async ({ r
   await expense({ date: day(2), amount: "48.00", currency: "USD", category: category("Subscriptions"), account: usd, method: usdMethod, merchant: "Online course" });
   await expense({ date: day(0), amount: "620", currency: "JPY", category: coffee, account: main, method: everyday, merchant: "Morning coffee" });
   await expense({ date: day(0), amount: "4403", currency: "JPY", category: category("Groceries"), account: main, method: everyday, merchant: "Supermarket" });
-  await post({ kind: "transfer", date: day(1), entries: [
+  // Today's rows at the top of the list, as in the mockup's first screen: the own-account transfer and the foreign-currency expense.
+  await post({ kind: "transfer", date: day(0), entries: [
     { account_id: main.id, amount: "-30000", currency_code: "JPY" },
     { account_id: usd.id, amount: "200.00", currency_code: "USD" },
   ], merchant: null });
-  const hanoi = await expense({ date: day(1), amount: "200800", currency: "VND", category: category("Family & Vietnam"), account: vnd, method: travel, merchant: "Hanoi street food" });
-  await override(hanoi, "0.0062", day(3), "Synthetic fixture rate.");
+  const hanoi = await expense({ date: day(0), amount: "200800", currency: "VND", category: category("Family & Vietnam"), account: vnd, method: travel, merchant: "Hanoi street food" });
+  await override(hanoi, "0.0062", day(0), "Synthetic fixture rate.");
   await expense({ date: day(1), amount: "2400", currency: "JPY", category: category("Entertainment"), account: main, method: everyday, merchant: "Cinema" });
   const pharmacy = await expense({ date: day(1), amount: "3200", currency: "JPY", category: category("Health & fitness"), account: main, method: everyday, merchant: "Pharmacy" });
   const correctedId = await apiJson(request, "/rest/v1/rpc/correct_transaction", token, {
