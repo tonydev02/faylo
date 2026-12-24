@@ -108,7 +108,7 @@ export function TransactionFilterToolbar({
             aria-controls="transaction-filter-pop"
             aria-expanded={open}
             aria-haspopup="dialog"
-            className={open || chips.length > 0 ? "tx-filter-button is-open" : "tx-filter-button"}
+            className={open ? "tx-filter-button is-open" : "tx-filter-button"}
             data-master-list-focus
             id="filter-btn"
             onClick={() => setOpen(!open)}

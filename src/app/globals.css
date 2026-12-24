@@ -2109,17 +2109,60 @@ button:disabled {
   display: none;
 }
 
-/* The list: one card; day headers are quiet text; rows are divided by hairlines, not boxes. */
+/* The list: one card at its natural height; day headers are quiet text; rows are divided by hairlines, not boxes. */
 .tx-list-card {
   display: flex;
-  min-height: 0;
-  flex: 1 1 auto;
   flex-direction: column;
   margin-top: 16px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
   border-radius: 12px;
   background: var(--color-surface);
+}
+
+/* The mockup's alert under the toolbar: full content width, no border, the same colours as the app's error surfaces. */
+.tx-notice {
+  margin-top: 16px;
+  border-radius: 10px;
+  background: var(--color-danger-surface);
+  padding: 12px 16px;
+  font-size: 13px;
+  color: var(--color-danger-ink);
+}
+
+/* No rows: the card holds the message at its natural height (the mockup's empty state; no icon, no count line). */
+.tx-empty {
+  padding: 40px 24px;
+  text-align: center;
+}
+
+.tx-empty h2 {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.tx-empty p {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--color-muted);
+}
+
+.tx-empty-links {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 12px;
+}
+
+.tx-empty-links a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  color: var(--color-mint);
 }
 
 .tx-day {
@@ -2306,9 +2349,11 @@ button:disabled {
   color: var(--color-mint-hover);
 }
 
-/* The frame keeps the master-detail height in both states, so the list card is the one scroller (its scroll position is
-   the listScroll contract). The frame itself is unframed: the summary and toolbar stay above the scrolling card. */
+/* The page scrolls as in the mockup: the frame grows with its rows, so the list card is at its natural height and the
+   pager follows it. The page's scroll position is the listScroll contract (MasterDetailFrame pageScroll). */
 .master-detail-frame.transactions-frame {
+  height: auto;
+  min-height: 0;
   margin: 0;
   border: 0;
   border-radius: 0;
@@ -2316,20 +2361,29 @@ button:disabled {
   overflow: visible;
 }
 
-/* Phone: the frame ends above the tab bar (main's 28px top padding, the bar's 6rem) so the list card does not sit under it. */
-@media (max-width: 1023px) {
-  .master-detail-frame.transactions-frame {
-    height: calc(100dvh - 64px - 28px - 6rem - env(safe-area-inset-bottom));
-  }
-}
-
-/* Visible overflow lets the Filters popover extend past the frame; the list card is still the scroller. */
+/* Visible overflow lets the Filters popover extend past the frame. */
 .master-detail-frame.transactions-frame .master-detail-list {
   display: flex;
-  min-height: 0;
+  min-width: 0;
   flex-direction: column;
   overflow: visible;
   border-right: 0;
+}
+
+/* Desktop: with a row open, the inspector stays in view beside the list as the page scrolls. */
+@media (min-width: 1024px) {
+  .master-detail-frame.transactions-frame {
+    column-gap: 24px;
+  }
+
+  .master-detail-frame.transactions-frame.is-inspector-open .master-detail-inspector {
+    position: sticky;
+    top: 16px;
+    align-self: start;
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+    border-radius: 12px;
+  }
 }
 
 .master-detail-frame.transactions-frame .tx-page {
@@ -2477,15 +2531,6 @@ button:disabled {
 
   .tx-filter-fields {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .tx-filter-actions {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-
-  .tx-filter-actions .tx-button {
-    width: 100%;
   }
 
   .tx-chips {

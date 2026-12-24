@@ -491,17 +491,16 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
     <TransactionList
       alerts={(
         <>
-          {invalidFilters && <p className="transaction-list-alert" role="alert">Search or date range is invalid. Use real calendar dates and keep the start date on or before the end date.</p>}
-          {!invalidFilters && history === null && <p className="transaction-list-alert" role="alert">Transaction history is unavailable. Try again after the transaction-history migration is deployed.</p>}
+          {invalidFilters && <p className="tx-notice" role="alert">Search or date range is invalid. Use real calendar dates and keep the start date on or before the end date.</p>}
+          {!invalidFilters && history === null && <p className="tx-notice" role="alert">Transaction history is unavailable. Try again after the transaction-history migration is deployed.</p>}
         </>
       )}
       count={history ? history.totalCount : null}
       emptyState={history ? (
-        <div className="transaction-empty-state">
-          <span className="transaction-empty-icon"><Icon className="size-[18px]" name="activity" /></span>
+        <div className="tx-empty">
           <h2>{hasActiveFilters ? "No matching transactions" : "No transactions yet"}</h2>
           <p>{hasActiveFilters ? "Change or clear the filters to see other activity." : "Record an income, expense, transfer, or account adjustment."}</p>
-          {!hasActiveFilters && <div className="transaction-empty-links"><Link data-confirm-discard="true" href={transactionHref(filters, effectivePage, { create: "transfer" })} scroll={false}>Transfer</Link><Link data-confirm-discard="true" href={transactionHref(filters, effectivePage, { create: "adjustment" })} scroll={false}>Adjust balance</Link></div>}
+          {!hasActiveFilters && <div className="tx-empty-links"><Link data-confirm-discard="true" href={transactionHref(filters, effectivePage, { create: "transfer" })} scroll={false}>Transfer</Link><Link data-confirm-discard="true" href={transactionHref(filters, effectivePage, { create: "adjustment" })} scroll={false}>Adjust balance</Link></div>}
         </div>
       ) : null}
       pagination={pagedHistory ? (
@@ -530,7 +529,7 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
 
   return (
     <AppShell activeSection="transactions" addTransactionHref={addHref} search={{ query: filters.search, hiddenFields: searchHiddenFields(filters) }} wide>
-      <MasterDetailFrame className="transactions-frame" inspector={inspector} inspectorLabel="Transaction inspector" inspectorOpen={inspectorOpen} list={list} listLabel="Transaction list" />
+      <MasterDetailFrame className="transactions-frame" inspector={inspector} inspectorLabel="Transaction inspector" inspectorOpen={inspectorOpen} list={list} listLabel="Transaction list" pageScroll />
     </AppShell>
   );
 }

@@ -100,14 +100,17 @@ export function TransactionList({
       <div className="tx-toolbar">
         {picker}
         {filters}
-        {total !== null && <p className="tx-count" data-count>{countText(total, narrowed, totalInRange)}</p>}
+        {total !== null && total > 0 && <p className="tx-count" data-count>{countText(total, narrowed, totalInRange)}</p>}
       </div>
       {alerts}
       <p aria-live="polite" className="sr-only transaction-kept-announcement">{announcement}</p>
 
-      {items.length === 0 ? emptyState : (
+      {items.length === 0 ? (
+        // The empty state sits in the list card, at its natural height, as in the mockup.
+        <div className="tx-list-card">{emptyState}</div>
+      ) : (
         <>
-          <div aria-label="Transactions by date" className="tx-list-card" data-master-list-scroll>
+          <div aria-label="Transactions by date" className="tx-list-card">
             {dateGroups(items).map((group) => (
               <section aria-labelledby={`transaction-date-${group.date}`} className="tx-day" key={group.date}>
                 <h2 id={`transaction-date-${group.date}`}>{group.label}</h2>

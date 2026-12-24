@@ -10,6 +10,7 @@ export function MasterDetailFrame({
   listLabel,
   inspectorLabel,
   className,
+  pageScroll = false,
 }: {
   list: ReactNode;
   inspector: ReactNode;
@@ -18,6 +19,8 @@ export function MasterDetailFrame({
   inspectorLabel: string;
   // Page-specific layout hook. The Transactions page (#131) lays the list out at full width while no row is open.
   className?: string;
+  // Opt-in (#131): the page, not a list element, scrolls. The scroll position is then the window's scrollY.
+  pageScroll?: boolean;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -145,14 +148,18 @@ export function MasterDetailFrame({
     const scrollTop = Number(restoreScroll);
     if (!Number.isSafeInteger(scrollTop) || scrollTop > 1_000_000) return;
     const frame = window.requestAnimationFrame(() => {
-      const list = document.querySelector<HTMLElement>("[data-master-list-scroll]");
-      if (list) list.scrollTop = scrollTop;
+      if (pageScroll) {
+        window.scrollTo({ top: scrollTop, behavior: "instant" });
+      } else {
+        const list = document.querySelector<HTMLElement>("[data-master-list-scroll]");
+        if (list) list.scrollTop = scrollTop;
+      }
       const url = new URL(window.location.href);
       url.searchParams.delete("listScroll");
       router.replace(`${url.pathname}${url.search}${url.hash}`, { scroll: false });
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [restoreScroll, router]);
+  }, [pageScroll, restoreScroll, router]);
 
   useEffect(() => {
     const frame = frameRef.current;
@@ -203,7 +210,8 @@ export function MasterDetailFrame({
       const scrollField = form.querySelector<HTMLInputElement>('input[name="returnScrollTop"]');
       if (scrollField) {
         const list = document.querySelector<HTMLElement>("[data-master-list-scroll]");
-        scrollField.value = String(Math.max(0, Math.round(list?.scrollTop ?? 0)));
+        const position = pageScroll ? window.scrollY : (list?.scrollTop ?? 0);
+        scrollField.value = String(Math.max(0, Math.round(position)));
       }
       return;
     }
