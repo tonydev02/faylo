@@ -46,6 +46,15 @@ export function transactionTitle(record: TransactionRecord): string {
   return record.merchant ?? record.categoryName;
 }
 
+// The list's second line names the account only (#131 mockup). The payment method stays in the details.
+function listAccountLabel(record: TransactionRecord): string {
+  if (record.kind === "transfer") return "Own-account transfer";
+  if (record.kind === "card_settlement" || record.kind === "balance_adjustment") return fundingLabel(record);
+  if (record.fundingStatus === "unassigned") return "Unassigned · reconcile";
+  if (record.fundingStatus === "credit_card") return "Credit card · no card balance tracked";
+  return record.fundingAccountName ?? "Tracked account";
+}
+
 export function fundingLabel(record: TransactionRecord): string {
   if (record.kind === "card_settlement") return `Paid from ${record.fundingAccountName ?? "tracked account"} · ${record.paymentMethodName ?? "credit card"}`;
   if (record.kind === "transfer") {
@@ -120,7 +129,7 @@ export function transactionListRow(
     occurredOn: record.occurredOn,
     title: transactionTitle(record),
     category: categoryPath,
-    account: record.kind === "transfer" ? "Own-account transfer" : fundingLabel(record),
+    account: listAccountLabel(record),
     tile: tileFor(record, options.category),
     voided,
     income: record.kind === "income" && !voided,

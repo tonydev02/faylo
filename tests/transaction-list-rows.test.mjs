@@ -59,7 +59,8 @@ test("a JPY row has no second line", () => {
 test("a category row carries its path, its icon and tint, and the account as its second text line", () => {
   const coffee = row();
   assert.equal(coffee.category, "Dining out / Coffee");
-  assert.equal(coffee.account, "Main account · Cash");
+  // The payment method stays in the details; the list names the account only (#131 mockup).
+  assert.equal(coffee.account, "Main account");
   assert.equal(coffee.tile.kind, "category");
   assert.equal(coffee.tile.icon, "cup");
   assert.equal(coffee.tile.tint, "teal");
@@ -113,6 +114,12 @@ test("a transfer shows the sent amount first and the received amount second", ()
   assert.equal(transfer.account, "Own-account transfer");
   assert.deepEqual(transfer.tile, { kind: "event", name: "transfer" });
   assert.equal(transfer.category, null);
+});
+
+test("the list's second line names the account, with the mockup's labels for unassigned and credit card rows", () => {
+  assert.equal(row({ fundingStatus: "unassigned", fundingAccountName: null, paymentMethodName: null }).account, "Unassigned · reconcile");
+  assert.equal(row({ fundingStatus: "credit_card", fundingAccountName: null, paymentMethodName: "Everyday card" }).account, "Credit card · no card balance tracked");
+  assert.equal(row({ fundingAccountName: "USD account", paymentMethodName: "USD everyday" }).account, "USD account");
 });
 
 test("a card settlement and a balance adjustment use their own event tiles and signs", () => {
