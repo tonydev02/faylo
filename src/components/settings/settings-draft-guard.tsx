@@ -3,7 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { discardMessageFor, draftsMatch, type DraftValue } from "@/components/settings/settings-draft-rules";
-import { snapshotFormValues } from "@/lib/forms/draft-snapshot";
+import { isFormValueControl, snapshotFormValues, type FormValueControl } from "@/lib/forms/draft-snapshot";
 
 // Unsaved drafts only: a form is listed here while its values differ from its saved (baseline) values.
 const dirtyForms = new Map<string, HTMLFormElement>();
@@ -20,12 +20,6 @@ function confirmDiscard(): boolean {
 function findForm(key: string): HTMLFormElement | undefined {
   return Array.from(document.querySelectorAll<HTMLFormElement>("form[data-draft-key]"))
     .find((form) => form.dataset.draftKey === key);
-}
-
-type FormValueControl = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
-
-function isFormValueControl(element: Element): element is FormValueControl {
-  return element instanceof HTMLInputElement || element instanceof HTMLSelectElement || element instanceof HTMLTextAreaElement;
 }
 
 

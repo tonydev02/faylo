@@ -5,9 +5,9 @@ import { draftsMatch, type DraftValue } from "@/components/settings/settings-dra
 
 export type SnapshotSource = "current" | "server";
 
-type FormValueControl = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+export type FormValueControl = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
-function isFormValueControl(element: Element): element is FormValueControl {
+export function isFormValueControl(element: Element): element is FormValueControl {
   return element instanceof HTMLInputElement || element instanceof HTMLSelectElement || element instanceof HTMLTextAreaElement;
 }
 
@@ -21,7 +21,8 @@ export function snapshotFormValues(form: HTMLFormElement, source: SnapshotSource
   const indexes = new Map<string, number>();
   const snapshot: DraftValue[] = [];
   for (const control of Array.from(form.elements)) {
-    if (!isFormValueControl(control) || !control.name) continue;
+    // Hidden fields are set by the app, never typed by the owner, so they are not drafts (#154).
+    if (!isFormValueControl(control) || !control.name || (control instanceof HTMLInputElement && control.type === "hidden")) continue;
     const index = indexes.get(control.name) ?? 0;
     indexes.set(control.name, index + 1);
     let value: string | string[];
