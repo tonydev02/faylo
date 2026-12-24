@@ -16,13 +16,13 @@
 | Dividers/borders | `#292929` | Low-contrast neutral, not green outlines on every card |
 | Primary text | `#F1F3F2` | Off-white |
 | Muted text | `#A3AAA6` | Accessible neutral grey |
-| Forest accent | `#174A39` | Selected nav background, intentional accent treatments |
+| Forest accent | `#174A39` | Add buttons and intentional accent treatments (not selected navigation, see below) |
 | Mint accent | `#80C7A2` | Active icons, action highlights, progress bars, focus rings, select status accents |
 
 ### Practical rules
 - Keep ~85–90% of the visible page black/neutral; green is an accent, **not** the canvas or default card background.
 - Change the hero/setup banner from full-width green gradient to a neutral charcoal/black panel with a restrained green accent (icon, left edge, short accent bar, or focused CTA).
-- Selected navigation may use muted forest-green background and mint icon/text, but inactive navigation must stay neutral.
+- Selected navigation (#162) uses the chip-sage `#222B27` fill with ink text and a mint icon. The sidebar row has a 3×20px mint bar at its left edge; the phone bottom navigation tile has a 24×3px mint bar at its top edge. Inactive navigation stays neutral: hover lifts to `raised` with `mist` text.
 - Reserve vivid green for key actions and indicators. Do not paint every border, card, caption, badge, or decorative circle green.
 - Don't invent financial data just to make the dashboard look full. Keep all placeholders explicitly labeled until implemented.
 - Text: no explanatory subtitles on cards. Each card gets at most one short footer; longer explanations sit behind a Details control (R1.2, #61).
@@ -42,7 +42,7 @@ Every colour in `src/components` and `src/lib` is a named token from `src/app/gl
 The approved Faylo-Polished mockup is the visual target (a local review artifact, not committed). Card order and month-picker scope are defined in [Requirements](requirements.md) section 3.
 
 - **Header:** search box that goes to transaction search (Ctrl/⌘K focuses it), one Add transaction button, and an avatar menu with Settings and Sign out. No breadcrumb or page title row.
-- **Sidebar:** icons only for Dashboard, Accounts, Transactions and Categories, with the expand toggle at the bottom. No account shortcuts and no Settings icon.
+- **Sidebar:** Dashboard, Accounts, Transactions and Categories under a "Workspace" label, with the expand toggle at the bottom. No account shortcuts and no Settings icon. Expanded is 204px; collapsed is 72px (icons only, with the page offset following it). Rows are 44px on a 46px pitch. A first visit starts expanded (owner decision, 2026-12-24). The choice is remembered in the `faylo-sidebar` cookie and rendered by the root layout, so the first paint has the right width (#162). Collapsed, a custom tooltip shows on hover or keyboard focus (never a native `title`); Escape hides it until the pointer or focus moves. The sidebar shows from 1024px; below that the phone bottom navigation shows.
 - **Mobile (390px):** cards stack in the same order, the bottom navigation stays, and search becomes an icon.
 - **Review:** the Dashboard is compared with the mockup side by side at 1440×900 and 390×844.
 
@@ -75,6 +75,7 @@ The approved Categories, Transactions and Accounts mockups are the visual target
 The approved Categories mockup is the visual target (local review artifact, not committed). The page has three figures (Monthly budget, Total spent, Remaining); when the period's expense coverage is not full, Total spent carries a small note (Partial account coverage or Insufficient tracking history; none for full coverage); on phone they sit in one card with Total spent large on top, and values never wrap. Each expense category is one row with an icon and a usage bar; each income category shows the amount it received (see Income tab below). Category details, budget edit, settings and Add category open in the drawer; there is no permanent inspector.
 
 - **Usage bands.** Under 80% of a budget is mint, 80% up to and including 100% is apricot (amber), and over 100% is rose. A zero budget is rose once anything is spent. The band is computed in `src/lib/categories/usage.ts` with exact whole-yen arithmetic. The percentage (two decimals, truncated) and the amounts always show beside the bar, so colour is never the only signal.
+- **Remaining card health (#155).** The Remaining card has a line and a legend at its foot. Groups are the usage bands above: Healthy under 80%, Near limit 80% to 100% inclusive, Over above 100%, over the budgeted expense categories only (`src/lib/categories/health.ts`). The line is "K of N categories over budget" when some are over or the total is over budget, "All N categories within budget" otherwise, with "· K rate missing" when a category's spend is not fully converted (such a category is Over only when its known spend already is). Without a monthly budget the line ends with "· ¥X outside budgets". The legend is a list of three counts, each with a dot in mint, apricot or rose and its text ("6 Healthy", "2 Near limit", "0 Over"); a zero count still shows. The over amount is rose under the label "Over budget", so colour is never the only signal. No category budget means no legend. On phone (700px and below) the line and the legend form one full-width group under Monthly budget and Remaining, with a hairline above it: the line first (one line at 390px, at most two at 360px, "outside budgets" kept together), then the legend, whose three items stay on one line (at 360px and 390px). The group starts at the card's content edge, and the Remaining column keeps only its label and figure.
 - **Figures and wording.** The spent, budget and summary figures are computed by `src/lib/categories/figures.ts`: a spend that is not yet converted reads Rate missing (never At least ¥0), the drawer shows spent / budget, and each usage bar has a screen-reader value such as "133.33% used, over by ¥4,000".
 - **Add category button (#144).** Filled forest with ink text and icon, as in the mockup's `.btn-add`: the header button and the empty-list button use the `page-add-button--filled` modifier. The Accounts page keeps the forest outline.
 - **Icons (#129).** Each category shows an icon: the saved one, or else one picked from its name (`src/lib/categories/icons.ts`, `defaultCategoryIcon`). Add category and Category settings show the same 19-icon picker from the mockup; a pick is saved only when the owner chooses one. The row tile and the drawer header use the same glyph.

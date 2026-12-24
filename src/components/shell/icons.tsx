@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-export type IconName = "mark" | "overview" | "activity" | "accounts" | "categories" | "insights" | "settings" | "arrow" | "plus" | "shield" | "spark" | "search" | "user" | "sidebar" | "transfer" | "pie" | "cardcheck" | "sliders";
+export type IconName = "mark" | "overview" | "activity" | "accounts" | "categories" | "insights" | "settings" | "arrow" | "plus" | "shield" | "spark" | "search" | "user" | "sidebar" | "chevrons" | "transfer" | "pie" | "cardcheck" | "sliders";
 
 const iconPaths: Record<IconName, ReactNode> = {
   mark: (
@@ -65,13 +65,15 @@ const iconPaths: Record<IconName, ReactNode> = {
       <path d="M4.5 20.5c.9-3.6 3.9-5.8 7.5-5.8s6.6 2.2 7.5 5.8" />
     </>
   ),
+  // The sidebar toggle's panel: the arrow points left, as the mockup's expanded footer shows.
   sidebar: (
     <>
       <rect x="2.5" y="3.5" width="19" height="17" rx="3.25" />
       <path d="M8.5 4v16" />
-      <path d="m13.5 9 3 3-3 3" />
+      <path d="m16.5 9-3 3 3 3" />
     </>
   ),
+  chevrons: <path d="M11 7l-5 5 5 5M18 7l-5 5 5 5" />,
   transfer: <path d="M3.5 7.5h16.8l-4-4M20.5 16.5H3.7l4 4" />,
   // Card settlement and balance adjustment event tiles on the Transactions list (the mockup's cardcheck and sliders).
   cardcheck: (
