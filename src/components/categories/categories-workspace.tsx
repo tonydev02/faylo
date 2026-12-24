@@ -453,7 +453,7 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
           <h1>Categories</h1>
           <div className="cat-header-tools">
             {props.period && props.currentPeriodKey && <CategoryPeriodPicker currentPeriodKey={props.currentPeriodKey} period={props.period} periods={props.periods} />}
-            <Link className="page-add-button" data-confirm-discard="true" href={categoriesHref(monthStart, tab, { creating: true })} scroll={false}>
+            <Link className="page-add-button page-add-button--filled" data-confirm-discard="true" href={categoriesHref(monthStart, tab, { creating: true })} scroll={false}>
               <Icon className="size-4" name="plus" />
               <span>Add category</span>
             </Link>

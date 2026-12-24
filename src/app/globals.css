@@ -4557,3 +4557,23 @@ button:disabled {
 .page-add-button svg {
   color: var(--color-mint);
 }
+
+/* Categories' Add category (#144): filled forest as in the approved Categories mockup (.btn-add), with ink text and icon.
+   Only the Categories page uses this modifier; Accounts keeps the outline above. */
+.page-add-button.page-add-button--filled {
+  border-color: rgb(128 199 162 / 0.3);
+  background: var(--color-forest);
+  color: var(--color-ink);
+}
+
+.page-add-button.page-add-button--filled:hover {
+  background: var(--color-forest-hover);
+}
+
+.page-add-button.page-add-button--filled:active {
+  transform: translateY(1px);
+}
+
+.page-add-button.page-add-button--filled svg {
+  color: inherit;
+}

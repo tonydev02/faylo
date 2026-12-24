@@ -221,7 +221,7 @@ export function CategoryLists({ tab, tabHrefs, expense, income, incomeTotal, exp
               ? "Add an income category to start classifying income."
               : "Add an expense or income category to start classifying transactions. Budgets can be set on expense categories."}
             </p>
-            <Link className="page-add-button cat-empty-add" data-confirm-discard="true" href={addHref} scroll={false}>
+            <Link className="page-add-button page-add-button--filled cat-empty-add" data-confirm-discard="true" href={addHref} scroll={false}>
               <Icon className="size-4" name="plus" />
               <span>Add category</span>
             </Link>
