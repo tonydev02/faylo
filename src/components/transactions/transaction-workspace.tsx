@@ -2,15 +2,16 @@ import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { AppShell, Icon } from "@/components/app-shell";
+import { AppShell } from "@/components/app-shell";
 import { MasterDetailFrame } from "@/components/master-detail-frame";
 import { AccountMovementForm } from "@/components/transactions/account-movement-form";
 import { CardSettlementForm } from "@/components/transactions/card-settlement-form";
 import { ReportingConversionLoading, ReportingConversionSection } from "@/components/transactions/reporting-conversion-section";
 import { TransactionFilterToolbar } from "@/components/transactions/transaction-filter-toolbar";
 import { TransactionPeriodPicker, TransactionPeriodTotals } from "@/components/transactions/transaction-period-bar";
+import { TransactionDrawer } from "@/components/transactions/transaction-drawer";
 import { TransactionForm } from "@/components/transactions/transaction-form";
-import { TransactionList } from "@/components/transactions/transaction-list";
+import { TransactionList, TransactionTile } from "@/components/transactions/transaction-list";
 import { TransactionPager } from "@/components/transactions/transaction-pager";
 import { VoidTransactionForm } from "@/components/transactions/void-transaction-form";
 import { supportedCurrencies } from "@/lib/accounts/money";
@@ -20,6 +21,7 @@ import { matchPeriodToRange } from "@/lib/dashboard/reporting-period";
 import { clampPage, pageCount, pageItems, pageSpan, parsePageParam, TRANSACTION_LIST_PAGE_SIZE } from "@/lib/transactions/pager";
 import { dateInTimezone, formatRecordingTime, formatSignedAmount, formatTransactionAmount, formatTransactionDate } from "@/lib/transactions/presentation";
 import { tokyoDateToday } from "@/lib/transactions/fx-types";
+import { isWarningNotice, parseSuccessNotice, successMessage } from "@/lib/transactions/drawer-notice";
 import { transactionListRow, transactionTitle, fundingLabel, type ListCategory, type TransactionListRow } from "@/lib/transactions/list-rows";
 import { getUserTimezone, listCategoryDisplay, listTransactionSetup, listTransactions, type TransactionFilters, type TransactionRecord, type TransactionSetup } from "@/lib/transactions/repository";
 import { isValidTransactionDate, validateTransactionId, type TransactionEventKind, type TransactionStatus } from "@/lib/transactions/validation";
@@ -88,13 +90,8 @@ function parseCreateMode(value: string): CreateMode | null {
   return CREATE_MODES.includes(value as CreateMode) ? value as CreateMode : null;
 }
 
-const FX_NOTICE_VALUES = ["updated", "retry", "suggested", "changed", "unconfirmed", "already", "not-applicable", "save-failed"];
-
 function parseSuccess(query: SearchParams): string | null {
-  const notice = scalar(query, "notice");
-  if (["created", "settled", "transferred", "adjusted", "corrected", "voided"].includes(notice)) return notice;
-  const fx = scalar(query, "fx");
-  return FX_NOTICE_VALUES.includes(fx) ? `fx-${fx}` : null;
+  return parseSuccessNotice(scalar(query, "notice"), scalar(query, "fx"));
 }
 
 function eventLabel(record: TransactionRecord): string {
@@ -102,29 +99,6 @@ function eventLabel(record: TransactionRecord): string {
   if (record.kind === "card_settlement") return "Card settlement";
   if (record.kind === "transfer") return "Own-account transfer";
   return record.kind === "expense" ? "Expense" : "Income";
-}
-
-// Notices where the rate was not saved are warnings. A saved rate, a lookup-only retry and other notices stay success-toned.
-const NOTHING_SAVED_NOTICES = new Set(["fx-changed", "fx-unconfirmed", "fx-already", "fx-not-applicable", "fx-save-failed"]);
-
-function successMessage(success: string | null): string | null {
-  switch (success) {
-    case "created": return "Transaction posted. The native amount and economic date are unchanged.";
-    case "settled": return "Card settlement recorded. The selected account balance reflects it from the payment date; spending totals are unchanged.";
-    case "transferred": return "Transfer posted. Both actual account movements are recorded; income and spending totals are unchanged.";
-    case "adjusted": return "Balance adjustment posted with its explanation. The opening balance remains unchanged.";
-    case "corrected": return "Correction saved. The original remains in history as a voided event.";
-    case "voided": return "Transaction voided. Its audit details remain in history.";
-    case "fx-updated": return "Manual reporting rate saved as a new immutable FX revision. The native transaction is unchanged.";
-    case "fx-retry": return "Historical lookup retried. Nothing was saved; the native amount remains unchanged.";
-    case "fx-suggested": return "Suggested rate saved as an automatic Frankfurter reporting rate. The native transaction is unchanged.";
-    case "fx-changed": return "Frankfurter's rate changed before you confirmed, so nothing was saved. Review the new suggested rate below.";
-    case "fx-unconfirmed": return "Couldn't confirm the rate with Frankfurter. Nothing was saved.";
-    case "fx-already": return "This transaction already has a rate. Nothing was saved.";
-    case "fx-not-applicable": return "This transaction no longer needs a suggested rate. Nothing was saved.";
-    case "fx-save-failed": return "Couldn't save the rate. Nothing was saved.";
-    default: return null;
-  }
 }
 
 // The list receives only what each row shows (#131): the row view model comes from the pure list-rows module.
@@ -136,7 +110,8 @@ function listRow(record: TransactionRecord, filters: TransactionFilters, page: n
   });
 }
 
-function TransactionInspector({
+// The drawer body for one transaction (#132). The drawer supplies the title, the kicker and the close control.
+function TransactionDetails({
   record,
   ownerId,
   filters,
@@ -145,7 +120,7 @@ function TransactionInspector({
   today,
   success,
 }: {
-  record: TransactionRecord | null;
+  record: TransactionRecord;
   ownerId: string;
   filters: TransactionFilters;
   page: number;
@@ -153,35 +128,16 @@ function TransactionInspector({
   today: string;
   success: string | null;
 }) {
-  if (!record) {
-    return <div className="transaction-inspector-empty"><div className="transaction-inspector-empty-mark"><Icon className="size-5" name="activity" /></div><p>Transaction details</p><h2 tabIndex={-1} data-inspector-heading>Select a transaction</h2><span>Choose a row to review its account impact and history.</span></div>;
-  }
-
-  const closeHref = transactionHref(filters, page);
   const editHref = transactionHref(filters, page, { selected: record.id, editing: true });
-  const title = transactionTitle(record);
   const statusLabel = record.status === "posted" ? "Posted" : record.correctedByTransactionId ? "Voided · corrected" : "Voided";
   const accountMovements = record.accountMovements;
   const hasCorrection = (record.kind === "income" || record.kind === "expense") && record.status === "posted" && record.source === "manual";
   const canShowFx = (record.kind === "income" || record.kind === "expense") && record.amount !== null && record.currencyCode !== null && record.currencyCode !== "JPY";
+  const notice = successMessage(success);
 
   return (
     <div className="transaction-inspector-scroll">
-      <Link aria-label="Back to transactions" className="transaction-inspector-back" data-confirm-discard="true" href={closeHref} scroll={false}>
-        <svg aria-hidden="true" fill="none" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" /></svg>
-        Back
-      </Link>
-      <header className="transaction-inspector-header">
-        <div className="transaction-inspector-heading">
-          <p>{eventLabel(record)}<span aria-hidden="true"> · </span>{formatTransactionDate(record.occurredOn)}</p>
-          <h2 tabIndex={-1} data-inspector-heading>{title}</h2>
-        </div>
-        <Link aria-label="Close transaction inspector" className="transaction-inspector-close" data-confirm-discard="true" href={closeHref} scroll={false}>
-          <svg aria-hidden="true" fill="none" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" /></svg>
-        </Link>
-      </header>
-
-      {successMessage(success) && <p className={success && NOTHING_SAVED_NOTICES.has(success) ? "transaction-success-note is-warning" : "transaction-success-note"} role="status">{successMessage(success)}</p>}
+      {notice && <p className={isWarningNotice(success) ? "transaction-success-note is-warning" : "transaction-success-note"} role="status">{notice}</p>}
 
       <div className="transaction-inspector-primary">
         <div className="transaction-inspector-amount-row">
@@ -230,11 +186,20 @@ function TransactionInspector({
       {record.status === "voided" && <section className="transaction-inspector-section transaction-audit-section"><h3>Voiding audit</h3><p>{record.voidReason ?? "No reason recorded."}</p>{record.voidedAt && timezone && <p className="transaction-audit-meta">Voided {formatRecordingTime(record.voidedAt, timezone)}{record.voidedBy ? " · by owner" : " · actor unavailable"}</p>}<p className="transaction-audit-meta">The original transaction and account entries remain in history. Voided events no longer affect derived balances or reports.</p></section>}
 
       <footer className="transaction-inspector-actions">
-        {hasCorrection && <Link className="transaction-action-secondary" data-confirm-discard="true" href={editHref} scroll={false}>Correct transaction</Link>}
         {record.status === "posted" && <details className="transaction-void-details"><summary>Void transaction</summary><p>Voiding removes the event from derived balances and reports while preserving its audit history. This cannot be undone.</p><VoidTransactionForm returnTo={transactionHref(filters, page)} transactionId={record.id} /></details>}
+        {hasCorrection && <Link className="transaction-action-secondary" data-confirm-discard="true" href={editHref} scroll={false}>Correct transaction</Link>}
       </footer>
     </div>
   );
+}
+
+// The drawer's title and kicker for the add and correction forms (#132). The form body keeps its own type links.
+function createHeading(mode: CreateMode | null, selectedRecord: TransactionRecord | null): { kicker: string; title: string } {
+  const editing = mode === null && selectedRecord !== null;
+  if (editing) return { kicker: "Correction", title: "Correct transaction" };
+  const kind = mode ?? "expense";
+  const title = kind === "settlement" ? "Settle a credit card" : kind === "transfer" ? "Transfer between accounts" : kind === "adjustment" ? "Adjust account balance" : kind === "income" ? "Add income" : "Add expense";
+  return { kicker: "New transaction", title };
 }
 
 function TransactionCreateInspector({
@@ -270,16 +235,6 @@ function TransactionCreateInspector({
 
   return (
     <div className="transaction-inspector-scroll transaction-create-inspector">
-      <header className="transaction-create-header">
-        <div>
-          <p>{editing ? "Correction" : "New transaction"}</p>
-          <h2 tabIndex={-1} data-inspector-heading>{editing ? "Correct transaction" : kind === "settlement" ? "Settle a credit card" : kind === "transfer" ? "Transfer between accounts" : kind === "adjustment" ? "Adjust account balance" : kind === "income" ? "Add income" : "Add expense"}</h2>
-        </div>
-        <Link aria-label="Close transaction inspector" className="transaction-inspector-close" data-confirm-discard="true" href={cancelHref} scroll={false}>
-          <svg aria-hidden="true" fill="none" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" /></svg>
-        </Link>
-      </header>
-
       {!editing && <nav aria-label="New transaction type" className="transaction-create-types">
         {CREATE_MODES.map((option) => <Link aria-current={createMode === option ? "page" : undefined} className={createMode === option ? "is-active" : ""} data-confirm-discard="true" href={transactionHref(filters, page, { create: option })} key={option} scroll={false}>{option === "settlement" ? "Card payment" : option === "adjustment" ? "Adjustment" : option.charAt(0).toUpperCase() + option.slice(1)}</Link>)}
       </nav>}
@@ -530,17 +485,36 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
       totalInRange={totalInRange}
     />
   );
-  const inspector = isCreating || editing
-    ? <TransactionCreateInspector mode={isCreating ? createMode : null} selectedRecord={selectedRecord} setup={setup} filters={filters} page={effectivePage} timezone={timezone ?? "Asia/Tokyo"} />
-      : selectedId && selectedResult && !selectedResult.ok
-      ? <div className="transaction-inspector-unavailable"><p>Transaction details</p><h2 tabIndex={-1} data-inspector-heading>Transaction unavailable</h2><span>Faylo could not load this transaction.</span><Link aria-label="Back to transactions" className="transaction-inspector-unavailable-link" href={transactionHref(filters, effectivePage)} scroll={false}>Back to transactions</Link></div>
+  // The details, the add form and the correction form open in one drawer (#132). Closing returns to the list, or to the
+  // transaction from a correction form, as the side inspector did.
+  const createTitles = createHeading(isCreating ? createMode : null, selectedRecord);
+  const drawerClose = editing && selectedId ? transactionHref(filters, effectivePage, { selected: selectedId }) : transactionHref(filters, effectivePage);
+  const drawerHeading = isCreating || editing
+    ? createTitles
+    : selectedId && selectedRecord
+      ? { kicker: `${eventLabel(selectedRecord)} · ${formatTransactionDate(selectedRecord.occurredOn)}`, title: transactionTitle(selectedRecord) }
       : selectedId
-        ? <TransactionInspector record={selectedRecord} filters={filters} ownerId={owner.id} page={effectivePage} timezone={timezone} today={today} success={success} />
-        : <div className="transaction-inspector-empty"><div className="transaction-inspector-empty-mark"><Icon className="size-5" name="activity" /></div><p>Transaction details</p><h2 tabIndex={-1} data-inspector-heading>Select a transaction</h2><span>Choose a row to review its account impact and history.</span></div>;
+        ? { kicker: "", title: "Transaction unavailable" }
+        : { kicker: "", title: "Transaction details" };
+  const drawerBody = isCreating || editing
+    ? <TransactionCreateInspector mode={isCreating ? createMode : null} selectedRecord={selectedRecord} setup={setup} filters={filters} page={effectivePage} timezone={timezone ?? "Asia/Tokyo"} />
+    : selectedId && selectedRecord
+      ? <TransactionDetails record={selectedRecord} filters={filters} ownerId={owner.id} page={effectivePage} timezone={timezone} today={today} success={success} />
+      : selectedId
+        ? <div className="transaction-inspector-unavailable"><p>Faylo could not load this transaction.</p><Link aria-label="Back to transactions" className="transaction-inspector-unavailable-link" href={transactionHref(filters, effectivePage)} scroll={false}>Back to transactions</Link></div>
+        : null;
+  const selectedTile = selectedId && selectedRecord && !isCreating && !editing
+    ? <TransactionTile row={listRow(selectedRecord, filters, effectivePage, today, categories)} />
+    : undefined;
+  const drawer = (
+    <TransactionDrawer closeHref={drawerClose} kicker={drawerHeading.kicker || undefined} leading={selectedTile} open={inspectorOpen} size={isCreating || editing ? "form" : "default"} title={drawerHeading.title}>
+      {drawerBody}
+    </TransactionDrawer>
+  );
 
   return (
     <AppShell activeSection="transactions" addTransactionHref={addHref} search={{ query: filters.search, hiddenFields: searchHiddenFields(filters) }} wide>
-      <MasterDetailFrame className="transactions-frame" inspector={inspector} inspectorLabel="Transaction inspector" inspectorOpen={inspectorOpen} list={list} listLabel="Transaction list" pageScroll />
+      <MasterDetailFrame className="transactions-frame" inspector={drawer} inspectorLabel="Transaction details" inspectorOpen={inspectorOpen} list={list} listLabel="Transaction list" overlayInspector pageScroll />
     </AppShell>
   );
 }

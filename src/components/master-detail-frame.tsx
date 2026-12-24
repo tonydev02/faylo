@@ -11,6 +11,7 @@ export function MasterDetailFrame({
   inspectorLabel,
   className,
   pageScroll = false,
+  overlayInspector = false,
 }: {
   list: ReactNode;
   inspector: ReactNode;
@@ -21,6 +22,9 @@ export function MasterDetailFrame({
   className?: string;
   // Opt-in (#131): the page, not a list element, scrolls. The scroll position is then the window's scrollY.
   pageScroll?: boolean;
+  // Opt-in (#132): the inspector is a drawer that lays over the list, so the frame has no side column for it. Its heading is
+  // the drawer's title.
+  overlayInspector?: boolean;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -169,7 +173,7 @@ export function MasterDetailFrame({
     const selectedId = searchParams.get("selected");
     if (inspectorOpen) {
       if (!wasInspectorOpenRef.current || previousSelectionRef.current !== selectedId) {
-        frame.querySelector<HTMLElement>("[data-inspector-heading]")?.focus({ preventScroll: true });
+        frame.querySelector<HTMLElement>(overlayInspector ? ".app-drawer-head h2" : "[data-inspector-heading]")?.focus({ preventScroll: true });
       }
       wasInspectorOpenRef.current = true;
       previousSelectionRef.current = selectedId;
@@ -189,7 +193,7 @@ export function MasterDetailFrame({
     (selectedTarget ?? fallback).focus({ preventScroll: true });
     wasInspectorOpenRef.current = false;
     previousSelectionRef.current = null;
-  }, [inspectorOpen, queryKey, searchParams]);
+  }, [inspectorOpen, overlayInspector, queryKey, searchParams]);
 
   function handleChangeCapture(event: SyntheticEvent<HTMLDivElement>) {
     const target = event.target;
@@ -244,9 +248,11 @@ export function MasterDetailFrame({
       <section aria-label={listLabel} className="master-detail-list" tabIndex={-1}>
         {list}
       </section>
-      <aside aria-label={inspectorLabel} className="master-detail-inspector">
-        {inspector}
-      </aside>
+      {overlayInspector ? inspector : (
+        <aside aria-label={inspectorLabel} className="master-detail-inspector">
+          {inspector}
+        </aside>
+      )}
     </div>
   );
 }

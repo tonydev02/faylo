@@ -201,7 +201,7 @@ export function ReportingFxPanel({
         </form>
       ) : offer?.kind === "found" ? (
         <>
-          <p className="reporting-conversion-kicker">Suggested rate</p>
+          <p className="reporting-conversion-kicker">Suggested · not saved</p>
           <p className="reporting-conversion-amount">{formatMoney(offer.convertedAmountJpy, "JPY")}</p>
           <p className="reporting-conversion-line">{formatReportingRate(currencyCode, offer.rate, offer.effectiveOn).rate} · {formatTransactionDate(offer.effectiveOn)} · Frankfurter</p>
           <div className="reporting-conversion-actions">
