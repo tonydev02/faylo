@@ -3,6 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { discardMessageFor, draftsMatch, type DraftValue } from "@/components/settings/settings-draft-rules";
+import { snapshotFormValues } from "@/lib/forms/draft-snapshot";
 
 // Unsaved drafts only: a form is listed here while its values differ from its saved (baseline) values.
 const dirtyForms = new Map<string, HTMLFormElement>();
@@ -27,33 +28,12 @@ function isFormValueControl(element: Element): element is FormValueControl {
   return element instanceof HTMLInputElement || element instanceof HTMLSelectElement || element instanceof HTMLTextAreaElement;
 }
 
-function snapshotForm(form: HTMLFormElement): DraftValue[] {
-  const indexes = new Map<string, number>();
-  const snapshot: DraftValue[] = [];
-  for (const control of Array.from(form.elements)) {
-    if (!isFormValueControl(control) || !control.name) continue;
-    const index = indexes.get(control.name) ?? 0;
-    indexes.set(control.name, index + 1);
-    const value = control instanceof HTMLSelectElement && control.multiple
-      ? Array.from(control.selectedOptions, (option) => option.value)
-      : control.value;
-    snapshot.push({
-      name: control.name,
-      index,
-      value,
-      ...(control instanceof HTMLInputElement && ["checkbox", "radio"].includes(control.type)
-        ? { checked: control.checked }
-        : {}),
-    });
-  }
-  return snapshot;
-}
 
 // A form is dirty only while it differs from its saved values: changing a control and changing it back is clean.
 export function markSettingsDraft(form: HTMLFormElement) {
   const key = form.dataset.draftKey;
   if (!key) return;
-  const values = snapshotForm(form);
+  const values = snapshotFormValues(form);
   const saved = baselineValues.get(key);
   if (saved && draftsMatch(values, saved)) {
     dirtyForms.delete(key);
@@ -121,7 +101,7 @@ export function SettingsDraftGuard({ children, resetDraftKey }: { children: Reac
     dirtyValues.delete(formKey);
     if (form) {
       baselineForms.set(formKey, form);
-      baselineValues.set(formKey, snapshotForm(form));
+      baselineValues.set(formKey, snapshotFormValues(form));
     }
   }, [resetDraftKey]);
 
@@ -131,8 +111,12 @@ export function SettingsDraftGuard({ children, resetDraftKey }: { children: Reac
     for (const form of Array.from(document.querySelectorAll<HTMLFormElement>("form[data-draft-key]"))) {
       const key = form.dataset.draftKey;
       if (!key || baselineForms.get(key) === form) continue;
+      // The first capture is the server-rendered form. Its baseline is the server values, so an edit typed before React
+      // hydrated is a draft from the start (#154). Later captures (a form remounted after a save) keep the current values.
+      const firstCapture = !baselineForms.has(key);
       baselineForms.set(key, form);
-      baselineValues.set(key, snapshotForm(form));
+      baselineValues.set(key, firstCapture ? snapshotFormValues(form, "server") : snapshotFormValues(form));
+      if (firstCapture) markSettingsDraft(form);
       const draft = dirtyValues.get(key);
       if (draft) {
         restoreForm(form, draft);

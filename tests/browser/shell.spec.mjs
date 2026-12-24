@@ -82,9 +82,13 @@ test.describe("desktop shell", () => {
     await page.goto("/accounts?create=account");
     const accountName = page.getByLabel("Account name");
     await expect(accountName).toBeVisible();
+    // Wait for hydration before typing and clicking: a draft typed before React attaches its guards is not tracked (#154).
+    await expect.poll(() => accountName.evaluate((element) => Object.keys(element).some((key) => key.startsWith("__reactProps"))), { timeout: 90_000 }).toBe(true);
     await accountName.fill("Draft account");
 
-    await page.getByRole("button", { name: "Account menu" }).click();
+    const accountMenu = page.getByRole("button", { name: "Account menu" });
+    await expect.poll(() => accountMenu.evaluate((element) => Object.keys(element).some((key) => key.startsWith("__reactProps"))), { timeout: 90_000 }).toBe(true);
+    await accountMenu.click();
     const dialogPromise = page.waitForEvent("dialog");
     // The confirm blocks the page, so the click is not awaited until the prompt is answered.
     const signOutClick = page.locator("#account-menu").getByRole("button", { name: "Sign out" }).click();

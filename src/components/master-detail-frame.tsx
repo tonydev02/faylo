@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
+import { formDiffersFromServerValues } from "@/lib/forms/draft-snapshot";
 
 export function MasterDetailFrame({
   list,
@@ -123,6 +124,14 @@ export function MasterDetailFrame({
     };
     const observer = new MutationObserver(syncDraftState);
     observer.observe(frame, { childList: true, subtree: true });
+    // An edit made before React hydrated never reached the change handlers, so a form that already differs from its
+    // server-rendered values is dirty from the start (#154).
+    for (const form of frame.querySelectorAll<HTMLFormElement>("form[data-draft-guard='true']")) {
+      if (form.closest("[data-draft-ignore='true']") || !formDiffersFromServerValues(form)) continue;
+      dirtyFormsRef.current.add(form);
+      form.dataset.draftDirty = "true";
+    }
+    syncDraftState();
     frame.addEventListener("masterdetaildraftsaved", handleDraftSaved);
     return () => {
       observer.disconnect();
