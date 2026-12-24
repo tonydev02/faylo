@@ -1,3 +1,5 @@
+import { installTestLogging } from "./zz-154-instrument.mjs";
+installTestLogging();
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";

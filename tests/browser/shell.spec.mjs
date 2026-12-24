@@ -1,3 +1,5 @@
+import { installTestLogging } from "./zz-154-instrument.mjs";
+installTestLogging();
 import assert from "node:assert/strict";
 import { expect, test } from "@playwright/test";
 

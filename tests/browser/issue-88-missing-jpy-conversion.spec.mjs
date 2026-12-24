@@ -1,3 +1,5 @@
+import { installTestLogging } from "./zz-154-instrument.mjs";
+installTestLogging();
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";

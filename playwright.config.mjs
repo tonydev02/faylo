@@ -24,6 +24,7 @@ export default defineConfig({
     storageState: path.resolve(process.cwd(), AUTH_STATE_PATH),
     viewport: { width: 1440, height: 1000 },
     trace: "retain-on-failure",
+    screenshot: "only-on-failure",
   },
   webServer: transactionErrorProxyUrl
     ? [

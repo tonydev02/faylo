@@ -1,39 +1,33 @@
+# THROWAWAY reproduction workflow for #154. Not for main. Closed PR, branch kept for the owner to approve deletion.
 name: Checks
 
 on:
   pull_request:
-  push:
-    branches: [main]
 
 permissions:
   contents: read
 
-jobs:
-  verify:
-    name: Test, lint, typecheck, and build
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - name: Install dependencies
-        run: npm ci
-      - name: Unit tests
-        run: npm test
+env:
+  SUPABASE_START_EXCLUDE: studio,logflare,vector,realtime,storage-api,imgproxy,edge-runtime
 
-      - name: Lint
-        run: npm run lint
-      - name: Typecheck
-        run: npm run typecheck
-      - name: Build
-        run: npm run build
-  database:
-    name: PostgreSQL and RLS integration
+jobs:
+  # Variant 1: each of the three tests alone, 20 repeats, one job per test (same runner setup as the shards).
+  repro-repeat:
+    name: repeat ${{ matrix.target }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: shell
+            file: tests/browser/shell.spec.mjs
+            grep: "Sign out from the avatar menu asks"
+          - target: settings
+            file: tests/browser/settings.spec.mjs
+            grep: "Settings supports direct access"
+          - target: issue-88
+            file: tests/browser/issue-88-missing-jpy-conversion.spec.mjs
+            grep: "dirty correction form asks before discarding edits"
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -49,17 +43,86 @@ jobs:
         with:
           version: 2.122.1
       - name: Start local Supabase
-        run: supabase start
-      - name: Apply migrations to a clean local database
-        run: supabase db reset --local
-      - name: Verify historical FX migration upgrade
-        run: npm run test:db:upgrade
-      - name: Run PostgreSQL and RLS integration tests
-        run: npm run test:db
+        run: supabase start -x "$SUPABASE_START_EXCLUDE"
+      - name: Read Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright Chromium
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
-      - name: Run browser suite
-        run: npm run test:browser
+      - name: Repeat the test 20 times
+        run: |
+          set -o pipefail
+          mkdir -p repro-logs
+          node tests/browser/run.mjs "${{ matrix.file }}" -g "${{ matrix.grep }}" --repeat-each=20 2>&1 | tee repro-logs/repeat.log
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: repeat-${{ matrix.target }}
+          path: |
+            test-results/
+            repro-logs/
+          if-no-files-found: ignore
+      - name: Stop local Supabase
+        if: always()
+        run: supabase stop --no-backup
+
+  # Variant 2: the full CI shard as it ran before, all its files in name order, 3 runs per shard.
+  repro-shard:
+    name: shard ${{ matrix.shard }} run ${{ matrix.run }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+        run: [1, 2, 3]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          version: 2.122.1
+      - name: Start local Supabase
+        run: supabase start -x "$SUPABASE_START_EXCLUDE"
+      - name: Read Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright Chromium
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run browser suite shard
+        env:
+          FAYLO_BROWSER_SHARD: ${{ matrix.shard }}
+        run: |
+          set -o pipefail
+          mkdir -p repro-logs
+          npm run test:browser 2>&1 | tee repro-logs/shard.log
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shard-${{ matrix.shard }}-run-${{ matrix.run }}
+          path: |
+            test-results/
+            repro-logs/
+          if-no-files-found: ignore
       - name: Stop local Supabase
         if: always()
         run: supabase stop --no-backup

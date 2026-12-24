@@ -1,14 +1,23 @@
 import { randomUUID } from "node:crypto";
-import { readdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { requireDisposableTarget, resolveWorkdir } from "../target-guard.mjs";
 import { APP_ORIGIN } from "./constants.mjs";
+import { checkShardCoverage, filesForShard, listSpecNames } from "./shards.mjs";
 
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, { cwd: process.cwd(), encoding: "utf8", ...options });
   if (result.error) throw result.error;
   return result;
 }
+
+// FAYLO_BROWSER_SHARD selects one CI shard (see tests/browser/shards.mjs). Unset runs every spec file.
+const shardSetting = process.env.FAYLO_BROWSER_SHARD;
+const specNames = listSpecNames();
+if (shardSetting) {
+  const problems = checkShardCoverage(specNames);
+  if (problems.length > 0) throw new Error(`Browser shard assignment is invalid:\n- ${problems.join("\n- ")}`);
+}
+const shardFiles = shardSetting ? filesForShard(shardSetting) : specNames;
 
 // Refuses to start anything unless the Supabase target is disposable (see tests/target-guard.mjs).
 const { apiUrl, publishableKey, serviceRoleKey, dbContainer } = await requireDisposableTarget({ workdir: resolveWorkdir() });
@@ -18,10 +27,7 @@ const parsedUrl = new URL(apiUrl);
 const suppliedArguments = process.argv.slice(2);
 const testRuns = suppliedArguments.length > 0
   ? [suppliedArguments]
-  : readdirSync(new URL(".", import.meta.url))
-      .filter((name) => name.endsWith(".spec.mjs"))
-      .sort()
-      .map((name) => [`tests/browser/${name}`]);
+  : shardFiles.map((name) => [`tests/browser/${name}`]);
 
 for (const testArguments of testRuns) {
   const testOwnerId = process.env.FAYLO_BROWSER_TEST_OWNER_ID ?? randomUUID();
