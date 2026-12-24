@@ -72,7 +72,8 @@ export function MasterDetailFrame({
 
     function guardExternalSubmit(event: globalThis.SubmitEvent) {
       const form = event.target;
-      if (!(form instanceof HTMLFormElement) || form.closest(".master-detail-frame") || form.dataset.draftGuard !== "true" || !hasDraftEdits()) return;
+      // A sign-out asks once, in its own submit handler (SignOutForm), so the document listener leaves it alone (#154).
+      if (!(form instanceof HTMLFormElement) || form.closest(".master-detail-frame") || form.dataset.draftGuard !== "true" || form.hasAttribute("data-discard-guard") || !hasDraftEdits()) return;
       if (!window.confirm("Discard your unsaved changes and continue?")) {
         event.preventDefault();
         event.stopImmediatePropagation();

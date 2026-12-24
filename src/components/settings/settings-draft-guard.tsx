@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
-import { discardMessageFor, draftsMatch, type DraftValue } from "@/components/settings/settings-draft-rules";
+import { discardMessageFor, draftsMatch, type DraftValue } from "@/lib/forms/draft-rules";
 import { isFormValueControl, snapshotFormValues, type FormValueControl } from "@/lib/forms/draft-snapshot";
 
 // Unsaved drafts only: a form is listed here while its values differ from its saved (baseline) values.
@@ -21,7 +21,6 @@ function findForm(key: string): HTMLFormElement | undefined {
   return Array.from(document.querySelectorAll<HTMLFormElement>("form[data-draft-key]"))
     .find((form) => form.dataset.draftKey === key);
 }
-
 
 // A form is dirty only while it differs from its saved values: changing a control and changing it back is clean.
 export function markSettingsDraft(form: HTMLFormElement) {
@@ -151,17 +150,6 @@ export function SettingsDraftGuard({ children, resetDraftKey }: { children: Reac
       router.push(`${url.pathname}${url.search}${url.hash}`, { scroll: false });
     }
 
-    function guardSubmit(event: SubmitEvent) {
-      const form = event.target;
-      if (!(form instanceof HTMLFormElement) || !form.hasAttribute("data-discard-guard") || dirtyForms.size === 0) return;
-      if (!confirmDiscard()) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        return;
-      }
-      clearDrafts();
-    }
-
     function guardBack(event: PopStateEvent) {
       if (restoringHistory) {
         restoringHistory = false;
@@ -191,14 +179,12 @@ export function SettingsDraftGuard({ children, resetDraftKey }: { children: Reac
     }
 
     document.addEventListener("click", guardNavigation, true);
-    document.addEventListener("submit", guardSubmit, true);
     document.addEventListener("input", markDirty, true);
     document.addEventListener("change", markDirty, true);
     window.addEventListener("popstate", guardBack, true);
     window.addEventListener("beforeunload", guardUnload);
     return () => {
       document.removeEventListener("click", guardNavigation, true);
-      document.removeEventListener("submit", guardSubmit, true);
       document.removeEventListener("input", markDirty, true);
       document.removeEventListener("change", markDirty, true);
       window.removeEventListener("popstate", guardBack, true);

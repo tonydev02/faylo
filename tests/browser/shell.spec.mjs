@@ -82,13 +82,10 @@ test.describe("desktop shell", () => {
     await page.goto("/accounts?create=account");
     const accountName = page.getByLabel("Account name");
     await expect(accountName).toBeVisible();
-    // Wait for hydration before typing and clicking. A draft typed before hydration is marked dirty on mount (#154). The
-    // sign-out guard's document listener attaches in an effect after hydration, so a click in the moments between the menu
-    // becoming interactive and that effect is not guarded. This wait keeps the test out of that window; the window is a
-    // known residual in the app (see PR #170) and has no deterministic browser test.
-    await expect.poll(() => accountName.evaluate((element) => Object.keys(element).some((key) => key.startsWith("__reactProps"))), { timeout: 90_000 }).toBe(true);
     await accountName.fill("Draft account");
 
+    // The avatar trigger does nothing until React hydrates, so the test waits for it before clicking. This is test
+    // readiness, not a guard case: the menu renders only when open, and its Sign out submit is checked by SignOutForm (#154).
     const accountMenu = page.getByRole("button", { name: "Account menu" });
     await expect.poll(() => accountMenu.evaluate((element) => Object.keys(element).some((key) => key.startsWith("__reactProps"))), { timeout: 90_000 }).toBe(true);
     await accountMenu.click();

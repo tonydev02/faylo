@@ -1,7 +1,7 @@
 // Snapshots of a form's named controls for the draft guards (#154). "current" reads what the owner sees now; "server"
 // reads the values the server rendered (the controls' defaults). A form whose current values differ from its server
 // values was edited, including by typing before React hydrated and attached its change handlers.
-import { draftsMatch, type DraftValue } from "@/components/settings/settings-draft-rules";
+import { draftsMatch, type DraftValue } from "@/lib/forms/draft-rules";
 
 export type SnapshotSource = "current" | "server";
 
@@ -21,7 +21,9 @@ export function snapshotFormValues(form: HTMLFormElement, source: SnapshotSource
   const indexes = new Map<string, number>();
   const snapshot: DraftValue[] = [];
   for (const control of Array.from(form.elements)) {
-    // Hidden fields are set by the app, never typed by the owner, so they are not drafts (#154).
+    // Hidden inputs are excluded because no guarded form has an owner-editable hidden field: the app sets them, so they are
+    // never drafts. Edits after hydration are covered by the existing change-handler path (draftDirtyRef and the
+    // data-draft-dirty marks), not by this comparison, which only sees a value that differs from the server render.
     if (!isFormValueControl(control) || !control.name || (control instanceof HTMLInputElement && control.type === "hidden")) continue;
     const index = indexes.get(control.name) ?? 0;
     indexes.set(control.name, index + 1);
@@ -49,4 +51,16 @@ export function snapshotFormValues(form: HTMLFormElement, source: SnapshotSource
 // True when the owner has changed a control since the server rendered the form.
 export function formDiffersFromServerValues(form: HTMLFormElement): boolean {
   return !draftsMatch(snapshotFormValues(form, "current"), snapshotFormValues(form, "server"));
+}
+
+// Keys of the guarded forms in the document that differ from their server-rendered values. A form without a draft key
+// contributes "", which names no form in the discard prompt. Used at sign-out submit time, so the prompt does not depend
+// on which guard listeners have attached (#154).
+export function dirtyDraftKeys(exclude?: HTMLFormElement): string[] {
+  const keys: string[] = [];
+  for (const form of Array.from(document.querySelectorAll<HTMLFormElement>("form[data-draft-guard='true'], form[data-draft-key]"))) {
+    if (form === exclude || form.closest("[data-draft-ignore='true']") || !formDiffersFromServerValues(form)) continue;
+    keys.push(form.dataset.draftKey ?? "");
+  }
+  return keys;
 }
