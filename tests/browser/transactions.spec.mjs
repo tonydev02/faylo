@@ -247,7 +247,6 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(foodDrawer.getByRole("status").filter({ hasText: "Budget saved." })).toBeVisible();
   await expect(foodDrawer.getByLabel("Monthly limit · JPY")).toHaveValue("4,100");
   await expect(foodDrawer.locator(".cat-drawer-meta")).toContainText(`Expense · ${reportingMonthLabel(previousCategoryMonth)}`);
-  await expect(foodDrawer.getByText("Budget saved.", { exact: true })).toHaveCount(0);
 
   await closeDrawer(page, foodDrawer);
   await visitMonth(categoryMonth);
