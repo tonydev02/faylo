@@ -137,6 +137,19 @@ async function expectBudgetForm(dialog, { remove, message = null }) {
   }
 
   if (message) {
+    // The message's lines sit at the computed line height, with or without the follow-up link (#152).
+    const lineGaps = await dialog.getByRole("alert").filter({ hasText: message }).evaluate((paragraph) => {
+      const tops = new Set();
+      const walker = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        for (const rect of range.getClientRects()) tops.add(Math.round(rect.top));
+      }
+      const sorted = [...tops].sort((a, b) => a - b);
+      return { gaps: sorted.slice(1).map((top, index) => top - sorted[index]), lineHeight: parseFloat(getComputedStyle(paragraph).lineHeight) };
+    });
+    for (const gap of lineGaps.gaps) near(gap, lineGaps.lineHeight, 2);
     const alert = await dialog.getByRole("alert").filter({ hasText: message }).boundingBox();
     expect(alert, `the message "${message}" is shown`).not.toBeNull();
     expect(alert.y).toBeGreaterThanOrEqual(box.y + box.height - 1);
