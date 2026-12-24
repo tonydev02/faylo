@@ -46,6 +46,13 @@ function dateGroups(items: ShownItem<TransactionListRow>[]): { date: string; lab
   return groups;
 }
 
+// The list's URL without its page parameter, to tell a page change from a filter change.
+function scopeWithoutPage(value: string): string {
+  const url = new URL(value, "http://faylo.invalid");
+  url.searchParams.delete("page");
+  return `${url.pathname}${url.search}`;
+}
+
 function countText(total: number, narrowed: boolean, totalInRange: number | null, showing: { first: number; last: number } | null): string {
   if (showing !== null) return `Showing ${showing.first.toLocaleString()}–${showing.last.toLocaleString()} of ${total.toLocaleString()} transactions`;
   if (narrowed && totalInRange !== null) return `Showing ${total.toLocaleString()} of ${totalInRange.toLocaleString()} transactions`;
@@ -83,15 +90,18 @@ export function TransactionList({
 }: Props) {
   const [stored, setStored] = useState<ListView>(() => ({ scope, source: rows, items: shownItems(rows) }));
   const cardRef = useRef<HTMLDivElement>(null);
-  const shownPage = useRef(page);
+  const shown = useRef({ page, base: scopeWithoutPage(scope) });
+  // Focus and scroll move only when the page itself changed (a pager link). A filter or search change that also drops
+  // the page keeps focus where it was, e.g. on the Filters button after a chip is removed.
   useEffect(() => {
-    if (shownPage.current === page) return;
-    shownPage.current = page;
+    const base = scopeWithoutPage(scope);
+    const pageOnlyChange = shown.current.page !== page && shown.current.base === base;
+    shown.current = { page, base };
     const card = cardRef.current;
-    if (!card) return;
+    if (!pageOnlyChange || !card) return;
     card.scrollIntoView({ block: "start" });
     card.querySelector<HTMLElement>("a")?.focus({ preventScroll: true });
-  }, [page]);
+  }, [page, scope]);
   let view = stored;
   if (stored.scope !== scope || stored.source !== rows) {
     view = {
