@@ -72,6 +72,11 @@ function summaryCard(page, label) {
   return summaryRegion(page).locator(".cat-stat").filter({ hasText: label });
 }
 
+// The Remaining line in the phone group (#155). Hidden on desktop.
+function remainingLine(page) {
+  return summaryRegion(page).locator(".cat-foot-row");
+}
+
 // The third figure: "Remaining" or, when the total is over, "Over budget".
 function remainingCard(page) {
   return summaryRegion(page).locator(".cat-stat").nth(2);
@@ -167,12 +172,12 @@ async function setMonthlyBudget(page, limit) {
 }
 
 // Captures the state at each size and, when a legend card is given, checks its layout at each size too.
-async function captureAll(page, name, legendCard = null) {
+async function captureAll(page, name, legendCard = null, options = {}) {
   await page.waitForTimeout(300);
   for (const [label, viewport, shot] of [["1440x900", DESKTOP, true], ["1920x1000", WIDE, true], ["390x844", PHONE, true], ["360x800", NARROW, false]]) {
     await page.setViewportSize(viewport);
     await page.waitForTimeout(300);
-    if (legendCard) await expectLegendLayout(page, legendCard);
+    if (legendCard) await expectLegendLayout(page, legendCard, options);
     if (shot) await page.screenshot({ path: path.join(SHOTS, `${name}-${label}.png`), fullPage: false });
   }
   await page.setViewportSize(DESKTOP);
@@ -232,7 +237,7 @@ async function expectLegend(page, { healthy, near, over }) {
 
 // Desktop: the legend sits under the Remaining card's figures, inside its box. Phone (700px and below): one full-width row
 // under Monthly budget and Remaining, all three items on one line starting at the card's content edge, with no overflow.
-async function expectLegendLayout(page, card) {
+async function expectLegendLayout(page, card, { oneLineAt390 = false } = {}) {
   const list = legendOf(page);
   const legend = await list.boundingBox();
   expect(legend, "the legend has a box").toBeTruthy();
@@ -242,6 +247,8 @@ async function expectLegendLayout(page, card) {
   const overflows = await list.evaluate((element) => element.scrollWidth > element.clientWidth + 1);
   expect(overflows, "the legend does not overflow").toBeFalsy();
   const width = page.viewportSize().width;
+  const line = remainingLine(page);
+  const inCardLine = card.locator(".cat-foot-card");
   if (width <= 700) {
     for (const box of boxes) near(box.y, boxes[0].y, 1);
     const budget = await summaryCard(page, "Monthly budget").boundingBox();
@@ -250,8 +257,24 @@ async function expectLegendLayout(page, card) {
     near(legend.x + legend.width, remaining.x + remaining.width, 1);
     expect(boxes[2].x + boxes[2].width, "all three items fit the row").toBeLessThanOrEqual(legend.x + legend.width + 1);
     expect(legend.y, "the row sits below both cards' figures").toBeGreaterThan(budget.y + 20);
+    // The Remaining line is in the same full-width group, above the legend, and the in-card copy is hidden.
+    await expect(inCardLine, "the Remaining column keeps only its label and figure on phone").toBeHidden();
+    await expect(line, "the Remaining line is in the phone group").toBeVisible();
+    const group = await page.locator(".cat-health-row").boundingBox();
+    const lineBox = await line.boundingBox();
+    near(group.x, budget.x, 1);
+    near(group.x + group.width, remaining.x + remaining.width, 1);
+    expect(lineBox.y, "the line starts inside the group, below both cards").toBeGreaterThan(budget.y + 20);
+    expect(lineBox.y + lineBox.height, "the line sits above the legend").toBeLessThanOrEqual(legend.y + 1);
+    const lines = Math.round(lineBox.height / 16);
+    expect(lines, "at most two lines at 360px").toBeLessThanOrEqual(2);
+    if (oneLineAt390 && width === 390) expect(lines, "the mix fixture reads on one line at 390px").toBe(1);
+    const text = await line.textContent();
+    if (text.includes("outside")) expect(text, "outside budgets is kept together").toContain("outside\u00a0budgets");
     return;
   }
+  await expect(line, "the phone group is hidden on desktop").toBeHidden();
+  await expect(inCardLine, "the Remaining line stays in its card on desktop").toBeVisible();
   const figure = await card.locator(".cat-stat-value").boundingBox();
   const box = await card.boundingBox();
   expect(legend.y, "the legend is below the figure").toBeGreaterThanOrEqual(figure.y + figure.height - 1);
@@ -288,7 +311,7 @@ test.describe("Remaining card: category health", () => {
     await expect(card.locator(".cat-stat-foot")).toHaveText("1 of 6 categories over budget · ¥3,000 outside budgets");
     await expectLegend(page, { healthy: 3, near: 2, over: 1 });
     await expectReadable(card.locator(".cat-stat-foot"), "the line");
-    await captureAll(page, "mix", card);
+    await captureAll(page, "mix", card, { oneLineAt390: true });
   });
 
   test("state 2, over budget: the amount is rose under Over budget, with the line and the legend", async ({ page }) => {

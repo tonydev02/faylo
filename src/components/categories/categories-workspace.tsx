@@ -243,12 +243,14 @@ function HealthLegend({ counts, className }: { counts: HealthCounts; className: 
   );
 }
 
+// On phone the Remaining line moves out of its narrow column into the group above the legend (#155). The in-card
+// copy is marked cat-foot-card so the phone CSS can hide it; without a legend the foot stays in the card.
 function SummaryCard({ card, hero = false, action }: { card: SummaryCardModel; hero?: boolean; action?: ReactNode }) {
   return (
     <article className="cat-stat" data-hero={hero ? "true" : undefined}>
       <p className="cat-stat-label">{card.label}</p>
       <p className="cat-stat-value" data-tone={card.tone}>{card.value}</p>
-      {card.foot && <p className="cat-stat-foot" data-tone={card.footTone}>{card.foot}</p>}
+      {card.foot && <p className={card.legend ? "cat-stat-foot cat-foot-card" : "cat-stat-foot"} data-tone={card.footTone}>{card.foot}</p>}
       {card.bar && (
         <span aria-label="Budget used" aria-valuemax={100} aria-valuemin={0} aria-valuenow={Math.min(100, Math.floor(card.bar.fillHundredths / 100))} aria-valuetext={card.bar.valueText} className="cat-bar cat-summary-bar" data-band={card.bar.band} role="progressbar">
           <span style={{ width: `${card.bar.fillHundredths / 100}%` }} />
@@ -259,6 +261,11 @@ function SummaryCard({ card, hero = false, action }: { card: SummaryCardModel; h
       {card.legend && <HealthLegend className="cat-legend-card" counts={card.legend} />}
     </article>
   );
+}
+
+// The phone copy of the Remaining line keeps "outside budgets" together, so a wrap cannot leave one word on its own (#155).
+function keepOutsideBudgetsTogether(text: string): string {
+  return text.replace("outside budgets", "outside\u00a0budgets");
 }
 
 function BudgetSummary({ model, monthlyAction }: { model: BudgetSummaryModel | null; monthlyAction: ReactNode }) {
@@ -276,7 +283,12 @@ function BudgetSummary({ model, monthlyAction }: { model: BudgetSummaryModel | n
       <SummaryCard action={monthlyAction} card={model.budget} />
       <SummaryCard card={model.spent} hero />
       <SummaryCard card={model.remaining} />
-      {model.remaining.legend && <HealthLegend className="cat-legend-row" counts={model.remaining.legend} />}
+      {model.remaining.legend && (
+        <div className="cat-health-row">
+          {model.remaining.foot && <p className="cat-foot-row" data-tone={model.remaining.footTone}>{keepOutsideBudgetsTogether(model.remaining.foot)}</p>}
+          <HealthLegend className="cat-legend-row" counts={model.remaining.legend} />
+        </div>
+      )}
     </section>
   );
 }
