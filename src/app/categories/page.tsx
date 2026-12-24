@@ -6,6 +6,7 @@ import type { ReportingPeriod } from "@/lib/dashboard/reporting-period";
 import { requireOwner } from "@/lib/auth/server";
 import { listTransactionSetup } from "@/lib/transactions/repository";
 import { validateTransactionId } from "@/lib/transactions/validation";
+import { parseCategoryTab } from "@/lib/categories/tabs";
 
 export const dynamic = "force-dynamic";
 
@@ -64,5 +65,6 @@ export default async function CategoriesPage({ searchParams }: { searchParams: S
     period={period}
     periods={periods}
     selectedId={selectedId}
+    tab={parseCategoryTab(scalar(query, "tab"))}
   />;
 }

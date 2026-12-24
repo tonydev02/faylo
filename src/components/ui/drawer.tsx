@@ -51,6 +51,7 @@ export function Drawer({
   title,
   size = "default",
   leading,
+  subtitle,
   children,
 }: {
   open: boolean;
@@ -61,6 +62,8 @@ export function Drawer({
   size?: "default" | "form";
   // Optional content before the title, such as a category's icon (#129).
   leading?: ReactNode;
+  // Optional line under the title, such as "Expense · December 2026" (#144).
+  subtitle?: ReactNode;
   children: ReactNode;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -161,8 +164,13 @@ export function Drawer({
     >
       <div className="app-drawer-head">
         {leading}
-        <h2 id={titleId} ref={headingRef} tabIndex={-1}>{title}</h2>
-        <button aria-label="Close" className="app-drawer-close" onClick={() => onCloseRef.current()} type="button"><span aria-hidden="true">×</span></button>
+        <div className="app-drawer-title">
+          <h2 id={titleId} ref={headingRef} tabIndex={-1}>{title}</h2>
+          {subtitle ? <p className="app-drawer-sub">{subtitle}</p> : null}
+        </div>
+        <button aria-label="Close" className="app-drawer-close" onClick={() => onCloseRef.current()} type="button">
+          <svg aria-hidden="true" fill="none" focusable="false" height="20" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" viewBox="0 0 24 24" width="20"><path d="M6 6l12 12M18 6 6 18" /></svg>
+        </button>
       </div>
       <div className="app-drawer-body">{open ? children : null}</div>
     </dialog>
