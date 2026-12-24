@@ -15,14 +15,13 @@ import { requireOwner } from "@/lib/auth/server";
 import { dateInTimezone } from "@/lib/transactions/presentation";
 import { getUserTimezone, listTransactionSetup, listTransactions, type TransactionFilters } from "@/lib/transactions/repository";
 import { tokyoDateToday } from "@/lib/transactions/fx-types";
-import { convertTrackedAssets, isNetWorthAccount } from "@/lib/tracked-assets/conversion.ts";
-import { buildNetWorthAccounts } from "@/lib/tracked-assets/net-worth-accounts.ts";
+import { isNetWorthAccount } from "@/lib/tracked-assets/conversion.ts";
+import { buildNetWorthView } from "@/lib/tracked-assets/net-worth-view.ts";
 import { buildTrackedAssetLine, TRACKED_ASSET_LINE_WINDOWS } from "@/lib/tracked-assets/balance-line.ts";
 import { loadNetWorthDailyBalances } from "@/lib/tracked-assets/balance-history";
 import { loadTrackedAssetRates } from "@/lib/tracked-assets/rate-refresh";
 import { listInvestmentAccountStates } from "@/lib/investments/repository";
 import { listGoldAccountSummaries } from "@/lib/gold/repository";
-import { goldHasEntries } from "@/lib/gold/summary";
 import { investmentGainsFor, readAccountCosts } from "@/lib/investments/gain-read";
 
 export const dynamic = "force-dynamic";
@@ -104,20 +103,10 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
   // A failed investment read is passed on, not skipped: the total is then unavailable instead of leaving investments out.
   // A failed summary read leaves each gold note at "no price yet", never "no entries yet" (#110 review item 6).
   const goldSummaries = goldSummariesResult.ok ? goldSummariesResult.value : null;
-  const netWorth = setupResult.ok
-    ? buildNetWorthAccounts(
-      setupResult.value.accounts.map((account) => (account.accountKind === "gold"
-        ? { ...account, hasEntries: goldHasEntries(goldSummaries, account.id), grams: goldSummaries?.find((summary) => summary.accountId === account.id)?.gramsHeld ?? null }
-        : account)),
-      investmentStates,
-    )
+  // The same view the Accounts list builds (#135): one shared rule for the total, notes and per-account conversions.
+  const trackedAssets = setupResult.ok
+    ? buildNetWorthView({ accounts: setupResult.value.accounts, investmentStates, goldSummaries, rates: trackedRates, today })
     : null;
-  const trackedAssets = netWorth === null ? null : convertTrackedAssets({
-    accounts: netWorth.accounts,
-    rates: trackedRates,
-    today,
-    investmentsUnavailable: netWorth.investmentsUnavailable,
-  });
   // Accounts the card total leaves out are left out of the line too, so the line's last day agrees with the total.
   const trackedExcludedIds = trackedAssets === null ? [] : trackedAssets.accounts.filter((account) => account.status !== "converted").map((account) => account.id);
   const trackedLines = trackedHistory === null ? null : TRACKED_ASSET_LINE_WINDOWS.map((days) => buildTrackedAssetLine({
