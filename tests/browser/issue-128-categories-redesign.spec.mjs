@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { expect, test } from "@playwright/test";
+import { openAddPaymentMethod } from "./payment-method-drawer.mjs";
 
 // #128: the Categories page redesign. The drawer and the disclosure (#127) are checked here on the real page; the
 // #127 test route is retired. Fixtures are synthetic and created through the page, in the owner's own data.
@@ -79,10 +80,11 @@ async function createCategory(page, { name, kind = "expense" }) {
 
 async function createPaymentMethod(page, { name, accountName, currency }) {
   await page.goto("/settings");
-  await page.getByLabel("Method type").selectOption("debit_card");
-  await page.getByLabel("Method name").fill(name);
-  await page.getByLabel("Linked bank or cash account").selectOption({ label: `${accountName} · ${currency}` });
-  await page.getByRole("button", { name: "Add payment method" }).click();
+  const drawer = await openAddPaymentMethod(page);
+  await drawer.getByLabel("Method type").selectOption("debit_card");
+  await drawer.getByLabel("Method name").fill(name);
+  await drawer.getByLabel("Linked bank or cash account").selectOption({ label: `${accountName} · ${currency}` });
+  await drawer.getByRole("button", { name: "Add payment method", exact: true }).click();
   await expect(page).toHaveURL(/methodCreated=1/);
 }
 
