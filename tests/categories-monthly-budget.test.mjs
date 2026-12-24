@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { expenseFigures, monthlyAllocationLine, monthlyBudgetSummaryModel } from "../src/lib/categories/figures.ts";
+import { budgetTotals, expenseFigures, monthlyAllocationLine, monthlyBudgetSummaryModel, sumPeriodSpend } from "../src/lib/categories/figures.ts";
 
 // #145: the overall monthly budget. With a monthly budget set, Total spent counts every expense of the period (the
 // Dashboard's expense total) and Remaining is the monthly budget minus that. The figures are pure over the reads the
@@ -172,4 +172,26 @@ test("the allocation line says what the categories set and what is not allocated
   assert.equal(monthlyAllocationLine("20000", "11000"), "¥11,000 set on categories · ¥9,000 not allocated");
   assert.equal(monthlyAllocationLine("11000", "11000"), "¥11,000 set on categories · ¥0 not allocated", "equal is allowed and shows ¥0");
   assert.equal(monthlyAllocationLine(null, "11000"), "¥11,000 set on categories", "without a monthly budget there is nothing to allocate");
+});
+
+test("the budget totals count budgeted categories and the active ones, and sum the budgets", () => {
+  const entries = [
+    { archived: false, budgetLimitJpy: "6000" },
+    { archived: false, budgetLimitJpy: null },
+    { archived: true, budgetLimitJpy: "5000" },
+    { archived: true, budgetLimitJpy: null },
+  ];
+  assert.deepEqual(budgetTotals(entries), { budgetedCount: 2, budgetableCount: 3, sumJpy: "11000" });
+});
+
+test("spend for the budgeted categories adds up resolved yen, counts and native totals", () => {
+  const total = sumPeriodSpend([
+    expense({ resolvedJpyTotal: "3000", resolvedTransactionCount: 1, includedTransactionCount: 1, natives: [{ currencyCode: "JPY", amount: "3000" }] }),
+    expense({ resolvedJpyTotal: null, unresolvedTransactionCount: 1, includedTransactionCount: 1, natives: [{ currencyCode: "USD", amount: "5" }] }),
+  ]);
+  assert.equal(total.resolvedJpyTotal, "3000");
+  assert.equal(total.resolvedTransactionCount, 1);
+  assert.equal(total.unresolvedTransactionCount, 1);
+  assert.equal(total.includedTransactionCount, 2);
+  assert.deepEqual(total.natives.map((native) => native.currencyCode).sort(), ["JPY", "USD"]);
 });

@@ -1,5 +1,5 @@
 import { formatMoney } from "../accounts/money.ts";
-import { calculateBudgetProgress } from "../dashboard/presentation.ts";
+import { calculateBudgetProgress, sumByCurrency } from "../dashboard/presentation.ts";
 import { usageBand, usageFillHundredths, usagePercentLabel, type UsageBand } from "./usage.ts";
 
 // The Categories figures (#128): what a row, its drawer and the summary say. Pure functions over the reads the page
@@ -388,4 +388,28 @@ export function monthlyAllocationLine(monthlyLimitJpy: string | null, categoryBu
   const set = `${yen(categoryBudgetsJpy)} set on categories`;
   if (monthlyLimitJpy === null) return set;
   return `${set} · ${yen(BigInt(monthlyLimitJpy) - BigInt(categoryBudgetsJpy))} not allocated`;
+}
+
+// The URL selection of the monthly budget drawer (#145): ?selected=monthly. Category ids are UUIDs, so it cannot clash.
+export const MONTHLY_SELECTION = "monthly";
+
+// The budget counts and total the Monthly budget card and drawer read: "N of M budgeted" and the category budgets' sum.
+export function budgetTotals(entries: SummaryEntry[]): { budgetedCount: number; budgetableCount: number; sumJpy: string } {
+  return {
+    budgetedCount: entries.filter((entry) => entry.budgetLimitJpy !== null).length,
+    budgetableCount: entries.filter((entry) => entry.budgetLimitJpy !== null || !entry.archived).length,
+    sumJpy: sumOf(entries.map((entry) => entry.budgetLimitJpy)).toString(),
+  };
+}
+
+// Adds spending together, for example the budgeted categories of a period (#145, no monthly budget).
+export function sumPeriodSpend(spends: PeriodSpend[]): PeriodSpend {
+  const total = (pick: (spend: PeriodSpend) => number) => spends.reduce((sum, spend) => sum + pick(spend), 0);
+  return {
+    resolvedJpyTotal: sumOf(spends.map((spend) => spend.resolvedJpyTotal)).toString(),
+    resolvedTransactionCount: total((spend) => spend.resolvedTransactionCount),
+    unresolvedTransactionCount: total((spend) => spend.unresolvedTransactionCount),
+    includedTransactionCount: total((spend) => spend.includedTransactionCount),
+    natives: sumByCurrency(spends.flatMap((spend) => spend.natives)),
+  };
 }
