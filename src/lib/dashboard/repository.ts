@@ -13,6 +13,7 @@ import {
   type ReportingPeriod,
   type ReportingPeriodCandidate,
 } from "@/lib/dashboard/reporting-period";
+import { parseBudgetRefusal, type BudgetRefusal } from "@/lib/categories/budget-refusal";
 import { listTransactions } from "@/lib/transactions/repository";
 import { CALENDAR_DATE_PATTERN, MONTH_START_PATTERN } from "@/lib/validation-patterns";
 
@@ -28,7 +29,15 @@ const COVERAGE_STATUSES: Record<"fully_tracked" | "partial_account_coverage" | "
 
 export type DashboardServiceResult<T> =
   | { ok: true; value: T }
-  | { ok: false; kind: "unavailable" | "rejected"; field?: string };
+  | { ok: false; kind: "unavailable" | "rejected"; field?: string }
+  // The database refused a budget that would break the monthly budget rule (#145); the refusal carries the amounts.
+  | { ok: false; kind: "refused"; refusal: BudgetRefusal };
+
+// A save that the database refused for the rule, or that failed for another reason.
+function budgetWriteFailure(error: unknown): DashboardServiceResult<null> {
+  const refusal = parseBudgetRefusal(error as { code?: unknown; message?: unknown; details?: unknown });
+  return refusal ? { ok: false, kind: "refused", refusal } : { ok: false, kind: "unavailable" };
+}
 
 export type MonthlyDashboardTotal = {
   monthStart: string;
@@ -305,6 +314,60 @@ export async function saveCategoryBudget(
       month_start: monthStart,
       limit_jpy: limitJpy,
     }, { onConflict: "user_id,month_start,category_id" });
+    if (error) return budgetWriteFailure(error);
+    return { ok: true, value: null };
+  } catch {
+    return { ok: false, kind: "unavailable" };
+  }
+}
+
+export type MonthlyBudget = { periodKey: string; limitJpy: string };
+
+// The owner's monthly budget for one period, or null when none is set (#145).
+export async function getMonthlyBudget(ownerId: string, periodKey: string): Promise<DashboardServiceResult<MonthlyBudget | null>> {
+  if (!UUID_PATTERN.test(ownerId) || !isMonthStart(periodKey)) return { ok: false, kind: "rejected" };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.from("monthly_budgets").select("period_key, limit_jpy")
+      .eq("user_id", ownerId).eq("period_key", periodKey).maybeSingle();
+    if (error) return { ok: false, kind: "unavailable" };
+    if (data === null) return { ok: true, value: null };
+    // A table read returns a numeric column as a JSON number, not the text the RPCs return.
+    const limitJpy = typeof data.limit_jpy === "number" && Number.isSafeInteger(data.limit_jpy) ? String(data.limit_jpy) : data.limit_jpy;
+    if (typeof data.period_key !== "string" || !isMonthStart(data.period_key)
+      || typeof limitJpy !== "string" || !INTEGER_PATTERN.test(limitJpy)) return { ok: false, kind: "unavailable" };
+    return { ok: true, value: { periodKey: data.period_key, limitJpy } };
+  } catch {
+    return { ok: false, kind: "unavailable" };
+  }
+}
+
+export async function saveMonthlyBudget(
+  ownerId: string,
+  periodKey: string,
+  limitJpy: string,
+): Promise<DashboardServiceResult<null>> {
+  if (!UUID_PATTERN.test(ownerId) || !isMonthStart(periodKey)) return { ok: false, kind: "rejected" };
+  if (!INTEGER_PATTERN.test(limitJpy)) return { ok: false, kind: "rejected", field: "limitJpy" };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { error } = await supabase.from("monthly_budgets").upsert({
+      user_id: ownerId,
+      period_key: periodKey,
+      limit_jpy: limitJpy,
+    }, { onConflict: "user_id,period_key" });
+    if (error) return budgetWriteFailure(error);
+    return { ok: true, value: null };
+  } catch {
+    return { ok: false, kind: "unavailable" };
+  }
+}
+
+export async function removeMonthlyBudget(ownerId: string, periodKey: string): Promise<DashboardServiceResult<null>> {
+  if (!UUID_PATTERN.test(ownerId) || !isMonthStart(periodKey)) return { ok: false, kind: "rejected" };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { error } = await supabase.from("monthly_budgets").delete().eq("user_id", ownerId).eq("period_key", periodKey);
     if (error) return { ok: false, kind: "unavailable" };
     return { ok: true, value: null };
   } catch {

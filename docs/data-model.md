@@ -136,6 +136,13 @@ A reporting period is identified by its **period key**: the first calendar day o
 
 Initial budgets apply only to expenses assigned directly to that exact category. Descendant categories are neither included nor excluded silently; parent rows do not roll up children. The dashboard's overall expense total is independently aggregated once per posted expense. `monthly_category_spending` uses stored per-transaction JPY snapshots; if any included conversion is unresolved, it shows the resolved subtotal as incomplete and omits a definitive budget percentage/remaining amount. A future parent-rollup design must define clear inclusion and deduplication rules before implementation. Budgets follow reporting periods (#103): `category_budgets.month_start` is the period key, so a budget keeps its key and amount when the owner changes the start day and measures the period's current range. A budget may be set for the current period or an earlier one; the current key comes from `public.reporting_periods`, not the calendar month.
 
+**`monthly_budgets`** (#145)
+- `user_id` and `period_key`, the first calendar day of the reporting period (the same key `category_budgets.month_start` uses; checked with `private.is_period_key`), plus `limit_jpy numeric`, non-negative whole JPY, and `created_at` and `updated_at`
+- Unique `(user_id, period_key)`; owner-only RLS, forced; `authenticated` has select, insert, update and delete, `anon` has none
+- Rule: a monthly budget is at least the sum of that period's `category_budgets`, and the sum never exceeds the monthly budget. Equal is allowed. Removing the row is allowed and leaves the period without an overall budget. Both directions are enforced by triggers on the two tables (`monthly_budgets_enforce_category_floor` and `category_budgets_enforce_monthly_ceiling`), so no client path can break it.
+- Refusals are SQLSTATE 23514. Message `monthly_budget_below_category_budgets` has detail `{"minimum_jpy": N}`; message `category_budgets_exceed_monthly_budget` has detail `{"over_by_jpy": N, "monthly_budget_jpy": N, "category_budgets_jpy": N}`. The app reads the detail and shows the amounts.
+- Concurrency: each write takes a transaction-scoped advisory lock on `(user_id, period_key)` before it reads the other table. Concurrent writes for one period run one after the other, and the second one sees the first one's committed rows. Other periods and owners are not blocked. The rule is checked in both orders (a monthly write and a category write racing for one period), and the pgTAP suite covers each refusal and the equal case.
+
 **`scheduled_items`**
 - `id` UUID PK, `user_id` FK
 - `kind`: `income` | `expense` | `card_settlement` | `transfer`
