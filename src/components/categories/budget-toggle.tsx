@@ -2,20 +2,19 @@
 
 import { useId, useState, type ReactNode } from "react";
 
-// The drawer's Monthly budget row (#128): the current value, and a button that opens the budget form below it.
-// The form mounts only while open, so each opening starts from the saved budget.
+// The drawer's Monthly budget row (#128): the current value, and a button that opens the budget form below it. The
+// button keeps its label while the form is open (#152, as the mockup's Edit budget). The form mounts only while open, so
+// each opening starts from the saved budget. The form receives close(), for its Cancel button.
 export function BudgetToggle({
   valueText,
   valueMuted,
   openLabel,
-  closeLabel,
   children,
 }: {
   valueText: string;
   valueMuted: boolean;
   openLabel: string;
-  closeLabel: string;
-  children: ReactNode;
+  children: (close: () => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
@@ -32,10 +31,10 @@ export function BudgetToggle({
           onClick={() => setOpen((value) => !value)}
           type="button"
         >
-          {open ? closeLabel : openLabel}
+          {openLabel}
         </button>
       </div>
-      <div hidden={!open} id={panelId}>{open ? children : null}</div>
+      <div hidden={!open} id={panelId}>{open ? children(() => setOpen(false)) : null}</div>
     </div>
   );
 }
