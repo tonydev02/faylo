@@ -3,6 +3,8 @@
 // `node tests/browser/shards.mjs --check` fails when a spec is unassigned, assigned twice, listed but missing, or
 // when files that must stay together are split. The PostgreSQL and RLS integration job runs it on every push.
 import { readdirSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { pathToFileURL } from "node:url";
 
 // Timings from the main push run 51222739463 (seconds per file): 1: ~242, 2: ~225, 3: ~238.
@@ -77,8 +79,16 @@ export function filesForShard(shard, shards = BROWSER_SHARDS) {
   return [...shards[key]].sort();
 }
 
-export function listSpecNames(directory = new URL(".", import.meta.url)) {
-  return readdirSync(directory).filter((name) => name.endsWith(".spec.mjs")).sort();
+// Every spec under the directory, relative to it, matching Playwright's testMatch (**/*.spec.mjs).
+export function listSpecNames(directory = new URL(".", import.meta.url), relative = "") {
+  const root = directory instanceof URL ? fileURLToPath(directory) : directory;
+  const names = [];
+  for (const entry of readdirSync(path.join(root, relative), { withFileTypes: true })) {
+    const name = relative ? `${relative}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) names.push(...listSpecNames(root, name));
+    else if (entry.name.endsWith(".spec.mjs")) names.push(name);
+  }
+  return names.sort();
 }
 
 // `node tests/browser/shards.mjs --check`: exit code 0 only when every spec is assigned exactly once.
