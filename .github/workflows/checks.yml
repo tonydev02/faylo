@@ -57,6 +57,8 @@ jobs:
       - name: Start local Supabase
         # On a fresh database `supabase start` applies every migration (see the job log), so no separate reset runs.
         run: supabase start -x "$SUPABASE_START_EXCLUDE"
+      - name: List started Supabase containers
+        run: docker ps --format '{{.Names}}' | sort
       - name: Verify historical FX migration upgrade
         run: npm run test:db:upgrade
       - name: Run PostgreSQL and RLS integration tests
@@ -88,6 +90,8 @@ jobs:
           version: 2.122.1
       - name: Start local Supabase
         run: supabase start -x "$SUPABASE_START_EXCLUDE"
+      - name: List started Supabase containers
+        run: docker ps --format '{{.Names}}' | sort
       - name: Read Playwright version
         id: playwright
         run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
