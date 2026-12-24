@@ -4764,6 +4764,64 @@ button:disabled {
   justify-content: flex-end;
 }
 
+/* Section layout (#165, mockup): on desktop the Add button sits in the heading row on the right; on phone it sits under the
+   link, left-aligned, above the notice and the list. The methods wrapper takes part in the section layout. */
+#transactions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 18px;
+  align-items: start;
+}
+
+#transactions > .settings-section-heading {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+#transactions > .settings-notice,
+#transactions > .settings-error,
+#transactions .settings-methods > :not(.settings-method-toolbar) {
+  grid-column: 1 / -1;
+}
+
+#transactions .settings-methods {
+  display: contents;
+}
+
+#transactions .settings-method-toolbar {
+  grid-column: 2;
+  grid-row: 1;
+  justify-content: flex-end;
+}
+
+@media (max-width: 700px) {
+  #transactions {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  #transactions > .settings-section-heading {
+    order: 0;
+  }
+
+  #transactions .settings-method-toolbar {
+    order: 1;
+    justify-content: flex-start;
+    margin: 14px 0 0;
+  }
+
+  #transactions > .settings-notice,
+  #transactions > .settings-error {
+    order: 2;
+    margin-top: 14px;
+  }
+
+  #transactions .settings-methods > :not(.settings-method-toolbar) {
+    order: 3;
+  }
+}
+
 .settings-card {
   border: 1px solid var(--color-border);
   border-radius: 14px;

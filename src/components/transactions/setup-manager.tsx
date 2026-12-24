@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useActionState, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { archivePaymentMethodAction, createPaymentMethodAction, renamePaymentMethodAction } from "@/app/transactions/actions";
-import { paymentMethodMetaLine } from "@/components/settings/payment-method-presentation";
+import { paymentMethodKindLabel, paymentMethodMetaLine } from "@/components/settings/payment-method-presentation";
 import { discardSettingsDraft, registerSettingsDraft, settingsDraftKeys } from "@/components/settings/settings-draft-guard";
 import { discardMessageFor } from "@/components/settings/settings-draft-rules";
 import { Disclosure } from "@/components/ui/disclosure";
@@ -303,7 +303,12 @@ export function PaymentMethodManager({
   }
 
   const title = drawer?.kind === "add" ? "Add payment method" : drawerMethod?.name ?? "";
-  const subtitle = drawerMethod ? paymentMethodMetaLine({ methodKind: drawerMethod.methodKind, accountName: accountNameOf(drawerMethod) }) : undefined;
+  // The archived view's subtitle is the kind only (mockup); the open forms show the meta line.
+  const subtitle = drawerMethod
+    ? drawerMethod.archivedAt
+      ? paymentMethodKindLabel(drawerMethod.methodKind)
+      : paymentMethodMetaLine({ methodKind: drawerMethod.methodKind, accountName: accountNameOf(drawerMethod) })
+    : undefined;
 
   return (
     <div className="settings-methods">

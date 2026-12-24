@@ -48,8 +48,11 @@ async function waitForHydration(page) {
 async function shot(page, name) {
   if (!SHOT_DIR) return;
   await mkdir(SHOT_DIR, { recursive: true });
+  // A drawer that is still sliding in is captured half-way: wait for it. Page-level states are full-page, like the mockup shots.
+  const drawer = page.locator("dialog[open]");
+  if ((await drawer.count()) > 0) await settleDrawer(drawer.first());
   // caret "initial": see the #164 frame spec (Playwright's default writes an inline caret colour before hydration).
-  await page.screenshot({ path: path.join(SHOT_DIR, `${name}.png`), caret: "initial" });
+  await page.screenshot({ path: path.join(SHOT_DIR, `${name}.png`), caret: "initial", fullPage: (await drawer.count()) === 0 });
 }
 
 // Takes the state at both sizes, then returns to desktop. The drawer and the section keep their state across the resize.
@@ -692,4 +695,52 @@ test.describe("Payment methods section and drawers (#165)", () => {
     await expect(addDrawer(page)).toBeHidden();
     await page.setViewportSize(DESKTOP);
   });
+});
+
+test("every drawer state fits the viewport once settled, with a 44px Close button, at 1440, 768 and 390 (#165)", async ({ page }) => {
+  const sizes = [
+    { width: 1440, height: 900 },
+    { width: 768, height: 900 },
+    { width: 390, height: 844 },
+  ];
+  // Measures the open drawer after its slide-in has settled: the whole panel inside the viewport, and a 44px Close button.
+  async function expectDrawerInside(label) {
+    const drawer = page.locator("dialog[open]");
+    await expect(drawer).toBeVisible();
+    await settleDrawer(drawer);
+    const viewport = page.viewportSize();
+    const box = await drawer.boundingBox();
+    assert.ok(box, `${label}: the drawer is rendered`);
+    assert.ok(
+      box.x >= 0 && box.y >= 0 && box.x + box.width <= viewport.width + 0.5 && box.y + box.height <= viewport.height + 0.5,
+      `${label}: the drawer panel must lie inside the ${viewport.width}x${viewport.height} viewport, got ${JSON.stringify(box)}`,
+    );
+    const close = drawer.getByRole("button", { name: "Close", exact: true });
+    await expect(close).toBeVisible();
+    const closeBox = await close.boundingBox();
+    assert.ok(closeBox && closeBox.width >= 44 && closeBox.height >= 44, `${label}: the Close button is at least 44px, got ${JSON.stringify(closeBox)}`);
+  }
+
+  for (const size of sizes) {
+    await page.setViewportSize(size);
+    await page.goto("/settings");
+    await waitForHydration(page);
+    await openAddDrawer(page);
+    await expectDrawerInside(`add at ${size.width}px`);
+    await page.keyboard.press("Escape");
+    await expect(addDrawer(page)).toBeHidden();
+
+    await page.locator("#transactions .settings-method-row:not(.is-archived)").first().click();
+    await expectDrawerInside(`rename at ${size.width}px`);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+
+    const archivedRow = page.locator("#transactions .settings-method-row.is-archived").first();
+    await expect(archivedRow).toBeVisible();
+    await archivedRow.click();
+    await expectDrawerInside(`archived at ${size.width}px`);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+  }
+  await page.setViewportSize(DESKTOP);
 });
