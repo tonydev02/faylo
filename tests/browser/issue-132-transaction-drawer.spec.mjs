@@ -615,8 +615,12 @@ test("the phone close control and the action links are at least 44px", async ({ 
     dialog.locator("summary", { hasText: "Void transaction" }),
     dialog.getByRole("link", { name: "Correct transaction" }),
   ]) {
-    const box = await target.boundingBox();
-    assert.ok(box && box.width >= 44 && box.height >= 44, `target ${JSON.stringify(box)} must be at least 44px`);
+    // Polled: the sheet slides in for 180ms, and the transform leaves sub-pixel error (43.9999px) in the box.
+    // The 0.01px allowance is that float error only; the target itself must be 44px.
+    await expect.poll(async () => {
+      const box = await target.boundingBox();
+      return box !== null && box.width >= 43.99 && box.height >= 43.99;
+    }, { message: "every phone target is at least 44px" }).toBe(true);
   }
   await phone.close();
 });

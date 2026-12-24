@@ -283,8 +283,11 @@ test("Issue 93 reporting conversion section shows JPY first, one rate line, clos
   await expect(mobilePanel.locator(".reporting-conversion-amount")).toHaveText("¥1,514");
   const close = mobile.getByRole("button", { name: "Close", exact: true });
   await expect(close).toBeVisible();
-  const closeBox = await close.boundingBox();
-  assert.ok(closeBox && closeBox.width >= 44 && closeBox.height >= 44, "the phone drawer close target must be at least 44×44px");
+  // Polled for the same reason as the sheet edge below: the 180ms slide-in can still be running on the first read.
+  await expect.poll(async () => {
+    const box = await close.boundingBox();
+    return box !== null && box.width >= 43.99 && box.height >= 43.99;
+  }, { message: "the phone drawer close target must be at least 44×44px" }).toBe(true);
   // A bottom sheet (#132): it sits on the bottom edge of the phone, with the list still behind it.
   // Polled: the sheet is still sliding in for 180ms after it opens, so its edge settles after the first read.
   await expect.poll(async () => {
