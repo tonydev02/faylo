@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { SettingsOpenerTracker } from "@/components/settings/settings-opener-tracker";
 import { AccountMenu } from "@/components/shell/account-menu";
+import { BrandMark } from "@/components/shell/brand-mark";
 import { Icon, type IconName } from "@/components/shell/icons";
 import { SearchForm } from "@/components/shell/search-form";
 import { ShellFrame } from "@/components/shell/shell-frame";
@@ -19,10 +20,8 @@ const navigationItems: { label: string; icon: IconName; href: string; section: A
 
 function Brand() {
   return (
-    <Link aria-label="Faylo dashboard" className="inline-flex items-center gap-2.5" data-confirm-discard="true" href="/">
-      <span className="flex size-9 items-center justify-center rounded-xl bg-forest text-mint">
-        <Icon className="size-[21px]" name="mark" />
-      </span>
+    <Link aria-label="Faylo dashboard" className="inline-flex items-center gap-[7px]" data-confirm-discard="true" href="/">
+      <BrandMark />
       <span className="sidebar-label text-[20px] font-semibold tracking-[-0.05em] text-ink">Faylo</span>
     </Link>
   );
@@ -31,7 +30,8 @@ function Brand() {
 function SidebarNavigation({ activeSection }: { activeSection: AppSection }) {
   return (
     <nav aria-label="Primary navigation" className="app-sidebar-nav">
-      <ul className="flex flex-col gap-1">
+      <p className="app-sidebar-section"><span>Workspace</span></p>
+      <ul className="app-sidebar-list">
         {navigationItems.map((item) => {
           const active = item.section === activeSection;
           return (
@@ -41,10 +41,10 @@ function SidebarNavigation({ activeSection }: { activeSection: AppSection }) {
                 className="sidebar-link"
                 data-confirm-discard="true"
                 href={item.href}
-                title={item.label}
               >
                 <Icon className="size-[21px] shrink-0" name={item.icon} />
                 <span className="sidebar-label">{item.label}</span>
+                <span aria-hidden="true" className="sidebar-tip">{item.label}</span>
               </Link>
             </li>
           );
@@ -64,7 +64,7 @@ function MobileNavigation({ activeSection }: { activeSection: AppSection }) {
             <li key={item.section}>
               <Link
                 aria-current={active ? "page" : undefined}
-                className={`nav-item nav-item-mobile${active ? " nav-item-active" : ""}`}
+                className={`nav-item-mobile${active ? " nav-item-active" : ""}`}
                 data-confirm-discard="true"
                 href={item.href}
               >
@@ -122,7 +122,7 @@ export function AppShell({
           </header>
         }
         mobileNavigation={
-          <div className="mobile-nav-shell fixed inset-x-0 bottom-0 z-30 border-t border-border bg-chrome px-2 pt-1.5 lg:hidden">
+          <div className="mobile-nav-shell fixed inset-x-0 bottom-0 z-30 border-t border-border bg-chrome px-1.5 pt-1.5 lg:hidden">
             <MobileNavigation activeSection={activeSection} />
           </div>
         }

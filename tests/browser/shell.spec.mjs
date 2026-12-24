@@ -23,7 +23,7 @@ test.describe("desktop shell", () => {
     await expect(sidebar.getByText("Bank & cash")).toHaveCount(0);
     const activeLink = sidebar.getByRole("link", { name: "Transactions", exact: true });
     await expect(activeLink).toHaveAttribute("aria-current", "page");
-    await expect(activeLink).toHaveCSS("background-color", "rgb(23, 74, 57)");
+    await expect(activeLink).toHaveCSS("background-color", "rgb(34, 43, 39)");
 
     const toggle = sidebar.getByRole("button", { name: "Expand sidebar" });
     await expect(toggle).toHaveAttribute("aria-expanded", "false");

@@ -16,13 +16,13 @@
 | Dividers/borders | `#292929` | Low-contrast neutral, not green outlines on every card |
 | Primary text | `#F1F3F2` | Off-white |
 | Muted text | `#A3AAA6` | Accessible neutral grey |
-| Forest accent | `#174A39` | Selected nav background, intentional accent treatments |
+| Forest accent | `#174A39` | Add buttons and intentional accent treatments (not selected navigation, see below) |
 | Mint accent | `#80C7A2` | Active icons, action highlights, progress bars, focus rings, select status accents |
 
 ### Practical rules
 - Keep ~85–90% of the visible page black/neutral; green is an accent, **not** the canvas or default card background.
 - Change the hero/setup banner from full-width green gradient to a neutral charcoal/black panel with a restrained green accent (icon, left edge, short accent bar, or focused CTA).
-- Selected navigation may use muted forest-green background and mint icon/text, but inactive navigation must stay neutral.
+- Selected navigation (#162) uses the chip-sage `#222B27` fill with ink text and a mint icon. The sidebar row has a 3×20px mint bar at its left edge; the phone bottom navigation tile has a 24×3px mint bar at its top edge. Inactive navigation stays neutral: hover lifts to `raised` with `mist` text.
 - Reserve vivid green for key actions and indicators. Do not paint every border, card, caption, badge, or decorative circle green.
 - Don't invent financial data just to make the dashboard look full. Keep all placeholders explicitly labeled until implemented.
 - Text: no explanatory subtitles on cards. Each card gets at most one short footer; longer explanations sit behind a Details control (R1.2, #61).
@@ -42,7 +42,7 @@ Every colour in `src/components` and `src/lib` is a named token from `src/app/gl
 The approved Faylo-Polished mockup is the visual target (a local review artifact, not committed). Card order and month-picker scope are defined in [Requirements](requirements.md) section 3.
 
 - **Header:** search box that goes to transaction search (Ctrl/⌘K focuses it), one Add transaction button, and an avatar menu with Settings and Sign out. No breadcrumb or page title row.
-- **Sidebar:** icons only for Dashboard, Accounts, Transactions and Categories, with the expand toggle at the bottom. No account shortcuts and no Settings icon.
+- **Sidebar:** Dashboard, Accounts, Transactions and Categories under a "Workspace" label, with the expand toggle at the bottom. No account shortcuts and no Settings icon. Expanded is 204px; collapsed is 72px (icons only, with the page offset following it). Rows are 44px on a 46px pitch. The choice is remembered in the `faylo-sidebar` cookie and rendered by the root layout, so the first paint has the right width (#162). Collapsed, a custom tooltip shows on hover or keyboard focus (never a native `title`); Escape hides it until the pointer or focus moves. The sidebar shows from 1024px; below that the phone bottom navigation shows.
 - **Mobile (390px):** cards stack in the same order, the bottom navigation stays, and search becomes an icon.
 - **Review:** the Dashboard is compared with the mockup side by side at 1440×900 and 390×844.
 
