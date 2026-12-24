@@ -89,7 +89,7 @@ function LoadingTopBar({ wide }: { wide: boolean }) {
       <div className={`relative mx-auto flex h-16 ${wide ? "" : "max-w-[1440px] "}items-center gap-2 px-4 sm:px-6 lg:h-[68px] lg:gap-[18px] lg:px-8`}>
         <div className="ml-auto flex shrink-0 items-center gap-2 lg:gap-[18px]">
           <span aria-disabled="true" aria-label="Add transaction" className={ADD_TRANSACTION_CLASS} role="link">
-            <Icon className="size-4" name="plus" />
+            <Icon className="size-4 text-mint" name="plus" />
             <span className="hidden sm:inline">Add transaction</span>
             <span className="sm:hidden">Add</span>
           </span>

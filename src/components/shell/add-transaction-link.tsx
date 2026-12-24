@@ -9,7 +9,7 @@ import { isAddTransactionShortcut } from "@/lib/shell/add-shortcut";
 // While the route loads, the plus becomes a static 14px ring inside the same 16px box, so the label and the layout stay put.
 function AddGlyph() {
   const { pending } = useLinkStatus();
-  if (!pending) return <Icon className="size-4" name="plus" />;
+  if (!pending) return <Icon className="size-4 text-mint" name="plus" />;
   return (
     <span aria-hidden="true" className="flex size-4 items-center justify-center">
       <span className="size-3.5 rounded-full border-2 border-mint border-r-transparent" />
