@@ -210,7 +210,7 @@ function AccountsList({ accounts, selectedId, creating, notice, investmentStates
           <h1>Accounts</h1>
           <span>{accounts ? `${accounts.length} ${accounts.length === 1 ? "account" : "accounts"}` : "Account library"}</span>
         </div>
-        <Link aria-label="Add account" className="page-add-button" data-confirm-discard="true" href={accountsHref(null, "create")} scroll={false}><Icon className="size-4" name="plus" /><span>Add account</span></Link>
+        <Link aria-label="Add account" className="page-add-button page-add-button--filled" data-confirm-discard="true" href={accountsHref(null, "create")} scroll={false}><Icon className="size-4" name="plus" /><span>Add account</span></Link>
       </header>
       {notice && !inspectorOpen && <p className="account-workspace-notice" role="status">{NOTICE_TEXT[notice]}</p>}
       <div className="account-workspace-scroll" data-master-list-scroll tabIndex={0}>
