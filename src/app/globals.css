@@ -536,6 +536,11 @@ button:disabled {
   background: var(--color-rose);
 }
 
+/* The phone copy of the legend (see the legend in the Remaining card): hidden on desktop. */
+.cat-legend-row {
+  display: none;
+}
+
 /* The Monthly budget card's text link (#145): a link, not a button, sits under the card's figures. */
 .cat-stat-action {
   margin: 6px 0 0;
@@ -1696,6 +1701,25 @@ button:disabled {
     padding-top: 4px;
     font-size: 12px;
     line-height: 16px;
+  }
+
+  /* Phone: the legend is one full-width row under Monthly budget and Remaining (#155), with a hairline above it. Its
+     three items stay on one line and start at the card's content edge. */
+  .cat-stat .cat-legend-card {
+    display: none;
+  }
+
+  .cat-legend-row {
+    display: flex;
+    grid-column: 1 / -1;
+    margin: 10px 0 0;
+    border-top: 1px solid var(--color-border);
+    padding: 10px 0 0;
+    flex-wrap: nowrap;
+    gap: 4px 16px;
+    font-size: 12px;
+    line-height: 16px;
+    white-space: nowrap;
   }
 
   .cat-stat .cat-bar {

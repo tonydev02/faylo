@@ -184,10 +184,12 @@ function summaryEntries(categories: TransactionCategory[] | null, spendingById: 
 }
 
 // The Remaining card's legend (#155): three counts, each with a coloured dot and its text, so colour is never the only
-// signal. A zero count still shows. The dots are decorative; the list reads as text.
-function HealthLegend({ counts }: { counts: HealthCounts }) {
+// signal. A zero count still shows. The dots are decorative; the list reads as text. It is rendered twice: inside the
+// Remaining card (desktop) and as a full-width row under both compact cards (phone). CSS shows one copy at each width,
+// and a copy that is not shown is left out of the accessibility tree.
+function HealthLegend({ counts, className }: { counts: HealthCounts; className: string }) {
   return (
-    <ul aria-label="Category health" className="cat-legend">
+    <ul aria-label="Category health" className={`cat-legend ${className}`}>
       <li><span aria-hidden="true" className="cat-legend-dot" data-band="green" />{counts.healthy} Healthy</li>
       <li><span aria-hidden="true" className="cat-legend-dot" data-band="amber" />{counts.near} Near limit</li>
       <li><span aria-hidden="true" className="cat-legend-dot" data-band="red" />{counts.over} Over</li>
@@ -208,7 +210,7 @@ function SummaryCard({ card, hero = false, action }: { card: SummaryCardModel; h
       )}
       {card.note && <p className="cat-stat-note">{card.note}</p>}
       {action && <p className="cat-stat-action">{action}</p>}
-      {card.legend && <HealthLegend counts={card.legend} />}
+      {card.legend && <HealthLegend className="cat-legend-card" counts={card.legend} />}
     </article>
   );
 }
@@ -228,6 +230,7 @@ function BudgetSummary({ model, monthlyAction }: { model: BudgetSummaryModel | n
       <SummaryCard action={monthlyAction} card={model.budget} />
       <SummaryCard card={model.spent} hero />
       <SummaryCard card={model.remaining} />
+      {model.remaining.legend && <HealthLegend className="cat-legend-row" counts={model.remaining.legend} />}
     </section>
   );
 }

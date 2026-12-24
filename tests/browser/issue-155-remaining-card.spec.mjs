@@ -12,6 +12,7 @@ import { expect, test } from "@playwright/test";
 const DESKTOP = { width: 1440, height: 900 };
 const WIDE = { width: 1920, height: 1000 };
 const PHONE = { width: 390, height: 844 };
+const NARROW = { width: 360, height: 800 };
 const SHOTS = process.env.FAYLO_155_SHOTS ?? path.join(os.homedir(), ".cache/faylo-redesign-notes/155-shots");
 
 const MINT = "rgb(128, 199, 162)";
@@ -76,8 +77,9 @@ function remainingCard(page) {
   return summaryRegion(page).locator(".cat-stat").nth(2);
 }
 
-function legendOf(card) {
-  return card.getByRole("list", { name: "Category health", exact: true });
+// The legend is inside the Remaining card on desktop and a row under both cards on phone, so it is found from the region.
+function legendOf(page) {
+  return summaryRegion(page).getByRole("list", { name: "Category health", exact: true });
 }
 
 async function openCategoryDrawer(page, name) {
@@ -167,14 +169,18 @@ async function setMonthlyBudget(page, limit) {
 // Captures the state at each size and, when a legend card is given, checks its layout at each size too.
 async function captureAll(page, name, legendCard = null) {
   await page.waitForTimeout(300);
-  for (const [label, viewport] of [["1440x900", DESKTOP], ["1920x1000", WIDE], ["390x844", PHONE]]) {
+  for (const [label, viewport, shot] of [["1440x900", DESKTOP, true], ["1920x1000", WIDE, true], ["390x844", PHONE, true], ["360x800", NARROW, false]]) {
     await page.setViewportSize(viewport);
     await page.waitForTimeout(300);
-    if (legendCard) await expectLegendInsideCard(page, legendCard);
-    await page.screenshot({ path: path.join(SHOTS, `${name}-${label}.png`), fullPage: false });
+    if (legendCard) await expectLegendLayout(page, legendCard);
+    if (shot) await page.screenshot({ path: path.join(SHOTS, `${name}-${label}.png`), fullPage: false });
   }
   await page.setViewportSize(DESKTOP);
   await page.waitForTimeout(200);
+}
+
+function near(actual, expected, tolerance = 1) {
+  expect(Math.abs(actual - expected), `expected ${actual} to be within ${tolerance}px of ${expected}`).toBeLessThanOrEqual(tolerance);
 }
 
 // WCAG 2.x contrast, computed from the rendered colours.
@@ -211,8 +217,8 @@ async function expectReadable(locator, label) {
   expect(ratio, `${label}: ${foreground} on ${background} is ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
 }
 
-async function expectLegend(card, { healthy, near, over }) {
-  const legend = legendOf(card);
+async function expectLegend(page, { healthy, near, over }) {
+  const legend = legendOf(page);
   await expect(legend, "the legend is a labelled list").toBeVisible();
   await expect(legend.getByRole("listitem")).toHaveText([`${healthy} Healthy`, `${near} Near limit`, `${over} Over`]);
   await expect(legend.locator(".cat-legend-dot[data-band=green]")).toHaveCSS("background-color", MINT);
@@ -224,18 +230,34 @@ async function expectLegend(card, { healthy, near, over }) {
   await expect(legend.locator('.cat-legend-dot[aria-hidden="true"]')).toHaveCount(3);
 }
 
-// The legend sits under the card's figures and inside its box, at every width.
-async function expectLegendInsideCard(page, card) {
-  const legend = await legendOf(card).boundingBox();
+// Desktop: the legend sits under the Remaining card's figures, inside its box. Phone (700px and below): one full-width row
+// under Monthly budget and Remaining, all three items on one line starting at the card's content edge, with no overflow.
+async function expectLegendLayout(page, card) {
+  const list = legendOf(page);
+  const legend = await list.boundingBox();
+  expect(legend, "the legend has a box").toBeTruthy();
+  const boxes = [];
+  for (const item of await list.getByRole("listitem").all()) boxes.push(await item.boundingBox());
+  expect(boxes.length).toBe(3);
+  const overflows = await list.evaluate((element) => element.scrollWidth > element.clientWidth + 1);
+  expect(overflows, "the legend does not overflow").toBeFalsy();
+  const width = page.viewportSize().width;
+  if (width <= 700) {
+    for (const box of boxes) near(box.y, boxes[0].y, 1);
+    const budget = await summaryCard(page, "Monthly budget").boundingBox();
+    const remaining = await remainingCard(page).boundingBox();
+    near(legend.x, budget.x, 1);
+    near(legend.x + legend.width, remaining.x + remaining.width, 1);
+    expect(boxes[2].x + boxes[2].width, "all three items fit the row").toBeLessThanOrEqual(legend.x + legend.width + 1);
+    expect(legend.y, "the row sits below both cards' figures").toBeGreaterThan(budget.y + 20);
+    return;
+  }
   const figure = await card.locator(".cat-stat-value").boundingBox();
   const box = await card.boundingBox();
-  expect(legend && figure && box, "the legend, figure and card have boxes").toBeTruthy();
   expect(legend.y, "the legend is below the figure").toBeGreaterThanOrEqual(figure.y + figure.height - 1);
   expect(legend.x).toBeGreaterThanOrEqual(box.x - 1);
   expect(legend.x + legend.width).toBeLessThanOrEqual(box.x + box.width + 1);
   expect(legend.y + legend.height).toBeLessThanOrEqual(box.y + box.height + 1);
-  const overflows = await legendOf(card).evaluate((element) => element.scrollWidth > element.clientWidth + 1);
-  expect(overflows, "the legend does not overflow its card").toBeFalsy();
 }
 
 test.describe("Remaining card: category health", () => {
@@ -264,7 +286,7 @@ test.describe("Remaining card: category health", () => {
     await expect(card.locator(".cat-stat-value")).toHaveText("¥34,500");
     await expect(card.locator(".cat-stat-value")).toHaveCSS("color", MINT);
     await expect(card.locator(".cat-stat-foot")).toHaveText("1 of 6 categories over budget · ¥3,000 outside budgets");
-    await expectLegend(card, { healthy: 3, near: 2, over: 1 });
+    await expectLegend(page, { healthy: 3, near: 2, over: 1 });
     await expectReadable(card.locator(".cat-stat-foot"), "the line");
     await captureAll(page, "mix", card);
   });
@@ -279,7 +301,7 @@ test.describe("Remaining card: category health", () => {
     await expect(card.locator(".cat-stat-value")).toHaveText("¥5,500");
     await expect(card.locator(".cat-stat-value")).toHaveCSS("color", ROSE);
     await expect(card.locator(".cat-stat-foot")).toHaveText("3 of 6 categories over budget · ¥3,000 outside budgets");
-    await expectLegend(card, { healthy: 1, near: 2, over: 3 });
+    await expectLegend(page, { healthy: 1, near: 2, over: 3 });
     await expectReadable(card.locator(".cat-stat-value"), "the over amount");
     await captureAll(page, "over", card);
   });
@@ -292,7 +314,7 @@ test.describe("Remaining card: category health", () => {
     await expect(card.locator(".cat-stat-label")).toHaveText("Remaining");
     await expect(card.locator(".cat-stat-value")).toHaveText("¥87,500");
     await expect(card.locator(".cat-stat-foot")).toHaveText("All 6 categories within budget · ¥3,000 outside budgets");
-    await expectLegend(card, { healthy: 6, near: 0, over: 0 });
+    await expectLegend(page, { healthy: 6, near: 0, over: 0 });
     await captureAll(page, "all-healthy", card);
   });
 
@@ -303,7 +325,7 @@ test.describe("Remaining card: category health", () => {
     const card = remainingCard(page);
     await expect(card.locator(".cat-stat-value")).toHaveText("—");
     await expect(card.locator(".cat-stat-foot")).toHaveText("¥125,500 outside budgets");
-    await expect(legendOf(card)).toHaveCount(0);
+    await expect(legendOf(page)).toHaveCount(0);
     await captureAll(page, "no-budgets");
   });
 
@@ -316,7 +338,7 @@ test.describe("Remaining card: category health", () => {
     await expect(summaryCard(page, "Monthly budget")).toContainText("¥250,000");
     await expect(card.locator(".cat-stat-value")).toHaveText("¥124,500");
     await expect(card.locator(".cat-stat-foot")).toHaveText("All 6 categories within budget");
-    await expectLegend(card, { healthy: 6, near: 0, over: 0 });
+    await expectLegend(page, { healthy: 6, near: 0, over: 0 });
     await captureAll(page, "monthly-all-healthy", card);
   });
 
@@ -333,7 +355,7 @@ test.describe("Remaining card: category health", () => {
     await expect(card.locator(".cat-stat-label")).toHaveText("Remaining");
     await expect(card.locator(".cat-stat-value")).toHaveText("—");
     await expect(card.locator(".cat-stat-foot")).toHaveText("No category known over budget · 1 rate missing");
-    await expectLegend(card, { healthy: 5, near: 0, over: 0 });
+    await expectLegend(page, { healthy: 5, near: 0, over: 0 });
     await expect(summaryCard(page, "Total spent")).toContainText("At least ¥125,500");
     await captureAll(page, "missing-rate", card);
   });
