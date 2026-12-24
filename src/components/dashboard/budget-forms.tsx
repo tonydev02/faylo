@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useContext, useEffect, useRef, useState } from "react";
 import { saveCategoryBudgetAction, saveMonthlyBudgetAction } from "@/app/budgets/actions";
+import { BudgetCloseContext } from "@/components/categories/budget-toggle";
 import { formatBudgetInput, submittedBudgetInput } from "@/lib/categories/budget-amount";
 import type { BudgetActionState } from "@/lib/dashboard/validation";
 
@@ -33,7 +34,8 @@ function useDraftSaveSignal(state: BudgetActionState) {
 // The budget form of the Categories drawers (#152, the mockup's edit-budget state), for one category or for the period's
 // monthly budget (#145, monthly = true, no categoryId). The input shows thousands separators; the submitted limitJpy is
 // the whole-yen digits (see src/lib/categories/budget-amount.ts). An empty limitJpy means no budget is set yet: the form
-// saves a first budget and offers no removal. Cancel is shown only when onCancel closes the form (not for archived rows).
+// saves a first budget and offers no removal. Cancel is shown only inside the drawer's toggle, which closes the form (not
+// for archived rows, which have no toggle).
 export function BudgetEditor({
   categoryId,
   categoryName,
@@ -41,7 +43,6 @@ export function BudgetEditor({
   limitJpy,
   editable,
   monthly = false,
-  onCancel,
 }: {
   categoryId?: string;
   categoryName: string;
@@ -49,8 +50,8 @@ export function BudgetEditor({
   limitJpy: string;
   editable: boolean;
   monthly?: boolean;
-  onCancel?: () => void;
 }) {
+  const closeForm = useContext(BudgetCloseContext);
   const [state, formAction, pending] = useActionState(monthly ? saveMonthlyBudgetAction : saveCategoryBudgetAction, INITIAL_STATE);
   const formRef = useDraftSaveSignal(state);
   // The typed text is kept only for the saved amount it was typed against: after a save or a removal the prop changes and
@@ -72,7 +73,7 @@ export function BudgetEditor({
       <ActionMessage state={state} />
       <div className="cat-budget-actions">
         {limitJpy !== "" && <button className="cat-budget-remove" disabled={pending} formNoValidate name="intent" type="submit" value="remove">Remove budget</button>}
-        {onCancel && <button className="cat-secondary-button" onClick={onCancel} type="button">Cancel</button>}
+        {closeForm && <button className="cat-secondary-button" onClick={closeForm} type="button">Cancel</button>}
         <button className="cat-primary-button" disabled={!editable || pending} name="intent" type="submit" value="save">{pending ? "Saving…" : "Save"}</button>
       </div>
     </form>

@@ -325,7 +325,7 @@ function BudgetItem({ category, figures, rowsAvailable, monthStart }: {
         valueMuted={budget === null}
         valueText={budget === null ? "No budget" : yen(budget)}
       >
-        {(close) => <BudgetEditor categoryId={category.id} categoryName={category.name} editable key={`${category.id}:${monthStart}`} limitJpy={budget ?? ""} monthStart={monthStart} onCancel={close} />}
+        <BudgetEditor categoryId={category.id} categoryName={category.name} editable key={`${category.id}:${monthStart}`} limitJpy={budget ?? ""} monthStart={monthStart} />
       </BudgetToggle>
     </li>
   );
@@ -383,7 +383,7 @@ function MonthlyBudgetDrawerBody({
             valueMuted={monthlyLimit === null}
             valueText={monthlyLimit === null ? "No budget" : yen(monthlyLimit)}
           >
-            {(close) => <BudgetEditor categoryName="Monthly budget" editable key={`monthly:${monthStart}`} limitJpy={monthlyLimit ?? ""} monthStart={monthStart} monthly onCancel={close} />}
+            <BudgetEditor categoryName="Monthly budget" editable key={`monthly:${monthStart}`} limitJpy={monthlyLimit ?? ""} monthStart={monthStart} monthly />
           </BudgetToggle>
           <p className="cat-drawer-note">{monthlyAllocationLine(monthlyLimit, categoryBudgetsJpy)}</p>
           {monthlyLimit === null && <p className="cat-drawer-note">No monthly budget is set, so the budget above is the sum of the category budgets.</p>}
