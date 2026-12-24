@@ -8,7 +8,7 @@ export const ADD_TRANSACTION_CLASS =
 
 // Neutral avatar trigger: the stone edge is 3.93:1 against the chrome; the icon turns ink on hover.
 export const AVATAR_BUTTON_CLASS =
-  "inline-flex size-11 items-center justify-center rounded-full border border-stone bg-surface text-muted transition-colors hover:text-ink";
+  "inline-flex size-11 items-center justify-center rounded-full border border-stone bg-surface text-muted transition-[color,translate] duration-150 hover:text-ink active:translate-y-px motion-reduce:transition-none motion-reduce:active:translate-y-0";
 
 // Header search: 10px radius only; the border colour is unchanged (owner exception, #173).
 export const SEARCH_FIELD_RADIUS_CLASS = "rounded-[10px]";

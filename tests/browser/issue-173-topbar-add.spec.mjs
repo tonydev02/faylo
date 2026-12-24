@@ -201,6 +201,13 @@ test.describe("top bar Add and the page's own add action", () => {
     await expect(button.locator("svg")).toHaveCSS("color", MUTED);
     await button.hover();
     await expect(button.locator("svg")).toHaveCSS("color", INK);
+    // Pressed moves the avatar 1px down, as in the mockup. Releasing the press opens the menu, so Escape closes it again.
+    const box = await button.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await expect(button).toHaveCSS("translate", "0px 1px");
+    await page.mouse.up();
+    await page.keyboard.press("Escape");
   });
 
   test("the search field keeps its border colour and takes a 10px radius, 44px tall", async ({ page }) => {
