@@ -14,6 +14,7 @@ import { periodLabel, periodOptions } from "@/lib/dashboard/period-label";
 import { sumByCurrency, type CurrencyAmount } from "@/lib/dashboard/presentation";
 import type { MonthlyBudget, MonthlyCategoryIncome, MonthlyCategorySpending, MonthlyDashboardTotal } from "@/lib/dashboard/repository";
 import type { ReportingPeriod } from "@/lib/dashboard/reporting-period";
+import { healthCounts, type HealthCounts } from "@/lib/categories/health";
 import { categoryIconFor } from "@/lib/categories/icons";
 import { categoryTabQuery, type CategoryTab } from "@/lib/categories/tabs";
 import { categoryIconTint } from "@/lib/categories/tints";
@@ -228,12 +229,28 @@ function summaryEntries(categories: TransactionCategory[] | null, spendingById: 
     .map((category) => ({ archived: category.archivedAt !== null, ...spendInput(spendingById.get(category.id)) }));
 }
 
+// The Remaining card's legend (#155): three counts, each with a coloured dot and its text, so colour is never the only
+// signal. A zero count still shows. The dots are decorative; the list reads as text. It is rendered twice: inside the
+// Remaining card (desktop) and as a full-width row under both compact cards (phone). CSS shows one copy at each width,
+// and a copy that is not shown is left out of the accessibility tree.
+function HealthLegend({ counts, className }: { counts: HealthCounts; className: string }) {
+  return (
+    <ul aria-label="Category health" className={`cat-legend ${className}`}>
+      <li><span aria-hidden="true" className="cat-legend-dot" data-band="green" />{counts.healthy} Healthy</li>
+      <li><span aria-hidden="true" className="cat-legend-dot" data-band="amber" />{counts.near} Near limit</li>
+      <li><span aria-hidden="true" className="cat-legend-dot" data-band="red" />{counts.over} Over</li>
+    </ul>
+  );
+}
+
+// On phone the Remaining line moves out of its narrow column into the group above the legend (#155). The in-card
+// copy is marked cat-foot-card so the phone CSS can hide it; without a legend the foot stays in the card.
 function SummaryCard({ card, hero = false, action }: { card: SummaryCardModel; hero?: boolean; action?: ReactNode }) {
   return (
     <article className="cat-stat" data-hero={hero ? "true" : undefined}>
       <p className="cat-stat-label">{card.label}</p>
       <p className="cat-stat-value" data-tone={card.tone}>{card.value}</p>
-      {card.foot && <p className="cat-stat-foot" data-tone={card.footTone}>{card.foot}</p>}
+      {card.foot && <p className={card.legend ? "cat-stat-foot cat-foot-card" : "cat-stat-foot"} data-tone={card.footTone}>{card.foot}</p>}
       {card.bar && (
         <span aria-label="Budget used" aria-valuemax={100} aria-valuemin={0} aria-valuenow={Math.min(100, Math.floor(card.bar.fillHundredths / 100))} aria-valuetext={card.bar.valueText} className="cat-bar cat-summary-bar" data-band={card.bar.band} role="progressbar">
           <span style={{ width: `${card.bar.fillHundredths / 100}%` }} />
@@ -241,17 +258,23 @@ function SummaryCard({ card, hero = false, action }: { card: SummaryCardModel; h
       )}
       {card.note && <p className="cat-stat-note">{card.note}</p>}
       {action && <p className="cat-stat-action">{action}</p>}
+      {card.legend && <HealthLegend className="cat-legend-card" counts={card.legend} />}
     </article>
   );
+}
+
+// The phone copy of the Remaining line keeps "outside budgets" together, so a wrap cannot leave one word on its own (#155).
+function keepOutsideBudgetsTogether(text: string): string {
+  return text.replace("outside budgets", "outside\u00a0budgets");
 }
 
 function BudgetSummary({ model, monthlyAction }: { model: BudgetSummaryModel | null; monthlyAction: ReactNode }) {
   if (model === null) {
     return (
       <section aria-label="Monthly budget summary" className="cat-summary">
-        <SummaryCard card={{ label: "Monthly budget", value: "Unavailable", tone: "muted", foot: "Budgets could not be loaded.", footTone: "default", bar: null, note: null }} />
-        <SummaryCard card={{ label: "Total spent", value: "Unavailable", tone: "muted", foot: "Spending could not be loaded.", footTone: "default", bar: null, note: null }} hero />
-        <SummaryCard card={{ label: "Remaining", value: "Unavailable", tone: "muted", foot: null, footTone: "default", bar: null, note: null }} />
+        <SummaryCard card={{ label: "Monthly budget", value: "Unavailable", tone: "muted", foot: "Budgets could not be loaded.", footTone: "default", bar: null, note: null, legend: null }} />
+        <SummaryCard card={{ label: "Total spent", value: "Unavailable", tone: "muted", foot: "Spending could not be loaded.", footTone: "default", bar: null, note: null, legend: null }} hero />
+        <SummaryCard card={{ label: "Remaining", value: "Unavailable", tone: "muted", foot: null, footTone: "default", bar: null, note: null, legend: null }} />
       </section>
     );
   }
@@ -260,6 +283,12 @@ function BudgetSummary({ model, monthlyAction }: { model: BudgetSummaryModel | n
       <SummaryCard action={monthlyAction} card={model.budget} />
       <SummaryCard card={model.spent} hero />
       <SummaryCard card={model.remaining} />
+      {model.remaining.legend && (
+        <div className="cat-health-row">
+          {model.remaining.foot && <p className="cat-foot-row" data-tone={model.remaining.footTone}>{keepOutsideBudgetsTogether(model.remaining.foot)}</p>}
+          <HealthLegend className="cat-legend-row" counts={model.remaining.legend} />
+        </div>
+      )}
     </section>
   );
 }
@@ -517,6 +546,7 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
         budgetableCount: totals.budgetableCount,
         expense: expenseSpend,
         coverage,
+        health: healthCounts(entries),
       })
       : budgetSummaryModel(entries, coverage);
   // The drawer's figures: the monthly budget against every expense, or the budgeted categories against their sum.
