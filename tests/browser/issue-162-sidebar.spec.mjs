@@ -53,7 +53,7 @@ async function pressToggle(page) {
 // Each view renders its own shell and the loading fallback renders one too, so while React streams a route there can
 // be a second, hidden copy. Wait until one is left before reading it.
 async function shellSettled(page) {
-  await expect(sidebar(page)).toHaveCount(1);
+  await expect(page.locator(".app-sidebar")).toHaveCount(1);
 }
 
 async function gotoShell(page, path) {

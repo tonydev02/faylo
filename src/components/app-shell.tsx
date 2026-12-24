@@ -85,19 +85,23 @@ export function AppShell({
   activeSection = "overview",
   addTransactionHref = "/transactions/new",
   wide = false,
+  loading = false,
 }: {
   children: React.ReactNode;
   activeSection?: AppSection;
   addTransactionHref?: string;
   // Fills the width beside the sidebar rather than the 1440px column (Categories, #144).
   wide?: boolean;
+  // A route's loading fallback: the navigation stays, the top bar is an empty strip of the same height (#162).
+  loading?: boolean;
 }) {
   return (
     <>
-      <SettingsOpenerTracker />
+      {loading ? null : <SettingsOpenerTracker />}
       <ShellFrame
         brand={<Brand />}
-        header={
+        loading={loading}
+        header={loading ? <div aria-hidden="true" className="sticky top-0 z-20 h-[65px] border-b border-border bg-chrome lg:h-[69px]" /> :
           <header className="app-header sticky top-0 z-20 border-b border-border bg-chrome">
             <div className={`relative mx-auto flex h-16 ${wide ? "" : "max-w-[1440px] "}items-center gap-2 px-4 sm:px-6 lg:h-[68px] lg:gap-[18px] lg:px-8`}>
               <div className="mr-auto lg:hidden">

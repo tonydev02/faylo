@@ -11,10 +11,14 @@ export function ShellFrame({
   header,
   mobileNavigation,
   wide = false,
+  loading = false,
   children,
 }: {
   // A page that fills the width beside the sidebar (Categories, #144) instead of the 1440px column.
   wide?: boolean;
+  // While React streams a route, the fallback and the hidden page are both in the document, so the fallback's shell
+  // carries no ids and no skip link (#162).
+  loading?: boolean;
   brand: ReactNode;
   navigation: ReactNode;
   header: ReactNode;
@@ -39,13 +43,13 @@ export function ShellFrame({
 
   return (
     <div className="min-h-screen bg-canvas text-ink">
-      <a className="skip-link" href="#main-content">Skip to main content</a>
+      {loading ? null : <a className="skip-link" href="#main-content">Skip to main content</a>}
 
       <aside
         className="app-sidebar fixed inset-y-0 left-0 z-30 hidden flex-col border-r border-border bg-chrome lg:flex"
         data-expanded={expanded}
         data-tips-hidden={tipsHidden}
-        id="app-sidebar"
+        id={loading ? undefined : "app-sidebar"}
         onFocus={showTips}
         onPointerOver={showTips}
       >
@@ -53,7 +57,7 @@ export function ShellFrame({
         {navigation}
         <div className="app-sidebar-footer mt-auto border-t border-border">
           <button
-            aria-controls="app-sidebar"
+            aria-controls={loading ? undefined : "app-sidebar"}
             aria-expanded={expanded}
             aria-label={expanded ? "Collapse sidebar" : "Expand sidebar"}
             className="sidebar-toggle"
@@ -70,7 +74,7 @@ export function ShellFrame({
 
       <div className={`min-w-0 transition-[padding] duration-150 motion-reduce:transition-none ${expanded ? "lg:pl-[204px]" : "lg:pl-[72px]"}`}>
         {header}
-        <main id="main-content" tabIndex={-1} className={`mx-auto min-h-[calc(100vh-64px)] lg:min-h-[calc(100vh-68px)] ${wide ? "" : "max-w-[1440px] "}px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-7 sm:px-6 sm:pt-8 lg:px-8 lg:pb-16 lg:pt-10`}>
+        <main id={loading ? undefined : "main-content"} tabIndex={-1} className={`mx-auto min-h-[calc(100vh-64px)] lg:min-h-[calc(100vh-68px)] ${wide ? "" : "max-w-[1440px] "}px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-7 sm:px-6 sm:pt-8 lg:px-8 lg:pb-16 lg:pt-10`}>
           {children}
         </main>
       </div>
