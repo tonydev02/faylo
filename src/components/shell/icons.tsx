@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-export type IconName = "mark" | "overview" | "activity" | "accounts" | "categories" | "insights" | "settings" | "arrow" | "plus" | "shield" | "spark" | "search" | "user" | "sidebar" | "chevrons" | "transfer" | "pie";
+export type IconName = "mark" | "overview" | "activity" | "accounts" | "categories" | "insights" | "settings" | "arrow" | "plus" | "shield" | "spark" | "search" | "user" | "sidebar" | "chevrons" | "transfer" | "pie" | "cardcheck" | "sliders";
 
 const iconPaths: Record<IconName, ReactNode> = {
   mark: (
@@ -75,6 +75,21 @@ const iconPaths: Record<IconName, ReactNode> = {
   ),
   chevrons: <path d="M11 7l-5 5 5 5M18 7l-5 5 5 5" />,
   transfer: <path d="M3.5 7.5h16.8l-4-4M20.5 16.5H3.7l4 4" />,
+  // Card settlement and balance adjustment event tiles on the Transactions list (the mockup's cardcheck and sliders).
+  cardcheck: (
+    <>
+      <rect height="13" rx="2" width="18" x="3" y="6" />
+      <path d="M3 10h18M7 15.5l1.6 1.6L12 13.7" />
+    </>
+  ),
+  sliders: (
+    <>
+      <path d="M4 6h10m4 0h2M4 12h4m4 0h8M4 18h10m4 0h2" />
+      <circle cx="16" cy="6" r="2" />
+      <circle cx="10" cy="12" r="2" />
+      <circle cx="16" cy="18" r="2" />
+    </>
+  ),
   pie: (
     <>
       <path d="M10 3.3A8.9 8.9 0 1 0 20.7 14H10z" />
