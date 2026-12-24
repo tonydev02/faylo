@@ -3942,7 +3942,6 @@ button:disabled {
   grid-template-columns: minmax(0, 1fr);
   height: auto;
   min-height: 0;
-  margin: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -4022,6 +4021,7 @@ button:disabled {
   position: relative;
   display: flex;
   align-items: center;
+  gap: 8px;
   min-height: 44px;
 }
 
@@ -4207,6 +4207,11 @@ button:disabled {
 .account-tile[data-tint="teal"] {
   background: var(--color-tint-teal-bg);
   color: var(--color-tint-teal);
+}
+
+.account-tile[data-tint="violet"] {
+  background: var(--color-tint-violet-bg);
+  color: var(--color-tint-violet);
 }
 
 .account-workspace-row-main {
@@ -4927,8 +4932,7 @@ button:disabled {
     padding: 10px 12px;
   }
 
-  .account-group-head,
-  .account-workspace-scroll {
+  .account-group-head {
     padding-right: 12px;
     padding-left: 12px;
   }

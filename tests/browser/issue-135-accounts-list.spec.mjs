@@ -616,6 +616,79 @@ test("when the balances cannot be read, the card reads Unavailable and the list 
   }
 });
 
+// The computed colour a token resolves to, read from a probe element so it is compared as the browser paints it.
+async function tokenColour(page, variable, property) {
+  return page.evaluate(([name, prop]) => {
+    const probe = document.createElement("span");
+    probe.style[prop] = `var(${name})`;
+    document.body.append(probe);
+    const value = getComputedStyle(probe)[prop];
+    probe.remove();
+    return value;
+  }, [variable, property]);
+}
+
+test("row tiles and icons take the mockup's tint for each kind, from the computed colours", async ({ page }) => {
+  await openList(page);
+  const cases = [
+    { row: "Everyday", bg: "--color-tint-blue-bg", ink: "--color-tint-blue" },
+    { row: "Vietnam bank", bg: "--color-tint-violet-bg", ink: "--color-tint-violet" },
+    { row: "Wallet", bg: "--color-tint-green-bg", ink: "--color-tint-green" },
+    { row: "SBI Securities", bg: "--color-tint-teal-bg", ink: "--color-tint-teal" },
+    { row: "Gold 24K", bg: "--color-chip-neutral", ink: "--color-chip-neutral-ink" },
+    { row: "Old savings", bg: "--color-chip-neutral", ink: "--color-chip-neutral-ink", archived: true },
+  ];
+  for (const { row, bg, ink } of cases) {
+    const tile = page.locator("a.account-workspace-row", { hasText: row }).locator(".account-tile");
+    const computed = await tile.evaluate((element) => {
+      const icon = element.querySelector("svg");
+      return { background: getComputedStyle(element).backgroundColor, color: getComputedStyle(element).color, icon: getComputedStyle(icon).color };
+    });
+    const expectedBackground = await tokenColour(page, bg, "backgroundColor");
+    const expectedInk = await tokenColour(page, ink, "color");
+    assert.equal(computed.background, expectedBackground, `${row}: tile background is ${bg}`);
+    assert.equal(computed.color, expectedInk, `${row}: tile ink is ${ink}`);
+    assert.equal(computed.icon, expectedInk, `${row}: icon takes the tile ink`);
+  }
+  // The foreign-currency globe is violet, not the neutral grey it was before the violet rule existed.
+  assert.notEqual(await tokenColour(page, "--color-tint-violet", "color"), await tokenColour(page, "--color-chip-neutral-ink", "color"));
+});
+
+test("the phone gutter is 16px on each side at 390 and 320, and nothing overflows sideways", async ({ page }) => {
+  for (const viewport of [PHONE, NARROW]) {
+    await openList(page, viewport);
+    const card = await netWorthRegion(page).boundingBox();
+    const title = await page.getByRole("heading", { name: "Accounts", exact: true, level: 1 }).boundingBox();
+    const group = await listRegion(page).locator(".account-workspace-group").first().boundingBox();
+    assert.ok(Math.abs(card.x - 16) <= 0.5, `${viewport.width}: card starts 16px from the left (was ${card.x})`);
+    assert.ok(Math.abs(card.x + card.width - (viewport.width - 16)) <= 0.5, `${viewport.width}: card ends 16px from the right`);
+    assert.ok(Math.abs(title.x - 16) <= 0.5, `${viewport.width}: title starts at the gutter (was ${title.x})`);
+    assert.ok(Math.abs(group.x - 16) <= 0.5, `${viewport.width}: first group starts at the gutter (was ${group.x})`);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    assert.ok(overflow <= 0, `${viewport.width}: no horizontal overflow (${overflow}px)`);
+  }
+  await openList(page, DESKTOP);
+});
+
+test("the ⚠ trigger's 44px box clears the Estimated net worth label, on Accounts and on the Dashboard", async ({ page }) => {
+  const clears = async (heading, trigger, label) => {
+    const h = await heading.boundingBox();
+    const t = await trigger.boundingBox();
+    assert.ok(t.width >= 44 && t.height >= 44, `${label}: trigger is a 44px target (${t.width}×${t.height})`);
+    const intersects = t.x < h.x + h.width && t.x + t.width > h.x && t.y < h.y + h.height && t.y + t.height > h.y;
+    assert.equal(intersects, false, `${label}: the trigger box does not intersect the label`);
+  };
+  await openList(page);
+  await clears(netWorthRegion(page).getByRole("heading", { name: "Estimated net worth" }), notesButton(page), "Accounts 1440");
+  await openList(page, PHONE);
+  await clears(netWorthRegion(page).getByRole("heading", { name: "Estimated net worth" }), notesButton(page), "Accounts 390");
+  await openList(page, DESKTOP);
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  const dashboard = page.getByRole("region", { name: "Estimated net worth", exact: true });
+  await clears(dashboard.getByRole("heading", { name: "Estimated net worth" }), dashboard.getByRole("button", { name: "Net worth notes" }), "Dashboard 1440");
+});
+
 test("the flow ran without console errors or warnings on any page", async () => {
   assert.deepEqual(consoleProblems, []);
 });
