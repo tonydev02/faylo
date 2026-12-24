@@ -175,7 +175,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(page.getByRole("status")).toContainText("Transaction posted.");
   await expect(page.getByRole("heading", { name: "Lunch" })).toBeVisible();
   await expect(page.getByText("Original currency amount", { exact: true })).toBeVisible();
-  await expect(page.getByRole("complementary", { name: "Transaction inspector" }).getByText("−¥1,200", { exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog").getByText("−¥1,200", { exact: true })).toBeVisible();
   await expect(page.getByText("Economic date", { exact: true })).toBeVisible();
   await expect(page.getByText(/^Effective time ·/)).toHaveCount(0);
   await expect(page.getByText(/^Recorded at ·/)).toBeVisible();
@@ -564,7 +564,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await page.getByRole("button", { name: "Save correction" }).click();
   const replacementUrl = await expectWorkspaceAction(page, "notice", "corrected", { q: "Lunch", kind: "expense", status: "posted", from: economicDate, to: economicDate, page: null });
   await expect(page.getByRole("status")).toContainText("Correction saved.");
-  await expect(page.getByRole("complementary", { name: "Transaction inspector" }).getByText("−¥1,500", { exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog").getByText("−¥1,500", { exact: true })).toBeVisible();
 
   await page.goto("/");
   await expect(page.getByRole("region", { name: "Monthly summary" }).getByText("¥1,500", { exact: true })).toBeVisible();
@@ -628,48 +628,29 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await reloadWarning.dismiss();
   await expect(page.getByLabel("Amount", { exact: true })).toHaveValue("999");
 
-  const settingsWarningPromise = page.waitForEvent("dialog");
-  await page.getByRole("button", { name: "Account menu" }).click();
-  const settingsNavigation = page.getByRole("link", { name: "Settings", exact: true }).click();
-  const settingsWarning = await settingsWarningPromise;
-  await settingsWarning.dismiss();
-  await settingsNavigation;
-  await expect(page).toHaveURL(/create=expense/);
-  await expect(page.getByLabel("Amount", { exact: true })).toHaveValue("999");
-
-  const navWarningPromise = page.waitForEvent("dialog");
-  const dashboardNavigation = page.getByRole("link", { name: "Dashboard", exact: true }).first().click();
-  const navWarning = await navWarningPromise;
-  await navWarning.dismiss();
-  await dashboardNavigation;
-  await expect(page).toHaveURL(/create=expense/);
-  await expect(page.getByLabel("Amount", { exact: true })).toHaveValue("999");
-
-  const draftWarningPromise = page.waitForEvent("dialog");
-  const draftRowClick = page.getByRole("link", { name: /Lunch Food/ }).click();
-  const draftWarning = await draftWarningPromise;
-  assert.match(draftWarning.message(), /unsaved changes/);
-  await draftWarning.dismiss();
-  await draftRowClick;
-  await expect(page.getByLabel("Amount", { exact: true })).toHaveValue("999");
-  await page.getByRole("button", { name: "Filters" }).click();
-  // #131: search is in the top bar now; the popover edit is the Status filter.
-  await page.getByLabel("Status", { exact: true }).selectOption("posted");
-  await page.getByRole("button", { name: "Apply filters" }).click();
+  // #132: the drawer is modal, so the shell, the filters and the list behind an open draft cannot be used. Leaving goes
+  // through the drawer: Escape asks first, and so does its close control (below).
+  // The press is not awaited: the discard prompt blocks the page until the dialog is answered.
+  const escapeWarningPromise = page.waitForEvent("dialog");
+  const escapePress = page.keyboard.press("Escape");
+  const escapeWarning = await escapeWarningPromise;
+  assert.match(escapeWarning.message(), /unsaved changes/);
+  await escapeWarning.dismiss();
+  await escapePress;
   await expect(page).toHaveURL(/create=expense/);
   await expect(page.getByLabel("Amount", { exact: true })).toHaveValue("999");
   const closeWarningPromise = page.waitForEvent("dialog");
-  const closeDraft = page.getByRole("link", { name: "Close transaction inspector" }).click();
+  const closeDraft = page.getByRole("button", { name: "Close", exact: true }).click();
   const closeWarning = await closeWarningPromise;
   await closeWarning.dismiss();
   await closeDraft;
   await expect(page.getByLabel("Amount", { exact: true })).toHaveValue("999");
   const discardDraftWarningPromise = page.waitForEvent("dialog");
-  const discardDraftNavigation = page.getByRole("link", { name: "Dashboard", exact: true }).first().click();
+  const discardDraftClose = page.getByRole("button", { name: "Close", exact: true }).click();
   const discardDraftWarning = await discardDraftWarningPromise;
   await discardDraftWarning.accept();
-  await discardDraftNavigation;
-  await expect(page).toHaveURL("/");
+  await discardDraftClose;
+  await expect(page).not.toHaveURL(/create=expense/);
 
   await page.goto("/transactions");
   // #131: search is the top-bar field, applied on Enter; Filters keeps it.
@@ -687,12 +668,12 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await capture(page, "issue-5-transactions-desktop.png");
   const filteredListUrl = page.url();
   await page.getByRole("link", { name: /Lunch Food .*Voided · corrected/ }).click();
-  await expect(page.getByRole("complementary", { name: "Transaction inspector" }).getByRole("heading", { name: "Lunch" })).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("heading", { name: "Lunch" })).toBeVisible();
   const selectedQuery = await page.evaluate(() => Object.fromEntries(new URLSearchParams(window.location.search)));
   assert.equal(selectedQuery.q, "Lunch");
   assert.equal(selectedQuery.kind, "expense");
   assert.equal(selectedQuery.status, "voided");
-  await page.getByRole("link", { name: "Close transaction inspector" }).click();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
   await expect(page).toHaveURL(filteredListUrl);
   await page.goto("/settings");
   await page.getByLabel("Method type").selectOption("credit_card");
@@ -713,7 +694,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await page.getByLabel(/Merchant or source/).fill("Card purchase");
   await page.getByRole("button", { name: "Save transaction" }).click();
   await expectWorkspaceAction(page, "notice", "created", { q: "Card", kind: "expense", status: "posted", page: null });
-  await expect(page.getByRole("complementary", { name: "Transaction inspector" }).getByText("−¥10,000", { exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog").getByText("−¥10,000", { exact: true })).toBeVisible();
   await expect(page.getByText("Credit-card expense · no account movement", { exact: true })).toBeVisible();
 
   await page.goto("/");
@@ -724,7 +705,8 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await page.goto(`/transactions/settlement?q=Travel&kind=card_settlement&status=posted&from=${futurePaymentDate}&to=${futurePaymentDate}&page=2`);
   await expect(page.getByRole("heading", { name: "Settle a credit card" })).toBeVisible();
   await page.getByLabel("Settlement amount").fill("10000");
-  await page.getByLabel("Credit card").selectOption({ label: "Travel card" });
+  // #132: the settlement form is in the drawer, whose accessible name also contains "Credit card"; the exact label is the select.
+  await page.getByLabel("Credit card", { exact: true }).selectOption({ label: "Travel card" });
   await page.getByLabel("Pay from funded account").selectOption({ label: "Browser cash account · cash · JPY" });
   await page.getByLabel("Payment date").fill(futurePaymentDate);
   await page.getByLabel(/Note/).fill("Card payment");
@@ -775,7 +757,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(page.getByRole("heading", { name: "Voiding audit" })).toBeVisible();
   await expect(page.getByText("Synthetic transfer reversal", { exact: true })).toBeVisible();
   await page.goto(sameCurrencyTransferUrl);
-  await expect(page.getByRole("complementary", { name: "Transaction inspector" }).getByText("Voided", { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("dialog").getByText("Voided", { exact: true }).first()).toBeVisible();
 
   await page.goto("/transactions/transfer");
   await page.getByLabel("From account").selectOption({ label: "Browser cash account · cash · JPY" });
@@ -890,7 +872,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(mobile.getByRole("heading", { name: "No matching transactions" })).toBeVisible();
   await mobile.goto("/transactions/settlement");
   await mobile.getByLabel("Settlement amount").fill("10000");
-  await mobile.getByLabel("Credit card").selectOption({ label: "Travel card" });
+  await mobile.getByLabel("Credit card", { exact: true }).selectOption({ label: "Travel card" });
   await mobile.getByLabel("Pay from funded account").selectOption({ label: "Browser cash account · cash · JPY" });
   await mobile.getByLabel("Payment date").fill(cardDate);
   await mobile.getByLabel(/Note/).fill("Card payment");
@@ -916,9 +898,9 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await mobile.setViewportSize({ width: 390, height: 844 });
   await mobile.getByRole("button", { name: "Confirm and post adjustment" }).click();
   await expect(mobile).toHaveURL(/\/transactions\?selected=[0-9a-f-]+&notice=adjusted$/);
-  await expect(mobile.getByRole("complementary", { name: "Transaction inspector" }).getByText("−¥250", { exact: true })).toBeVisible();
-  const transactionCloseBox = await mobile.getByRole("link", { name: "Back to transactions" }).boundingBox();
-  assert.ok(transactionCloseBox && transactionCloseBox.width >= 44 && transactionCloseBox.height >= 44, "mobile transaction inspector Back target must be at least 44×44px");
+  await expect(mobile.getByRole("dialog").getByText("−¥250", { exact: true })).toBeVisible();
+  const transactionCloseBox = await mobile.getByRole("button", { name: "Close", exact: true }).boundingBox();
+  assert.ok(transactionCloseBox && transactionCloseBox.width >= 44 && transactionCloseBox.height >= 44, "mobile transaction drawer close target must be at least 44×44px");
   await mobileContext.close();
 
   for (let index = 0; index < 40; index += 1) {
@@ -964,19 +946,22 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(page.getByRole("link", { name: "Next page", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Add transaction" }).click();
   await page.getByLabel("Amount", { exact: true }).fill("500");
+  // #132: the drawer is modal, so the list's pager is reached through the drawer's Close, which asks first.
   const cancelPageWarningPromise = page.waitForEvent("dialog");
-  const cancelPageNavigation = page.getByRole("link", { name: "Next page", exact: true }).click();
+  const cancelPageClose = page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
   const cancelPageWarning = await cancelPageWarningPromise;
   await cancelPageWarning.dismiss();
-  await cancelPageNavigation;
+  await cancelPageClose;
   await expect(page).toHaveURL(/create=expense/);
   await expect(page.getByLabel("Amount", { exact: true })).toHaveValue("500");
 
   const confirmPageWarningPromise = page.waitForEvent("dialog");
-  const confirmPageNavigation = page.getByRole("link", { name: "Next page", exact: true }).click();
+  const confirmPageClose = page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
   const confirmPageWarning = await confirmPageWarningPromise;
   await confirmPageWarning.accept();
-  await confirmPageNavigation;
+  await confirmPageClose;
+  await expect(page).not.toHaveURL(/create=expense/);
+  await page.getByRole("link", { name: "Next page", exact: true }).click();
   await expect(page).toHaveURL(/page=2/);
   await expect(page.getByRole("link", { name: "Add transaction" })).toBeVisible();
 });
