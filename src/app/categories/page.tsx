@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { CategoriesWorkspace } from "@/components/categories/categories-workspace";
 import { parseMonthParameter } from "@/lib/dashboard/presentation";
-import { getMonthlyBudget, getReportingPeriod, listMonthlyCategorySpending, listMonthlyDashboardTotals, listReportingPeriods } from "@/lib/dashboard/repository";
+import { getMonthlyBudget, getReportingPeriod, listMonthlyCategoryIncome, listMonthlyCategorySpending, listMonthlyDashboardTotals, listReportingPeriods } from "@/lib/dashboard/repository";
 import type { ReportingPeriod } from "@/lib/dashboard/reporting-period";
 import { requireOwner } from "@/lib/auth/server";
 import { listTransactionSetup } from "@/lib/transactions/repository";
@@ -49,17 +49,19 @@ export default async function CategoriesPage({ searchParams }: { searchParams: S
       period = lookup.ok ? lookup.value : null;
     }
   }
-  const [categoryRowsResult, monthlyTotalsResult, monthlyBudgetResult] = period === null
-    ? [null, null, null]
+  const [categoryRowsResult, monthlyTotalsResult, monthlyBudgetResult, categoryIncomeResult] = period === null
+    ? [null, null, null, null]
     : await Promise.all([
       listMonthlyCategorySpending(owner.id, period.periodKey),
       listMonthlyDashboardTotals(owner.id, period.periodKey, 1),
       getMonthlyBudget(owner.id, period.periodKey),
+      listMonthlyCategoryIncome(owner.id, period.periodKey),
     ]);
   if (selectedId && !monthlySelected && setupResult.ok && !setupResult.value.categories.some((category) => category.id === selectedId)) notFound();
 
   return <CategoriesWorkspace
     categories={setupResult.ok ? setupResult.value.categories : null}
+    categoryIncome={categoryIncomeResult !== null && categoryIncomeResult.ok ? categoryIncomeResult.value : null}
     categoryRows={categoryRowsResult !== null && categoryRowsResult.ok ? categoryRowsResult.value : null}
     creating={creating}
     currentPeriodKey={currentPeriod?.periodKey ?? null}
