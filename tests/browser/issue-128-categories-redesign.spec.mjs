@@ -102,7 +102,7 @@ async function setBudget(page, name, limit) {
   await dialog.getByRole("button", { name: "Set budget", exact: true }).click();
   await dialog.getByLabel("Monthly limit · JPY").fill(limit);
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(dialog.getByLabel(`${name} monthly limit in JPY`)).toHaveValue(Number(limit).toLocaleString("en-US"));
+  await expect(dialog.getByLabel("Monthly limit · JPY")).toHaveValue(Number(limit).toLocaleString("en-US"));
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 }
@@ -290,7 +290,7 @@ function defineSuite(name, viewport) {
       await page.goto("/categories");
       const dialog = await openDrawer(page, "Dining out");
       await dialog.getByRole("button", { name: "Edit budget", exact: true }).click();
-      const limit = dialog.getByLabel("Dining out monthly limit in JPY", { exact: true });
+      const limit = dialog.getByLabel("Monthly limit · JPY");
       await limit.fill("12345");
       // The first Escape asks about the draft; declining keeps the drawer open.
       page.once("dialog", (prompt) => prompt.dismiss());
@@ -446,7 +446,7 @@ function defineSuite(name, viewport) {
       await page.goto("/categories");
       const dialog = await openDrawer(page, "Dining out");
       await dialog.getByRole("button", { name: "Edit budget", exact: true }).click();
-      const limit = dialog.getByLabel("Dining out monthly limit in JPY", { exact: true });
+      const limit = dialog.getByLabel("Monthly limit · JPY");
       await limit.fill("20000");
       await dialog.getByRole("button", { name: "Save", exact: true }).click();
       await expect(dialog.getByRole("status").filter({ hasText: "Budget saved." })).toBeVisible();
@@ -456,7 +456,7 @@ function defineSuite(name, viewport) {
       // Put the budget back so the rest of the file sees the same figures.
       await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
       await dialog.getByRole("button", { name: "Edit budget", exact: true }).click();
-      await dialog.getByLabel("Dining out monthly limit in JPY", { exact: true }).fill("10000");
+      await dialog.getByLabel("Monthly limit · JPY").fill("10000");
       await dialog.getByRole("button", { name: "Save", exact: true }).click();
       await expect(dialog.getByRole("status").filter({ hasText: "Budget saved." })).toBeVisible();
       await expect(dialog.locator(".cat-drawer-amount")).toContainText("/ ¥10,000");
@@ -519,7 +519,7 @@ function defineSuite(name, viewport) {
       const dialog = await openDrawer(page, "Shopping");
       await dialog.getByRole("button", { name: "Edit budget", exact: true }).click();
       // The total budget becomes 120,210,920: 25,000 + 10,000 + 120,175,920.
-      await dialog.getByLabel("Shopping monthly limit in JPY", { exact: true }).fill("120175920");
+      await dialog.getByLabel("Monthly limit · JPY").fill("120175920");
       await dialog.getByRole("button", { name: "Save", exact: true }).click();
       await expect(dialog.getByRole("status").filter({ hasText: "Budget saved." })).toBeVisible();
       await page.keyboard.press("Escape");
@@ -536,7 +536,7 @@ function defineSuite(name, viewport) {
       // Put the budget back so the rest of the file sees the same figures.
       await openDrawer(page, "Shopping");
       await dialog.getByRole("button", { name: "Edit budget", exact: true }).click();
-      await dialog.getByLabel("Shopping monthly limit in JPY", { exact: true }).fill("10000");
+      await dialog.getByLabel("Monthly limit · JPY").fill("10000");
       await dialog.getByRole("button", { name: "Save", exact: true }).click();
       await expect(dialog.getByRole("status").filter({ hasText: "Budget saved." })).toBeVisible();
       await page.keyboard.press("Escape");

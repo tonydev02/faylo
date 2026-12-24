@@ -94,7 +94,7 @@ async function setCategoryBudget(page, name, limit) {
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   // The save is done when its message shows; closing while it is pending would count as a discard.
   await expect(dialog.getByRole("status").filter({ hasText: "Budget saved." })).toBeVisible();
-  await expect(dialog.getByLabel(`${name} monthly limit in JPY`)).toHaveValue(Number(limit).toLocaleString("en-US"));
+  await expect(dialog.getByLabel("Monthly limit · JPY")).toHaveValue(Number(limit).toLocaleString("en-US"));
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 }
@@ -109,6 +109,8 @@ function near(actual, expected, tolerance = 1) {
 async function expectBudgetForm(dialog, { remove, message = null }) {
   const input = dialog.locator(".cat-budget-yen input");
   await input.scrollIntoViewIfNeeded();
+  // WCAG 2.5.3: the accessible name starts with the visible label.
+  await expect(input).toHaveAccessibleName(/^Monthly limit · JPY /);
   const content = await dialog.locator(".cat-drawer-section").first().boundingBox();
   const box = await input.boundingBox();
   expect(box, "the input has a box").not.toBeNull();
@@ -238,8 +240,8 @@ test.describe("Budget form states", () => {
 
     // 3. Set the monthly budget: typing 250000 shows 250,000 and submits 250000.
     await monthlyToggle.click();
-    await dialog.getByLabel("Monthly budget limit in JPY").fill("250000");
-    await expect(dialog.getByLabel("Monthly budget limit in JPY")).toHaveValue("250,000");
+    await dialog.getByLabel("Monthly limit · JPY").fill("250000");
+    await expect(dialog.getByLabel("Monthly limit · JPY")).toHaveValue("250,000");
     await expect(dialog.locator('input[name="limitJpy"]')).toHaveValue("250000");
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
     await expect(dialog.getByRole("status")).toHaveText("Monthly budget saved.");
@@ -253,15 +255,15 @@ test.describe("Budget form states", () => {
     await monthlyEditToggle.click();
     await expect(monthlyEditToggle).toHaveAttribute("aria-expanded", "true");
     await expect(monthlyEditToggle).toHaveText("Edit budget");
-    await expect(dialog.getByLabel("Monthly budget limit in JPY")).toHaveValue("250,000");
+    await expect(dialog.getByLabel("Monthly limit · JPY")).toHaveValue("250,000");
     await atEverySize(page, "monthly-edit", () => expectBudgetForm(dialog, { remove: true }));
 
     // 5. A monthly budget below the category budgets (¥235,920) is refused under the input.
-    await dialog.getByLabel("Monthly budget limit in JPY").fill("200000");
+    await dialog.getByLabel("Monthly limit · JPY").fill("200000");
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
     await expect(dialog.getByRole("alert")).toContainText("At least ¥235,920");
     await atEverySize(page, "refusal-monthly-below", () => expectBudgetForm(dialog, { remove: true, message: "At least ¥235,920" }));
-    await dialog.getByLabel("Monthly budget limit in JPY").fill("250000");
+    await dialog.getByLabel("Monthly limit · JPY").fill("250000");
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
     await expect(dialog.getByRole("status")).toHaveText("Monthly budget saved.");
     await expect(dialog.getByRole("alert")).toHaveCount(0);

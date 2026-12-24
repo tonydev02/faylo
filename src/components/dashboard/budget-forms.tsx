@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useContext, useEffect, useRef, useState } from "react";
+import { useActionState, useContext, useEffect, useId, useRef, useState } from "react";
 import { saveCategoryBudgetAction, saveMonthlyBudgetAction } from "@/app/budgets/actions";
 import { BudgetCloseContext } from "@/components/categories/budget-toggle";
 import { formatBudgetInput, submittedBudgetInput } from "@/lib/categories/budget-amount";
@@ -59,17 +59,20 @@ export function BudgetEditor({
   const [draft, setDraft] = useState<{ base: string; text: string } | null>(null);
   const limit = draft !== null && draft.base === limitJpy ? draft.text : formatBudgetInput(limitJpy);
   const inputId = monthly ? "monthly-budget-limit" : `budget-limit-${categoryId}`;
-  const inputLabel = monthly ? "Monthly budget limit in JPY" : `${categoryName} monthly limit in JPY`;
+  // The accessible name is the visible label followed by the drawer's title (WCAG 2.5.3), e.g. "Monthly limit · JPY Groceries".
+  const labelId = useId();
+  const titleId = useId();
   return (
     <form action={formAction} className="cat-budget-form" data-draft-guard="true" data-draft-submit="true" ref={formRef}>
       {categoryId && <input name="categoryId" type="hidden" value={categoryId} />}
       <input name="monthStart" type="hidden" value={monthStart} />
       <input name="limitJpy" type="hidden" value={submittedBudgetInput(limit)} />
-      <label className="cat-budget-label" htmlFor={inputId}>Monthly limit · JPY</label>
+      <label className="cat-budget-label" htmlFor={inputId} id={labelId}>Monthly limit · JPY</label>
       <div className="cat-budget-yen">
         <span aria-hidden="true">¥</span>
-        <input aria-label={inputLabel} autoComplete="off" disabled={!editable || pending} id={inputId} inputMode="numeric" onChange={(event) => setDraft({ base: limitJpy, text: formatBudgetInput(event.target.value) })} type="text" value={limit} />
+        <input aria-labelledby={`${labelId} ${titleId}`} autoComplete="off" disabled={!editable || pending} id={inputId} inputMode="numeric" onChange={(event) => setDraft({ base: limitJpy, text: formatBudgetInput(event.target.value) })} type="text" value={limit} />
       </div>
+      <span className="sr-only" id={titleId}>{categoryName}</span>
       <ActionMessage state={state} />
       <div className="cat-budget-actions">
         {limitJpy !== "" && <button className="cat-budget-remove" disabled={pending} formNoValidate name="intent" type="submit" value="remove">Remove budget</button>}

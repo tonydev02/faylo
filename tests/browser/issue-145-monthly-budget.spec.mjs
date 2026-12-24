@@ -89,7 +89,7 @@ async function setCategoryBudget(page, name, limit) {
   await dialog.getByRole("button", { name: "Set budget", exact: true }).click();
   await dialog.getByLabel("Monthly limit · JPY").fill(limit);
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(dialog.getByLabel(`${name} monthly limit in JPY`)).toHaveValue(Number(limit).toLocaleString("en-US"));
+  await expect(dialog.getByLabel("Monthly limit · JPY")).toHaveValue(Number(limit).toLocaleString("en-US"));
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 }
@@ -166,7 +166,7 @@ test.describe("Monthly budget", () => {
     await expect(dialog.getByText("Category transactions", { exact: true })).toHaveCount(0);
 
     await dialog.getByRole("button", { name: "Set budget", exact: true }).click();
-    await dialog.getByLabel("Monthly budget limit in JPY").fill("240000");
+    await dialog.getByLabel("Monthly limit · JPY").fill("240000");
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
     await expect(dialog.getByRole("status")).toHaveText("Monthly budget saved.");
     await expect(dialog).toContainText("¥217,920 set on categories · ¥22,080 not allocated");
@@ -198,7 +198,7 @@ test.describe("Monthly budget", () => {
     await captureAll(page, "drawer-near");
 
     await dialog.getByRole("button", { name: "Edit budget", exact: true }).click();
-    await expect(dialog.getByLabel("Monthly budget limit in JPY")).toHaveValue("240,000");
+    await expect(dialog.getByLabel("Monthly limit · JPY")).toHaveValue("240,000");
     await expect(dialog.getByRole("button", { name: "Remove budget", exact: true })).toBeVisible();
     await captureAll(page, "drawer-edit-form");
     await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -208,7 +208,7 @@ test.describe("Monthly budget", () => {
     await page.goto("/categories?selected=monthly");
     const dialog = drawerFor(page, "Monthly budget");
     await dialog.getByRole("button", { name: "Edit budget", exact: true }).click();
-    await dialog.getByLabel("Monthly budget limit in JPY").fill("200000");
+    await dialog.getByLabel("Monthly limit · JPY").fill("200000");
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
     await expect(dialog.getByRole("alert")).toHaveText("At least ¥217,920, the sum of this period's category budgets.");
     await captureAll(page, "refusal-monthly-below");
@@ -239,7 +239,7 @@ test.describe("Monthly budget", () => {
     await page.goto("/categories?selected=monthly");
     const dialog = drawerFor(page, "Monthly budget");
     await dialog.getByRole("button", { name: "Edit budget", exact: true }).click();
-    await dialog.getByLabel("Monthly budget limit in JPY").fill("217920");
+    await dialog.getByLabel("Monthly limit · JPY").fill("217920");
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
     await expect(dialog.getByRole("status")).toHaveText("Monthly budget saved.");
     await expect(dialog).toContainText("¥217,920 set on categories · ¥0 not allocated");
@@ -265,12 +265,12 @@ test.describe("Monthly budget", () => {
     await page.goto("/categories?selected=monthly");
     const dialog = drawerFor(page, "Monthly budget");
     await dialog.getByRole("button", { name: "Edit budget", exact: true }).click();
-    await dialog.getByLabel("Monthly budget limit in JPY").fill("230000");
+    await dialog.getByLabel("Monthly limit · JPY").fill("230000");
 
     page.once("dialog", (confirmation) => confirmation.dismiss());
     await page.keyboard.press("Escape");
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByLabel("Monthly budget limit in JPY")).toHaveValue("230,000");
+    await expect(dialog.getByLabel("Monthly limit · JPY")).toHaveValue("230,000");
 
     page.once("dialog", (confirmation) => confirmation.accept());
     await page.keyboard.press("Escape");

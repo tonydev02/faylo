@@ -195,7 +195,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await previewFoodDrawer.getByRole("button", { name: "Set budget", exact: true }).click();
   await previewFoodDrawer.getByLabel("Monthly limit · JPY").fill("2000");
   await previewFoodDrawer.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(previewFoodDrawer.getByLabel("Food monthly limit in JPY", { exact: true })).toHaveValue("2,000");
+  await expect(previewFoodDrawer.getByLabel("Monthly limit · JPY")).toHaveValue("2,000");
   await page.goto("/");
   // Dashboard Budget progress card: "¥X of ¥Y", two-decimal share and remaining yen.
   const budgetPreview = page.getByRole("region", { name: "Budget progress" });
@@ -231,7 +231,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await transitDrawer.getByRole("button", { name: "Set budget", exact: true }).click();
   await transitDrawer.getByLabel("Monthly limit · JPY").fill("3500");
   await transitDrawer.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(transitDrawer.getByLabel("Transit monthly limit in JPY", { exact: true })).toHaveValue("3,500");
+  await expect(transitDrawer.getByLabel("Monthly limit · JPY")).toHaveValue("3,500");
   await expect(transitDrawer.locator(".cat-drawer-meta")).toContainText(`Expense · ${reportingMonthLabel(categoryMonth)}`);
 
   await closeDrawer(page, transitDrawer);
@@ -242,7 +242,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await foodDrawer.getByRole("button", { name: "Set budget", exact: true }).click();
   await foodDrawer.getByLabel("Monthly limit · JPY").fill("4100");
   await foodDrawer.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(foodDrawer.getByLabel("Food monthly limit in JPY", { exact: true })).toHaveValue("4,100");
+  await expect(foodDrawer.getByLabel("Monthly limit · JPY")).toHaveValue("4,100");
   await expect(foodDrawer.locator(".cat-drawer-meta")).toContainText(`Expense · ${reportingMonthLabel(previousCategoryMonth)}`);
   await expect(foodDrawer.getByText("Budget saved.", { exact: true })).toHaveCount(0);
 
@@ -266,7 +266,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(foodSettingsToggle).toHaveAttribute("aria-expanded", "false");
   await expect(foodDrawer.locator('input[name="name"]')).toBeHidden();
   await foodDrawer.getByRole("button", { name: "Edit budget", exact: true }).click();
-  const foodBudgetInput = foodDrawer.getByLabel("Food monthly limit in JPY", { exact: true });
+  const foodBudgetInput = foodDrawer.getByLabel("Monthly limit · JPY");
   await expect(foodBudgetInput).toHaveValue("2,000");
   await captureIssue36(page, "categories-selected-budget-editing-desktop.png");
 
@@ -290,7 +290,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await categoryRow(page, "Transit").click();
   await expect(transitDrawer).toBeVisible();
   await transitDrawer.getByRole("button", { name: "Edit budget", exact: true }).click();
-  await expect(transitDrawer.getByLabel("Transit monthly limit in JPY", { exact: true })).toHaveValue("3,500");
+  await expect(transitDrawer.getByLabel("Monthly limit · JPY")).toHaveValue("3,500");
   await expect(transitDrawer.getByText("Budget saved.", { exact: true })).toHaveCount(0);
 
   await transitDrawer.getByRole("button", { name: "Category settings", exact: true }).click();
@@ -329,7 +329,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await categoryRow(page, "Food").click();
   await expect(foodDrawer).toBeVisible();
   await foodDrawer.getByRole("button", { name: "Edit budget", exact: true }).click();
-  await expect(foodDrawer.getByLabel("Food monthly limit in JPY", { exact: true })).toHaveValue("4,100");
+  await expect(foodDrawer.getByLabel("Monthly limit · JPY")).toHaveValue("4,100");
   await expect(foodDrawer.locator(".cat-drawer-meta")).toContainText(`Expense · ${reportingMonthLabel(previousCategoryMonth)}`);
   await expect(foodDrawer.getByRole("alert")).toHaveCount(0);
   await foodDrawer.getByRole("button", { name: "Category settings", exact: true }).click();
@@ -340,7 +340,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await categoryRow(page, "Food").click();
   await expect(foodDrawer).toBeVisible();
   await foodDrawer.getByRole("button", { name: "Edit budget", exact: true }).click();
-  const currentFoodBudgetInput = foodDrawer.getByLabel("Food monthly limit in JPY", { exact: true });
+  const currentFoodBudgetInput = foodDrawer.getByLabel("Monthly limit · JPY");
   await expect(currentFoodBudgetInput).toHaveValue("2,000");
   await currentFoodBudgetInput.fill("2200");
   await foodDrawer.getByRole("button", { name: "Save", exact: true }).click();
@@ -359,7 +359,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await categoryRow(page, "Transit").click();
   await expect(transitDrawer).toBeVisible();
   await transitDrawer.getByRole("button", { name: "Edit budget", exact: true }).click();
-  await expect(transitDrawer.getByLabel("Transit monthly limit in JPY", { exact: true })).toHaveValue("3,500");
+  await expect(transitDrawer.getByLabel("Monthly limit · JPY")).toHaveValue("3,500");
   await expect(transitDrawer.getByText("Budget saved.", { exact: true })).toHaveCount(0);
 
   await closeDrawer(page, transitDrawer);
@@ -367,7 +367,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await categoryRow(page, "Food").click();
   await expect(foodDrawer).toBeVisible();
   await foodDrawer.getByRole("button", { name: "Edit budget", exact: true }).click();
-  await expect(foodDrawer.getByLabel("Food monthly limit in JPY", { exact: true })).toHaveValue("4,100");
+  await expect(foodDrawer.getByLabel("Monthly limit · JPY")).toHaveValue("4,100");
   await expect(foodDrawer.getByText("Budget saved.", { exact: true })).toHaveCount(0);
 
   await closeDrawer(page, foodDrawer);
@@ -384,7 +384,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await categoryRow(page, "Food").click();
   await expect(foodDrawer).toBeVisible();
   await foodDrawer.getByRole("button", { name: "Edit budget", exact: true }).click();
-  await expect(foodDrawer.getByLabel("Food monthly limit in JPY", { exact: true })).toHaveValue("2,200");
+  await expect(foodDrawer.getByLabel("Monthly limit · JPY")).toHaveValue("2,200");
 
   await closeDrawer(page, foodDrawer);
   await visitMonth(previousCategoryMonth);
@@ -418,13 +418,13 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await categoryRow(page, "Food").click();
   await expect(foodDrawer).toBeVisible();
   await foodDrawer.getByRole("button", { name: "Edit budget", exact: true }).click();
-  await expect(foodDrawer.getByLabel("Food monthly limit in JPY", { exact: true })).toHaveValue("2,200");
+  await expect(foodDrawer.getByLabel("Monthly limit · JPY")).toHaveValue("2,200");
   await expect(foodDrawer.getByText("Budgets are available for the current or a past reporting period.", { exact: true })).toHaveCount(0);
   await foodDrawer.locator('form input[name="monthStart"]').evaluate((input, month) => { input.value = `${month}-01`; }, categoryMonth);
-  await foodDrawer.getByLabel("Food monthly limit in JPY", { exact: true }).fill("2000");
+  await foodDrawer.getByLabel("Monthly limit · JPY").fill("2000");
   await foodDrawer.getByRole("button", { name: "Save", exact: true }).click();
   await expect(foodDrawer.getByText("Budget saved.", { exact: true })).toBeVisible();
-  await expect(foodDrawer.getByLabel("Food monthly limit in JPY", { exact: true })).toHaveValue("2,000");
+  await expect(foodDrawer.getByLabel("Monthly limit · JPY")).toHaveValue("2,000");
 
   // Closing with the Close button after a successful save does not ask either.
   let unexpectedClosePrompt = false;
@@ -438,7 +438,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await categoryRow(page, "Food").click();
   await expect(foodDrawer).toBeVisible();
   await foodDrawer.getByRole("button", { name: "Edit budget", exact: true }).click();
-  const unsavedFoodBudget = foodDrawer.getByLabel("Food monthly limit in JPY", { exact: true });
+  const unsavedFoodBudget = foodDrawer.getByLabel("Monthly limit · JPY");
   await unsavedFoodBudget.fill("2100");
   const cancelClose = page.waitForEvent("dialog");
   const cancelCloseClick = foodDrawer.getByRole("button", { name: "Close", exact: true }).click();
@@ -456,14 +456,14 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await categoryRow(page, "Food").click();
   await expect(foodDrawer).toBeVisible();
   await foodDrawer.getByRole("button", { name: "Edit budget", exact: true }).click();
-  await expect(foodDrawer.getByLabel("Food monthly limit in JPY", { exact: true })).toHaveValue("2,000");
-  await foodDrawer.getByLabel("Food monthly limit in JPY", { exact: true }).fill("2100");
+  await expect(foodDrawer.getByLabel("Monthly limit · JPY")).toHaveValue("2,000");
+  await foodDrawer.getByLabel("Monthly limit · JPY").fill("2100");
   const cancelBack = page.waitForEvent("dialog");
   await page.evaluate(() => window.history.back());
   const cancelBackWarning = await cancelBack;
   assert.match(cancelBackWarning.message(), /unsaved changes/);
   await cancelBackWarning.dismiss();
-  await expect(foodDrawer.getByLabel("Food monthly limit in JPY", { exact: true })).toHaveValue("2,100");
+  await expect(foodDrawer.getByLabel("Monthly limit · JPY")).toHaveValue("2,100");
   const acceptBack = page.waitForEvent("dialog");
   await page.evaluate(() => window.history.back());
   (await acceptBack).accept();
@@ -474,7 +474,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await categoryRow(page, "Food").click();
   await expect(foodDrawer).toBeVisible();
   await foodDrawer.getByRole("button", { name: "Edit budget", exact: true }).click();
-  await expect(foodDrawer.getByLabel("Food monthly limit in JPY", { exact: true })).toHaveValue("2,000");
+  await expect(foodDrawer.getByLabel("Monthly limit · JPY")).toHaveValue("2,000");
   await captureIssue36(page, "categories-selected-budget-editing-desktop.png");
 
   await foodDrawer.getByRole("button", { name: "Close", exact: true }).click();
@@ -518,7 +518,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   const categoryMobileDrawer = categoryDrawer(categoryMobile, "Food");
   await expect(categoryMobileDrawer).toBeVisible();
   await categoryMobileDrawer.getByRole("button", { name: "Edit budget", exact: true }).click();
-  await expect(categoryMobileDrawer.getByLabel("Food monthly limit in JPY", { exact: true })).toHaveValue("2,000");
+  await expect(categoryMobileDrawer.getByLabel("Monthly limit · JPY")).toHaveValue("2,000");
   await expect(categoryMobileDrawer.locator(".cat-drawer-meta")).toContainText(`Expense · ${reportingMonthLabel(categoryMonth)}`);
   const categoryCloseBox = await categoryMobileDrawer.getByRole("button", { name: "Close", exact: true }).boundingBox();
   assert.ok(categoryCloseBox && categoryCloseBox.width >= 44 && categoryCloseBox.height >= 44, "mobile category drawer close target must be at least 44×44px");
