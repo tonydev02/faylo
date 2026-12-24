@@ -91,7 +91,8 @@ test.describe("Settings page frame, General and Owner account (#164)", () => {
     await page.goto("/settings");
 
     await expect(page.getByRole("heading", { level: 1, name: "Settings", exact: true })).toBeVisible();
-    await expect(page.getByText("Workspace", { exact: true })).toHaveCount(0);
+    // Scoped to the page: the app sidebar (#169) has its own "Workspace" section label, which is not the Settings kicker.
+    await expect(page.locator("#main-content").getByText("Workspace", { exact: true })).toHaveCount(0);
     await expect(page.getByText("Manage payment methods and your Faylo account.", { exact: true })).toHaveCount(0);
     await expect(page.locator("#general > .settings-kicker, #account > .settings-kicker")).toHaveCount(0);
 
