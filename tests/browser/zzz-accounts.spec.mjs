@@ -153,7 +153,7 @@ test("Accounts workspace preserves native balances, real movements, account edit
   await page.goto("/accounts");
   const accountList = page.getByRole("region", { name: "Accounts" });
   await expect(accountList.getByRole("heading", { name: "Bank & cash" })).toBeVisible();
-  await expect(accountList.getByRole("heading", { name: "Investment ledgers" })).toBeVisible();
+  await expect(accountList.getByRole("heading", { name: "Investments" })).toBeVisible();
   await expect(accountList.getByRole("link", { name: /Everyday bank.*¥86,234/ })).toBeVisible();
   await expect(accountList.getByRole("link", { name: /Travel cash.*\$225\.32/ })).toBeVisible();
   await expect(accountList.getByRole("link", { name: /Long-term ledger.*¥65,000/ })).toBeVisible();
