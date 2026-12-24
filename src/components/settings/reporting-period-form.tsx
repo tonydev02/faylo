@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import { saveReportingPeriodAction, type ReportingPeriodFormState } from "@/app/settings/actions";
+import { Icon } from "@/components/shell/icons";
 import { discardSettingsDraft } from "@/components/settings/settings-draft-guard";
 import { reportingPeriodSummary, SHIFT_LABELS } from "@/components/settings/settings-presentation";
 import { periodLabel } from "@/lib/dashboard/period-label";
@@ -105,6 +106,7 @@ export function ReportingPeriodForm({
           onClick={() => setOpen((value) => !value)}
           type="button"
         >
+          <Icon className="reporting-period-toggle-icon" name="pencil" />
           Edit reporting period
         </button>
       </div>

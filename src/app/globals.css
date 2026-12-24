@@ -4463,6 +4463,20 @@ button:disabled {
 
 .settings-card .settings-card-alert .settings-error {
   margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+}
+
+.settings-card .settings-card-alert {
+  background: #1d1717;
+}
+
+#general .settings-notice {
+  border-color: var(--color-stone);
+  background: var(--color-raised);
+  color: var(--color-ink);
 }
 
 .settings-card .reporting-period {
@@ -4490,9 +4504,9 @@ button:disabled {
 
 .reporting-period-row-text h3 {
   margin: 0;
-  color: var(--color-muted);
-  font-size: 13px;
-  font-weight: 400;
+  color: var(--color-ink);
+  font-size: 14px;
+  font-weight: 500;
 }
 
 .reporting-period-summary {
@@ -4529,9 +4543,20 @@ button:disabled {
 .reporting-period-preview strong {
   color: var(--color-ink);
   font-weight: 500;
+  white-space: nowrap;
+}
+
+.reporting-period-toggle-icon {
+  width: 16px;
+  height: 16px;
+  margin-right: 8px;
+  vertical-align: -3px;
 }
 
 .reporting-period-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: none;
   min-height: 44px;
   padding: 0 16px;
@@ -4716,8 +4741,16 @@ button:disabled {
 }
 
 @media (max-width: 767px) {
+  .settings-page-frame {
+    padding-top: 9px;
+  }
+
   .settings-page-frame .settings-page-header h1 {
     font-size: 24px;
+  }
+
+  .reporting-period-toggle {
+    width: 100%;
   }
 
   .settings-card .settings-account-row .settings-signout {
