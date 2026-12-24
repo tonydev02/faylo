@@ -171,8 +171,8 @@ async function createBudget(page, { categoryId, month, name, limit }) {
   await expect(drawer).toBeVisible();
   await drawer.getByRole("button", { name: "Set budget", exact: true }).click();
   await drawer.getByLabel("Monthly limit · JPY").fill(limit);
-  await drawer.getByRole("button", { name: "Add budget", exact: true }).click();
-  await expect(drawer.getByLabel(`${name} monthly limit in JPY`)).toHaveValue(limit);
+  await drawer.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(drawer.getByLabel(`${name} monthly limit in JPY`)).toHaveValue(Number(limit).toLocaleString("en-US"));
 }
 
 async function postUnavailableFxExpense(request, token, { categoryId, occurredOn }) {

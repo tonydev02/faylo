@@ -101,8 +101,8 @@ async function setBudget(page, name, limit) {
   const dialog = await openDrawer(page, name);
   await dialog.getByRole("button", { name: "Set budget", exact: true }).click();
   await dialog.getByLabel("Monthly limit · JPY").fill(limit);
-  await dialog.getByRole("button", { name: "Add budget", exact: true }).click();
-  await expect(dialog.getByLabel(`${name} monthly limit in JPY`)).toHaveValue(limit);
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog.getByLabel(`${name} monthly limit in JPY`)).toHaveValue(Number(limit).toLocaleString("en-US"));
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 }
@@ -300,13 +300,13 @@ function defineSuite(name, viewport) {
       page.once("dialog", (prompt) => prompt.dismiss());
       await page.keyboard.press("Escape");
       await expect(dialog).toBeVisible();
-      await expect(limit).toHaveValue("12345");
+      await expect(limit).toHaveValue("12,345");
       assert.equal(await overflowOf(page), "hidden", "the page stays locked while the drawer is open");
       // A native close that is declined is shown again in the same way.
       page.once("dialog", (prompt) => prompt.dismiss());
       await dialog.evaluate((element) => element.close());
       await expect(dialog).toBeVisible();
-      await expect(limit).toHaveValue("12345");
+      await expect(limit).toHaveValue("12,345");
       // Closing with the discard confirmed releases the page.
       page.once("dialog", (prompt) => prompt.accept());
       await dialog.getByRole("button", { name: "Close", exact: true }).click();

@@ -88,8 +88,8 @@ async function setCategoryBudget(page, name, limit) {
   const dialog = await openCategoryDrawer(page, name);
   await dialog.getByRole("button", { name: "Set budget", exact: true }).click();
   await dialog.getByLabel("Monthly limit · JPY").fill(limit);
-  await dialog.getByRole("button", { name: "Add budget", exact: true }).click();
-  await expect(dialog.getByLabel(`${name} monthly limit in JPY`)).toHaveValue(limit);
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog.getByLabel(`${name} monthly limit in JPY`)).toHaveValue(Number(limit).toLocaleString("en-US"));
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 }
@@ -198,7 +198,7 @@ test.describe("Monthly budget", () => {
     await captureAll(page, "drawer-near");
 
     await dialog.getByRole("button", { name: "Edit budget", exact: true }).click();
-    await expect(dialog.getByLabel("Monthly budget limit in JPY")).toHaveValue("240000");
+    await expect(dialog.getByLabel("Monthly budget limit in JPY")).toHaveValue("240,000");
     await expect(dialog.getByRole("button", { name: "Remove budget", exact: true })).toBeVisible();
     await captureAll(page, "drawer-edit-form");
     await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -221,7 +221,7 @@ test.describe("Monthly budget", () => {
     const dialog = await openCategoryDrawer(page, "Gifts");
     await dialog.getByRole("button", { name: "Set budget", exact: true }).click();
     await dialog.getByLabel("Monthly limit · JPY").fill("30000");
-    await dialog.getByRole("button", { name: "Add budget", exact: true }).click();
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
     const alert = dialog.getByRole("alert");
     await expect(alert).toContainText("This puts category budgets ¥7,920 over your ¥240,000 monthly budget.");
     await expect(alert).toContainText("Raise the monthly budget first.");
@@ -270,7 +270,7 @@ test.describe("Monthly budget", () => {
     page.once("dialog", (confirmation) => confirmation.dismiss());
     await page.keyboard.press("Escape");
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByLabel("Monthly budget limit in JPY")).toHaveValue("230000");
+    await expect(dialog.getByLabel("Monthly budget limit in JPY")).toHaveValue("230,000");
 
     page.once("dialog", (confirmation) => confirmation.accept());
     await page.keyboard.press("Escape");
