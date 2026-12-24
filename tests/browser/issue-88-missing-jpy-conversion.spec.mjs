@@ -438,6 +438,27 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
   await expect(page.getByRole("heading", { name: "No matching transactions" })).toHaveCount(0);
   await capture(page, "transactions-page-two-resolution-list-desktop.png");
 
+  // #161: a resolved row stays in its place on the page it was on. The range and the total come from the server's rows
+  // only, so a page that shows the kept row still reads "Showing 11–20 of 49" and the pager counts the same total.
+  await page.goto(`/transactions?missingJpy=1&from=${reportMonth}&to=${reportEnd}&page=2`);
+  await expect(page.locator(".tx-count")).toHaveText(pagedCount(11, 20, 50));
+  await expect(page.locator(".tx-row")).toHaveCount(10);
+  const keptRowTarget = page.locator(".tx-row").filter({ hasText: "Issue 88 pagination fixture" }).first();
+  const keptRowMerchant = (await keptRowTarget.locator(".transaction-row-title").innerText()).trim();
+  await keptRowTarget.click();
+  await expect(page).toHaveURL((url) => url.pathname === "/transactions" && url.searchParams.has("selected"));
+  const keptRowPanel = page.getByRole("region", { name: "Reporting conversion" });
+  await keptRowPanel.getByRole("button", { name: "Enter rate", exact: true }).click();
+  await keptRowPanel.getByLabel("Rate · JPY per $1").fill("150.00");
+  await keptRowPanel.getByLabel("Rate effective date").fill(pageTwoDate);
+  await keptRowPanel.getByLabel("Explanation · required").fill("Synthetic Issue 88 page-two kept-row override; not an executed rate.");
+  await keptRowPanel.getByRole("button", { name: "Save rate" }).click();
+  await expect(page).toHaveURL((url) => url.pathname === "/transactions" && url.searchParams.get("fx") === "updated" && url.searchParams.get("page") === "2");
+  await expect(page.getByRole("heading", { name: keptRowMerchant })).toBeVisible();
+  await expect(page.locator(".tx-count")).toHaveText(pagedCount(11, 20, 49));
+  await expect(page.locator(".tx-row")).toHaveCount(11);
+  await expect(page.locator(".tx-row").filter({ has: page.locator(".transaction-row-resolved") })).toHaveCount(1);
+
   await page.goto(`/transactions?missingJpy=1&q=${encodeURIComponent("Issue 88 synthetic failure query")}&from=${reportMonth}&to=${reportEnd}`);
   await expect(page.locator(".tx-page").getByRole("alert")).toContainText("Transaction history is unavailable.", { timeout: 15_000 });
   await expect(page.getByRole("heading", { name: "No matching transactions" })).toHaveCount(0);

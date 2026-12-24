@@ -1,7 +1,10 @@
-import Link from "next/link";
+import { formatCount } from "@/lib/accounts/money";
+import { pageStatusLabel } from "@/lib/transactions/pager";
+import { PagerLink } from "./pager-link";
 
 // The Transactions list pager (#161). Server-rendered: every href is built by the caller. Previous and Next stay in place
-// as disabled spans on the first and last page. The page numbers show on desktop; phone shows "Page N of M" instead.
+// as plain spans on the first and last page, with the reason in hidden text. The page numbers show on desktop; phone shows
+// "Page N of M" instead.
 type PagerItem = { type: "page"; page: number; href: string } | { type: "gap" };
 
 type Props = {
@@ -25,23 +28,54 @@ export function TransactionPager({ current, count, items, previousHref, nextHref
   return (
     <nav aria-label="Transaction history pages" className="tx-pager">
       {previousHref
-        ? <Link className="tx-pager-step" data-confirm-discard="true" href={previousHref} scroll={false}><Chevron direction="left" /><span className="tx-pager-label">Previous</span></Link>
-        : <span aria-disabled="true" className="tx-pager-step is-disabled"><Chevron direction="left" /><span className="tx-pager-label">Previous</span></span>}
+        ? (
+          <PagerLink className="tx-pager-step" href={previousHref} rel="prev">
+            <Chevron direction="left" /><span className="tx-pager-label">Previous</span><span className="sr-only"> page</span>
+          </PagerLink>
+        )
+        : (
+          <span className="tx-pager-step is-disabled">
+            <Chevron direction="left" /><span className="tx-pager-label">Previous</span><span className="sr-only"> page, unavailable: this is the first page</span>
+          </span>
+        )}
       {items !== null && (
-        <span className="tx-pager-pages">
+        <ul className="tx-pager-pages">
           {items.map((item, index) => {
-            if (item.type === "gap") return <span aria-hidden="true" className="tx-pager-gap" key={`gap-${index}`}>…</span>;
-            if (item.page === current) {
-              return <span aria-current="page" className="tx-pager-number is-current" key={item.page}><span className="sr-only">Page </span>{item.page}</span>;
+            if (item.type === "gap") {
+              return (
+                <li className="tx-pager-item" key={`gap-${index}`}>
+                  <span aria-hidden="true" className="tx-pager-gap">⋯</span>
+                  <span className="sr-only">pages skipped</span>
+                </li>
+              );
             }
-            return <Link className="tx-pager-number" data-confirm-discard="true" href={item.href} key={item.page} scroll={false}><span className="sr-only">Page </span>{item.page}</Link>;
+            if (item.page === current) {
+              return (
+                <li className="tx-pager-item" key={item.page}>
+                  <span aria-current="page" className="tx-pager-number is-current"><span className="sr-only">Page </span>{item.page}</span>
+                </li>
+              );
+            }
+            return (
+              <li className="tx-pager-item" key={item.page}>
+                <PagerLink className="tx-pager-number" href={item.href}><span className="sr-only">Page </span>{item.page}</PagerLink>
+              </li>
+            );
           })}
-        </span>
+        </ul>
       )}
-      {count !== null && <span className="tx-pager-status">Page {current} of {count}</span>}
+      {count !== null && <span className="tx-pager-status">{pageStatusLabel(current, count, formatCount)}</span>}
       {nextHref
-        ? <Link className="tx-pager-step" data-confirm-discard="true" href={nextHref} scroll={false}><span className="tx-pager-label">Next</span><Chevron direction="right" /></Link>
-        : <span aria-disabled="true" className="tx-pager-step is-disabled"><span className="tx-pager-label">Next</span><Chevron direction="right" /></span>}
+        ? (
+          <PagerLink className="tx-pager-step" href={nextHref} rel="next">
+            <span className="tx-pager-label">Next</span><span className="sr-only"> page</span><Chevron direction="right" />
+          </PagerLink>
+        )
+        : (
+          <span className="tx-pager-step is-disabled">
+            <span className="tx-pager-label">Next</span><span className="sr-only"> page, unavailable: this is the last page</span><Chevron direction="right" />
+          </span>
+        )}
     </nav>
   );
 }

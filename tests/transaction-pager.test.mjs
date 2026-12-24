@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { clampPage, pageCount, pageItems, pageSpan, parsePageParam, TRANSACTION_LIST_PAGE_SIZE } from "../src/lib/transactions/pager.ts";
+import { formatCount } from "../src/lib/accounts/money.ts";
+import { clampPage, pageCount, pageItems, pageSpan, pageStatusLabel, parsePageParam, showingLabel, TRANSACTION_LIST_PAGE_SIZE } from "../src/lib/transactions/pager.ts";
 
 // Expected values are written out by hand from the ticket (#161), not computed the way the code does.
 
@@ -74,4 +75,17 @@ test("the page span shows the rows of a page, with the total", () => {
   assert.deepEqual(pageSpan(5, 10, 10), { first: 41, last: 50 });
   assert.deepEqual(pageSpan(12, 10, 8), { first: 111, last: 118 });
   assert.equal(pageSpan(3, 10, 0), null);
+});
+
+// #161 review: the count and page labels are built from the server total and the app's locale-pinned formatter.
+const format = formatCount;
+
+test("the count label is 'Showing a–b of N' with N the server total, grouped", () => {
+  assert.equal(showingLabel({ first: 41, last: 50 }, 117, format), "Showing 41–50 of 117 transactions");
+  assert.equal(showingLabel({ first: 1231, last: 1240 }, 1234, format), "Showing 1,231–1,240 of 1,234 transactions");
+});
+
+test("the page status is 'Page N of M' with the same grouping", () => {
+  assert.equal(pageStatusLabel(6, 12, format), "Page 6 of 12");
+  assert.equal(pageStatusLabel(1200, 1234, format), "Page 1,200 of 1,234");
 });

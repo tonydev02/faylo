@@ -54,3 +54,13 @@ export function pageSpan(pageNumber: number, pageSize: number, shown: number): {
   const first = (pageNumber - 1) * pageSize + 1;
   return { first, last: first + shown - 1 };
 }
+
+// "Showing 41–50 of 117 transactions": the rows the page shows and the server total the pager counts (#161). Kept rows
+// are never added to the total, so the range and N agree with the pager.
+export function showingLabel(span: { first: number; last: number }, total: number, format: (value: number) => string): string {
+  return `Showing ${format(span.first)}–${format(span.last)} of ${format(total)} transactions`;
+}
+
+export function pageStatusLabel(current: number, count: number, format: (value: number) => string): string {
+  return `Page ${format(current)} of ${format(count)}`;
+}

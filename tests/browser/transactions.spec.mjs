@@ -961,11 +961,11 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(initialScroll);
 
   await page.goto("/transactions");
-  await expect(page.getByRole("link", { name: "Next", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Next page", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Add transaction" }).click();
   await page.getByLabel("Amount", { exact: true }).fill("500");
   const cancelPageWarningPromise = page.waitForEvent("dialog");
-  const cancelPageNavigation = page.getByRole("link", { name: "Next", exact: true }).click();
+  const cancelPageNavigation = page.getByRole("link", { name: "Next page", exact: true }).click();
   const cancelPageWarning = await cancelPageWarningPromise;
   await cancelPageWarning.dismiss();
   await cancelPageNavigation;
@@ -973,7 +973,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(page.getByLabel("Amount", { exact: true })).toHaveValue("500");
 
   const confirmPageWarningPromise = page.waitForEvent("dialog");
-  const confirmPageNavigation = page.getByRole("link", { name: "Next", exact: true }).click();
+  const confirmPageNavigation = page.getByRole("link", { name: "Next page", exact: true }).click();
   const confirmPageWarning = await confirmPageWarningPromise;
   await confirmPageWarning.accept();
   await confirmPageNavigation;
