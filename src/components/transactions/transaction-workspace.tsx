@@ -14,6 +14,8 @@ import { TransactionDrawer } from "@/components/transactions/transaction-drawer"
 import { TransactionForm } from "@/components/transactions/transaction-form";
 import { TransactionList, TransactionTile } from "@/components/transactions/transaction-list";
 import { TransactionPager } from "@/components/transactions/transaction-pager";
+import { TransactionTypeSelect } from "@/components/transactions/transaction-type-select";
+import { CREATE_TYPE_OPTIONS, type CreateTypeValue } from "@/lib/transactions/create-types";
 import { VoidTransactionForm } from "@/components/transactions/void-transaction-form";
 import { supportedCurrencies } from "@/lib/accounts/money";
 import { periodCashFlow, periodTotalsFilterNote, transactionPeriodEmptyLabel } from "@/lib/dashboard/period-totals";
@@ -240,13 +242,12 @@ function TransactionCreateInspector({
   const cancelHref = editing && selectedRecord
     ? transactionHref(filters, page, { selected: selectedRecord.id })
     : transactionHref(filters, page);
+  const typeHrefs = Object.fromEntries(CREATE_TYPE_OPTIONS.map((option) => [option.value, transactionHref(filters, page, { create: option.value })])) as Record<CreateTypeValue, string>;
   const canEdit = editing && selectedRecord && (selectedRecord.kind === "income" || selectedRecord.kind === "expense") && selectedRecord.status === "posted" && selectedRecord.source === "manual";
 
   return (
     <div className="transaction-inspector-scroll transaction-create-inspector">
-      {!editing && <nav aria-label="New transaction type" className="transaction-create-types">
-        {CREATE_MODES.map((option) => <Link aria-current={createMode === option ? "page" : undefined} className={createMode === option ? "is-active" : ""} data-confirm-discard="true" href={transactionHref(filters, page, { create: option })} key={option} scroll={false}>{option === "settlement" ? "Card payment" : option === "adjustment" ? "Adjustment" : option.charAt(0).toUpperCase() + option.slice(1)}</Link>)}
-      </nav>}
+      {!editing && <TransactionTypeSelect hrefs={typeHrefs} value={createMode} />}
 
       {!setup ? (
         <p className="transaction-list-alert" role="alert">Accounts, categories, and payment methods are unavailable. Try again after the transaction database migration is deployed.</p>
