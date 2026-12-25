@@ -5949,12 +5949,15 @@ button:disabled {
   height: 44px;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--color-border);
+  border: 0;
   border-radius: 10px;
-  background: var(--color-surface);
+  background: transparent;
+  color: var(--color-muted);
+}
+
+.settings-dialog-close:hover {
+  background: var(--color-raised);
   color: var(--color-ink);
-  font-size: 24px;
-  line-height: 1;
 }
 
 .settings-dialog-content {
@@ -5998,6 +6001,8 @@ button:disabled {
     position: static;
     z-index: auto;
     background: transparent;
+    /* The row reaches 10px into the body padding, so the first label lines up with the 16px content edge. */
+    padding: 0;
   }
 }
 
@@ -6018,6 +6023,33 @@ button:disabled {
   .settings-dialog-content {
     padding: 16px 16px calc(24px + env(safe-area-inset-bottom));
   }
+}
+
+/* The dialog's Payment methods section stacks the Add button under the link, left-aligned, as the mockup's dialog states
+   draw it (the page keeps the heading-row button, #165). Same order as the phone rules above. */
+.settings-dialog #transactions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  row-gap: 20px;
+}
+
+.settings-dialog #transactions > .settings-section-heading {
+  order: 0;
+}
+
+.settings-dialog #transactions .settings-method-toolbar {
+  order: 1;
+  justify-content: flex-start;
+}
+
+.settings-dialog #transactions > .settings-notice,
+.settings-dialog #transactions > .settings-error {
+  order: 2;
+}
+
+.settings-dialog #transactions .settings-methods > :not(.settings-method-toolbar) {
+  order: 3;
 }
 
 /* Investment values (#107): stale marker, first-value and history actions. */

@@ -96,7 +96,9 @@ export function SettingsDialog({ children, resetDraftKey }: { children: ReactNod
       <dialog aria-labelledby="settings-dialog-title" className="settings-dialog" onCancel={handleCancel} onChange={handleChange} onClick={handleBackdropClick} ref={dialogRef}>
         <div className="settings-dialog-bar">
           <p id="settings-dialog-title">Settings</p>
-          <button aria-label="Close Settings" className="settings-dialog-close" onClick={close} type="button"><span aria-hidden="true">×</span></button>
+          <button aria-label="Close Settings" className="settings-dialog-close" onClick={close} type="button">
+            <svg aria-hidden="true" fill="none" focusable="false" height="20" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" viewBox="0 0 24 24" width="20"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
         </div>
         <div className="settings-dialog-content">{children}</div>
       </dialog>
