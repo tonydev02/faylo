@@ -296,9 +296,10 @@ test.describe("Transactions list at 1440x900", () => {
     await page.goto(`/transactions?period=${state.monthKey}&kind=expense&missingJpy=1`);
     await expect(page.locator(".tx-count")).toHaveText(/^Showing 2 of \d+ transactions$/);
     await expect(page.locator(".tx-row")).toHaveCount(2);
-    // Three chips: the reporting period's range, the kind and the Missing JPY conversion filter.
-    await expect(page.locator(".tx-filter-count")).toHaveText("3");
-    await expect(page.locator(".tx-chip")).toHaveCount(3);
+    // Two chips: the kind and the Missing JPY conversion filter. The chosen period is the control's, not a filter (#196, decision 14),
+    // so it adds no chip and no count.
+    await expect(page.locator(".tx-filter-count")).toHaveText("2");
+    await expect(page.locator(".tx-chip")).toHaveCount(2);
     // Chips alone do not make the button green: only an open popover does (the mockup's aria-expanded state).
     await expect(page.locator("#filter-btn")).not.toHaveClass(/is-open/);
     await expect(page.locator("#filter-btn")).toHaveAttribute("aria-expanded", "false");
