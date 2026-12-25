@@ -291,7 +291,7 @@ export function PaymentMethodManager({
   }
 
   // Closing a drawer with an unsaved change asks first. The prompt names the draft, or the generic wording when another
-  // draft (the reporting period) is unsaved too. Accepting discards this drawer's draft only.
+  // draft (the reporting period) is unsaved too (F41, mockup state discard-generic). Accepting discards this drawer's draft only.
   function requestClose(): boolean | void {
     const dirty = settingsDraftKeys();
     const own = dirty.filter((key) => drawerKeys.includes(key));

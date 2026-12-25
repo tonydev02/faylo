@@ -317,32 +317,27 @@ test.describe("top bar Add and the page's own add action", () => {
     await expect(dialog).toBeVisible();
   });
 
-  test("Alt+N with a dirty draft asks once; Cancel keeps the draft, OK leaves", async ({ page }) => {
+  // The account drawer is a modal dialog, and the shortcut is ignored while a dialog is open (add-shortcut.ts, #173). So
+  // Alt+N inside a dirty drawer does nothing: no prompt, no navigation, and the draft stays (#136).
+  test("Alt+N is ignored while the account drawer is open: no prompt, no navigation, the draft stays", async ({ page }) => {
     await page.goto("/accounts?create=account");
     await waitForHydration(page);
     const accountName = page.getByLabel("Account name");
     await expect(accountName).toBeVisible();
     await accountName.fill("Draft account");
-    await page.locator("h1").first().click();
 
-    // /transactions/new redirects to the Transactions page with the expense drawer open (?create=expense).
-    // The guard's confirm blocks the page, so the key press is not awaited until the prompt is answered.
-    const firstPrompt = page.waitForEvent("dialog");
-    const firstPress = page.keyboard.press("Alt+N");
-    const prompt = await firstPrompt;
-    assert.equal(prompt.message(), "Discard your unsaved changes and continue?");
-    await prompt.dismiss();
-    await firstPress;
-    await expect(page).toHaveURL(/create=account/);
+    const prompts = [];
+    const onDialog = (dialog) => {
+      prompts.push(dialog.message());
+      void dialog.dismiss();
+    };
+    page.on("dialog", onDialog);
+    await page.keyboard.press("Alt+N");
+    page.off("dialog", onDialog);
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await expect(page).toHaveURL(/\/accounts\?create=account$/);
     await expect(accountName).toHaveValue("Draft account");
-
-    await page.locator("h1").first().click();
-    const secondPrompt = page.waitForEvent("dialog");
-    const secondPress = page.keyboard.press("Alt+N");
-    const confirmPrompt = await secondPrompt;
-    await confirmPrompt.accept();
-    await secondPress;
-    await expect(page).toHaveURL(/\/transactions\?create=expense$/);
+    assert.deepEqual(prompts, []);
   });
 
   test("screenshots of the four page tops and the states go to the local notes folder", async ({ page }) => {

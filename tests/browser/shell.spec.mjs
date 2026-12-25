@@ -79,8 +79,9 @@ test.describe("desktop shell", () => {
   });
 
   test("Sign out from the avatar menu asks before discarding a dirty draft", async ({ page }) => {
-    // The accounts create form needs no seeded setup, so a fresh test owner can dirty it.
-    await page.goto("/accounts?create=account");
+    // The full-page Add account form (/accounts/new, unchanged by #136) needs no seeded setup, so a fresh test owner can
+    // dirty it. The account drawer is a modal dialog that covers the header, so it cannot host the avatar menu.
+    await page.goto("/accounts/new");
     const accountName = page.getByLabel("Account name");
     await expect(accountName).toBeVisible();
     await accountName.fill("Draft account");
@@ -98,7 +99,7 @@ test.describe("desktop shell", () => {
     await dialog.dismiss();
     await signOutClick;
 
-    await expect(page).toHaveURL(/create=account/);
+    await expect(page).toHaveURL(/\/accounts\/new/);
     await expect(accountName).toHaveValue("Draft account");
   });
 });

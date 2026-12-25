@@ -17,7 +17,6 @@ export function AccountSettingsForm({
 }) {
   const [state, formAction, pending] = useActionState(updateAccountAction, INITIAL_STATE);
   const [nameDraft, setNameDraft] = useState(name);
-  const [includeInAssetsDraft, setIncludeInAssetsDraft] = useState(includeInAssets);
   const errors = state.errors;
 
   return (
@@ -41,24 +40,16 @@ export function AccountSettingsForm({
         {errors?.name && <p className="account-field-error" id="rename-account-error">{errors.name}</p>}
       </div>
 
-      <label className="flex min-h-11 cursor-pointer items-start gap-3 text-[14px] leading-6 text-ink">
-        <input
-          aria-describedby={errors?.includeInAssets ? "include-assets-error" : undefined}
-          aria-invalid={Boolean(errors?.includeInAssets)}
-          className="account-checkbox mt-1"
-          name="includeInAssets"
-          onChange={(event) => setIncludeInAssetsDraft(event.currentTarget.checked)}
-          type="checkbox"
-          value="on"
-          checked={includeInAssetsDraft}
-        />
-        <span>Include in net worth</span>
-      </label>
-      {errors?.includeInAssets && <p className="account-field-error" id="include-assets-error">{errors.includeInAssets}</p>}
+      {/* The net worth state is the switch at the top of the drawer (#136). The rename keeps it as it is: the flag is sent as
+          it is stored, so a rename never includes or excludes the account. */}
+      {includeInAssets && <input name="includeInAssets" type="hidden" value="on" />}
 
-      <button className="inline-flex min-h-12 w-full items-center justify-center rounded-2xl border border-border bg-raised px-4 text-[14px] font-medium text-ink transition-colors hover:bg-raised-hover disabled:cursor-wait disabled:opacity-60 sm:w-auto" disabled={pending} type="submit">
-        {pending ? "Saving changes…" : "Save account changes"}
-      </button>
+      {/* The approved mockup's settings state: one mint Save, right-aligned, with no Cancel. */}
+      <div className="account-form-actions">
+        <button className="account-btn-primary" disabled={pending} type="submit">
+          {pending ? "Saving changes…" : "Save account changes"}
+        </button>
+      </div>
     </form>
   );
 }

@@ -290,7 +290,7 @@ function TransactionCreateInspector({
             const setupLinks = (
               <div className="transaction-setup-links" key="manage-links">
                 <Link className="transaction-setup-link" data-confirm-discard="true" href="/categories">Manage categories</Link>
-                <Link className="transaction-setup-link" data-confirm-discard="true" href="/settings">Manage payment methods</Link>
+                <Link className="transaction-setup-link" data-confirm-discard="true" href="/settings#transactions">Manage payment methods</Link>
               </div>
             );
             // The mockup keeps the form under the notice; the empty category select stops a save until a category exists.

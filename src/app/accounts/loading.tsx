@@ -3,7 +3,7 @@ import { AppShell } from "@/components/app-shell";
 // Each view renders its own shell, so the fallback renders one too: the sidebar stays on screen while the route loads (#162).
 export default function AccountsLoading() {
   return (
-    <AppShell activeSection="accounts" loading>
+    <AppShell activeSection="accounts" loading wide>
       <div aria-busy="true" aria-live="polite" className="space-y-6">
         <p className="sr-only" role="status">Loading accounts</p>
         <div className="h-8 w-36 rounded-lg bg-surface motion-safe:animate-pulse" />

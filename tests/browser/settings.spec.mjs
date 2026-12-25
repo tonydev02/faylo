@@ -129,7 +129,8 @@ test("Settings supports direct access, context dialog, protected drafts, and pay
 
   await page.goto("/categories?month=2026-10");
   await page.getByRole("link", { name: "Payment methods", exact: true }).click();
-  await expect(page).toHaveURL(/\/settings$/);
+  // #166: the Categories link lands on Payment methods, so the address keeps the #transactions hash.
+  await expect(page).toHaveURL(/\/settings#transactions$/);
   const settingsDialog = page.getByRole("dialog", { name: "Settings" });
   await expect(settingsDialog).toBeVisible();
   const closeSettingsButton = page.getByRole("button", { name: "Close Settings" });
@@ -211,7 +212,8 @@ test("Settings supports direct access, context dialog, protected drafts, and pay
     await page.getByRole("link", { name: "Payment methods", exact: true }).click();
     const responsiveBox = await page.locator("dialog[open]").boundingBox();
     assert.ok(responsiveBox, `Settings dialog should render at ${width}px`);
-    if (width <= 1023) {
+    // #166: full screen is the phone breakpoint (700px and below), as in the approved mockup. Wider, the dialog is 880px at most.
+    if (width <= 700) {
       assert.equal(responsiveBox.x, 0, `Settings dialog should be full screen at ${width}px`);
       assert.equal(responsiveBox.width, width, `Settings dialog should match viewport at ${width}px`);
     } else {
@@ -277,14 +279,13 @@ test("Settings supports direct access, context dialog, protected drafts, and pay
   await mobileDiscardDrawerClick;
   await expect(addDrawer(mobile)).toBeHidden();
 
-  // The dialog's own close guard: an unsaved reporting period change asks before Close Settings (the message is unchanged
-  // until the dialog ticket #166 corrects it).
+  // The dialog's own close guard: an unsaved reporting period change asks before Close Settings, and names the period (B3, #166).
   await mobile.getByRole("button", { name: "Edit reporting period", exact: true }).click();
   await mobile.locator("#period-start-day").selectOption("26");
   const dismissDraft = mobile.waitForEvent("dialog");
   const dismissClick = mobile.getByRole("button", { name: "Close Settings" }).click();
   const dismissPrompt = await dismissDraft;
-  assert.match(dismissPrompt.message(), /unsaved payment-method changes/);
+  assert.equal(dismissPrompt.message(), "Discard your unsaved reporting period change and close Settings?");
   await dismissPrompt.dismiss();
   await dismissClick;
   await expect(mobileDialog).toBeVisible();
@@ -302,13 +303,13 @@ test("Settings supports direct access, context dialog, protected drafts, and pay
   await expect(page).toHaveURL(/\/categories\?month=2026-10$/);
   await expect(page.locator("h1")).toHaveText("Categories");
   await expect(page.getByLabel("Method type")).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Payment methods", exact: true })).toHaveAttribute("href", "/settings");
+  await expect(page.getByRole("link", { name: "Payment methods", exact: true })).toHaveAttribute("href", "/settings#transactions");
   await page.goto("/transactions/categories?categoryCreated=1");
   await expect(page).toHaveURL(/\/categories\?categoryCreated=1$/);
   await expect(page.getByRole("status").filter({ hasText: "Category added." })).toBeVisible();
   await page.goto("/transactions?create=expense");
   await expect(page.getByRole("link", { name: "Manage categories", exact: true })).toHaveAttribute("href", "/categories");
-  await expect(page.getByRole("link", { name: "Manage payment methods", exact: true })).toHaveAttribute("href", "/settings");
+  await expect(page.getByRole("link", { name: "Manage payment methods", exact: true })).toHaveAttribute("href", "/settings#transactions");
 
   const accountName = `Issue 39 test account ${Date.now()}`;
   await page.goto("/accounts/new");
@@ -321,21 +322,17 @@ test("Settings supports direct access, context dialog, protected drafts, and pay
 
   const selectedAccountId = new URL(page.url()).searchParams.get("selected");
   assert.ok(selectedAccountId);
-  const selectedAccountUrl = new URL(page.url());
-  const expectedAccountScroll = selectedAccountUrl.searchParams.get("listScroll") ?? "0";
+  // #136: the account drawer is modal and covers the avatar menu whenever an account is selected, so Settings opens from the
+  // plain Accounts list. The selected-account context of the Settings dialog is therefore no longer reachable from here.
   const openSelectedSettings = async () => {
+    await page.goto("/accounts");
     await page.getByRole("button", { name: "Account menu" }).click();
     await page.getByRole("link", { name: "Settings", exact: true }).click();
     await expect(page.locator("dialog[open]")).toBeVisible();
   };
   const closeSelectedSettings = async () => {
     await page.getByRole("button", { name: "Close Settings" }).click();
-    await expect(page).toHaveURL(/selected=/);
-    const restoredAccountUrl = new URL(page.url());
-    assert.equal(restoredAccountUrl.searchParams.get("selected"), selectedAccountId);
-    assert.equal(restoredAccountUrl.searchParams.get("notice"), "created");
-    assert.equal(restoredAccountUrl.searchParams.get("listScroll") ?? "0", expectedAccountScroll);
-    await expect(page.getByRole("heading", { name: accountName, exact: true })).toBeVisible();
+    await expect(page).toHaveURL(/\/accounts$|\/accounts\?/);
   };
   const selectedContextMethod = `Selected context method ${Date.now()}`;
   await openSelectedSettings();

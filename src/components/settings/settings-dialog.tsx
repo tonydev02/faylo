@@ -2,8 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, type MouseEvent, type ReactNode, type SyntheticEvent } from "react";
-import { discardSettingsDrafts, hasSettingsDrafts, markSettingsDraft, SettingsDraftGuard } from "@/components/settings/settings-draft-guard";
+import { discardSettingsDrafts, markSettingsDraft, SettingsDraftGuard, settingsDraftKeys } from "@/components/settings/settings-draft-guard";
 import { getSettingsOpener } from "@/components/settings/settings-opener-tracker";
+import { discardMessageFor } from "@/lib/forms/draft-rules";
+
+// The space kept above a section that a hash (#transactions) scrolls the dialog body to (the body padding).
+const SECTION_TOP_GAP_PX = 24;
 
 export function SettingsDialog({ children, resetDraftKey }: { children: ReactNode; resetDraftKey: string | null }) {
   const router = useRouter();
@@ -16,6 +20,13 @@ export function SettingsDialog({ children, resetDraftKey }: { children: ReactNod
     if (!dialog) return;
     const activeDialog = dialog;
     if (!activeDialog.open) activeDialog.showModal();
+    // A jump from the Categories or Transactions link opens the dialog at its section (#transactions is kept, #166).
+    const hash = window.location.hash.slice(1);
+    const section = hash ? activeDialog.querySelector<HTMLElement>(`section.settings-section#${CSS.escape(hash)}`) : null;
+    const body = activeDialog.querySelector<HTMLElement>(".settings-dialog-content");
+    if (section && body) {
+      body.scrollTop += section.getBoundingClientRect().top - body.getBoundingClientRect().top - SECTION_TOP_GAP_PX;
+    }
 
     function keepTabInside(event: KeyboardEvent) {
       if (event.key !== "Tab" || !activeDialog.open) return;
@@ -50,16 +61,22 @@ export function SettingsDialog({ children, resetDraftKey }: { children: ReactNod
     };
   }, []);
 
+  // Closing discards every unsaved draft, so the prompt names them (B3): the reporting period, a payment-method draft,
+  // or the generic wording when both are dirty.
   function close() {
-    if (hasSettingsDrafts()) {
-      if (!window.confirm("Discard your unsaved payment-method changes and close Settings?")) return;
+    const keys = settingsDraftKeys();
+    if (keys.length > 0) {
+      if (!window.confirm(discardMessageFor(keys, "close"))) return;
       discardSettingsDrafts();
     }
     router.back();
   }
 
+  // Escape. A cancel from the add, rename or archive drawer (a dialog nested in this one) bubbles here; the drawer has
+  // already handled it, so only the dialog's own cancel closes Settings (#166).
   function handleCancel(event: SyntheticEvent<HTMLDialogElement>) {
     event.preventDefault();
+    if (event.target !== event.currentTarget) return;
     close();
   }
 
@@ -79,7 +96,9 @@ export function SettingsDialog({ children, resetDraftKey }: { children: ReactNod
       <dialog aria-labelledby="settings-dialog-title" className="settings-dialog" onCancel={handleCancel} onChange={handleChange} onClick={handleBackdropClick} ref={dialogRef}>
         <div className="settings-dialog-bar">
           <p id="settings-dialog-title">Settings</p>
-          <button aria-label="Close Settings" className="settings-dialog-close" onClick={close} type="button"><span aria-hidden="true">×</span></button>
+          <button aria-label="Close Settings" className="settings-dialog-close" onClick={close} type="button">
+            <svg aria-hidden="true" fill="none" focusable="false" height="20" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" viewBox="0 0 24 24" width="20"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
         </div>
         <div className="settings-dialog-content">{children}</div>
       </dialog>

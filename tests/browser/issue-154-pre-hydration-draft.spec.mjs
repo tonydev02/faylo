@@ -55,7 +55,8 @@ test("settings shows no editable form before it hydrates", async ({ page }) => {
 // The frame's guards must see an edit that bypassed the change events (#154). Before the decision-time check, this
 // navigation was not prompted. The transaction create form needs a seeded account and category (a fresh owner gets an
 // "Add a category first" notice instead), so it is not covered here.
-test("an edit the guard never recorded asks before a sidebar link leaves the accounts create form", async ({ page }) => {
+test("an edit the guard never recorded asks before the account drawer closes", async ({ page }) => {
+  // The account drawer is modal, so the sidebar is unreachable while it is open; its close control is the guarded exit (#136).
   await page.goto("/accounts?create=account");
   const accountName = page.locator("#account-name");
   await waitForHydration(accountName);
@@ -64,7 +65,7 @@ test("an edit the guard never recorded asks before a sidebar link leaves the acc
   });
 
   const dialogs = recordDialogs(page);
-  await page.locator("#app-sidebar").getByRole("link", { name: "Transactions", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
   await expect.poll(() => dialogs.messages.length).toBe(1);
   dialogs.stop();
   await expect(page).toHaveURL(/\/accounts\?create=account$/);
@@ -123,7 +124,7 @@ test("an untouched category form closes without a prompt", async ({ page }) => {
 });
 
 test("a sign-out with an unsaved account draft asks once and stays when refused", async ({ page }) => {
-  await page.goto("/accounts?create=account");
+  await page.goto("/accounts/new");  // full-page form: the drawer is modal and covers the avatar menu (#136)
   const accountName = page.locator("#account-name");
   await waitForHydration(accountName);
   await accountName.fill("Draft account");
@@ -135,7 +136,7 @@ test("a sign-out with an unsaved account draft asks once and stays when refused"
   await page.locator("#account-menu").getByRole("button", { name: "Sign out" }).click();
   dialogs.stop();
   expect(dialogs.messages).toEqual(["Discard your unsaved changes and continue?"]);
-  await expect(page).toHaveURL(/create=account/);
+  await expect(page).toHaveURL(/\/accounts\/new/);
 });
 
 // #165: the payment-method forms are in modal drawers, where Sign out cannot be reached, so the page's own draft is the
@@ -158,7 +159,8 @@ test("a sign-out on settings with an unsaved reporting period draft asks once an
 
 // Keep this test last in the file: a sign-out that goes through ends the owner session that later tests need.
 test("an untouched sign-out from the avatar menu goes through without a prompt", async ({ page }) => {
-  await page.goto("/accounts?create=account");
+  // /accounts/new, not the drawer: the modal drawer covers the avatar menu (#136).
+  await page.goto("/accounts/new");
   const accountMenu = page.getByRole("button", { name: "Account menu" });
   await waitForHydration(accountMenu);
   await accountMenu.click();

@@ -16,8 +16,8 @@ import { dateInTimezone } from "@/lib/transactions/presentation";
 export const dynamic = "force-dynamic";
 
 type SearchParams = Record<string, string | string[] | undefined>;
-type Notice = "created" | "saved" | "archived" | "deleted" | "value-saved" | "value-deleted" | "invested-saved" | "gold-saved" | "gold-deleted" | "included" | "include-failed";
-const NOTICES: string[] = ["created", "saved", "archived", "deleted", "value-saved", "value-deleted", "invested-saved", "gold-saved", "gold-deleted", "included", "include-failed"];
+type Notice = "created" | "saved" | "archived" | "deleted" | "value-saved" | "value-deleted" | "invested-saved" | "gold-saved" | "gold-deleted" | "included" | "include-failed" | "excluded" | "exclude-failed";
+const NOTICES: string[] = ["created", "saved", "archived", "deleted", "value-saved", "value-deleted", "invested-saved", "gold-saved", "gold-deleted", "included", "include-failed", "excluded", "exclude-failed"];
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function scalar(query: SearchParams, key: string): string {

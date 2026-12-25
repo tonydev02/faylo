@@ -17,6 +17,7 @@ const INITIAL_STATE: InvestmentValueFormState = {};
 const SUBMIT_CLASS = "inline-flex min-h-12 items-center justify-center rounded-2xl bg-mint px-5 text-[14px] font-semibold text-canvas transition-colors hover:bg-mint-hover disabled:cursor-wait disabled:opacity-60";
 const DANGER_CLASS = "inline-flex min-h-12 items-center justify-center rounded-2xl border border-danger-line bg-danger-surface px-4 text-[14px] font-medium text-danger-ink transition-colors hover:bg-danger-hover disabled:cursor-wait disabled:opacity-60";
 const ICON_BUTTON_CLASS = "inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-border bg-raised px-3 text-[13px] font-medium text-ink transition-colors hover:bg-raised-hover";
+const BARE_ICON_BUTTON_CLASS = "inline-flex h-11 w-11 items-center justify-center rounded-[10px] border border-transparent bg-transparent text-muted transition-colors hover:text-ink";
 
 function FieldError({ id, message }: { id: string; message?: string }) {
   if (!message) return null;
@@ -40,17 +41,36 @@ function useKeepEntriesOnError(
   }, [formRef, submitted, state]);
 }
 
+// The currency's symbol for the value field's prefix (¥ for JPY, $ for USD), or the code when the locale has none.
+function currencySymbol(currencyCode: string): string {
+  return new Intl.NumberFormat("en-US", { currency: currencyCode, style: "currency" })
+    .formatToParts(0).find((part) => part.type === "currency")?.value ?? currencyCode;
+}
+
+// Display only: "1200000.00" shows as "1,200,000.00". Saving strips the commas (normalizeAmountInput), so the stored value is unchanged.
+function withThousandsSeparators(amount: string): string {
+  const [whole, fraction] = amount.split(".");
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return fraction === undefined ? grouped : `${grouped}.${fraction}`;
+}
+
 // Update value (date, value) for an account that already has a value, or the first value with optional invested so far.
 export function InvestmentValueForm({
   accountId,
   currencyCode,
   defaultDate,
+  currentValue,
   firstValue,
+  onCancel,
 }: {
   accountId: string;
   currencyCode: string;
   defaultDate: string;
+  // The account's current value, prefilled into Value in <currency> for an update (the owner can change it).
+  currentValue?: string | null;
   firstValue: boolean;
+  // Update value (#136) can be closed without saving; the first value form stays open.
+  onCancel?: () => void;
 }) {
   const [state, formAction, pending] = useActionState(saveInvestmentValueAction, INITIAL_STATE);
   const formRef = useRef<HTMLFormElement>(null);
@@ -65,7 +85,7 @@ export function InvestmentValueForm({
         setSubmitted(formData);
         formAction(formData);
       }}
-      className="space-y-5"
+      className="account-value-form"
       data-draft-guard="true"
       data-draft-submit="true"
       ref={formRef}
@@ -74,7 +94,7 @@ export function InvestmentValueForm({
       <input name="accountId" type="hidden" value={accountId} />
       {state.message && <p className="account-form-message" role="alert">{state.message}</p>}
 
-      <div className="grid gap-5 sm:grid-cols-2">
+      <div className="account-value-fields">
         <div>
           <label className="account-field-label" htmlFor={`${prefix}-value-date-${accountId}`}>Date</label>
           <input
@@ -91,17 +111,21 @@ export function InvestmentValueForm({
         </div>
         <div>
           <label className="account-field-label" htmlFor={`${prefix}-value-amount-${accountId}`}>Value in {currencyCode}</label>
-          <input
-            aria-describedby={errors?.value ? `${prefix}-value-amount-error` : undefined}
-            aria-invalid={Boolean(errors?.value)}
-            autoComplete="off"
-            className="account-field-control"
-            id={`${prefix}-value-amount-${accountId}`}
-            inputMode="decimal"
-            name="value"
-            required
-            type="text"
-          />
+          <div className="account-yen-field">
+            <span aria-hidden="true">{currencySymbol(currencyCode)}</span>
+            <input
+              aria-describedby={errors?.value ? `${prefix}-value-amount-error` : undefined}
+              aria-invalid={Boolean(errors?.value)}
+              autoComplete="off"
+              className="account-field-control"
+              defaultValue={currentValue ? withThousandsSeparators(currentValue) : undefined}
+              id={`${prefix}-value-amount-${accountId}`}
+              inputMode="decimal"
+              name="value"
+              required
+              type="text"
+            />
+          </div>
           <FieldError id={`${prefix}-value-amount-error`} message={errors?.value} />
         </div>
       </div>
@@ -124,9 +148,12 @@ export function InvestmentValueForm({
         </div>
       )}
 
-      <button className={SUBMIT_CLASS} disabled={pending} type="submit">
-        {pending ? "Saving value…" : firstValue ? "Save first value" : "Save"}
-      </button>
+      <div className="account-form-actions">
+        {onCancel && <button className="account-btn-secondary" onClick={onCancel} type="button">Cancel</button>}
+        <button className="account-btn-primary" disabled={pending} type="submit">
+          {pending ? "Saving value…" : firstValue ? "Save first value" : "Save"}
+        </button>
+      </div>
     </form>
   );
 }
@@ -238,15 +265,19 @@ export function ValuationHistoryRow({
   return (
     <li>
       <div className="account-movement-main">
-        <strong>{dateLabel}</strong>
-        <span>Value</span>
+        <strong>Value</strong>
+        <span>{dateLabel}</span>
       </div>
       <div className="account-movement-value">
         <strong><Amount>{amountLabel}</Amount></strong>
         {!archived && (
           <span className="investment-history-actions">
-            <button aria-label={`Edit value of ${dateLabel}`} className={ICON_BUTTON_CLASS} onClick={() => setMode("edit")} type="button">Edit</button>
-            <button aria-label={`Delete value of ${dateLabel}`} className={ICON_BUTTON_CLASS} onClick={() => setMode("delete")} type="button">Delete</button>
+            <button aria-label={`Edit value of ${dateLabel}`} className={BARE_ICON_BUTTON_CLASS} onClick={() => setMode("edit")} title="Edit" type="button">
+              <svg aria-hidden="true" fill="none" focusable="false" height="18" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24" width="18"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
+            </button>
+            <button aria-label={`Delete value of ${dateLabel}`} className={BARE_ICON_BUTTON_CLASS} onClick={() => setMode("delete")} title="Delete" type="button">
+              <svg aria-hidden="true" fill="none" focusable="false" height="18" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24" width="18"><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M6 6l1 14h10l1-14" /></svg>
+            </button>
           </span>
         )}
       </div>

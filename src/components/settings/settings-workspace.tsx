@@ -30,10 +30,10 @@ type SettingsContentProps = {
   resetDraftKey?: string | null;
 };
 
-// "page" is the full Settings page frame (#164). "dialog" keeps the dialog layout until the dialog ticket (#166).
-export function SettingsContent({ accounts, email, paymentMethods, notice, periodSaved, reportingPeriod, timezone, presentation, resetDraftKey = null }: SettingsContentProps & { presentation: "page" | "dialog" }) {
+// The one Settings frame, rendered by the page and by the dialog (#166): the dialog's layout is set by CSS under .settings-dialog.
+export function SettingsContent({ accounts, email, paymentMethods, notice, periodSaved, reportingPeriod, timezone, resetDraftKey = null }: SettingsContentProps) {
   return (
-    <div className={presentation === "page" ? "settings-page settings-page-frame" : "settings-page"}>
+    <div className="settings-page settings-page-frame">
       <header className="settings-page-header">
         <h1>Settings</h1>
       </header>
@@ -92,7 +92,7 @@ export function SettingsWorkspace({ accounts, email, paymentMethods, notice, per
   return (
     <AppShell activeSection="settings">
       <SettingsDraftGuard resetDraftKey={resetDraftKey}>
-        <SettingsContent accounts={accounts} email={email} notice={notice} paymentMethods={paymentMethods} periodSaved={periodSaved} presentation="page" reportingPeriod={reportingPeriod} resetDraftKey={resetDraftKey} timezone={timezone} />
+        <SettingsContent accounts={accounts} email={email} notice={notice} paymentMethods={paymentMethods} periodSaved={periodSaved} reportingPeriod={reportingPeriod} resetDraftKey={resetDraftKey} timezone={timezone} />
       </SettingsDraftGuard>
     </AppShell>
   );
