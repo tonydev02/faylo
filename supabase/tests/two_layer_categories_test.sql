@@ -240,5 +240,190 @@ SELECT extensions.throws_ok(
   'an icon key outside the set is refused'
 );
 
+
+-- Slice 3: archive and move. Archiving a parent archives its active subcategories in the same statement (the trigger
+-- covers a direct update as well as archive_category, which also reports the count); archiving a subcategory leaves the
+-- parent; a parent with subcategories cannot be deleted; a subcategory moves to another active top-level category of the
+-- same owner and kind, keeping its id, name and transactions. Refusals carry a reason in the detail (23514), except a
+-- name clash (23505) and a category that is not the owner's or is archived (P0002).
+-- Fixtures with ids are written as the superuser (the client grants do not include ids).
+RESET ROLE;
+INSERT INTO public.categories (id, user_id, kind, name) VALUES
+  ('e1981000-0000-4000-8000-0000000000a1', auth.uid(), 'expense', 'Parent A'),
+  ('e1981000-0000-4000-8000-0000000000a2', auth.uid(), 'expense', 'Parent D'),
+  ('e1981000-0000-4000-8000-0000000000a3', auth.uid(), 'expense', 'Parent B'),
+  ('e1981000-0000-4000-8000-0000000000a4', auth.uid(), 'expense', 'Parent C'),
+  ('e1981000-0000-4000-8000-0000000000a5', auth.uid(), 'expense', 'Parent E'),
+  ('e1981000-0000-4000-8000-0000000000a6', auth.uid(), 'expense', 'Parent F'),
+  ('e1981000-0000-4000-8000-0000000000a7', auth.uid(), 'expense', 'Parent G');
+INSERT INTO public.categories (id, user_id, parent_id, kind, name) VALUES
+  ('e1981000-0000-4000-8000-0000000000b1', auth.uid(), 'e1981000-0000-4000-8000-0000000000a1', 'expense', 'A1'),
+  ('e1981000-0000-4000-8000-0000000000b2', auth.uid(), 'e1981000-0000-4000-8000-0000000000a1', 'expense', 'A2'),
+  ('e1981000-0000-4000-8000-0000000000b3', auth.uid(), 'e1981000-0000-4000-8000-0000000000a1', 'expense', 'A3'),
+  ('e1981000-0000-4000-8000-0000000000b4', auth.uid(), 'e1981000-0000-4000-8000-0000000000a3', 'expense', 'B1'),
+  ('e1981000-0000-4000-8000-0000000000b5', auth.uid(), 'e1981000-0000-4000-8000-0000000000a4', 'expense', 'C1'),
+  ('e1981000-0000-4000-8000-0000000000b6', auth.uid(), 'e1981000-0000-4000-8000-0000000000a2', 'expense', 'Rent'),
+  ('e1981000-0000-4000-8000-0000000000b7', auth.uid(), 'e1981000-0000-4000-8000-0000000000a5', 'expense', 'E1');
+-- A subcategory of another owner, for the ownership check below (fixture written by the superuser).
+INSERT INTO public.categories (id, user_id, parent_id, kind, name)
+VALUES ('e1981000-0000-4000-8000-0000000000c1', 'e1980000-0000-4000-8000-000000000002', 'e1981000-0000-4000-8000-0000000000f1', 'expense', 'Other owner sub');
+
+SET LOCAL ROLE authenticated;
+
+SELECT public.post_transaction(
+  'e1984000-0000-4000-8000-0000000000e1', 'expense', '2026-12-15', '400', 'JPY',
+  'e1981000-0000-4000-8000-0000000000b1', 'e1983000-0000-4000-8000-000000000001',
+  pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
+    'account_id', 'e1982000-0000-4000-8000-000000000001', 'amount', '-400', 'currency_code', 'JPY'
+  )), 'manual', 'A1 history');
+SELECT public.post_transaction(
+  'e1984000-0000-4000-8000-0000000000e2', 'expense', '2026-12-16', '600', 'JPY',
+  'e1981000-0000-4000-8000-0000000000a6', 'e1983000-0000-4000-8000-000000000001',
+  pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
+    'account_id', 'e1982000-0000-4000-8000-000000000001', 'amount', '-600', 'currency_code', 'JPY'
+  )), 'manual', 'Parent F history');
+SELECT public.post_transaction(
+  'e1984000-0000-4000-8000-0000000000e3', 'expense', '2026-12-17', '250', 'JPY',
+  'e1981000-0000-4000-8000-0000000000b6', 'e1983000-0000-4000-8000-000000000001',
+  pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
+    'account_id', 'e1982000-0000-4000-8000-000000000001', 'amount', '-250', 'currency_code', 'JPY'
+  )), 'manual', 'Rent history');
+
+-- Archiving a parent: archive_category returns the number of active subcategories it archived.
+SELECT extensions.is(
+  public.archive_category('e1981000-0000-4000-8000-0000000000a1'),
+  3,
+  'archive_category reports the three active subcategories archived with Parent A'
+);
+SELECT extensions.ok(
+  NOT EXISTS (
+    SELECT 1 FROM public.categories
+    WHERE user_id = auth.uid() AND parent_id = 'e1981000-0000-4000-8000-0000000000a1' AND archived_at IS NULL
+  ),
+  'no active subcategory is left under the archived parent'
+);
+SELECT extensions.ok(
+  (SELECT count(DISTINCT archived_at) FROM public.categories
+    WHERE parent_id = 'e1981000-0000-4000-8000-0000000000a1') = 1
+  AND (SELECT archived_at FROM public.categories WHERE id = 'e1981000-0000-4000-8000-0000000000b1')
+    = (SELECT archived_at FROM public.categories WHERE id = 'e1981000-0000-4000-8000-0000000000a1'),
+  'the subcategories are archived at the same instant as the parent'
+);
+-- A direct update (the client grant) takes the same path: the trigger archives the active subcategories.
+SELECT extensions.lives_ok(
+  $$UPDATE public.categories SET archived_at = now() WHERE id = 'e1981000-0000-4000-8000-0000000000a3'$$,
+  'archiving Parent B with a direct update is allowed'
+);
+SELECT extensions.ok(
+  (SELECT archived_at IS NOT NULL FROM public.categories WHERE id = 'e1981000-0000-4000-8000-0000000000b4'),
+  'a direct parent archive also archives its subcategory (trigger path)'
+);
+-- Archiving a subcategory leaves its parent alone.
+SELECT extensions.is(
+  public.archive_category('e1981000-0000-4000-8000-0000000000b5'),
+  0,
+  'archiving a subcategory archives nothing else'
+);
+SELECT extensions.ok(
+  (SELECT archived_at IS NULL FROM public.categories WHERE id = 'e1981000-0000-4000-8000-0000000000a4'),
+  'archiving a subcategory leaves its parent active'
+);
+SELECT extensions.throws_ok(
+  $$SELECT public.archive_category('e1981000-0000-4000-8000-0000000000a1')$$,
+  'P0002', NULL,
+  'archiving a category that is already archived is refused'
+);
+SELECT extensions.throws_ok(
+  $$DELETE FROM public.categories WHERE id = 'e1981000-0000-4000-8000-0000000000a4'$$,
+  '23503', NULL,
+  'a parent with subcategories cannot be deleted, even when the subcategory is archived'
+);
+
+-- Move: a subcategory goes to another active top-level category of the same owner and kind.
+SELECT extensions.is(
+  public.move_subcategory('e1981000-0000-4000-8000-0000000000b6', 'e1981000-0000-4000-8000-0000000000a5'),
+  'e1981000-0000-4000-8000-0000000000b6'::uuid,
+  'a subcategory moves to a different top-level category and the function returns its id'
+);
+SELECT extensions.is(
+  (SELECT parent_id FROM public.categories WHERE id = 'e1981000-0000-4000-8000-0000000000b6'),
+  'e1981000-0000-4000-8000-0000000000a5'::uuid,
+  'Rent is now under Parent E'
+);
+SELECT extensions.is(
+  (SELECT category_id FROM public.transactions WHERE idempotency_key = 'e1984000-0000-4000-8000-0000000000e3'),
+  'e1981000-0000-4000-8000-0000000000b6'::uuid,
+  'a move keeps the transactions of the moved subcategory on it (its history follows)'
+);
+SELECT extensions.throws_ok(
+  $$SELECT public.move_subcategory('e1981000-0000-4000-8000-0000000000a6', 'e1981000-0000-4000-8000-0000000000a5')$$,
+  '23514', NULL,
+  'a top-level category cannot be moved (only subcategories move)'
+);
+SELECT extensions.throws_ok(
+  $$SELECT public.move_subcategory('e1981000-0000-4000-8000-0000000000b7', 'e1981000-0000-4000-8000-0000000000b6')$$,
+  '23514', NULL,
+  'a subcategory cannot move under another subcategory'
+);
+SELECT extensions.throws_ok(
+  $$SELECT public.move_subcategory('e1981000-0000-4000-8000-0000000000b7', 'e1981000-0000-4000-8000-0000000000a5')$$,
+  '23514', NULL,
+  'a subcategory cannot move to the parent it already has'
+);
+SELECT extensions.throws_ok(
+  $$SELECT public.move_subcategory('e1981000-0000-4000-8000-0000000000b7', 'e1981000-0000-4000-8000-000000000999'::uuid)$$,
+  'P0002', NULL,
+  'a move to a category that does not exist is refused'
+);
+SELECT extensions.throws_ok(
+  $$SELECT public.move_subcategory('e1981000-0000-4000-8000-0000000000b7', 'e1981000-0000-4000-8000-000000000003')$$,
+  '23514', NULL,
+  'a subcategory cannot move to a category of the other kind'
+);
+SELECT extensions.throws_ok(
+  $$SELECT public.move_subcategory('e1981000-0000-4000-8000-0000000000b7', 'e1981000-0000-4000-8000-0000000000a6')$$,
+  '23514', NULL,
+  'a subcategory cannot move to a parent that has transactions of its own'
+);
+SELECT extensions.throws_ok(
+  $$SELECT public.move_subcategory('e1981000-0000-4000-8000-0000000000b7', 'e1981000-0000-4000-8000-0000000000a1')$$,
+  '23514', NULL,
+  'a subcategory cannot move to an archived parent'
+);
+SELECT extensions.throws_ok(
+  $$SELECT public.move_subcategory('e1981000-0000-4000-8000-0000000000b5', 'e1981000-0000-4000-8000-0000000000a2')$$,
+  'P0002', NULL,
+  'an archived subcategory cannot be moved'
+);
+SELECT extensions.throws_ok(
+  $$SELECT public.move_subcategory('e1981000-0000-4000-8000-0000000000c1', 'e1981000-0000-4000-8000-0000000000a2')$$,
+  'P0002', NULL,
+  'another owner''s subcategory cannot be moved by this owner'
+);
+-- Name clash: Parent G already has an active subcategory named E1, so E1 cannot come in.
+INSERT INTO public.categories (user_id, parent_id, kind, name)
+VALUES (auth.uid(), 'e1981000-0000-4000-8000-0000000000a7', 'expense', 'E1');
+SELECT extensions.throws_ok(
+  $$SELECT public.move_subcategory('e1981000-0000-4000-8000-0000000000b7', 'e1981000-0000-4000-8000-0000000000a7')$$,
+  '23505', NULL,
+  'a move that would give a parent two subcategories with the same name is refused'
+);
+SELECT extensions.lives_ok(
+  $$SELECT public.archive_category('e1981000-0000-4000-8000-0000000000a2')$$,
+  'a parent with no active subcategories can be archived (Parent D after Rent left)'
+);
+SELECT extensions.throws_ok(
+  $$SELECT public.move_subcategory('e1981000-0000-4000-8000-0000000000b7', 'e1981000-0000-4000-8000-0000000000a2')$$,
+  '23514', NULL,
+  'a subcategory cannot move to an archived parent (Parent D)'
+);
+SELECT extensions.ok(
+  NOT pg_catalog.has_function_privilege('anon', 'public.move_subcategory(uuid, uuid)', 'EXECUTE')
+  AND pg_catalog.has_function_privilege('authenticated', 'public.move_subcategory(uuid, uuid)', 'EXECUTE')
+  AND NOT pg_catalog.has_function_privilege('anon', 'public.archive_category(uuid)', 'EXECUTE')
+  AND pg_catalog.has_function_privilege('authenticated', 'public.archive_category(uuid)', 'EXECUTE'),
+  'archive_category and move_subcategory are callable by authenticated only'
+);
+
 SELECT * FROM extensions.finish();
 ROLLBACK;

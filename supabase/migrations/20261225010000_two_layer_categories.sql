@@ -112,4 +112,131 @@ ALTER TABLE public.categories
 GRANT INSERT (tint) ON public.categories TO authenticated;
 GRANT UPDATE (tint) ON public.categories TO authenticated;
 
+-- Archiving a parent archives its active subcategories in the same statement, whichever path archives it. The trigger is
+-- the one cascade: a direct update of archived_at and archive_category both reach it. An archived subcategory keeps its own
+-- archived_at; a subcategory's archive does not touch its parent.
+CREATE FUNCTION private.archive_subcategories_with_parent()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+  IF NEW.parent_id IS NULL AND NEW.archived_at IS NOT NULL AND OLD.archived_at IS NULL THEN
+    UPDATE public.categories AS child
+    SET archived_at = NEW.archived_at
+    WHERE child.user_id = NEW.user_id AND child.parent_id = NEW.id AND child.archived_at IS NULL;
+  END IF;
+  RETURN NULL;
+END;
+$$;
+REVOKE ALL ON FUNCTION private.archive_subcategories_with_parent() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION private.archive_subcategories_with_parent() TO authenticated;
+
+CREATE TRIGGER categories_archive_subcategories
+AFTER UPDATE OF archived_at ON public.categories
+FOR EACH ROW EXECUTE FUNCTION private.archive_subcategories_with_parent();
+
+-- Archives a category (the owner's only) and returns how many active subcategories went with it. Runs as the caller:
+-- the client already has UPDATE on archived_at, and RLS limits the rows to the owner.
+CREATE FUNCTION public.archive_category(p_category_id uuid)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+DECLARE
+  v_user_id uuid := auth.uid();
+  v_subcategory_count integer;
+BEGIN
+  IF v_user_id IS NULL OR NOT private.is_faylo_owner() THEN
+    RAISE EXCEPTION 'database owner authorization required' USING ERRCODE = '42501';
+  END IF;
+  SELECT count(*)::integer INTO v_subcategory_count
+  FROM public.categories AS child
+  WHERE child.user_id = v_user_id AND child.parent_id = p_category_id AND child.archived_at IS NULL;
+
+  UPDATE public.categories
+  SET archived_at = pg_catalog.now()
+  WHERE user_id = v_user_id AND id = p_category_id AND archived_at IS NULL;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'category not found or already archived' USING ERRCODE = 'P0002';
+  END IF;
+  RETURN v_subcategory_count;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.archive_category(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.archive_category(uuid) TO authenticated;
+
+-- Moves an active subcategory to another active top-level category of the same owner and kind. Security definer, like
+-- the other write RPCs, because the parent column is not granted to the client. Budgets are not rechecked by a move
+-- (decision 18: past budgets are not rechecked; the current period's rule question is open in the pull request).
+-- Refusals are SQLSTATE 23514 with message category_move_refused and a reason in the detail; a name clash is 23505;
+-- a category that is not the owner's, is missing or is archived is P0002.
+CREATE FUNCTION public.move_subcategory(p_category_id uuid, p_new_parent_id uuid)
+RETURNS uuid
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_user_id uuid := auth.uid();
+  v_category public.categories%ROWTYPE;
+  v_target public.categories%ROWTYPE;
+BEGIN
+  IF v_user_id IS NULL OR NOT private.is_faylo_owner() THEN
+    RAISE EXCEPTION 'database owner authorization required' USING ERRCODE = '42501';
+  END IF;
+  IF p_category_id IS NULL OR p_new_parent_id IS NULL THEN
+    RAISE EXCEPTION 'subcategory and new parent are required' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT * INTO v_category FROM public.categories AS category
+  WHERE category.user_id = v_user_id AND category.id = p_category_id AND category.archived_at IS NULL;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'category not found' USING ERRCODE = 'P0002';
+  END IF;
+  IF v_category.parent_id IS NULL THEN
+    RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'category_move_refused', DETAIL = '{"reason":"not_a_subcategory"}';
+  END IF;
+
+  SELECT * INTO v_target FROM public.categories AS target
+  WHERE target.user_id = v_user_id AND target.id = p_new_parent_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'category not found' USING ERRCODE = 'P0002';
+  END IF;
+  IF v_target.archived_at IS NOT NULL THEN
+    RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'category_move_refused', DETAIL = '{"reason":"target_archived"}';
+  END IF;
+  IF v_target.kind <> v_category.kind THEN
+    RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'category_move_refused', DETAIL = '{"reason":"kind_mismatch"}';
+  END IF;
+  IF v_target.parent_id IS NOT NULL THEN
+    RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'category_move_refused', DETAIL = '{"reason":"target_is_subcategory"}';
+  END IF;
+  IF v_target.id = v_category.parent_id THEN
+    RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'category_move_refused', DETAIL = '{"reason":"same_parent"}';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM public.transactions AS transaction_row
+    WHERE transaction_row.user_id = v_user_id AND transaction_row.category_id = v_target.id
+  ) THEN
+    RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'category_move_refused', DETAIL = '{"reason":"parent_has_transactions"}';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM public.categories AS sibling
+    WHERE sibling.user_id = v_user_id AND sibling.parent_id = v_target.id AND sibling.archived_at IS NULL
+      AND pg_catalog.btrim(sibling.name) = pg_catalog.btrim(v_category.name)
+  ) THEN
+    RAISE EXCEPTION USING ERRCODE = '23505', MESSAGE = 'category_name_taken';
+  END IF;
+
+  UPDATE public.categories
+  SET parent_id = v_target.id
+  WHERE user_id = v_user_id AND id = p_category_id;
+  RETURN p_category_id;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.move_subcategory(uuid, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.move_subcategory(uuid, uuid) TO authenticated;
+
 COMMIT;
