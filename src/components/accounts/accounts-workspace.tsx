@@ -179,7 +179,19 @@ function ActionList({ archived }: { archived: boolean }) {
   return (
     <section aria-label="Account actions" className="account-drawer-actions">
       <ul>
-        {actions.map((action) => <li key={action.key}><Link href={action.href} scroll={false}>{action.label}<span aria-hidden="true" className="account-drawer-chevron" /></Link></li>)}
+        {actions.map((action) => (
+          <li key={action.key}>
+            <Link href={action.href} scroll={false}>
+              <svg aria-hidden="true" className="account-drawer-action-icon" fill="none" focusable="false" height="16" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24" width="16">
+                {action.key === "transfer"
+                  ? <><path d="M7 7h11l-3-3" /><path d="M17 17H6l3 3" /></>
+                  : <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />}
+              </svg>
+              {action.label}
+              <span aria-hidden="true" className="account-drawer-chevron" />
+            </Link>
+          </li>
+        ))}
       </ul>
     </section>
   );

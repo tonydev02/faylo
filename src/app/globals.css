@@ -3983,10 +3983,17 @@ button:disabled {
   margin-left: auto;
   color: var(--color-muted);
   font-size: 18px;
+  line-height: 1;
 }
 
 .account-drawer-chevron::after {
   content: "›";
+}
+
+.account-drawer-action-icon {
+  flex: none;
+  margin-right: 12px;
+  color: var(--color-muted);
 }
 
 .account-drawer-actions a:hover {

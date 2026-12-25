@@ -453,3 +453,37 @@ test("the gold settings and actions are the same as an investment's (desktop)", 
   await settingsToggle(panel).click();
   await expect(panel.getByLabel("Account name", { exact: true })).toHaveValue("Gold 24K");
 });
+
+// Design shots (#136): every drawer state the mockup shows, at both sizes, for the design pass. Runs only on request
+// (FAYLO_136_SHOTS=1), so the normal browser run does not write screenshots.
+test("design shots: each drawer state at 1440×900 and 390×844", async ({ page, request }) => {
+  test.skip(process.env.FAYLO_136_SHOTS !== "1", "design shots run only with FAYLO_136_SHOTS=1");
+  const usdId = await insertAccount(request, state.token, { name: "Travel cash", account_kind: "cash", currency_code: "USD", opening_balance: "225", opening_as_of: tokyoDate(-60) });
+  const states = [
+    ["drawer-bank", `/accounts?selected=${state.bankId}`, async () => {}],
+    ["drawer-bank-expanded", `/accounts?selected=${state.bankId}`, async (panel) => { await disclosureToggle(panel, "Actual movements").click(); }],
+    ["settings", `/accounts?selected=${state.bankId}&edit=1`, async () => {}],
+    ["drawer-foreign", `/accounts?selected=${usdId}`, async () => {}],
+    ["drawer-investment", `/accounts?selected=${state.sbiId}`, async () => {}],
+    ["drawer-investment-expanded", `/accounts?selected=${state.sbiId}`, async (panel) => {
+      await disclosureToggle(panel, "Value history").click();
+      await disclosureToggle(panel, "Actual movements").click();
+    }],
+    ["update-value", `/accounts?selected=${state.sbiId}`, async (panel) => { await panel.getByRole("button", { name: "Update value", exact: true }).click(); }],
+    ["drawer-no-value", `/accounts?selected=${state.emptyId}`, async () => {}],
+    ["drawer-archived", `/accounts?selected=${state.archivedId}`, async () => {}],
+    ["drawer-stale", `/accounts?selected=${state.staleId}`, async () => {}],
+    ["drawer-gold", `/accounts?selected=${state.goldId}`, async () => {}],
+  ];
+  for (const viewport of [DESKTOP, PHONE]) {
+    await page.setViewportSize(viewport);
+    for (const [name, url, prepare] of states) {
+      await page.goto(url);
+      const panel = drawer(page);
+      await expect(panel).toBeVisible();
+      await prepare(panel);
+      await page.waitForTimeout(300);
+      await saveShot(page, name, viewport);
+    }
+  }
+});

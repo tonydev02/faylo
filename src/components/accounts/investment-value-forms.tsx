@@ -251,8 +251,12 @@ export function ValuationHistoryRow({
         <strong><Amount>{amountLabel}</Amount></strong>
         {!archived && (
           <span className="investment-history-actions">
-            <button aria-label={`Edit value of ${dateLabel}`} className={ICON_BUTTON_CLASS} onClick={() => setMode("edit")} type="button">Edit</button>
-            <button aria-label={`Delete value of ${dateLabel}`} className={ICON_BUTTON_CLASS} onClick={() => setMode("delete")} type="button">Delete</button>
+            <button aria-label={`Edit value of ${dateLabel}`} className={ICON_BUTTON_CLASS} onClick={() => setMode("edit")} title="Edit" type="button">
+              <svg aria-hidden="true" fill="none" focusable="false" height="16" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24" width="16"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
+            </button>
+            <button aria-label={`Delete value of ${dateLabel}`} className={ICON_BUTTON_CLASS} onClick={() => setMode("delete")} title="Delete" type="button">
+              <svg aria-hidden="true" fill="none" focusable="false" height="16" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24" width="16"><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M6 6l1 14h10l1-14" /></svg>
+            </button>
           </span>
         )}
       </div>
