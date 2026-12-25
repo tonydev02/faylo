@@ -64,6 +64,17 @@ async function insertAccount(request, token, { status, ...row }) {
   return created.id;
 }
 
+function recordGold(request, token, accountId, entry) {
+  return api(request, "POST", "/rest/v1/rpc/record_gold_entry", token, {
+    p_account_id: accountId,
+    p_kind: entry.kind,
+    p_occurred_on: entry.occurredOn,
+    p_grams: entry.grams === undefined ? null : String(entry.grams),
+    p_price_per_gram: entry.pricePerGram === undefined ? null : String(entry.pricePerGram),
+    p_total_paid: entry.totalPaid === undefined ? null : String(entry.totalPaid),
+  });
+}
+
 function recordValuation(request, token, accountId, valuedOn, value) {
   return api(request, "POST", "/rest/v1/rpc/record_investment_valuation", token, { p_account_id: accountId, p_valued_on: valuedOn, p_value: String(value) });
 }
@@ -112,6 +123,10 @@ test("the fixture: a bank account, a second bank account and an investment with 
   await recordValuation(request, token, state.staleId, tokyoDate(-40), 510000);
   state.emptyId = await insertAccount(request, token, { name: "Brokerage 3", account_kind: "investment", currency_code: "JPY", opening_balance: "0", opening_as_of: opened });
   state.archivedId = await insertAccount(request, token, { name: "Old cash", account_kind: "cash", currency_code: "JPY", opening_balance: "4200", opening_as_of: opened, status: "archived" });
+  state.goldId = await insertAccount(request, token, { name: "Gold 24K", account_kind: "gold", currency_code: "JPY", opening_balance: "0", opening_as_of: opened });
+  await recordGold(request, token, state.goldId, { kind: "starting", occurredOn: tokyoDate(-30), grams: 50, totalPaid: 550000 });
+  await recordGold(request, token, state.goldId, { kind: "price", occurredOn: tokyoDate(-2), pricePerGram: 14850 });
+  state.goldEmptyId = await insertAccount(request, token, { name: "Gold empty", account_kind: "gold", currency_code: "JPY", opening_balance: "0", opening_as_of: opened });
   state.scratchId = await insertAccount(request, token, { name: "Scratch", account_kind: "bank", currency_code: "JPY", opening_balance: "1000", opening_as_of: opened });
   state.token = token;
 });
@@ -378,4 +393,63 @@ test("delete needs the typed account name, for an active and an archived account
   await archivedPanel.getByRole("button", { name: "Delete account permanently", exact: true }).click();
   await expect(page).toHaveURL(/\/accounts\?notice=deleted$/);
   await expect(rowLink(page, "Old cash")).toHaveCount(0);
+});
+
+// Slice 6 (#136): gold keeps every function in the drawer, in the same pattern as investments.
+test("a gold account with no starting holding shows the starting holding form and no value (desktop)", async ({ page }) => {
+  await page.goto(`/accounts?selected=${state.goldEmptyId}`);
+  const panel = drawer(page);
+  await expect(panel.getByText("Gold · JPY · Included in net worth", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("heading", { name: "Starting holding", exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Save starting holding", exact: true })).toBeVisible();
+  await expect(panel.getByRole("region", { name: "Current gold value", exact: true })).toHaveCount(0);
+});
+
+test("the gold value block shows grams, the latest price, the value and the cost (desktop)", async ({ page }) => {
+  await page.goto(`/accounts?selected=${state.goldId}`);
+  const value = drawer(page).getByRole("region", { name: "Current gold value", exact: true });
+  await expect(value.getByText("50 g", { exact: true })).toBeVisible();
+  await expect(value.getByText("¥742,500", { exact: true })).toBeVisible();
+  await expect(value.getByText("¥14,850", { exact: true })).toBeVisible();
+  await expect(value.getByText("¥550,000", { exact: true })).toBeVisible();
+  await expect(value.getByText(/Transfers into or out of this account move money but do not change its value/)).toBeVisible();
+});
+
+test("gold Entries is collapsed by default, shows the latest 3, and See all entries shows the rest", async ({ request, page }) => {
+  // Two more price updates so the gold account has four entries: the starting holding and three prices.
+  const token = await authorised();
+  await recordGold(request, token, state.goldId, { kind: "price", occurredOn: tokyoDate(-5), pricePerGram: 14000 });
+  await recordGold(request, token, state.goldId, { kind: "price", occurredOn: tokyoDate(-8), pricePerGram: 13500 });
+  await page.goto(`/accounts?selected=${state.goldId}`);
+  const panel = drawer(page);
+  const toggle = disclosureToggle(panel, "Entries");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.click();
+  await expect(panel.getByRole("button", { name: /^Edit (price update|starting holding) of / })).toHaveCount(3);
+  await panel.getByRole("button", { name: "See all entries", exact: true }).click();
+  // The starting holding and three price updates: four entries in all.
+  await expect(panel.getByRole("button", { name: /^Edit (price update|starting holding) of / })).toHaveCount(4);
+});
+
+test("Add entry records a price update and the value follows it (desktop)", async ({ page }) => {
+  await page.goto(`/accounts?selected=${state.goldId}`);
+  const panel = drawer(page);
+  await panel.getByRole("button", { name: "Price update", exact: true }).click();
+  await panel.getByLabel("Date", { exact: true }).fill(tokyoDate(0));
+  await panel.getByLabel("Price per gram (¥)").fill("15000");
+  await panel.getByRole("button", { name: "Save entry", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`selected=${state.goldId}&notice=gold-saved`));
+  const value = drawer(page).getByRole("region", { name: "Current gold value", exact: true });
+  await expect(value.getByText("¥750,000", { exact: true })).toBeVisible();
+  await expect(value.getByText("¥15,000", { exact: true })).toBeVisible();
+});
+
+test("the gold settings and actions are the same as an investment's (desktop)", async ({ page }) => {
+  await page.goto(`/accounts?selected=${state.goldId}`);
+  const panel = drawer(page);
+  await expect(panel.getByRole("switch", { name: "Include in net worth", exact: true })).toHaveAttribute("aria-checked", "true");
+  const items = panel.getByRole("region", { name: "Account actions", exact: true }).getByRole("listitem");
+  await expect(items).toHaveCount(2);
+  await settingsToggle(panel).click();
+  await expect(panel.getByLabel("Account name", { exact: true })).toHaveValue("Gold 24K");
 });

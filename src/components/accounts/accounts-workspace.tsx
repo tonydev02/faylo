@@ -396,26 +396,28 @@ function GoldBodySections({ account, archived, entries, gainState, openGoldEntry
         </section>
       )}
       {sections.entriesList && (
-        <section aria-labelledby="gold-entries-title" className="account-inspector-movements">
-          <h3 id="gold-entries-title">Entries</h3>
-          {entries.length === 0 ? (
-            <p className="account-movements-empty">No entries yet. Grams and price updates appear here, newest first.</p>
-          ) : (
-            <ol className="account-movement-list">
-              {entries.map((entry) => (
-                <GoldEntryRow
-                  accountId={account.id}
-                  archived={archived}
-                  currencyCode={account.currencyCode}
-                  entries={entries}
-                  entry={entry}
-                  key={`${entry.id}:${entry.updatedAt}:${entry.id === openGoldEntryId ? "open" : "closed"}`}
-                  noPrice={entry.id === unknownEntry?.id}
-                  startEditing={!archived && entry.id === openGoldEntryId}
-                />
-              ))}
-            </ol>
-          )}
+        <section aria-label="Entries" className="account-drawer-section">
+          <Disclosure count={entries.length} defaultOpen={openGoldEntryId !== null} title="Entries">
+            {entries.length === 0 ? (
+              <p className="account-movements-empty">No entries yet. Grams and price updates appear here, newest first.</p>
+            ) : (
+              <LimitedRows showAllLabel="See all entries" initialShowAll={openGoldEntryId !== null} rows={entries.map((entry) => ({
+                key: `${entry.id}:${entry.updatedAt}:${entry.id === openGoldEntryId ? "open" : "closed"}`,
+                node: (
+                  <GoldEntryRow
+                    accountId={account.id}
+                    archived={archived}
+                    currencyCode={account.currencyCode}
+                    entries={entries}
+                    entry={entry}
+                    noPrice={entry.id === unknownEntry?.id}
+                    startEditing={!archived && entry.id === openGoldEntryId}
+                  />
+                ),
+              }))}
+              />
+            )}
+          </Disclosure>
         </section>
       )}
     </>
