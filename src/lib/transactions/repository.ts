@@ -107,6 +107,9 @@ export type TransactionFilters = {
   status: TransactionStatus | "all";
   occurredFrom: string;
   occurredThrough: string;
+  // Empty string when not applied. A transaction matches an account when it has an entry on that account.
+  categoryId: string;
+  accountId: string;
   missingJpyConversion: boolean;
 };
 
@@ -369,6 +372,8 @@ export async function listTransactions(
       p_occurred_through: filters.occurredThrough || null,
       p_transaction_id: transactionId,
       p_missing_jpy_conversion: filters.missingJpyConversion,
+      p_category_id: filters.categoryId || null,
+      p_account_id: filters.accountId || null,
       p_limit: pageSize + 1,
       p_offset: offset,
     });
