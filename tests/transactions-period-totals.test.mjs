@@ -20,6 +20,11 @@ test("the period totals note appears when the list also filters by search, kind,
   assert.equal(periodTotalsFilterNote({ ...none, missingJpyConversion: true }), PERIOD_TOTALS_FILTER_NOTE);
 });
 
+test("the period totals note also appears when the list filters by category or account", () => {
+  assert.equal(periodTotalsFilterNote({ ...none, categoryId: "6f1c2a4e-1b2c-4d5e-8f90-a1b2c3d4e5f6" }), PERIOD_TOTALS_FILTER_NOTE);
+  assert.equal(periodTotalsFilterNote({ ...none, accountId: "0a9b8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d" }), PERIOD_TOTALS_FILTER_NOTE);
+});
+
 test("the period totals note is absent when only the period's own range is set", () => {
   assert.equal(periodTotalsFilterNote(none), null);
 });

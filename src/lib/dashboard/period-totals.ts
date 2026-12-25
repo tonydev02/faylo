@@ -130,7 +130,7 @@ export function periodTotalsDisplay(
   };
 }
 
-// The period totals are period-wide. When the list also filters by search, kind, status or missing rates, the note says
+// The period totals are period-wide. When the list also filters by search, kind, status, category, account or missing rates, the note says
 // the totals ignore those filters; it is shown only then.
 export const PERIOD_TOTALS_FILTER_NOTE = "Period totals · all posted income and expenses, filters not applied";
 
@@ -138,9 +138,12 @@ export function periodTotalsFilterNote(filters: {
   search: string;
   kind: string;
   status: string;
+  categoryId?: string;
+  accountId?: string;
   missingJpyConversion: boolean;
 }): string | null {
-  const filtered = filters.search !== "" || filters.kind !== "all" || filters.status !== "all" || filters.missingJpyConversion;
+  const filtered = filters.search !== "" || filters.kind !== "all" || filters.status !== "all"
+    || Boolean(filters.categoryId) || Boolean(filters.accountId) || filters.missingJpyConversion;
   return filtered ? PERIOD_TOTALS_FILTER_NOTE : null;
 }
 

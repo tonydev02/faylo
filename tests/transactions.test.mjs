@@ -292,3 +292,50 @@ test("the rate line uses a short source label so the phone rate line does not wr
   assert.equal(rateSourceLabel("frankfurter_blended"), "Frankfurter");
   assert.equal(rateSourceLabel("identity"), "JPY identity conversion");
 });
+
+// #134: category and account filters round-trip through the URL. The ids are synthetic UUIDs.
+const categoryId = "6f1c2a4e-1b2c-4d5e-8f90-a1b2c3d4e5f6";
+const accountId = "0a9b8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d";
+
+test("category and account filters are written to the URL and read back unchanged", () => {
+  const applied = {
+    search: "",
+    kind: "all",
+    status: "all",
+    occurredFrom: "",
+    occurredThrough: "",
+    missingJpyConversion: false,
+    categoryId,
+    accountId,
+  };
+  const href = transactionFilterHref(applied);
+  assert.equal(href, `/transactions?category=${categoryId}&account=${accountId}`);
+  assert.equal(safeTransactionReturnTo(href), href);
+
+  const onlyCategory = transactionFilterHref({ ...applied, accountId: "" });
+  assert.equal(onlyCategory, `/transactions?category=${categoryId}`);
+  assert.equal(new URL(onlyCategory, "https://faylo.invalid").searchParams.has("account"), false);
+});
+
+test("category and account filters keep the other filters and the page", () => {
+  const source = `/transactions?q=Lunch&kind=expense&category=${categoryId}&account=${accountId}&page=3`;
+  assert.equal(safeTransactionReturnTo(source), source);
+});
+
+test("a malformed or duplicated category or account id resets the return link to the plain listing", () => {
+  for (const unsafe of [
+    "/transactions?category=not-a-uuid",
+    "/transactions?account=",
+    "/transactions?account=0a9b8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d'%20OR%201=1",
+    `/transactions?category=${categoryId}&category=${categoryId}`,
+  ]) {
+    assert.equal(safeTransactionReturnTo(unsafe), "/transactions", unsafe);
+  }
+});
+
+test("an uppercase category id is normalised to lowercase in the URL", () => {
+  assert.equal(
+    safeTransactionReturnTo(`/transactions?category=${categoryId.toUpperCase()}`),
+    `/transactions?category=${categoryId}`,
+  );
+});
