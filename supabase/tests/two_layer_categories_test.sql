@@ -559,5 +559,167 @@ SELECT extensions.is(pg_temp.refusal($$INSERT INTO public.monthly_budgets (user_
   VALUES (auth.uid(), '2026-11-01', 400)$$)->>'message',
   'monthly_budget_below_category_budgets', 'an earlier period follows the same monthly rule');
 
+-- Slice 5: reads. monthly_category_rollup gives each top-level category and each subcategory its spend for a period (each
+-- posted expense counted once; a parent's spend is its subcategories' spend plus any direct spend), and its own budget,
+-- budget in effect and source. list_transactions accepts a parent id as its category filter and returns its subcategories.
+-- Fixture: Read Food (parent) with Read Lunch, Read Dinner and an archived Read Snacks; Read Flat (flat).
+RESET ROLE;
+INSERT INTO public.categories (id, user_id, kind, name) VALUES
+  ('e1981000-0000-4000-8000-0000000000f2', auth.uid(), 'expense', 'Read Food'),
+  ('e1981000-0000-4000-8000-0000000000f3', auth.uid(), 'expense', 'Read Flat');
+INSERT INTO public.categories (id, user_id, parent_id, kind, name) VALUES
+  ('e1981000-0000-4000-8000-0000000000f4', auth.uid(), 'e1981000-0000-4000-8000-0000000000f2', 'expense', 'Read Lunch'),
+  ('e1981000-0000-4000-8000-0000000000f5', auth.uid(), 'e1981000-0000-4000-8000-0000000000f2', 'expense', 'Read Dinner'),
+  ('e1981000-0000-4000-8000-0000000000f6', auth.uid(), 'e1981000-0000-4000-8000-0000000000f2', 'expense', 'Read Snacks');
+SET LOCAL ROLE authenticated;
+
+SELECT public.post_transaction('e1984000-0000-4000-8000-0000000000f1', 'expense', '2026-12-05', '1000', 'JPY',
+  'e1981000-0000-4000-8000-0000000000f4', 'e1983000-0000-4000-8000-000000000001',
+  pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('account_id', 'e1982000-0000-4000-8000-000000000001', 'amount', '-1000', 'currency_code', 'JPY')),
+  'manual', 'Read lunch');
+SELECT public.post_transaction('e1984000-0000-4000-8000-0000000000f2', 'expense', '2026-12-06', '2500', 'JPY',
+  'e1981000-0000-4000-8000-0000000000f5', 'e1983000-0000-4000-8000-000000000001',
+  pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('account_id', 'e1982000-0000-4000-8000-000000000001', 'amount', '-2500', 'currency_code', 'JPY')),
+  'manual', 'Read dinner');
+SELECT public.post_transaction('e1984000-0000-4000-8000-0000000000f3', 'expense', '2026-12-07', '300', 'JPY',
+  'e1981000-0000-4000-8000-0000000000f6', 'e1983000-0000-4000-8000-000000000001',
+  pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('account_id', 'e1982000-0000-4000-8000-000000000001', 'amount', '-300', 'currency_code', 'JPY')),
+  'manual', 'Read snacks');
+SELECT public.post_transaction('e1984000-0000-4000-8000-0000000000f4', 'expense', '2026-12-08', '700', 'JPY',
+  'e1981000-0000-4000-8000-0000000000f3', 'e1983000-0000-4000-8000-000000000001',
+  pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('account_id', 'e1982000-0000-4000-8000-000000000001', 'amount', '-700', 'currency_code', 'JPY')),
+  'manual', 'Read flat');
+-- Posting does not save a reporting FX snapshot; the app does. For JPY the identity snapshot (rate 1) is what the app saves.
+DO $$
+DECLARE
+  v_transaction record;
+BEGIN
+  FOR v_transaction IN
+    SELECT transaction_row.id, transaction_row.occurred_on
+    FROM public.transactions AS transaction_row
+    WHERE transaction_row.user_id = auth.uid() AND transaction_row.transaction_kind = 'expense'
+      AND transaction_row.currency_code = 'JPY' AND transaction_row.status = 'posted'
+  LOOP
+    PERFORM public.record_transaction_reporting_fx_snapshot(
+      v_transaction.id, pg_catalog.gen_random_uuid(),
+      'resolved', 1, 'identity', NULL, v_transaction.occurred_on, NULL, '{}'::jsonb, NULL, '[]'::jsonb, NULL, NULL
+    );
+  END LOOP;
+END;
+$$;
+UPDATE public.categories SET archived_at = now() WHERE id = 'e1981000-0000-4000-8000-0000000000f6';
+
+INSERT INTO public.category_budgets (user_id, category_id, month_start, limit_jpy) VALUES
+  (auth.uid(), 'e1981000-0000-4000-8000-0000000000f4', '2026-12-01', 1500),
+  (auth.uid(), 'e1981000-0000-4000-8000-0000000000f5', '2026-12-01', 2000),
+  (auth.uid(), 'e1981000-0000-4000-8000-0000000000f3', '2026-12-01', 800);
+
+SELECT extensions.is(
+  (SELECT resolved_total_jpy FROM public.monthly_category_rollup('2026-12-01') WHERE category_name = 'Read Food'),
+  '3800', 'a parent spend is the sum of its subcategories (1,000 + 2,500 + 300 archived)'
+);
+SELECT extensions.is(
+  (SELECT included_transaction_count FROM public.monthly_category_rollup('2026-12-01') WHERE category_name = 'Read Food'),
+  3::bigint, 'each transaction is counted once in its parent'
+);
+SELECT extensions.is(
+  (SELECT native_totals->0->>'native_total' FROM public.monthly_category_rollup('2026-12-01') WHERE category_name = 'Read Food'),
+  '3800', 'native totals are kept per currency (all three are JPY)'
+);
+SELECT extensions.is(
+  (SELECT budget_in_effect_jpy FROM public.monthly_category_rollup('2026-12-01') WHERE category_name = 'Read Food'),
+  '3500', 'a parent without its own budget shows the sum of its subcategories'' budgets in effect'
+);
+SELECT extensions.is(
+  (SELECT budget_source FROM public.monthly_category_rollup('2026-12-01') WHERE category_name = 'Read Food'),
+  'subcategories', 'that budget is marked as coming from the subcategories'
+);
+SELECT extensions.is(
+  (SELECT own_budget_jpy FROM public.monthly_category_rollup('2026-12-01') WHERE category_name = 'Read Food'),
+  NULL::text, 'the parent has no budget row of its own'
+);
+SELECT extensions.is(
+  (SELECT resolved_total_jpy FROM public.monthly_category_rollup('2026-12-01') WHERE category_name = 'Read Lunch'),
+  '1000', 'a subcategory shows its own spend'
+);
+SELECT extensions.is(
+  (SELECT budget_source FROM public.monthly_category_rollup('2026-12-01') WHERE category_name = 'Read Lunch'),
+  'own', 'a subcategory with a row shows its own budget'
+);
+SELECT extensions.is(
+  (SELECT budget_source FROM public.monthly_category_rollup('2026-12-01') WHERE category_name = 'Read Snacks'),
+  NULL::text, 'a subcategory with no row has no budget source'
+);
+SELECT extensions.ok(
+  (SELECT is_archived FROM public.monthly_category_rollup('2026-12-01') WHERE category_name = 'Read Snacks'),
+  'an archived subcategory keeps its spend in the period and is marked archived'
+);
+SELECT extensions.is(
+  (SELECT resolved_total_jpy FROM public.monthly_category_rollup('2026-12-01') WHERE category_name = 'Read Flat'),
+  '700', 'a flat category keeps its own spend and budget'
+);
+SELECT extensions.is(
+  (SELECT budget_in_effect_jpy FROM public.monthly_category_rollup('2026-12-01') WHERE category_name = 'Read Flat'),
+  '800', 'a flat category budget is its own budget in effect, from own'
+);
+SELECT extensions.is(
+  (SELECT budget_source FROM public.monthly_category_rollup('2026-12-01') WHERE category_name = 'Read Flat'),
+  'own', 'and the source is own'
+);
+SELECT extensions.is(
+  (SELECT count(*)::integer FROM public.monthly_category_rollup('2026-12-01') WHERE category_name = 'Other owner food'),
+  0, 'another owner''s categories are not in the rollup'
+);
+SELECT extensions.throws_ok(
+  $$SELECT * FROM public.monthly_category_rollup('2027-01-01')$$,
+  '22023', NULL, 'a future period is refused, as in the existing monthly report'
+);
+SELECT extensions.throws_ok(
+  $$SELECT * FROM public.monthly_category_rollup('2026-12-15')$$,
+  '22023', NULL, 'a period key that is not the first day of a month is refused'
+);
+SELECT extensions.ok(
+  NOT pg_catalog.has_function_privilege('anon', 'public.monthly_category_rollup(date)', 'EXECUTE')
+  AND pg_catalog.has_function_privilege('authenticated', 'public.monthly_category_rollup(date)', 'EXECUTE')
+  AND NOT (SELECT prosecdef FROM pg_catalog.pg_proc WHERE oid = 'public.monthly_category_rollup(date)'::regprocedure),
+  'monthly_category_rollup is security invoker and granted to authenticated only'
+);
+
+-- list_transactions: a parent id as the category filter returns its subcategories' transactions, and nothing else.
+SELECT extensions.is(
+  (SELECT count(*)::integer FROM public.list_transactions(p_category_id => 'e1981000-0000-4000-8000-0000000000f2')),
+  3, 'the category filter on a parent returns its three subcategories'' transactions'
+);
+SELECT extensions.is(
+  (SELECT count(*)::integer FROM public.list_transactions(p_category_id => 'e1981000-0000-4000-8000-0000000000f4')),
+  1, 'the category filter on one subcategory returns only its transactions'
+);
+SELECT extensions.is(
+  (SELECT count(*)::integer FROM public.list_transactions(p_category_id => 'e1981000-0000-4000-8000-0000000000f3')),
+  1, 'the category filter on a flat category is unchanged'
+);
+SELECT extensions.ok(
+  NOT pg_catalog.has_function_privilege('anon', 'public.list_transactions(text, text, text, date, date, uuid, integer, integer, boolean, uuid, uuid)', 'EXECUTE'),
+  'list_transactions keeps its grants (anon has none)'
+);
+
+-- A posted expense with no saved reporting FX is unresolved: counted apart, kept out of the JPY subtotal.
+SELECT public.post_transaction('e1984000-0000-4000-8000-0000000000f5', 'expense', '2026-12-09', '500', 'JPY',
+  'e1981000-0000-4000-8000-0000000000f4', 'e1983000-0000-4000-8000-000000000001',
+  pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('account_id', 'e1982000-0000-4000-8000-000000000001', 'amount', '-500', 'currency_code', 'JPY')),
+  'manual', 'Read unresolved');
+SELECT extensions.is(
+  (SELECT unresolved_transaction_count FROM public.monthly_category_rollup('2026-12-01') WHERE category_name = 'Read Lunch'),
+  1::bigint, 'an expense with no saved FX snapshot is counted as unresolved'
+);
+SELECT extensions.is(
+  (SELECT resolved_total_jpy FROM public.monthly_category_rollup('2026-12-01') WHERE category_name = 'Read Food'),
+  '3800', 'the unresolved expense is kept out of the resolved JPY subtotal of its parent'
+);
+SELECT extensions.is(
+  (SELECT included_transaction_count FROM public.monthly_category_rollup('2026-12-01') WHERE category_name = 'Read Food'),
+  4::bigint, 'the unresolved expense is still an included transaction of its parent'
+);
+
 SELECT * FROM extensions.finish();
 ROLLBACK;
