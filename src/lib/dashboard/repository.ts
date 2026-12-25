@@ -3,12 +3,14 @@ import "server-only";
 import { createSupabaseServerClient } from "@/lib/auth/server";
 import type { DailyCashFlowRow } from "@/lib/dashboard/cash-flow";
 import { unresolvedCurrencyCodes, type UnresolvedRow } from "@/lib/dashboard/monthly-summary";
+import { nextPeriodKey, previousPeriodKey } from "@/lib/dashboard/period-navigation";
 import {
   DEFAULT_PERIOD_START_DAY,
   DEFAULT_PERIOD_START_SHIFT,
   PERIOD_START_DAY_MAX,
   PERIOD_START_DAY_MIN,
   parsePeriodStartShift,
+  periodForLocalDate,
   type PeriodStartShift,
   type ReportingPeriod,
   type ReportingPeriodCandidate,
@@ -523,6 +525,58 @@ export async function getHolidayDataMissingYears(ownerId: string): Promise<Dashb
     const { data, error } = await supabase.rpc("holiday_data_missing_years");
     if (error || !Array.isArray(data) || !data.every((year) => Number.isSafeInteger(year))) return { ok: false, kind: "unavailable" };
     return { ok: true, value: data as number[] };
+  } catch {
+    return { ok: false, kind: "unavailable" };
+  }
+}
+
+// The period key of the owner's earliest transaction (#196): the period control cannot go back further. A transaction
+// date is mapped to its period by the start-day rule, then checked against the database bounds (reporting_period), so
+// the business-day shift is respected. No transaction, or one in the current period or later, gives the current period.
+export async function listEarliestPeriodKey(ownerId: string, currentPeriod: ReportingPeriod): Promise<DashboardServiceResult<string>> {
+  if (!UUID_PATTERN.test(ownerId) || !isMonthStart(currentPeriod.periodKey)) return { ok: false, kind: "rejected" };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.from("transactions").select("occurred_on")
+      .eq("user_id", ownerId).order("occurred_on", { ascending: true }).limit(1);
+    if (error || !Array.isArray(data)) return { ok: false, kind: "unavailable" };
+    const first = data[0]?.occurred_on;
+    if (first === undefined) return { ok: true, value: currentPeriod.periodKey };
+    if (typeof first !== "string" || !CALENDAR_DATE_PATTERN.test(first)) return { ok: false, kind: "unavailable" };
+    if (first >= currentPeriod.startOn) return { ok: true, value: currentPeriod.periodKey };
+    const settings = await getReportingPeriodSettings(ownerId);
+    if (!settings.ok) return { ok: false, kind: "unavailable" };
+    let key = periodForLocalDate(first, settings.value.startDay).periodKey;
+    // The start-day mapping can be one period off with the business-day shift; the database bounds decide.
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const bounds = await getReportingPeriod(ownerId, key);
+      if (!bounds.ok) return { ok: false, kind: "unavailable" };
+      if (first < bounds.value.startOn) key = previousPeriodKey(key);
+      else if (first > bounds.value.endOn) key = nextPeriodKey(key);
+      else return { ok: true, value: key };
+    }
+    return { ok: false, kind: "unavailable" };
+  } catch {
+    return { ok: false, kind: "unavailable" };
+  }
+}
+
+// The keys, among the given period keys, that hold at least one transaction in their database bounds (#196). Any kind and
+// status counts, so the same notion of "has transactions" as the earliest period. Each key is one bounds read and one count.
+export async function listPeriodKeysWithTransactions(ownerId: string, periodKeys: readonly string[]): Promise<DashboardServiceResult<string[]>> {
+  if (!UUID_PATTERN.test(ownerId) || periodKeys.some((key) => !isMonthStart(key))) return { ok: false, kind: "rejected" };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const checks = await Promise.all(periodKeys.map(async (key): Promise<{ key: string; hasTransactions: boolean } | null> => {
+      const bounds = await getReportingPeriod(ownerId, key);
+      if (!bounds.ok) return null;
+      const { count, error } = await supabase.from("transactions").select("id", { count: "exact", head: true })
+        .eq("user_id", ownerId).gte("occurred_on", bounds.value.startOn).lte("occurred_on", bounds.value.endOn);
+      if (error || count === null) return null;
+      return { key, hasTransactions: count > 0 };
+    }));
+    if (checks.some((check) => check === null)) return { ok: false, kind: "unavailable" };
+    return { ok: true, value: checks.flatMap((check) => check?.hasTransactions ? [check.key] : []) };
   } catch {
     return { ok: false, kind: "unavailable" };
   }

@@ -10,6 +10,7 @@ import {
   monthTile,
   monthsOfYear,
   nextPeriodKey,
+  parsePeriodYearInput,
   previousPeriodKey,
 } from "../src/lib/dashboard/period-navigation.ts";
 
@@ -75,4 +76,12 @@ test("a year lists its twelve month keys in order", () => {
   assert.equal(keys.length, 12);
   assert.equal(keys[0], "2023-01-01");
   assert.equal(keys[11], "2023-12-01");
+});
+
+test("the year request is accepted only as a year and two ordered month keys", () => {
+  assert.deepEqual(parsePeriodYearInput({ year: 2023, earliestKey: EARLIEST, currentKey: CURRENT }), { ok: true, value: { year: 2023, earliestKey: EARLIEST, currentKey: CURRENT } });
+  assert.equal(parsePeriodYearInput({ year: "2023", earliestKey: EARLIEST, currentKey: CURRENT }).ok, false, "a year as text");
+  assert.equal(parsePeriodYearInput({ year: 2023, earliestKey: "2023-10", currentKey: CURRENT }).ok, false, "a month without its day");
+  assert.equal(parsePeriodYearInput({ year: 2023, earliestKey: CURRENT, currentKey: EARLIEST }).ok, false, "earliest after current");
+  assert.equal(parsePeriodYearInput(null).ok, false);
 });

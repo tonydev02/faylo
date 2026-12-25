@@ -5,6 +5,7 @@
 import { MONTH_START_PATTERN } from "../validation-patterns.ts";
 
 const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"] as const;
+const SHORT_MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 
 function assertPeriodKey(key: string): void {
   if (!MONTH_START_PATTERN.test(key)) throw new Error("Period key must be the first day of a calendar month.");
@@ -60,11 +61,22 @@ export function canGoNextYear(year: number, currentYear: number): boolean {
   return year < currentYear;
 }
 
+// "January 2027": the month and year a period is named after (#97).
+export function monthYearName(key: string): string {
+  assertPeriodKey(key);
+  return `${MONTH_NAMES[monthIndexOf(key)]} ${yearOf(key)}`;
+}
+
+// "Jan": the grid's short month name.
+export function shortMonthName(key: string): string {
+  assertPeriodKey(key);
+  return SHORT_MONTH_NAMES[monthIndexOf(key)];
+}
+
 // The control's name: "January 2027 · so far" for the current period, "October 2023" for any other.
 export function controlName(key: string, currentKey: string): string {
-  assertPeriodKey(key);
   assertPeriodKey(currentKey);
-  const name = `${MONTH_NAMES[monthIndexOf(key)]} ${yearOf(key)}`;
+  const name = monthYearName(key);
   return key === currentKey ? `${name} · so far` : name;
 }
 
@@ -101,4 +113,16 @@ export function monthTile(input: {
     current: key === currentKey,
     selected: key === selectedKey,
   };
+}
+
+export type PeriodYearInput = { year: number; earliestKey: string; currentKey: string };
+
+// The year request the control sends to the server: a whole year and two ordered period keys. Anything else is refused.
+export function parsePeriodYearInput(input: unknown): { ok: true; value: PeriodYearInput } | { ok: false } {
+  if (typeof input !== "object" || input === null) return { ok: false };
+  const { year, earliestKey, currentKey } = input as Record<string, unknown>;
+  if (typeof year !== "number" || !Number.isSafeInteger(year) || year < 1900 || year > 2999) return { ok: false };
+  if (typeof earliestKey !== "string" || typeof currentKey !== "string") return { ok: false };
+  if (!MONTH_START_PATTERN.test(earliestKey) || !MONTH_START_PATTERN.test(currentKey) || earliestKey > currentKey) return { ok: false };
+  return { ok: true, value: { year, earliestKey, currentKey } };
 }
