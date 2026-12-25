@@ -676,7 +676,7 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
         )}
 
         <p className="cat-page-foot">
-          <Link className="cat-link" data-confirm-discard="true" href="/settings">Payment methods <Icon className="size-3.5" name="arrow" /></Link>
+          <Link className="cat-link" data-confirm-discard="true" href="/settings#transactions">Payment methods <Icon className="size-3.5" name="arrow" /></Link>
         </p>
       </div>
 
