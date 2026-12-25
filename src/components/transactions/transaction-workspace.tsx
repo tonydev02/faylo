@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
+import { listAccounts } from "@/lib/accounts/repository";
 import { MasterDetailFrame } from "@/components/master-detail-frame";
 import { AccountMovementForm } from "@/components/transactions/account-movement-form";
 import { CardSettlementForm } from "@/components/transactions/card-settlement-form";
@@ -25,6 +26,7 @@ import { isWarningNotice, parseSuccessNotice, successMessage } from "@/lib/trans
 import { transactionListRow, transactionTitle, fundingLabel, type ListCategory, type TransactionListRow } from "@/lib/transactions/list-rows";
 import { getUserTimezone, listCategoryDisplay, listTransactionSetup, listTransactions, type TransactionFilters, type TransactionRecord, type TransactionSetup } from "@/lib/transactions/repository";
 import { isValidTransactionDate, validateTransactionId, type TransactionEventKind, type TransactionStatus } from "@/lib/transactions/validation";
+import { filterCategoryLabel, unknownFilterReference } from "@/lib/transactions/filter-references";
 import { postAccountTransferAction, postBalanceAdjustmentAction, recordCardSettlementAction, createTransactionAction, correctTransactionAction } from "@/app/transactions/actions";
 
 const EMPTY_FILTERS: TransactionFilters = {
@@ -33,6 +35,8 @@ const EMPTY_FILTERS: TransactionFilters = {
   status: "all",
   occurredFrom: "",
   occurredThrough: "",
+  categoryId: "",
+  accountId: "",
   missingJpyConversion: false,
 };
 
@@ -63,6 +67,8 @@ function transactionHref(
   if (filters.status !== "all") query.set("status", filters.status);
   if (filters.occurredFrom) query.set("from", filters.occurredFrom);
   if (filters.occurredThrough) query.set("to", filters.occurredThrough);
+  if (filters.categoryId) query.set("category", filters.categoryId);
+  if (filters.accountId) query.set("account", filters.accountId);
   if (filters.missingJpyConversion) query.set("missingJpy", "1");
   if (page > 1) query.set("page", String(page));
   if (state.selected) query.set("selected", state.selected);
@@ -82,6 +88,9 @@ function parseFilters(query: SearchParams): TransactionFilters {
     status: requestedStatus === "posted" || requestedStatus === "voided" ? requestedStatus as TransactionStatus : "all",
     occurredFrom: scalar(query, "from"),
     occurredThrough: scalar(query, "to"),
+    // Ids are compared in lowercase. A malformed one is kept as typed and is then unknown, so the page reports it invalid.
+    categoryId: scalar(query, "category").trim().toLowerCase(),
+    accountId: scalar(query, "account").trim().toLowerCase(),
     missingJpyConversion: scalar(query, "missingJpy") === "1",
   };
 }
@@ -321,6 +330,8 @@ function periodPickerHiddenFields(filters: TransactionFilters): Record<string, s
   if (filters.search) fields.q = filters.search;
   if (filters.kind !== "all") fields.kind = filters.kind;
   if (filters.status !== "all") fields.status = filters.status;
+  if (filters.categoryId) fields.category = filters.categoryId;
+  if (filters.accountId) fields.account = filters.accountId;
   if (filters.missingJpyConversion) fields.missingJpy = "1";
   return fields;
 }
@@ -332,6 +343,8 @@ function searchHiddenFields(filters: TransactionFilters): Record<string, string>
   if (filters.status !== "all") fields.status = filters.status;
   if (filters.occurredFrom) fields.from = filters.occurredFrom;
   if (filters.occurredThrough) fields.to = filters.occurredThrough;
+  if (filters.categoryId) fields.category = filters.categoryId;
+  if (filters.accountId) fields.account = filters.accountId;
   if (filters.missingJpyConversion) fields.missingJpy = "1";
   return fields;
 }
@@ -353,7 +366,7 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
 
   // Phase one: the listed periods, a picked period's bounds and the setup queries run together. A picked period that is
   // in the future is refused by the database, so it resolves to null here.
-  const [periodsResult, pickedResult, selectedResult, setupResult, timezone, categoriesResult] = await Promise.all([
+  const [periodsResult, pickedResult, selectedResult, setupResult, timezone, categoriesResult, accountsResult] = await Promise.all([
     listReportingPeriods(owner.id, 12),
     pickedKey !== null ? getReportingPeriod(owner.id, pickedKey) : Promise.resolve(null),
     selectedId ? listTransactions(owner.id, EMPTY_FILTERS, 1, selectedId) : Promise.resolve(null),
@@ -361,8 +374,22 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
     needsTimezone ? getUserTimezone(owner.id) : Promise.resolve(null),
     // The category icons and parents for the list rows. A failed read leaves the rows to their name-based icons.
     listCategoryDisplay(owner.id),
+    // The account names for the Account filter and its chip. Archived accounts stay listed, so their history can be filtered.
+    listAccounts(owner.id),
   ]);
   const categories: Map<string, ListCategory> = categoriesResult.ok ? categoriesResult.value : new Map();
+  // The owner's categories and accounts for the Category and Account filters. Archived ones stay listed, as their history can be filtered.
+  const categoryOptions = categoriesResult.ok
+    ? [...categoriesResult.value.entries()]
+      .map(([id, category]) => ({ id, label: filterCategoryLabel(category) }))
+      .sort((a, b) => a.label.localeCompare(b.label))
+    : [];
+  const accountOptions = accountsResult.ok
+    ? accountsResult.value.map((account) => ({ id: account.id, label: account.name })).sort((a, b) => a.label.localeCompare(b.label))
+    : [];
+  // A category or account the URL names must be one of the owner's. With a failed lookup nothing can be verified.
+  const referenceLookupFailed = (parsedFilters.categoryId !== "" && !categoriesResult.ok)
+    || (parsedFilters.accountId !== "" && !accountsResult.ok);
   const periods = periodsResult.ok ? periodsResult.value : [];
   const currentPeriod = periods[0] ?? null;
   // A picked period (?period=YYYY-MM) sets the From/To range to its bounds. Without one, the selected period is the listed
@@ -377,15 +404,20 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
     : parsedFilters;
 
   const page = parsePageParam(scalar(query, "page"));
+  const unknownReference = categoriesResult.ok && accountsResult.ok && unknownFilterReference(filters, {
+    categoryIds: new Set(categoryOptions.map((option) => option.id)),
+    accountIds: new Set(accountOptions.map((option) => option.id)),
+  });
   const invalidFilters = filters.search.length > 120
     || (filters.occurredFrom !== "" && !isValidTransactionDate(filters.occurredFrom))
     || (filters.occurredThrough !== "" && !isValidTransactionDate(filters.occurredThrough))
-    || Boolean(filters.occurredFrom && filters.occurredThrough && filters.occurredFrom > filters.occurredThrough);
+    || Boolean(filters.occurredFrom && filters.occurredThrough && filters.occurredFrom > filters.occurredThrough)
+    || unknownReference;
 
   // Phase two: the history list needs the range the filters resolved to, and the totals need the selected period.
-  const narrowed = Boolean(filters.search || filters.kind !== "all" || filters.status !== "all" || filters.missingJpyConversion);
+  const narrowed = Boolean(filters.search || filters.kind !== "all" || filters.status !== "all" || filters.categoryId || filters.accountId || filters.missingJpyConversion);
   const [requestedHistoryResult, periodTotalsResult, rangeResult] = await Promise.all([
-    invalidFilters ? Promise.resolve(null) : listTransactions(owner.id, filters, page, null, TRANSACTION_LIST_PAGE_SIZE),
+    invalidFilters || referenceLookupFailed ? Promise.resolve(null) : listTransactions(owner.id, filters, page, null, TRANSACTION_LIST_PAGE_SIZE),
     // The same monthly rows as the Dashboard Monthly summary, so the two agree for one period.
     selectedPeriod !== null ? listMonthlyDashboardTotals(owner.id, selectedPeriod.periodKey, 1) : Promise.resolve(null),
     // "Showing N of M" counts the period range alone, so the total is read with the other filters cleared.
@@ -426,7 +458,7 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
   const isCreating = createMode !== null;
   const inspectorOpen = Boolean(selectedId || isCreating);
   const addHref = transactionHref(filters, effectivePage, { create: "expense" });
-  const hasActiveFilters = Boolean(filters.search || filters.kind !== "all" || filters.status !== "all" || filters.occurredFrom || filters.occurredThrough || filters.missingJpyConversion);
+  const hasActiveFilters = Boolean(filters.search || filters.kind !== "all" || filters.status !== "all" || filters.occurredFrom || filters.occurredThrough || filters.categoryId || filters.accountId || filters.missingJpyConversion);
   // Only the list's own state carries a just-resolved row: a Missing JPY conversion list redirected here after a save.
   const resolvedId = filters.missingJpyConversion && selectedId && (success === "fx-suggested" || success === "fx-updated") ? selectedId : null;
   const summary = (
@@ -447,7 +479,19 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
       selected={selectedPeriod}
     />
   );
-  const filterToolbar = <TransactionFilterToolbar createMode={createMode} filters={filters} key={`${selectedId ?? ""}|${createMode ?? ""}`} />;
+  // The chip names of the applied category and account. A null name is an id the owner does not have (the page is invalid then).
+  const categoryChipName = filters.categoryId ? categoryOptions.find((option) => option.id === filters.categoryId)?.label ?? null : undefined;
+  const accountChipName = filters.accountId ? accountOptions.find((option) => option.id === filters.accountId)?.label ?? null : undefined;
+  const filterToolbar = (
+    <TransactionFilterToolbar
+      accountOptions={accountOptions}
+      categoryOptions={categoryOptions}
+      chipNames={{ category: categoryChipName, account: accountChipName }}
+      createMode={createMode}
+      filters={filters}
+      key={`${selectedId ?? ""}|${createMode ?? ""}`}
+    />
+  );
   const list = (
     <TransactionList
       alerts={(
