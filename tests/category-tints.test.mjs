@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { CATEGORY_ICON_KEYS } from "../src/lib/categories/icons.ts";
 import { CATEGORY_TINTS, categoryIconTint } from "../src/lib/categories/tints.ts";
@@ -33,4 +36,17 @@ test("the same icon always gets the same tint, and no tint is amber or red", () 
   }
   assert.equal(CATEGORY_TINTS.includes("amber"), false);
   assert.equal(CATEGORY_TINTS.includes("red"), false);
+});
+
+// #199: the tint list must equal the database's categories_tint_known check (the newest migration that defines it), in
+// both directions, as the icon keys do.
+test("the tint list equals the categories_tint_known check in the newest migration that defines it", () => {
+  const migrationsDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "supabase", "migrations");
+  const definitions = readdirSync(migrationsDir).sort().filter((file) => {
+    return readFileSync(path.join(migrationsDir, file), "utf8").includes("categories_tint_known");
+  });
+  const newest = readFileSync(path.join(migrationsDir, definitions.at(-1)), "utf8");
+  const block = newest.slice(newest.indexOf("categories_tint_known"));
+  const listed = [...block.slice(0, block.indexOf(")")).matchAll(/'([a-z]+)'/g)].map((match) => match[1]);
+  assert.deepEqual([...listed].sort(), [...CATEGORY_TINTS].sort());
 });
