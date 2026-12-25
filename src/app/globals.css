@@ -58,6 +58,17 @@
   --color-tint-violet: #bcaee6;
   --color-tint-teal-bg: #173a3b;
   --color-tint-teal: #8fd3cc;
+  /* #199: the five colours added with the picker (the mockup's values): clay, gold, sky, indigo and pink. */
+  --color-tint-clay-bg: #3a261c;
+  --color-tint-clay: #ebb79e;
+  --color-tint-gold-bg: #322b16;
+  --color-tint-gold: #d4c390;
+  --color-tint-sky-bg: #153036;
+  --color-tint-sky: #8fd0e1;
+  --color-tint-indigo-bg: #242b3d;
+  --color-tint-indigo: #b1c3f3;
+  --color-tint-pink-bg: #382430;
+  --color-tint-pink: #e6b3cf;
   --font-sans: var(--font-host-grotesk), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
@@ -965,6 +976,31 @@ button:disabled {
 .cat-tile[data-tint="teal"] {
   background: var(--color-tint-teal-bg);
   color: var(--color-tint-teal);
+}
+
+.cat-tile[data-tint="clay"] {
+  background: var(--color-tint-clay-bg);
+  color: var(--color-tint-clay);
+}
+
+.cat-tile[data-tint="gold"] {
+  background: var(--color-tint-gold-bg);
+  color: var(--color-tint-gold);
+}
+
+.cat-tile[data-tint="sky"] {
+  background: var(--color-tint-sky-bg);
+  color: var(--color-tint-sky);
+}
+
+.cat-tile[data-tint="indigo"] {
+  background: var(--color-tint-indigo-bg);
+  color: var(--color-tint-indigo);
+}
+
+.cat-tile[data-tint="pink"] {
+  background: var(--color-tint-pink-bg);
+  color: var(--color-tint-pink);
 }
 
 .cat-tile-icon {
@@ -2633,6 +2669,31 @@ button:disabled {
 .tx-tile[data-tint="teal"] {
   background: var(--color-tint-teal-bg);
   color: var(--color-tint-teal);
+}
+
+.tx-tile[data-tint="clay"] {
+  background: var(--color-tint-clay-bg);
+  color: var(--color-tint-clay);
+}
+
+.tx-tile[data-tint="gold"] {
+  background: var(--color-tint-gold-bg);
+  color: var(--color-tint-gold);
+}
+
+.tx-tile[data-tint="sky"] {
+  background: var(--color-tint-sky-bg);
+  color: var(--color-tint-sky);
+}
+
+.tx-tile[data-tint="indigo"] {
+  background: var(--color-tint-indigo-bg);
+  color: var(--color-tint-indigo);
+}
+
+.tx-tile[data-tint="pink"] {
+  background: var(--color-tint-pink-bg);
+  color: var(--color-tint-pink);
 }
 
 .tx-tile-icon {
