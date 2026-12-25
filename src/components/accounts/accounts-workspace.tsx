@@ -12,9 +12,9 @@ import { GOLD_ADD_PRICE_LABEL, goldAddPriceHref, goldInspectorSections, type Gol
 import { MasterDetailFrame } from "@/components/master-detail-frame";
 import type { AccountMovement, AccountMovementResult } from "@/lib/accounts/movement-history";
 import type { TrackedAccount } from "@/lib/accounts/repository";
-import { formatBalanceAsOf, formatEffectiveBalance, formatOpeningDate } from "@/lib/accounts/presentation";
+import { formatEffectiveBalance, formatOpeningDate } from "@/lib/accounts/presentation";
 import { formatMoney, supportedCurrencies } from "@/lib/accounts/money";
-import { accountDrawerActions, accountDrawerSubtitle } from "@/lib/accounts/drawer-view";
+import { accountDrawerActions, accountDrawerSubtitle, formatDrawerAsOfDate } from "@/lib/accounts/drawer-view";
 import { InspectorGainValue } from "@/components/investments/gain-text";
 import type { AccountGain } from "@/lib/investments/gain";
 import type { InvestmentAccountState, InvestmentValuation } from "@/lib/investments/repository";
@@ -188,7 +188,9 @@ function ActionList({ archived }: { archived: boolean }) {
                   : <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />}
               </svg>
               {action.label}
-              <span aria-hidden="true" className="account-drawer-chevron" />
+              <svg aria-hidden="true" className="account-drawer-chevron" fill="none" focusable="false" height="16" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24" width="16">
+                <path d="m9 6 6 6-6 6" />
+              </svg>
             </Link>
           </li>
         ))}
@@ -256,7 +258,7 @@ function InvestmentBody({ props, account }: { props: Props; account: TrackedAcco
           </dl>
         )}
         {!archived && state.hasValue && (
-          <UpdateValuePanel accountId={account.id} currencyCode={account.currencyCode} defaultDate={state.localToday} key={`${props.notice ?? ""}:${state.valuedOn ?? ""}:${state.balance ?? ""}`} />
+          <UpdateValuePanel accountId={account.id} currencyCode={account.currencyCode} currentValue={state.balance} defaultDate={state.localToday} key={`${props.notice ?? ""}:${state.valuedOn ?? ""}:${state.balance ?? ""}`} />
         )}
       </section>
       {!archived && props.investing && (
@@ -432,10 +434,9 @@ function BankBody({ props, account }: { props: Props; account: TrackedAccount })
     <>
       {!archived && <AccountIncludeSwitch accountId={account.id} included={account.includeInAssets} />}
       <section aria-label="Current account balance" className="account-drawer-balance">
-        <p>Current native-currency balance</p>
+        <p>Current balance</p>
         <strong>{formatEffectiveBalance(account.balance, account.currencyCode)}</strong>
-        <span>{account.balance === null ? `Tracking begins ${formatOpeningDate(account.openingAsOf)}` : `As of ${formatBalanceAsOf(account.asOf)}`}</span>
-        <small>{account.includeInAssets ? "Included in net worth · native currency only" : "Excluded from net worth"}</small>
+        <span>{account.balance === null ? `Tracking begins ${formatOpeningDate(account.openingAsOf)}` : `As of ${formatDrawerAsOfDate(account.asOf)}`}</span>
       </section>
       <ActualMovements account={account} accounts={props.accounts ?? []} asOf={account.asOf} movementResult={props.movements} />
       <ActionList archived={archived} />

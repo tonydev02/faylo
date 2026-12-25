@@ -3915,17 +3915,16 @@ button:disabled {
   margin-top: 6px;
   overflow-wrap: anywhere;
   color: var(--color-ink);
-  font-size: clamp(28px, 3.4vw, 36px);
+  font-size: 28px;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
   letter-spacing: -0.04em;
   line-height: 1.15;
 }
 
-.account-drawer-balance > span,
-.account-drawer-balance > small {
+.account-drawer-balance > span {
   display: block;
-  margin-top: 6px;
+  margin-top: 8px;
   color: var(--color-muted);
   font-size: 13px;
   line-height: 1.5;
@@ -3948,9 +3947,57 @@ button:disabled {
   padding: 4px 0;
 }
 
+/* Mockup disclosure (.disc-head): 15px ink title at weight 500, a muted count, a 52px row, a mint hover. */
 .account-drawer-section .app-disclosure-toggle {
   width: 100%;
+  min-height: 52px;
+  color: var(--color-ink);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.account-drawer-section .app-disclosure-toggle:hover {
+  color: var(--color-mint);
+}
+
+.account-drawer-section .app-disclosure-count {
+  color: var(--color-muted);
+  font-weight: 500;
+}
+
+.account-drawer-section .app-disclosure-chevron {
+  width: 16px;
+  height: 16px;
+  color: var(--color-muted);
+}
+
+/* Settings fields in the drawer use the mockup's 44px control with a 10px radius. */
+.app-drawer .account-field-label {
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
+.app-drawer .account-field-control {
   min-height: 44px;
+  border: 1px solid var(--color-stone);
+  border-radius: 10px;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-size: 14px;
+}
+
+/* Value history rows (mockup .mov): the value's title and date, and the amount in ink at 14px. */
+.account-drawer-section .account-movement-list > li {
+  min-height: 52px;
+  border-color: var(--color-border);
+  padding: 8px 0;
+}
+
+.account-drawer-section .account-movement-main strong,
+.account-drawer-section .account-movement-value strong {
+  color: var(--color-ink);
+  font-size: 14px;
+  font-weight: 500;
 }
 
 .account-drawer-actions {
@@ -3969,8 +4016,10 @@ button:disabled {
 }
 
 .account-drawer-actions a {
-  display: flex;
-  min-height: 44px;
+  display: grid;
+  min-height: 52px;
+  grid-template-columns: 18px minmax(0, 1fr) 16px;
+  column-gap: 12px;
   align-items: center;
   color: var(--color-ink);
   font-size: 14px;
@@ -3978,21 +4027,14 @@ button:disabled {
   text-decoration: none;
 }
 
-/* The chevron is a decorative span, so the link's accessible name stays the action label. */
+/* The chevron is an aria-hidden SVG, so the link's accessible name stays the action label. */
 .account-drawer-chevron {
-  margin-left: auto;
+  flex: none;
   color: var(--color-muted);
-  font-size: 18px;
-  line-height: 1;
-}
-
-.account-drawer-chevron::after {
-  content: "›";
 }
 
 .account-drawer-action-icon {
   flex: none;
-  margin-right: 12px;
   color: var(--color-muted);
 }
 
@@ -4101,26 +4143,90 @@ button:disabled {
 }
 
 .account-update-value {
-  margin-top: 14px;
+  margin-top: 12px;
 }
 
-.account-update-value-toggle {
+/* Mockup buttons (.btn): 44px, 10px radius, 14px semibold. */
+.account-btn-primary,
+.account-btn-secondary {
+  display: inline-flex;
   min-height: 44px;
-  border: 1px solid var(--color-border);
-  border-radius: 12px;
-  background: var(--color-raised);
-  padding: 0 18px;
-  color: var(--color-ink);
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  padding: 0 16px;
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
+  transition: background-color 160ms ease;
 }
 
-.account-update-value-toggle[aria-expanded="true"] {
-  border-color: var(--color-mint);
+.account-btn-primary {
+  border: 0;
+  background: var(--color-mint);
+  color: var(--color-canvas);
 }
 
-.account-update-value > div {
-  margin-top: 16px;
+.account-btn-primary:hover {
+  background: var(--color-mint-hover);
+}
+
+.account-btn-primary:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.account-btn-secondary {
+  border: 1px solid var(--color-stone);
+  background: var(--color-raised);
+  color: var(--color-ink);
+}
+
+.account-btn-secondary:hover {
+  background: var(--color-raised-hover);
+}
+
+/* Account drawers: a 12px header gap, so the investment subtitle fits on one line at 1440 (mockup .d-head). */
+.app-drawer-head:has(> .account-tile) {
+  gap: 12px;
+}
+
+/* The update value form (mockup inline-form): date, then value with a currency prefix, both full width and stacked. */
+.account-value-form {
+  display: grid;
+  gap: 12px;
+}
+
+.account-value-fields {
+  display: grid;
+  gap: 12px;
+}
+
+.account-yen-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.account-yen-field > span {
+  position: absolute;
+  left: 14px;
+  z-index: 1;
+  color: var(--color-muted);
+  font-size: 14px;
+  pointer-events: none;
+}
+
+.account-yen-field .account-field-control {
+  padding-left: 30px;
+}
+
+.account-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
 }
 
 /* Accounts list (#135, mockup artifacts/accounts/Accounts.html). Tokens only; the mockup's sizes. */

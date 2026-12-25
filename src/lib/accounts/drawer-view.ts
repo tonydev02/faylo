@@ -30,3 +30,13 @@ export function limitedRows<T>(rows: readonly T[], limit: number, showAll: boole
   if (showAll || rows.length <= limit) return { shown: [...rows], hiddenCount: 0 };
   return { shown: rows.slice(0, limit), hiddenCount: rows.length - limit };
 }
+
+// The balance date in the drawer (#136 mockup: "As of Dec 20, 2026"): the calendar day in Tokyo, with no time or zone.
+export function formatDrawerAsOfDate(value: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    day: "numeric",
+    month: "short",
+    timeZone: "Asia/Tokyo",
+    year: "numeric",
+  }).format(new Date(value));
+}

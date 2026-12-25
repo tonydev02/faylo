@@ -44,9 +44,12 @@ export function AccountSettingsForm({
           it is stored, so a rename never includes or excludes the account. */}
       {includeInAssets && <input name="includeInAssets" type="hidden" value="on" />}
 
-      <button className="inline-flex min-h-12 w-full items-center justify-center rounded-2xl border border-border bg-raised px-4 text-[14px] font-medium text-ink transition-colors hover:bg-raised-hover disabled:cursor-wait disabled:opacity-60 sm:w-auto" disabled={pending} type="submit">
-        {pending ? "Saving changes…" : "Save account changes"}
-      </button>
+      {/* The approved mockup's settings state: one mint Save, right-aligned, with no Cancel. */}
+      <div className="account-form-actions">
+        <button className="account-btn-primary" disabled={pending} type="submit">
+          {pending ? "Saving changes…" : "Save account changes"}
+        </button>
+      </div>
     </form>
   );
 }

@@ -232,6 +232,56 @@ test("the investment drawer shows its value, the date it is as of, and no stale 
   await expect(panel.getByText("Investment ledger · JPY · Included in net worth", { exact: true })).toBeVisible();
 });
 
+// Round 2 (mockup): the bank balance is "Current balance" with a day-only date and no extra note.
+test("the bank balance is labelled Current balance, dated by day only, with no extra note (desktop)", async ({ page }) => {
+  await page.goto(`/accounts?selected=${state.bankId}`);
+  const panel = drawer(page);
+  const balance = panel.getByRole("region", { name: "Current account balance", exact: true });
+  await expect(balance.getByText("Current balance", { exact: true })).toBeVisible();
+  await expect(balance.getByText(/^As of [A-Z][a-z]{2} \d{1,2}, \d{4}$/)).toBeVisible();
+  await expect(panel.getByText("Current native-currency balance", { exact: true })).toHaveCount(0);
+  await expect(panel.getByText(/native currency only/)).toHaveCount(0);
+  await expect(balance.getByText(/GMT|JST|\d{1,2}:\d{2}/)).toHaveCount(0);
+});
+
+// Round 2 (mockup .mov rows): Value as the title with the date under it, the amount in ink at 14px, bare 44px icon buttons.
+test("a value history row has Value as its title, the date under it, the amount in ink, and 44px Edit and Delete icons (desktop)", async ({ page }) => {
+  await page.goto(`/accounts?selected=${state.sbiId}`);
+  const panel = drawer(page);
+  const toggle = panel.getByRole("button", { name: /^Value history/ });
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+  const row = panel.getByRole("button", { name: /^Edit value of / }).first().locator("xpath=ancestor::li[1]");
+  await expect(row.locator(".account-movement-main strong")).toHaveText("Value");
+  await expect(row.locator(".account-movement-main span")).toHaveText(/^[A-Z][a-z]{2} \d{1,2}, \d{4}$/);
+  await expect(row.locator(".account-movement-value strong")).toHaveCSS("font-size", "14px");
+  const edit = row.getByRole("button", { name: /^Edit value of / });
+  const deleteButton = row.getByRole("button", { name: /^Delete value of / });
+  await expect(deleteButton).toBeVisible();
+  const editBox = await edit.boundingBox();
+  assert.ok(editBox, "Edit icon has a box");
+  assert.equal(Math.round(editBox.width), 44, "Edit hit area is 44px wide");
+  assert.equal(Math.round(editBox.height), 44, "Edit hit area is 44px tall");
+  const deleteBox = await deleteButton.boundingBox();
+  assert.ok(deleteBox && editBox.x < deleteBox.x, "Edit sits left of Delete");
+});
+
+// Round 2 (mockup settings state): Account type is a fact, and the rename form has one mint Save and no Cancel.
+test("Account settings lists the account type after the opening date, and its only button is the mint Save (desktop)", async ({ page }) => {
+  await page.goto(`/accounts?selected=${state.sbiId}&edit=1`);
+  const panel = drawer(page);
+  const facts = panel.locator(".account-drawer-facts");
+  await expect(facts.locator("dt").nth(2)).toBeVisible();
+  const labels = await facts.locator("dt").allTextContents();
+  assert.deepEqual(labels.slice(0, 3), ["Opening balance", "Opening date", "Account type"]);
+  await expect(facts.locator("dd").nth(2)).toHaveText("Investment ledger");
+  const save = panel.getByRole("button", { name: "Save account changes", exact: true });
+  await expect(save).toBeVisible();
+  const saveBox = await save.boundingBox();
+  assert.ok(saveBox, "Save has a box");
+  assert.equal(Math.round(saveBox.height), 44, "Save is 44px tall");
+  await expect(panel.getByRole("button", { name: "Cancel", exact: true })).toHaveCount(0);
+});
+
 test("a stale investment says its value is more than 30 days old", async ({ page }) => {
   await page.goto(`/accounts?selected=${state.staleId}`);
   await expect(drawer(page).getByText(/The latest value is more than 30 days old/)).toBeVisible();
@@ -245,18 +295,31 @@ test("an investment with no value shows No value yet and the first value form", 
   await expect(panel.getByRole("button", { name: "Update value", exact: true })).toHaveCount(0);
 });
 
-test("Update value opens the value form, Cancel closes it, and saving shows the new value (desktop)", async ({ page }) => {
+test("Update value replaces its button with the value form, prefilled and stacked; Cancel is left of Save (desktop)", async ({ page }) => {
   await page.goto(`/accounts?selected=${state.sbiId}`);
   const panel = drawer(page);
   const update = panel.getByRole("button", { name: "Update value", exact: true });
-  await expect(update).toHaveAttribute("aria-expanded", "false");
+  await expect(update).toBeVisible();
   await expect(panel.getByLabel(/Value in JPY/)).toHaveCount(0);
   await update.click();
-  await expect(update).toHaveAttribute("aria-expanded", "true");
-  await expect(panel.getByLabel(/Value in JPY/)).toBeVisible();
+  // The form replaces the button (mockup update-value state).
+  await expect(update).toHaveCount(0);
+  const valueField = panel.getByLabel(/Value in JPY/);
+  await expect(valueField).toBeVisible();
+  // Prefilled with the current value; saving strips the commas, so the stored value is the same number.
+  await expect(valueField).toHaveValue("1,182,400");
+  const dateBox = await panel.getByLabel("Date", { exact: true }).boundingBox();
+  const valueBox = await valueField.boundingBox();
+  assert.ok(dateBox && valueBox && dateBox.y + dateBox.height <= valueBox.y, "Date sits above Value in JPY");
+  assert.ok(Math.abs(dateBox.width - valueBox.width) <= 40, "Date and value are full width, stacked");
+  const cancelBox = await panel.getByRole("button", { name: "Cancel", exact: true }).boundingBox();
+  const saveBox = await panel.getByRole("button", { name: "Save", exact: true }).boundingBox();
+  assert.ok(cancelBox && saveBox && cancelBox.x + cancelBox.width <= saveBox.x, "Cancel is left of Save");
+  assert.equal(Math.round(cancelBox.height), 44, "Cancel is 44px tall");
+  assert.equal(Math.round(saveBox.height), 44, "Save is 44px tall");
   await panel.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(panel.getByLabel(/Value in JPY/)).toHaveCount(0);
-  await expect(update).toHaveAttribute("aria-expanded", "false");
+  await expect(update).toBeVisible();
 
   await update.click();
   await panel.getByLabel(/Value in JPY/).fill("1200000");
@@ -371,7 +434,7 @@ test("archiving needs its confirmation box, then the account is read-only and ke
   await expect(drawer(page).getByRole("heading", { name: "Delete unused account", exact: true })).toBeVisible();
 });
 
-test("delete needs the typed account name, for an active and an archived account", async ({ page }) => {
+test("delete needs the typed account name, for an active and an archived account", async ({ page, request }) => {
   await page.goto(`/accounts?selected=${state.scratchId}`);
   const panel = drawer(page);
   await settingsToggle(panel).click();
@@ -386,13 +449,15 @@ test("delete needs the typed account name, for an active and an archived account
   await expect(drawer(page)).toBeHidden();
   await expect(rowLink(page, "Scratch")).toHaveCount(0);
 
-  await page.goto(`/accounts?selected=${state.archivedId}`);
+  // A spare archived account is deleted here, so the design shots keep the Old cash fixture for their archived state.
+  const spareId = await insertAccount(request, state.token, { name: "Spare cash", account_kind: "cash", currency_code: "JPY", opening_balance: "0", opening_as_of: tokyoDate(-60), status: "archived" });
+  await page.goto(`/accounts?selected=${spareId}`);
   const archivedPanel = drawer(page);
   await settingsToggle(archivedPanel).click();
-  await archivedPanel.getByLabel(/Type “Old cash” to confirm permanent deletion/).fill("Old cash");
+  await archivedPanel.getByLabel(/Type “Spare cash” to confirm permanent deletion/).fill("Spare cash");
   await archivedPanel.getByRole("button", { name: "Delete account permanently", exact: true }).click();
   await expect(page).toHaveURL(/\/accounts\?notice=deleted$/);
-  await expect(rowLink(page, "Old cash")).toHaveCount(0);
+  await expect(rowLink(page, "Spare cash")).toHaveCount(0);
 });
 
 // Slice 6 (#136): gold keeps every function in the drawer, in the same pattern as investments.

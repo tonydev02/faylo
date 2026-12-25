@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   accountDrawerActions,
   accountDrawerSubtitle,
+  formatDrawerAsOfDate,
   limitedRows,
 } from "../src/lib/accounts/drawer-view.ts";
 
@@ -46,4 +47,10 @@ test("an open disclosure shows the latest 3 entries and reports how many are lef
   assert.deepEqual(limitedRows(rows, 3, true), { shown: rows, hiddenCount: 0 });
   assert.deepEqual(limitedRows(["a", "b"], 3, false), { shown: ["a", "b"], hiddenCount: 0 });
   assert.deepEqual(limitedRows([], 3, false), { shown: [], hiddenCount: 0 });
+});
+
+test("the balance date is the Tokyo calendar day, with no time or zone (#136 round 2)", () => {
+  // 16:30 UTC on Dec 24 is already Dec 25 in Tokyo.
+  assert.equal(formatDrawerAsOfDate("2026-12-24T16:30:00Z"), "Dec 25, 2026");
+  assert.equal(formatDrawerAsOfDate("2026-12-20T03:00:00Z"), "Dec 20, 2026");
 });

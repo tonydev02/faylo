@@ -3,6 +3,7 @@ import { AccountSettingsForm, ArchiveAccountForm, DeleteAccountForm } from "@/co
 import { Amount } from "@/components/dashboard/amount-visibility";
 import { Disclosure } from "@/components/ui/disclosure";
 import { formatMoney } from "@/lib/accounts/money";
+import { ACCOUNT_KIND_LABELS } from "@/lib/accounts/drawer-view";
 import { formatOpeningDate } from "@/lib/accounts/presentation";
 import type { TrackedAccount } from "@/lib/accounts/repository";
 
@@ -22,6 +23,7 @@ export function AccountSettingsSection({ account, defaultOpen, extraRows, extraA
         <dl className="account-drawer-facts">
           <div><dt>Opening balance</dt><dd><Amount>{formatMoney(account.openingBalance, account.currencyCode)}</Amount></dd></div>
           <div><dt>Opening date</dt><dd>{formatOpeningDate(account.openingAsOf)}</dd></div>
+          <div><dt>Account type</dt><dd>{ACCOUNT_KIND_LABELS[account.accountKind]}</dd></div>
           {extraRows}
         </dl>
         {extraAction}
