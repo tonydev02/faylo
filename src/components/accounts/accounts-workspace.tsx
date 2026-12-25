@@ -25,6 +25,8 @@ import { Fragment, type ReactNode } from "react";
 import { Amount, AmountVisibilityRoot } from "@/components/dashboard/amount-visibility";
 import type { AccountRowModel, AccountsListModel } from "@/lib/accounts/list-model";
 import { UpdateValuePanel } from "@/components/accounts/update-value-panel";
+import { LimitedRows } from "@/components/accounts/limited-rows";
+import { Disclosure } from "@/components/ui/disclosure";
 
 type Props = {
   email: string | null;
@@ -69,16 +71,34 @@ function StaleChip({ label = "Stale" }: { label?: string }) {
   return <span className="investment-stale-chip">{label}</span>;
 }
 
-function MovementList({ movementResult, accounts, asOf }: { movementResult: AccountMovementResult | null; accounts: TrackedAccount[]; asOf: string }) {
+// The movement rows of an account, newest first: the latest 3 when the disclosure is open. The caller adds the link to
+// Transactions after them (#136), so every movement stays reachable.
+function MovementRows({ movementResult, accounts, asOf }: { movementResult: AccountMovementResult | null; accounts: TrackedAccount[]; asOf: string }) {
   if (movementResult === null) return <div className="account-movements-empty"><h3>No recorded movements</h3><p>Transfers, settlements, income, expenses, and adjustments appear here after they affect this account.</p></div>;
   if (!movementResult.ok) return <p className="account-movements-alert" role="alert">Account movements are unavailable. The balance above remains the stored account balance.</p>;
   if (movementResult.value.length === 0) return <div className="account-movements-empty"><h3>No recorded movements</h3><p>The opening snapshot is the current balance baseline. No historical activity has been reconstructed.</p></div>;
 
   const accountNames = new Map(accounts.map((account) => [account.id, account.name]));
   return (
-    <ol className="account-movement-list">
-      {movementResult.value.map((movement) => <AccountMovementRow accounts={accountNames} asOf={asOf} movement={movement} key={`${movement.transactionId}:${movement.recordedAt}`} />)}
-    </ol>
+    <LimitedRows rows={movementResult.value.map((movement) => ({
+      key: `${movement.transactionId}:${movement.recordedAt}`,
+      node: <AccountMovementRow accounts={accountNames} asOf={asOf} movement={movement} />,
+    }))}
+    />
+  );
+}
+
+// Actual movements (#136): collapsed by default, the latest 3 when open, and always ends with See all in Transactions.
+function ActualMovements({ account, accounts, asOf, movementResult }: { account: TrackedAccount; accounts: TrackedAccount[]; asOf: string; movementResult: AccountMovementResult | null }) {
+  const count = movementResult?.ok ? movementResult.value.length : undefined;
+  return (
+    <section aria-label="Actual movements" className="account-drawer-section">
+      <Disclosure count={count} title="Actual movements">
+        <p className="account-movements-history-note">Recorded history may include voided or future-dated entries excluded from the current balance. A later investment valuation can supersede earlier ledger entries.</p>
+        <MovementRows accounts={accounts} asOf={asOf} movementResult={movementResult} />
+        <Link className="account-drawer-see-all" href={`/transactions?account=${account.id}`} scroll={false}>See all in Transactions</Link>
+      </Disclosure>
+    </section>
   );
 }
 
@@ -119,47 +139,25 @@ const MOVEMENT_LABELS: Record<AccountMovement["kind"], string> = {
   balance_adjustment: "Balance adjustment",
 };
 
-// Value history, newest first: typed values (editable while the account is active) and posted movements (read-only).
-function InvestmentHistory({ account, valuations, movements, archived }: {
-  account: TrackedAccount;
-  valuations: InvestmentValuation[];
-  movements: AccountMovementResult | null;
-  archived: boolean;
-}) {
-  const movementRows = movements?.ok ? movements.value.filter((movement) => movement.status === "posted") : [];
-  const items = [
-    // Same-day order: the value sits above the transfer. The key changes on every save, so an edited row remounts closed.
-    ...valuations.map((valuation) => ({ date: valuation.valuedOn, order: 0, key: valuationRowKey(valuation), valuation })),
-    ...movementRows.map((movement) => ({ date: movement.occurredOn, order: 1, key: `movement:${movement.transactionId}:${movement.recordedAt}`, movement })),
-  ].sort((left, right) => (right.date === left.date ? left.order - right.order : right.date.localeCompare(left.date)));
-
+// Value history (#136): the typed values, newest first, editable while the account is active. Transfers are in Actual movements.
+function ValueHistory({ account, valuations, archived }: { account: TrackedAccount; valuations: InvestmentValuation[]; archived: boolean }) {
+  const sorted = [...valuations].sort((left, right) => right.valuedOn.localeCompare(left.valuedOn));
   return (
-    <>
-      {movements && !movements.ok && <p className="account-movements-alert" role="alert">Transfers could not be loaded. The values above are unchanged.</p>}
-      <ol className="account-movement-list">
-        {items.map((item) => "valuation" in item ? (
-          <ValuationHistoryRow
-            accountId={account.id}
-            archived={archived}
-            currencyCode={account.currencyCode}
-            key={item.key}
-            valuationId={item.valuation.id}
-            valueAmount={item.valuation.valueAmount}
-            valuedOn={item.valuation.valuedOn}
-          />
-        ) : (
-          <li className="is-transfer" key={item.key}>
-            <div className="account-movement-main">
-              <strong>{formatTransactionDate(item.movement.occurredOn)}</strong>
-              <span>{item.movement.kind === "transfer" ? (item.movement.amount.startsWith("-") ? "Transfer out" : "Transfer in") : MOVEMENT_LABELS[item.movement.kind]}</span>
-            </div>
-            <div className="account-movement-value">
-              <strong><Amount>{formatSignedAmount(item.movement.amount, item.movement.currencyCode)}</Amount></strong>
-            </div>
-          </li>
-        ))}
-      </ol>
-    </>
+    <LimitedRows showAllLabel="See all valuations" rows={sorted.map((valuation) => ({
+      // The key changes on every save, so an edited row remounts closed.
+      key: valuationRowKey(valuation),
+      node: (
+        <ValuationHistoryRow
+          accountId={account.id}
+          archived={archived}
+          currencyCode={account.currencyCode}
+          valuationId={valuation.id}
+          valueAmount={valuation.valueAmount}
+          valuedOn={valuation.valuedOn}
+        />
+      ),
+    }))}
+    />
   );
 }
 
@@ -280,15 +278,17 @@ function InvestmentBody({ props, account }: { props: Props; account: TrackedAcco
         </section>
       )}
       {state.hasValue && (
-        <section aria-labelledby="investment-history-title" className="account-inspector-movements">
-          <h3 id="investment-history-title">Value history</h3>
-          {props.valuations === null ? (
-            <p className="account-movements-alert" role="alert">Value history could not be loaded. Try again after the account service is available.</p>
-          ) : (
-            <InvestmentHistory account={account} archived={archived} movements={props.movements} valuations={props.valuations} />
-          )}
+        <section aria-label="Value history" className="account-drawer-section">
+          <Disclosure count={props.valuations?.length} title="Value history">
+            {props.valuations === null ? (
+              <p className="account-movements-alert" role="alert">Value history could not be loaded. Try again after the account service is available.</p>
+            ) : (
+              <ValueHistory account={account} archived={archived} valuations={props.valuations} />
+            )}
+          </Disclosure>
         </section>
       )}
+      <ActualMovements account={account} accounts={props.accounts ?? []} asOf={account.asOf} movementResult={props.movements} />
       <ActionList archived={archived} />
       <details className="account-inspector-settings">
         <summary><span>Account settings</span><span>Rename, archive, or delete</span></summary>
@@ -446,11 +446,7 @@ function BankBody({ props, account }: { props: Props; account: TrackedAccount })
         <span>{account.balance === null ? `Tracking begins ${formatOpeningDate(account.openingAsOf)}` : `As of ${formatBalanceAsOf(account.asOf)}`}</span>
         <small>{account.includeInAssets ? "Included in net worth · native currency only" : "Excluded from net worth"}</small>
       </section>
-      <section aria-labelledby="account-movements-title" className="account-inspector-movements">
-        <div className="account-inspector-section-heading"><div><p>Latest recorded activity · up to 50 rows</p><h3 id="account-movements-title">Actual movements</h3></div><Link href="/transactions" scroll={false}>All transactions</Link></div>
-        <p className="account-movements-history-note">Recorded history may include voided or future-dated entries excluded from the current balance. A later investment valuation can supersede earlier ledger entries.</p>
-        <MovementList accounts={props.accounts ?? []} asOf={account.asOf} movementResult={props.movements} />
-      </section>
+      <ActualMovements account={account} accounts={props.accounts ?? []} asOf={account.asOf} movementResult={props.movements} />
       <ActionList archived={archived} />
       <details className="account-inspector-settings">
         <summary><span>Account settings</span><span>Rename, archive, or delete</span></summary>

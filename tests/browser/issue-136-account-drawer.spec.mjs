@@ -104,8 +104,12 @@ test("the fixture: a bank account, a second bank account and an investment with 
   state.excludedId = await insertAccount(request, token, { name: "Joint account", account_kind: "bank", currency_code: "JPY", opening_balance: "350000", opening_as_of: opened, include_in_assets: false });
   state.sbiId = await insertAccount(request, token, { name: "SBI Securities", account_kind: "investment", currency_code: "JPY", opening_balance: "1000000", opening_as_of: opened });
   await recordValuation(request, token, state.sbiId, tokyoDate(-10), 1182400);
-  state.staleId = await insertAccount(request, token, { name: "Brokerage 2", account_kind: "investment", currency_code: "JPY", opening_balance: "0", opening_as_of: opened });
-  await recordValuation(request, token, state.staleId, tokyoDate(-40), 500000);
+  state.staleId = await insertAccount(request, token, { name: "Brokerage 2", account_kind: "investment", currency_code: "JPY", opening_balance: "0", opening_as_of: tokyoDate(-90) });
+  // Four valuations, all over 30 days old: the latest one still makes the value stale, and the history has more than three rows.
+  await recordValuation(request, token, state.staleId, tokyoDate(-70), 480000);
+  await recordValuation(request, token, state.staleId, tokyoDate(-60), 490000);
+  await recordValuation(request, token, state.staleId, tokyoDate(-45), 500000);
+  await recordValuation(request, token, state.staleId, tokyoDate(-40), 510000);
   state.emptyId = await insertAccount(request, token, { name: "Brokerage 3", account_kind: "investment", currency_code: "JPY", opening_balance: "0", opening_as_of: opened });
   state.token = token;
 });
@@ -243,4 +247,36 @@ test("Update value opens the value form, Cancel closes it, and saving shows the 
   await expect(page).toHaveURL(new RegExp(`selected=${state.sbiId}&notice=value-saved`));
   await expect(valueBlock(drawer(page)).getByText("¥1,200,000", { exact: true })).toBeVisible();
   await expect(drawer(page).getByText("Value saved. The balance uses the latest value and later transfers.")).toBeVisible();
+});
+
+// Slice 3 (#136): Value history and Actual movements are collapsed by default; when open each shows the latest 3.
+function disclosureToggle(panel, title) {
+  return panel.getByRole("button", { name: new RegExp(`^${title}\\b`) });
+}
+
+test("Value history is collapsed by default, shows the latest 3 when open, and See all valuations shows the rest", async ({ page }) => {
+  await page.goto(`/accounts?selected=${state.staleId}`);
+  const panel = drawer(page);
+  const toggle = disclosureToggle(panel, "Value history");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(panel.getByRole("button", { name: /^Edit value of / })).toHaveCount(0);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(panel.getByRole("button", { name: /^Edit value of / })).toHaveCount(3);
+  await panel.getByRole("button", { name: "See all valuations", exact: true }).click();
+  await expect(panel.getByRole("button", { name: /^Edit value of / })).toHaveCount(4);
+  await expect(panel.getByRole("button", { name: "See all valuations", exact: true })).toHaveCount(0);
+});
+
+test("Actual movements is collapsed by default and ends with See all in Transactions for the account", async ({ page }) => {
+  await page.goto(`/accounts?selected=${state.bankId}`);
+  const panel = drawer(page);
+  const toggle = disclosureToggle(panel, "Actual movements");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(panel.getByRole("link", { name: "See all in Transactions", exact: true })).toHaveCount(0);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(panel.getByText("No recorded movements", { exact: true }).first()).toBeVisible();
+  await expect(panel.getByRole("link", { name: "See all in Transactions", exact: true })).toHaveAttribute("href", `/transactions?account=${state.bankId}`);
+  await expect(panel.getByRole("link", { name: "All transactions", exact: true })).toHaveCount(0);
 });
