@@ -150,57 +150,63 @@ export function TransactionFilterToolbar({
             {chips.length > 0 && <span className="tx-filter-count" id="filter-count">{chips.length}</span>}
           </button>
           <div aria-label="Filter transactions" className="tx-filter-pop" hidden={!open} id="transaction-filter-pop" role="dialog">
-            <div aria-hidden="true" className="tx-filter-grip" />
-            <div className="tx-filter-head">
-              <p className="tx-filter-title">Filter transactions</p>
-              <button aria-label="Close filters" className="tx-filter-close" onClick={() => setOpen(false)} type="button">
-                <svg aria-hidden="true" className="tx-filter-icon" fill="none" viewBox="0 0 24 24">
-                  <path d="m6 6 12 12M18 6 6 18" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" />
-                </svg>
-              </button>
-            </div>
-            <div className="tx-filter-fields">
-              <FilterSelect defaultValue={filters.kind} id="transaction-kind-filter" label="Type" name="kind">
-                <option value="all">All types</option>
-                <option value="expense">Expenses</option>
-                <option value="income">Income</option>
-                <option value="transfer">Transfers</option>
-                <option value="balance_adjustment">Balance adjustments</option>
-                <option value="card_settlement">Card settlements</option>
-              </FilterSelect>
-              <FilterSelect defaultValue={filters.status} id="transaction-status-filter" label="Status" name="status">
-                <option value="all">All statuses</option>
-                <option value="posted">Posted</option>
-                <option value="voided">Voided</option>
-              </FilterSelect>
-              <FilterSelect defaultValue={filters.categoryId} id="transaction-category-filter" label="Category" name="category">
-                <option value="">All categories</option>
-                {categoryOptions.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
-              </FilterSelect>
-              <FilterSelect defaultValue={filters.accountId} id="transaction-account-filter" label="Account" name="account">
-                <option value="">All accounts</option>
-                {accountOptions.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
-              </FilterSelect>
-              <div className="tx-field">
-                <label htmlFor="transaction-from">From</label>
-                <input className="tx-input" defaultValue={filters.occurredFrom} id="transaction-from" name="from" type="date" />
+            {/* The fields mount only while the popover is open, so each opening starts from the applied values, and a closed popover
+                adds no controls to the page (the same labels appear in the transaction drawer). */}
+            {open && (
+              <>
+              <div aria-hidden="true" className="tx-filter-grip" />
+              <div className="tx-filter-head">
+                <p className="tx-filter-title">Filter transactions</p>
+                <button aria-label="Close filters" className="tx-filter-close" onClick={() => setOpen(false)} type="button">
+                  <svg aria-hidden="true" className="tx-filter-icon" fill="none" viewBox="0 0 24 24">
+                    <path d="m6 6 12 12M18 6 6 18" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" />
+                  </svg>
+                </button>
               </div>
-              <div className="tx-field">
-                <label htmlFor="transaction-to">Through</label>
-                <input className="tx-input" defaultValue={filters.occurredThrough} id="transaction-to" name="to" type="date" />
+              <div className="tx-filter-fields">
+                <FilterSelect defaultValue={filters.kind} id="transaction-kind-filter" label="Type" name="kind">
+                  <option value="all">All types</option>
+                  <option value="expense">Expenses</option>
+                  <option value="income">Income</option>
+                  <option value="transfer">Transfers</option>
+                  <option value="balance_adjustment">Balance adjustments</option>
+                  <option value="card_settlement">Card settlements</option>
+                </FilterSelect>
+                <FilterSelect defaultValue={filters.status} id="transaction-status-filter" label="Status" name="status">
+                  <option value="all">All statuses</option>
+                  <option value="posted">Posted</option>
+                  <option value="voided">Voided</option>
+                </FilterSelect>
+                <FilterSelect defaultValue={filters.categoryId} id="transaction-category-filter" label="Category" name="category">
+                  <option value="">All categories</option>
+                  {categoryOptions.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+                </FilterSelect>
+                <FilterSelect defaultValue={filters.accountId} id="transaction-account-filter" label="Account" name="account">
+                  <option value="">All accounts</option>
+                  {accountOptions.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+                </FilterSelect>
+                <div className="tx-field">
+                  <label htmlFor="transaction-from">From</label>
+                  <input className="tx-input" defaultValue={filters.occurredFrom} id="transaction-from" name="from" type="date" />
+                </div>
+                <div className="tx-field">
+                  <label htmlFor="transaction-to">Through</label>
+                  <input className="tx-input" defaultValue={filters.occurredThrough} id="transaction-to" name="to" type="date" />
+                </div>
+                <label className="tx-switch-row">
+                  <span>Missing JPY conversion</span>
+                  <span className="tx-switch">
+                    <input className="tx-switch-input" defaultChecked={filters.missingJpyConversion} name="missingJpy" role="switch" type="checkbox" value="1" />
+                    <span aria-hidden="true" className="tx-switch-track" />
+                  </span>
+                </label>
               </div>
-              <label className="tx-switch-row">
-                <span>Missing JPY conversion</span>
-                <span className="tx-switch">
-                  <input className="tx-switch-input" defaultChecked={filters.missingJpyConversion} name="missingJpy" role="switch" type="checkbox" value="1" />
-                  <span aria-hidden="true" className="tx-switch-track" />
-                </span>
-              </label>
-            </div>
-            <div className="tx-filter-actions">
-              <button className="tx-button tx-button-secondary" disabled={!hasFilters} name="clear" type="submit" value="1">Clear</button>
-              <button className="tx-button tx-button-primary" type="submit">Apply filters</button>
-            </div>
+              <div className="tx-filter-actions">
+                <button className="tx-button tx-button-secondary" disabled={!hasFilters} name="clear" type="submit" value="1">Clear</button>
+                <button className="tx-button tx-button-primary" type="submit">Apply filters</button>
+              </div>
+              </>
+            )}
           </div>
         </div>
         {chips.length > 0 && (
