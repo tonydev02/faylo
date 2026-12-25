@@ -24,6 +24,7 @@ function sectionIdFromHash(hash: string): string | null {
 
 export function SettingsSectionNav() {
   const [active, setActive] = useState<string>(LINKS[0].id);
+  const navRef = useRef<HTMLElement>(null);
   // A jump (a link click, or a hash in the URL) holds its section until the owner scrolls with their own input.
   const pinnedRef = useRef<string | null>(null);
 
@@ -37,11 +38,17 @@ export function SettingsSectionNav() {
         setActive(pinnedRef.current);
         return;
       }
-      const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
+      // In the dialog the sections scroll inside .settings-dialog-content, so the view line and the end of the view are
+      // that box's, not the window's (#166). On the page there is no such box and the window is the view.
+      const scroller = navRef.current?.closest<HTMLElement>(".settings-dialog-content") ?? null;
+      const viewTop = scroller ? scroller.getBoundingClientRect().top : 0;
+      const atBottom = scroller
+        ? scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2
+        : window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
       let current: string = LINKS[0].id;
       for (const link of LINKS) {
         const section = document.getElementById(link.id);
-        if (section && section.getBoundingClientRect().top <= VIEW_LINE_PX) current = link.id;
+        if (section && section.getBoundingClientRect().top <= viewTop + VIEW_LINE_PX) current = link.id;
       }
       setActive(atBottom ? LINKS[LINKS.length - 1].id : current);
     }
@@ -96,7 +103,7 @@ export function SettingsSectionNav() {
   }, []);
 
   return (
-    <nav aria-label="Settings sections" className="settings-section-nav">
+    <nav aria-label="Settings sections" className="settings-section-nav" ref={navRef}>
       {LINKS.map((link) => (
         <a aria-current={active === link.id ? "location" : undefined} href={`#${link.id}`} key={link.id}>{link.label}</a>
       ))}

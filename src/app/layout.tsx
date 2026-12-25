@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Host_Grotesk } from "next/font/google";
 import { cookies } from "next/headers";
+import { SettingsBackGuard } from "@/components/settings/settings-draft-guard";
 import { SidebarStateProvider } from "@/components/shell/sidebar-state";
 import { SIDEBAR_COOKIE, sidebarExpandedFromCookie } from "@/components/shell/sidebar-preference";
 import "./globals.css";
@@ -24,6 +25,7 @@ export default async function RootLayout({ children, modal }: Readonly<{ childre
   return (
     <html lang="en" className={hostGrotesk.variable} data-scroll-behavior="smooth">
       <body className="font-sans antialiased">
+        <SettingsBackGuard />
         <SidebarStateProvider initialExpanded={initialExpanded}>{children}{modal}</SidebarStateProvider>
       </body>
     </html>
