@@ -1589,14 +1589,9 @@ button:disabled {
   margin: 0;
 }
 
+/* Collapse all is the mockup's secondary button: a 44px target, so it keeps the shared secondary look at a small size. */
 .ip-collapse-all {
-  min-height: 44px;
-  padding: 0 4px;
-  border: 0;
-  background: transparent;
-  color: var(--color-mint);
-  font-size: 14px;
-  font-weight: 600;
+  padding: 0 14px;
 }
 
 .ip-search {
@@ -1665,6 +1660,7 @@ button:disabled {
   margin-left: auto;
   color: var(--color-muted);
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
   font-weight: 400;
   white-space: nowrap;
 }
@@ -1679,6 +1675,12 @@ button:disabled {
 
 .ip-group-head[aria-expanded="true"] .ip-chevron {
   transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ip-chevron {
+    transition: none;
+  }
 }
 
 .ip-grid {

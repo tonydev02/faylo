@@ -52,6 +52,8 @@ function groupHeader(scope, label) {
 }
 
 async function shot(page, name) {
+  // The drawer slides in; a capture taken during the slide shows it half off the page.
+  await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
   await page.screenshot({ path: path.join(SHOTS, `${name}.png`), fullPage: false });
 }
 

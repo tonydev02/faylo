@@ -55,7 +55,7 @@ export function CategoryIconPicker({
       <div className="ip-head">
         <p className="cat-field-label" id={labelId}>Icon</p>
         {!trimmed && openGroups.size > 0 && (
-          <button className="ip-collapse-all" onClick={() => setOpenGroups(new Set())} type="button">Collapse all</button>
+          <button className="cat-secondary-button ip-collapse-all" onClick={() => setOpenGroups(new Set())} type="button">Collapse all</button>
         )}
       </div>
       <label className="ip-search">
