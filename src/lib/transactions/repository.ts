@@ -6,6 +6,7 @@ import { createSupabaseServerClient } from "@/lib/auth/server";
 import { parseReportingFxHistory, parseReportingFxSnapshot, type ReportingFxSnapshot } from "./fx-types";
 import { resolveTransactionReportingFx } from "./fx-service";
 import { isCategoryIconKey, type CategoryIconKey } from "../categories/icons.ts";
+import { isCategoryTint, type CategoryTint } from "../categories/tints.ts";
 import type {
   AccountTransferInput,
   BalanceAdjustmentInput,
@@ -50,6 +51,8 @@ export type TransactionCategory = {
   archivedAt: string | null;
   // The saved icon, or null when none is saved and the icon comes from the name (#129).
   icon: CategoryIconKey | null;
+  // The colour the owner chose, or null: the colour of the icon (#199).
+  tint: CategoryTint | null;
 };
 
 export type TransactionPaymentMethod = {
@@ -301,17 +304,46 @@ export async function listTransactionSetup(ownerId: string): Promise<ServiceResu
     if (methodsResult.error || !Array.isArray(methodsResult.data) || !methodsResult.data.every(isRawPaymentMethod)) {
       return { ok: false, kind: "unavailable" };
     }
+    const tintsResult = await readStoredTints(supabase, ownerId);
+    if (!tintsResult.ok) return { ok: false, kind: "unavailable" };
+    const tints = tintsResult.value;
     return {
       ok: true,
       value: {
         accounts: accountsResult.value,
-        categories: categoriesResult.data.map((row) => ({ id: row.id, kind: row.kind, name: row.name, parentId: row.parent_id, archivedAt: row.archived_at, icon: isCategoryIconKey(row.icon) ? row.icon : null })),
+        categories: categoriesResult.data.map((row) => ({ id: row.id, kind: row.kind, name: row.name, parentId: row.parent_id, archivedAt: row.archived_at, icon: isCategoryIconKey(row.icon) ? row.icon : null, tint: tints.get(row.id) ?? null })),
         paymentMethods: methodsResult.data.map((row) => ({ id: row.id, name: row.name, methodKind: row.method_kind, linkedAccountId: row.linked_account_id, archivedAt: row.archived_at })),
       },
     };
   } catch {
     return { ok: false, kind: "unavailable" };
   }
+}
+
+// #199: the stored colour of each category, read on its own. The tint column comes with the #198 migration: on a database
+// without it the read reports no stored colours (undefined column, 42703) and each category keeps its icon's colour, so
+// the lists still render. Any other failure is a failed read.
+type SupabaseForCategories = Awaited<ReturnType<typeof createSupabaseServerClient>>;
+
+async function readStoredTints(supabase: SupabaseForCategories, ownerId: string): Promise<ServiceResult<Map<string, CategoryTint>>> {
+  const { data, error } = await supabase.from("categories").select("id,tint").eq("user_id", ownerId);
+  if (error) return error.code === "42703" ? { ok: true, value: new Map() } : { ok: false, kind: "unavailable" };
+  if (!Array.isArray(data) || !data.every((row) => typeof row === "object" && row !== null && typeof (row as { id?: unknown }).id === "string")) {
+    return { ok: false, kind: "unavailable" };
+  }
+  const tints = new Map<string, CategoryTint>();
+  for (const row of data as Array<{ id: string; tint?: unknown }>) {
+    if (isCategoryTint(row.tint)) tints.set(row.id, row.tint);
+  }
+  return { ok: true, value: tints };
+}
+
+// A database that does not have the icon key or the tint yet refuses the save with the constraint or column name; the
+// owner is told what to wait for, not that the save failed in general.
+const UPDATE_REQUIRED_MESSAGE = "Icons and colours from the latest update are not available yet. Try again after the database update is applied.";
+
+function isUpdateRequired(error: { code?: string; message?: string }): boolean {
+  return error.code === "42703" || (error.message ?? "").includes("categories_icon_known") || (error.message ?? "").includes("categories_tint_known");
 }
 
 type RawDisplayCategory = { id: string; name: string; icon: string | null; parent_id: string | null; archived_at: string | null };
@@ -326,20 +358,24 @@ function isRawDisplayCategory(value: unknown): value is RawDisplayCategory {
     && (row.archived_at === null || typeof row.archived_at === "string");
 }
 
-// The icon and parent name of each category, for the Transactions list rows (#131). Read on its own so the list does not
-// need the account query of the setup. Callers fall back to the name-based icon when this read fails.
-export async function listCategoryDisplay(ownerId: string): Promise<ServiceResult<Map<string, { name: string; icon: string | null; parentName: string | null; archived: boolean }>>> {
+// The icon, colour and parent name of each category, for the Transactions list rows (#131). Read on its own so the list does
+// not need the account query of the setup. Callers fall back to the name-based icon when this read fails.
+export async function listCategoryDisplay(ownerId: string): Promise<ServiceResult<Map<string, { name: string; icon: string | null; tint: CategoryTint | null; parentName: string | null; archived: boolean }>>> {
   if (!UUID_PATTERN.test(ownerId)) return { ok: false, kind: "unavailable" };
   try {
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase.from("categories").select("id,name,icon,parent_id,archived_at").eq("user_id", ownerId);
     if (error || !Array.isArray(data) || !data.every(isRawDisplayCategory)) return { ok: false, kind: "unavailable" };
+    const tintsResult = await readStoredTints(supabase, ownerId);
+    if (!tintsResult.ok) return { ok: false, kind: "unavailable" };
+    const tints = tintsResult.value;
     const names = new Map(data.map((row) => [row.id, row.name]));
     return {
       ok: true,
       value: new Map(data.map((row) => [row.id, {
         name: row.name,
         icon: row.icon,
+        tint: tints.get(row.id) ?? null,
         parentName: row.parent_id === null ? null : names.get(row.parent_id) ?? null,
         archived: row.archived_at !== null,
       }])),
@@ -622,7 +658,8 @@ export async function voidTransaction(ownerId: string, transactionId: string, re
   }
 }
 
-export async function createCategory(ownerId: string, input: { kind: TransactionKind; name: string; parentId: string | null; icon: CategoryIconKey | null }): Promise<ServiceResult<string>> {
+// tint: omitted (undefined) when the owner did not touch the colour, so that request does not name the tint column at all.
+export async function createCategory(ownerId: string, input: { kind: TransactionKind; name: string; parentId: string | null; icon: CategoryIconKey | null; tint?: CategoryTint | null }): Promise<ServiceResult<string>> {
   if (!UUID_PATTERN.test(ownerId)) return { ok: false, kind: "unavailable" };
   try {
     const supabase = await createSupabaseServerClient();
@@ -630,9 +667,9 @@ export async function createCategory(ownerId: string, input: { kind: Transaction
       const { data: parent, error } = await supabase.from("categories").select("id,kind,archived_at").eq("user_id", ownerId).eq("id", input.parentId).maybeSingle();
       if (error || !parent || parent.kind !== input.kind || parent.archived_at !== null) return { ok: false, kind: "rejected", field: "parentId" };
     }
-    const { data, error } = await supabase.from("categories")
-      .insert({ user_id: ownerId, kind: input.kind, name: input.name, parent_id: input.parentId, icon: input.icon })
-      .select("id").single();
+    const row = { user_id: ownerId, kind: input.kind, name: input.name, parent_id: input.parentId, icon: input.icon, ...(input.tint === undefined ? {} : { tint: input.tint }) };
+    const { data, error } = await supabase.from("categories").insert(row).select("id").single();
+    if (error && isUpdateRequired(error)) return { ok: false, kind: "rejected", message: UPDATE_REQUIRED_MESSAGE };
     if (error || typeof data?.id !== "string" || !UUID_PATTERN.test(data.id)) return { ok: false, kind: "unavailable" };
     return { ok: true, value: data.id };
   } catch {
@@ -640,11 +677,14 @@ export async function createCategory(ownerId: string, input: { kind: Transaction
   }
 }
 
-export async function renameCategory(ownerId: string, categoryId: string, name: string, icon: CategoryIconKey | null): Promise<ServiceResult<string>> {
+// tint: undefined leaves the stored colour as it is (and the request does not name the column); null clears it.
+export async function renameCategory(ownerId: string, categoryId: string, name: string, icon: CategoryIconKey | null, tint?: CategoryTint | null): Promise<ServiceResult<string>> {
   if (!UUID_PATTERN.test(ownerId) || !UUID_PATTERN.test(categoryId)) return { ok: false, kind: "not-found" };
   try {
     const supabase = await createSupabaseServerClient();
-    const { data, error } = await supabase.from("categories").update({ name, icon }).eq("user_id", ownerId).eq("id", categoryId).is("archived_at", null).select("id").maybeSingle();
+    const values = tint === undefined ? { name, icon } : { name, icon, tint };
+    const { data, error } = await supabase.from("categories").update(values).eq("user_id", ownerId).eq("id", categoryId).is("archived_at", null).select("id").maybeSingle();
+    if (error && isUpdateRequired(error)) return { ok: false, kind: "rejected", message: UPDATE_REQUIRED_MESSAGE };
     if (error) return { ok: false, kind: "unavailable" };
     if (!data) return { ok: false, kind: "not-found" };
     return { ok: true, value: data.id };

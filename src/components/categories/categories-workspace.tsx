@@ -17,7 +17,7 @@ import type { ReportingPeriod } from "@/lib/dashboard/reporting-period";
 import { healthCounts, type HealthCounts } from "@/lib/categories/health";
 import { categoryIconFor } from "@/lib/categories/icons";
 import { categoryTabQuery, type CategoryTab } from "@/lib/categories/tabs";
-import { categoryIconTint } from "@/lib/categories/tints";
+import { categoryTintFor } from "@/lib/categories/tints";
 import {
   budgetSummaryModel,
   budgetTotals,
@@ -153,6 +153,7 @@ function expenseRowView(
     id: category.id,
     name: category.name,
     icon: categoryIconFor(category),
+    tint: categoryTintFor(category),
     parentName,
     kind: "expense",
     archived: category.archivedAt !== null,
@@ -181,6 +182,7 @@ function incomeRowView(
     id: category.id,
     name: category.name,
     icon: categoryIconFor(category),
+    tint: categoryTintFor(category),
     parentName,
     kind: "income",
     archived: category.archivedAt !== null,
@@ -584,7 +586,7 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
   } else if (selected) {
     const parentName = selected.parentId ? categoryById.get(selected.parentId)?.name ?? null : null;
     drawerTitle = selected.name;
-    drawerLeading = <span className="cat-tile cat-tile-lg" data-kind={selected.kind} data-tint={categoryIconTint(categoryIconFor(selected))}><CategoryIcon className="cat-tile-icon" icon={categoryIconFor(selected)} /></span>;
+    drawerLeading = <span className="cat-tile cat-tile-lg" data-kind={selected.kind} data-tint={categoryTintFor(selected)}><CategoryIcon className="cat-tile-icon" icon={categoryIconFor(selected)} /></span>;
     drawerSubtitle = <>
       <span className="cat-drawer-meta">{selected.kind === "expense" ? "Expense" : "Income"} · {periodText}{selected.archivedAt ? " · Archived" : ""}</span>
       {parentName && <span className="cat-drawer-parent">Under {parentName}</span>}

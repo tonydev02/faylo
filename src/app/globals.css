@@ -1568,39 +1568,205 @@ button:disabled {
   border-color: var(--color-haze);
 }
 
-.cat-icon-grid {
+/* The icon picker (#199, mockup .icon-picker): a search box, a bordered box of collapsible groups, and a grid of
+   eight cells per row. Each cell is a 44px target; the visible face is 36px inside it, so a row of eight fits 390px. */
+.ip-picker {
   display: grid;
-  grid-template-columns: repeat(auto-fill, 44px);
-  gap: 4px;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ip-head {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   margin-top: 6px;
 }
 
-.cat-icon-choice {
+.ip-head .cat-field-label {
+  margin: 0;
+}
+
+.ip-collapse-all {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--color-mint);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ip-search {
+  position: relative;
+  display: flex;
+  width: 100%;
+}
+
+.ip-search input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px 0 40px;
+  border: 1px solid var(--color-stone);
+  border-radius: 10px;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-size: 14px;
+}
+
+.ip-search input:hover {
+  border-color: var(--color-haze);
+}
+
+.ip-search-glyph {
+  position: absolute;
+  top: 13px;
+  left: 12px;
+  width: 18px;
+  height: 18px;
+  color: var(--color-muted);
+  pointer-events: none;
+}
+
+.ip-box {
+  max-height: 320px;
+  overflow-y: auto;
+  border: 1px solid var(--color-stone);
+  border-radius: 10px;
+  background: var(--color-canvas);
+}
+
+.ip-group + .ip-group {
+  border-top: 1px solid var(--color-border);
+}
+
+.ip-group-head {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--color-ink);
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+}
+
+.ip-group-head:hover {
+  background: var(--color-raised);
+}
+
+.ip-count {
+  margin-left: auto;
+  color: var(--color-muted);
+  font-size: 12px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.ip-chevron {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--color-muted);
+  transition: transform 160ms ease;
+}
+
+.ip-group-head[aria-expanded="true"] .ip-chevron {
+  transform: rotate(90deg);
+}
+
+.ip-grid {
   display: grid;
-  width: 44px;
-  height: 44px;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 0;
+  padding: 0 8px 10px;
+}
+
+.ip-opt {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
   place-items: center;
   padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.ip-face {
+  position: relative;
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
   border: 1px solid transparent;
   border-radius: 10px;
   background: var(--color-raised);
   color: var(--color-muted);
 }
 
-.cat-icon-choice:hover {
+.ip-opt:hover .ip-face {
   background: var(--color-raised-hover);
   color: var(--color-ink);
 }
 
-.cat-icon-choice[aria-pressed="true"] {
+.ip-opt:active .ip-face {
+  background: var(--color-track);
+}
+
+.ip-opt[aria-pressed="true"] .ip-face {
   border-color: var(--color-mint);
+  box-shadow: 0 0 0 1px var(--color-mint);
   background: var(--color-chip-mint);
   color: var(--color-mint);
 }
 
-.cat-icon-choice .cat-tile-icon {
+.ip-opt:focus-visible {
+  outline: 2px solid var(--color-mint);
+  outline-offset: -2px;
+  border-radius: 10px;
+}
+
+.ip-face .cat-tile-icon {
   width: 20px;
   height: 20px;
+}
+
+.ip-tick {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  display: grid;
+  width: 15px;
+  height: 15px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-mint);
+  color: var(--color-canvas);
+}
+
+.ip-tick svg {
+  width: 10px;
+  height: 10px;
+}
+
+.ip-empty {
+  margin: 0;
+  padding: 14px 12px;
+  color: var(--color-muted);
+  font-size: 14px;
+}
+
+@media (max-width: 700px) {
+  .ip-grid {
+    padding: 0 0 8px;
+  }
 }
 
 .cat-settings-actions {
@@ -6772,4 +6938,105 @@ button:disabled {
   gap: 10px;
   color: var(--color-ink);
   font-size: 14px;
+}
+
+/* The colour picker (#199, mockup .swatches): ten 44px targets in one row, each with a 28px dot; the selected dot has
+   a check and a ring. The parent's "Same as" choice is a segmented control, as Add category's Type is. */
+.colour-picker {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.colour-picker .cat-field-label {
+  margin-top: 6px;
+}
+
+.colour-mode {
+  display: flex;
+  min-height: 44px;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--color-stone);
+  border-radius: 10px;
+  background: var(--color-raised);
+}
+
+.colour-mode-option {
+  flex: 1;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-muted);
+  font-size: 14px;
+}
+
+.colour-mode-option[aria-checked="true"] {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+}
+
+.colour-swatches {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.colour-swatch {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+}
+
+.colour-swatch:hover {
+  background: var(--color-raised);
+}
+
+.colour-swatch:focus-visible {
+  outline: 2px solid var(--color-mint);
+  outline-offset: 1px;
+}
+
+.colour-dot {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-chip-neutral-ink);
+  color: var(--color-canvas);
+}
+
+.colour-dot svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.6;
+}
+
+.colour-swatch[aria-checked="true"] .colour-dot {
+  box-shadow: 0 0 0 2px var(--color-canvas), 0 0 0 4px var(--color-mint);
+}
+
+.colour-dot[data-tint="clay"] { background: var(--color-tint-clay); }
+.colour-dot[data-tint="gold"] { background: var(--color-tint-gold); }
+.colour-dot[data-tint="green"] { background: var(--color-tint-green); }
+.colour-dot[data-tint="teal"] { background: var(--color-tint-teal); }
+.colour-dot[data-tint="sky"] { background: var(--color-tint-sky); }
+.colour-dot[data-tint="blue"] { background: var(--color-tint-blue); }
+.colour-dot[data-tint="indigo"] { background: var(--color-tint-indigo); }
+.colour-dot[data-tint="violet"] { background: var(--color-tint-violet); }
+.colour-dot[data-tint="pink"] { background: var(--color-tint-pink); }
+
+@media (max-width: 359px) {
+  .colour-swatches {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
 }

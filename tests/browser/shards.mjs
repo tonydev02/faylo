@@ -38,6 +38,7 @@ export const BROWSER_SHARDS = Object.freeze({
     "dashboard.spec.mjs",
     "issue-110-gold-accounts.spec.mjs",
     "issue-128-categories-redesign.spec.mjs",
+    "issue-199-icons-colours.spec.mjs",
     "issue-154-pre-hydration-draft.spec.mjs",
     "issue-88-missing-jpy-conversion.spec.mjs",
     "issue-92-filter-chips.spec.mjs",

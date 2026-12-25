@@ -4,7 +4,7 @@ import type { CategoryIconKey } from "./icons.ts";
 
 export const CATEGORY_ICON_LABELS: Readonly<Record<CategoryIconKey, string>> = {
   "fork": "Dining",
-  "cup": "Cup",
+  "cup": "Coffee",
   "basket": "Groceries",
   "gamepad": "Games",
   "heart": "Family",
@@ -55,7 +55,7 @@ export const CATEGORY_ICON_LABELS: Readonly<Record<CategoryIconKey, string>> = {
   "clock": "Clock",
   "cloud": "Cloud",
   "code": "Code",
-  "coffee": "Coffee",
+  "coffee": "Hot drink",
   "coins": "Coins",
   "compass": "Compass",
   "contact": "Contact",

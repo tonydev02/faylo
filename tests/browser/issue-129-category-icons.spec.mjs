@@ -40,9 +40,11 @@ function defineSuite(name, viewport) {
       await page.goto("/categories?create=category");
       const dialog = page.getByRole("dialog", { name: "Add category", exact: true });
       await expect(dialog).toBeVisible();
-      await dialog.getByLabel("Category name").fill("Coffee shop");
-      await expect(dialog.getByRole("button", { name: "Coffee", exact: true })).toHaveAttribute("aria-pressed", "true");
+      // #199: groups other than Most used are collapsed, so the default icon is checked in its open group.
+      await dialog.getByLabel("Category name").fill("Dining shop");
+      await expect(dialog.getByRole("button", { name: "Dining", exact: true })).toHaveAttribute("aria-pressed", "true");
       await dialog.getByLabel("Category name").fill("Zebra");
+      await dialog.getByRole("button", { name: /^General \d+ icons$/ }).click();
       await expect(dialog.getByRole("button", { name: "General", exact: true })).toHaveAttribute("aria-pressed", "true");
       await dialog.getByLabel("Category name").fill(`Dining out ${name}`);
       await dialog.getByRole("button", { name: "Add category", exact: true }).click();
@@ -79,6 +81,8 @@ function defineSuite(name, viewport) {
       await page.goto("/categories");
       const dialog = await openDrawer(page, label);
       await dialog.getByRole("button", { name: "Category settings", exact: true }).click();
+      // #199: Gifts sits in the collapsed Shopping group.
+      await dialog.getByRole("group", { name: "Icon", exact: true }).getByRole("button", { name: /^Shopping \d+ icons$/ }).click();
       await dialog.getByRole("group", { name: "Icon", exact: true }).getByRole("button", { name: "Gifts", exact: true }).click();
       const discard = page.waitForEvent("dialog");
       const escape = page.keyboard.press("Escape");

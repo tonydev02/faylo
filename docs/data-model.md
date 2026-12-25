@@ -69,7 +69,7 @@ For `credit_card`, `linked_account_id` is not treated as an automatic debit sour
 - `kind`: `income` | `expense`
 - `name`, `parent_id` nullable self-FK
 - `icon` nullable (#129, 162 keys from #198): one key of the icon set (`src/lib/categories/icons.ts`, enforced by `categories_icon_known`). NULL means none is saved; the app then picks the icon from the current name, and the same name always gives the same icon. A neutral icon is used when no name rule matches.
-- `tint` nullable (#198): one of ten colour keys (`src/lib/categories/tints.ts`, enforced by `categories_tint_known`). Icons without a tint mapping read as neutral.
+- `tint` nullable (#198, picker #199): one of ten colour keys (`src/lib/categories/tints.ts`, enforced by `categories_tint_known`). NULL means the colour of the icon (the icon's fixed colour, neutral for the keys without one); a stored colour wins. A save that did not touch the colour does not write the column.
 - `archived_at` nullable
 
 **Two-layer categories (#198).** A category is either top level (`parent_id` NULL) or a subcategory of one top-level category of the same kind; there are no deeper levels.
