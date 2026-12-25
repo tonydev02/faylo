@@ -244,7 +244,7 @@ test.describe("Transactions pager at 1440x900", () => {
     await expect(countLine(page)).toHaveText("Showing 21–30 of 117 transactions");
     await rows(page).first().click();
     await expect(page).toHaveURL((url) => url.searchParams.has("selected"));
-    await page.getByRole("link", { name: "Close transaction inspector" }).click();
+    await page.getByRole("button", { name: "Close", exact: true }).click();
     await expect(page).not.toHaveURL((url) => url.searchParams.has("selected"));
     await expect(pager(page).locator('[aria-current="page"]')).toHaveText("Page 3");
     await expect(countLine(page)).toHaveText("Showing 21–30 of 117 transactions");

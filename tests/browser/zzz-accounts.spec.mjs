@@ -106,7 +106,7 @@ test("Accounts workspace preserves native balances, real movements, account edit
   await expect(page).toHaveURL(/\/settings\?methodCreated=1(?:&|$)/);
 
   await createUsdExpense(page, { amount: "12.34", merchant: "Fractional USD movement" });
-  await expect(page.getByRole("complementary", { name: "Transaction inspector" }).getByText("−$12.34", { exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog").getByText("−$12.34", { exact: true })).toBeVisible();
 
   const futureDate = new Date();
   futureDate.setUTCDate(futureDate.getUTCDate() + 3);
