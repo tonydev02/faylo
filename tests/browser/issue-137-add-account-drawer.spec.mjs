@@ -90,6 +90,8 @@ async function listGeometry(page) {
 
 async function saveShot(page, name, viewport = DESKTOP) {
   await mkdir(SHOTS, { recursive: true });
+  // The drawer's entrance animation takes 180ms (sheet on phone); a shot taken during it shows the sheet part-way in.
+  await page.waitForTimeout(400);
   await page.screenshot({ path: path.join(SHOTS, `${name}-${viewport.width}x${viewport.height}.png`) });
 }
 
@@ -400,6 +402,30 @@ test("archive needs its confirmation box, then the account is read-only (desktop
     drawer(page).getByRole("button", { name: "Archive account", exact: true }).click(),
   ]);
   await expect(page.getByRole("button", { name: /^Archived/ }).or(page.locator("#archived summary"))).toBeVisible();
+});
+
+// Design shots (#137): each state of the add form per account type, the refused save and the settings form, at both sizes.
+// Nothing is saved here; the shots go to ~/.cache/faylo-redesign-notes/137-shots for the mockup comparison.
+test("design shots: each add state and the settings form at 1440×900 and 390×844", async ({ page }) => {
+  for (const viewport of [DESKTOP, PHONE]) {
+    await openList(page, viewport);
+    await openAddAccount(page);
+    await field(page, "Account name").fill("Everyday");
+    await field(page, "Opening balance (JPY)").fill("842310");
+    await saveShot(page, "add-bank-filled", viewport);
+    await field(page, "Account type").selectOption("cash");
+    await field(page, "Currency code").selectOption("USD");
+    await field(page, "Opening balance (USD)").fill("1234.56");
+    await saveShot(page, "add-cash-usd", viewport);
+    await field(page, "Account type").selectOption("investment");
+    await saveShot(page, "add-investment-usd", viewport);
+    await field(page, "Account type").selectOption("gold");
+    await saveShot(page, "add-gold", viewport);
+    await page.keyboard.press("Escape");
+    await openSettings(page, state.savingsId);
+    await saveShot(page, "settings-open", viewport);
+    await page.keyboard.press("Escape");
+  }
 });
 
 test("the draft guards and the console stay quiet across the add flow", async () => {
