@@ -5,7 +5,7 @@ import { excludeAccountFromNetWorthAction, includeAccountInNetWorthAction } from
 // actions keep the drawer on this account (returnSelected) and read the name from the owner's account.
 export function AccountIncludeSwitch({ accountId, included }: { accountId: string; included: boolean }) {
   return (
-    <section className="account-drawer-switch" aria-labelledby="account-include-label">
+    <div className="account-drawer-switch">
       <div className="account-drawer-switch-text">
         <p className="account-drawer-switch-label" id="account-include-label">Include in net worth</p>
         <p className="account-drawer-switch-note">{included ? "Counts in the total." : "Not in net worth."}</p>
@@ -17,6 +17,6 @@ export function AccountIncludeSwitch({ accountId, included }: { accountId: strin
           <span aria-hidden="true" className="account-drawer-switch-knob" />
         </button>
       </form>
-    </section>
+    </div>
   );
 }

@@ -31,13 +31,13 @@ export function AccountSettingsSection({ account, defaultOpen, extraRows, extraA
           <AccountSettingsForm accountId={account.id} includeInAssets={account.includeInAssets} key={account.id} name={account.name} />
         )}
         {!archived && (
-          <section className="account-inspector-danger">
+          <section className="account-drawer-danger">
             <h3>Archive account</h3>
             <p>Keep the account and its history, but make it read-only and unavailable for new activity.</p>
             <ArchiveAccountForm accountId={account.id} accountName={account.name} />
           </section>
         )}
-        <section className="account-inspector-danger">
+        <section className="account-drawer-danger">
           <h3>Delete unused account</h3>
           <p>Deletion is available only when no transactions, payment methods, or other records depend on this account.</p>
           <DeleteAccountForm accountId={account.id} accountName={account.name} />

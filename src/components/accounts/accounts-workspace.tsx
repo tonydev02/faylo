@@ -58,10 +58,6 @@ type Props = {
   amountsHidden: boolean;
 };
 
-const KIND_LABELS = { bank: "Bank", cash: "Cash", investment: "Investment ledger", gold: "Gold" } as const;
-
-type AccountRowModelLike = AccountRowModel;
-
 // The account's row in the Accounts list model: the same conversion and stale flags the list shows.
 function listRowFor(props: Props, accountId: string): AccountRowModel | null {
   return props.listModel?.groups.flatMap((group) => group.rows).find((row) => row.id === accountId) ?? null;
@@ -131,14 +127,6 @@ function AccountMovementRow({ movement, accounts, asOf }: { movement: AccountMov
   );
 }
 
-const MOVEMENT_LABELS: Record<AccountMovement["kind"], string> = {
-  income: "Income",
-  expense: "Expense",
-  transfer: "Transfer",
-  card_settlement: "Card settlement",
-  balance_adjustment: "Balance adjustment",
-};
-
 // Value history (#136): the typed values, newest first, editable while the account is active. Transfers are in Actual movements.
 function ValueHistory({ account, valuations, archived }: { account: TrackedAccount; valuations: InvestmentValuation[]; archived: boolean }) {
   const sorted = [...valuations].sort((left, right) => right.valuedOn.localeCompare(left.valuedOn));
@@ -189,9 +177,9 @@ function ActionList({ archived }: { archived: boolean }) {
   const actions = accountDrawerActions({ archived });
   if (archived) return <p className="account-drawer-note">This account is archived and cannot receive new activity.</p>;
   return (
-    <section aria-label="Account actions" className="account-inspector-actions">
+    <section aria-label="Account actions" className="account-drawer-actions">
       <ul>
-        {actions.map((action) => <li key={action.key}><Link href={action.href} scroll={false}>{action.label}</Link></li>)}
+        {actions.map((action) => <li key={action.key}><Link href={action.href} scroll={false}>{action.label}<span aria-hidden="true" className="account-drawer-chevron" /></Link></li>)}
       </ul>
     </section>
   );
@@ -199,7 +187,7 @@ function ActionList({ archived }: { archived: boolean }) {
 
 // The yen line of a foreign-currency balance or value (#136 mockup), from the list's own conversion: ≈ ¥, the stale rate
 // chip, or the rate-missing note. Nothing for yen accounts, archived accounts and excluded accounts (not converted).
-function ForeignConversion({ row }: { row: AccountRowModelLike | null }) {
+function ForeignConversion({ row }: { row: AccountRowModel | null }) {
   if (!row || row.currencyCode === "JPY") return null;
   if (row.conversion === "rate-missing") return <p className="account-drawer-note is-amber">Rate missing · not in net worth. No ¥ value is shown.</p>;
   if (row.conversion !== "converted" || row.jpyValue === null) return null;
@@ -227,7 +215,7 @@ function InvestmentBody({ props, account }: { props: Props; account: TrackedAcco
   return (
     <>
       {!archived && <AccountIncludeSwitch accountId={account.id} included={account.includeInAssets} />}
-      <section aria-label="Current account value" className="account-inspector-balance">
+      <section aria-label="Current account value" className="account-drawer-balance">
         <p>Current value</p>
         {state.hasValue && state.balance !== null && state.valuedOn !== null ? (
           <>
@@ -260,7 +248,7 @@ function InvestmentBody({ props, account }: { props: Props; account: TrackedAcco
         )}
       </section>
       {!archived && props.investing && (
-        <section aria-labelledby="invested-so-far-title" className="account-inspector-section">
+        <section aria-labelledby="invested-so-far-title" className="account-drawer-block">
           <h3 id="invested-so-far-title">Invested so far</h3>
           <InvestedSoFarForm
             accountId={account.id}
@@ -272,7 +260,7 @@ function InvestmentBody({ props, account }: { props: Props; account: TrackedAcco
         </section>
       )}
       {!archived && !state.hasValue && (
-        <section aria-labelledby="investment-first-title" className="account-inspector-section">
+        <section aria-labelledby="investment-first-title" className="account-drawer-block">
           <h3 id="investment-first-title">First value</h3>
           <InvestmentValueForm accountId={account.id} currencyCode={account.currencyCode} defaultDate={state.localToday} firstValue />
         </section>
@@ -342,7 +330,7 @@ function GoldBodySections({ account, archived, entries, gainState, openGoldEntry
 
   return (
     <>
-      {sections.valueBlock && <section aria-label="Current gold value" className="account-inspector-balance">
+      {sections.valueBlock && <section aria-label="Current gold value" className="account-drawer-balance">
         <p>Current value</p>
         {hasValue ? (
           <>
@@ -384,20 +372,21 @@ function GoldBodySections({ account, archived, entries, gainState, openGoldEntry
         <p className="account-field-help">Transfers into or out of this account move money but do not change its value.</p>
       </section>}
       {sections.startingForm && (
-        <section aria-labelledby="gold-starting-title" className="account-inspector-section">
+        <section aria-labelledby="gold-starting-title" className="account-drawer-block">
           <h3 id="gold-starting-title">Starting holding</h3>
           <GoldEntryForm accountId={account.id} defaultDate={localToday} kind="starting" />
         </section>
       )}
       {sections.addEntry && (
-        <section aria-labelledby="gold-add-title" className="account-inspector-section">
+        <section aria-labelledby="gold-add-title" className="account-drawer-block">
           <h3 id="gold-add-title">Add entry</h3>
           <GoldAddEntry accountId={account.id} defaultDate={localToday} entries={entries} />
         </section>
       )}
       {sections.entriesList && (
         <section aria-label="Entries" className="account-drawer-section">
-          <Disclosure count={entries.length} defaultOpen={openGoldEntryId !== null} title="Entries">
+          {/* Keyed on the open entry: the disclosure keeps its own state, so a link that opens an entry (?entry=) must remount it open. */}
+          <Disclosure key={openGoldEntryId ?? "list"} count={entries.length} defaultOpen={openGoldEntryId !== null} title="Entries">
             {entries.length === 0 ? (
               <p className="account-movements-empty">No entries yet. Grams and price updates appear here, newest first.</p>
             ) : (
@@ -430,7 +419,7 @@ function BankBody({ props, account }: { props: Props; account: TrackedAccount })
   return (
     <>
       {!archived && <AccountIncludeSwitch accountId={account.id} included={account.includeInAssets} />}
-      <section aria-label="Current account balance" className="account-inspector-balance">
+      <section aria-label="Current account balance" className="account-drawer-balance">
         <p>Current native-currency balance</p>
         <strong>{formatEffectiveBalance(account.balance, account.currencyCode)}</strong>
         <span>{account.balance === null ? `Tracking begins ${formatOpeningDate(account.openingAsOf)}` : `As of ${formatBalanceAsOf(account.asOf)}`}</span>
@@ -463,7 +452,7 @@ function drawerFor(props: Props, account: TrackedAccount | null): {
     notice: null,
     body: (
       <>
-        <p className="account-inspector-intro">Enter a verified current balance. Tracking begins on the opening date; no past transactions are recreated.</p>
+        <p className="account-drawer-intro">Enter a verified current balance. Tracking begins on the opening date; no past transactions are recreated.</p>
         <AccountForm currencies={supportedCurrencies()} defaultDate={props.defaultDate} />
       </>
     ),
@@ -475,14 +464,14 @@ function drawerFor(props: Props, account: TrackedAccount | null): {
     size: "default",
     notice: null,
     body: props.accounts === null ? (
-      <div className="account-inspector-empty">
+      <div className="account-drawer-empty">
         <p>Account balances could not be loaded. Try again after the account service is available.</p>
-        <Link className="account-inspector-back" href="/accounts" scroll={false}>Try again</Link>
+        <Link className="account-drawer-back" href="/accounts" scroll={false}>Try again</Link>
       </div>
     ) : (
-      <div className="account-inspector-empty">
+      <div className="account-drawer-empty">
         <p>This account may have been deleted or is no longer available to this owner.</p>
-        <Link className="account-inspector-back" href={accountsHref()} scroll={false}>Back to accounts</Link>
+        <Link className="account-drawer-back" href={accountsHref()} scroll={false}>Back to accounts</Link>
       </div>
     ),
   };

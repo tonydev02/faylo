@@ -3505,8 +3505,6 @@ button:disabled {
   @apply inline-flex min-h-11 w-fit items-center justify-start text-[14px] font-medium text-mint underline underline-offset-4 transition-colors hover:text-mint-hover;
 }
 
-
-
 .reporting-conversion-disclosure {
   @apply border-t border-border;
 }
@@ -3592,8 +3590,6 @@ button:disabled {
 .reporting-conversion-form-actions {
   @apply flex flex-wrap items-center justify-between gap-x-4 gap-y-1;
 }
-
-
 
 .transaction-inspector-actions {
   display: flex;
@@ -3903,6 +3899,223 @@ button:disabled {
   font-size: 13px;
 }
 
+/* Account drawer (#136): the sections of the drawer body. The shared drawer supplies the header, the close control and the
+   body padding; these rules lay out the account's own sections, with the tokens of the mockup's drawer. */
+.account-drawer-balance {
+  padding: 4px 0 16px;
+}
+
+.account-drawer-balance > p {
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
+.account-drawer-balance > strong {
+  display: block;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+  color: var(--color-ink);
+  font-size: clamp(28px, 3.4vw, 36px);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  line-height: 1.15;
+}
+
+.account-drawer-balance > span,
+.account-drawer-balance > small {
+  display: block;
+  margin-top: 6px;
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.account-drawer-block {
+  border-top: 1px solid var(--color-border);
+  padding: 16px 0;
+}
+
+.account-drawer-block h3 {
+  margin-bottom: 12px;
+  color: var(--color-ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.account-drawer-section {
+  border-top: 1px solid var(--color-border);
+  padding: 4px 0;
+}
+
+.account-drawer-section .app-disclosure-toggle {
+  width: 100%;
+  min-height: 44px;
+}
+
+.account-drawer-actions {
+  border-top: 1px solid var(--color-border);
+  padding: 4px 0;
+}
+
+.account-drawer-actions ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.account-drawer-actions li + li {
+  border-top: 1px solid var(--color-border);
+}
+
+.account-drawer-actions a {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  color: var(--color-ink);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+/* The chevron is a decorative span, so the link's accessible name stays the action label. */
+.account-drawer-chevron {
+  margin-left: auto;
+  color: var(--color-muted);
+  font-size: 18px;
+}
+
+.account-drawer-chevron::after {
+  content: "›";
+}
+
+.account-drawer-actions a:hover {
+  color: var(--color-mint);
+}
+
+.account-drawer-note {
+  margin-top: 12px;
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.account-drawer-note.is-amber {
+  color: var(--color-amber);
+}
+
+.account-drawer-see-all {
+  display: flex;
+  min-height: 44px;
+  width: 100%;
+  align-items: center;
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--color-mint);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.account-drawer-facts {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0 16px;
+}
+
+.account-drawer-facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.account-drawer-facts dt {
+  color: var(--color-muted);
+}
+
+.account-drawer-facts dd {
+  margin: 0;
+  color: var(--color-ink);
+  text-align: right;
+}
+
+.account-drawer-danger {
+  margin-top: 20px;
+  border-top: 1px solid var(--color-border);
+  padding-top: 16px;
+}
+
+.account-drawer-danger h3 {
+  color: var(--color-ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.account-drawer-danger > p {
+  margin: 6px 0 12px;
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.account-drawer-intro {
+  margin: 4px 0 16px;
+  color: var(--color-muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.account-drawer-empty {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding: 8px 0;
+}
+
+.account-drawer-empty p {
+  color: var(--color-muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.account-drawer-back {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  color: var(--color-mint);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.account-update-value {
+  margin-top: 14px;
+}
+
+.account-update-value-toggle {
+  min-height: 44px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-raised);
+  padding: 0 18px;
+  color: var(--color-ink);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.account-update-value-toggle[aria-expanded="true"] {
+  border-color: var(--color-mint);
+}
+
+.account-update-value > div {
+  margin-top: 16px;
+}
+
 /* Accounts list (#135, mockup artifacts/accounts/Accounts.html). Tokens only; the mockup's sizes. */
 .account-workspace-list-header {
   display: flex;
@@ -3925,15 +4138,6 @@ button:disabled {
   margin-top: 4px;
   color: var(--color-muted);
   font-size: 13px;
-}
-
-.account-inspector-header > div > p,
-.account-inspector-section-heading > div > p {
-  color: #8d9691;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 
 .account-workspace-scroll {
@@ -4316,8 +4520,7 @@ button:disabled {
   line-height: 1.5;
 }
 
-.account-workspace-state,
-.account-inspector-empty {
+.account-workspace-state {
   display: flex;
   min-height: 100%;
   flex-direction: column;
@@ -4361,16 +4564,14 @@ button:disabled {
   text-decoration: underline;
 }
 
-.account-workspace-state h2,
-.account-inspector-empty h2 {
+.account-workspace-state h2 {
   margin-top: 16px;
   color: #f1f3f2;
   font-size: 17px;
   font-weight: 600;
 }
 
-.account-workspace-state p,
-.account-inspector-empty > span {
+.account-workspace-state p {
   max-width: 360px;
   margin-top: 8px;
   color: #a3aaa6;
@@ -4378,8 +4579,7 @@ button:disabled {
   line-height: 1.65;
 }
 
-.account-workspace-state > a,
-.account-inspector-back {
+.account-workspace-state > a {
   display: inline-flex;
   min-height: 44px;
   align-items: center;
@@ -4411,135 +4611,6 @@ button:disabled {
   color: #b5ddc4;
   font-size: 12px;
   line-height: 1.5;
-}
-
-.account-inspector-scroll {
-  height: 100%;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 20px 21px 24px;
-}
-
-.account-inspector-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 14px;
-  border-bottom: 1px solid #292929;
-  padding-bottom: 16px;
-}
-
-.account-inspector-header h2 {
-  margin-top: 4px;
-  overflow-wrap: anywhere;
-  color: #f1f3f2;
-  font-size: 23px;
-  font-weight: 600;
-  letter-spacing: -0.045em;
-  line-height: 1.2;
-}
-
-.account-inspector-close {
-  display: grid;
-  width: 44px;
-  height: 44px;
-  flex: none;
-  place-items: center;
-  border: 1px solid #343837;
-  border-radius: 10px;
-  color: #a3aaa6;
-  font-size: 25px;
-  line-height: 1;
-  text-decoration: none;
-}
-
-.account-inspector-close:hover {
-  border-color: #557762;
-  background: #202522;
-  color: #f1f3f2;
-}
-
-.account-inspector-intro {
-  margin: 16px 0 19px;
-  color: #a3aaa6;
-  font-size: 14px;
-  line-height: 1.6;
-}
-
-.account-inspector-balance {
-  border: 1px solid #292929;
-  border-left: 3px solid #174a39;
-  border-radius: 13px;
-  margin-top: 17px;
-  background: #171717;
-  padding: 17px 17px 16px;
-}
-
-.account-inspector-balance > p {
-  color: #a3aaa6;
-  font-size: 13px;
-  font-weight: 550;
-}
-
-.account-inspector-balance > strong {
-  display: block;
-  overflow-wrap: anywhere;
-  margin-top: 9px;
-  color: #f1f3f2;
-  font-size: clamp(28px, 3.4vw, 41px);
-  font-variant-numeric: tabular-nums;
-  font-weight: 650;
-  letter-spacing: -0.055em;
-  line-height: 1.12;
-}
-
-.account-inspector-balance > span,
-.account-inspector-balance > small {
-  display: block;
-  margin-top: 8px;
-  color: #a3aaa6;
-  font-size: 11px;
-  line-height: 1.5;
-}
-
-.account-inspector-balance > small {
-  border-top: 1px solid #292929;
-  margin-top: 13px;
-  padding-top: 11px;
-  color: #80c7a2;
-}
-
-.account-inspector-movements {
-  margin-top: 22px;
-}
-
-.account-inspector-section-heading {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 10px;
-  border-bottom: 1px solid #292929;
-  padding-bottom: 10px;
-}
-
-.account-inspector-section-heading h3,
-.account-inspector-actions h3 {
-  margin-top: 3px;
-  color: #f1f3f2;
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -0.025em;
-}
-
-.account-inspector-section-heading > a {
-  display: inline-flex;
-  min-height: 44px;
-  align-items: center;
-  color: #80c7a2;
-  font-size: 13px;
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 
 .account-movement-list {
@@ -4637,127 +4708,8 @@ button:disabled {
   background: #1d1717;
 }
 
-.account-inspector-actions {
-  border-top: 1px solid #292929;
-  margin-top: 20px;
-  padding-top: 16px;
-}
-
-.account-inspector-actions > div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 10px;
-}
-
-.account-inspector-actions a {
-  display: inline-flex;
-  min-height: 44px;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid #343837;
-  border-radius: 9px;
-  background: #202020;
-  padding: 0 13px;
-  color: #dce4df;
-  font-size: 13px;
-  font-weight: 550;
-  text-decoration: none;
-  transition: background-color 130ms ease, border-color 130ms ease;
-}
-
-.account-inspector-actions a:hover {
-  border-color: #557762;
-  background: #202722;
-}
-
-.account-inspector-actions > p {
-  margin-top: 8px;
-  color: #a3aaa6;
-  font-size: 11px;
-  line-height: 1.5;
-}
-
-.account-inspector-settings {
-  border-top: 1px solid #292929;
-  margin-top: 20px;
-  padding-top: 3px;
-}
-
-.account-inspector-settings summary {
-  display: flex;
-  min-height: 46px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  color: #dce4df;
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 550;
-  list-style: none;
-}
-
-.account-inspector-settings summary::-webkit-details-marker {
-  display: none;
-}
-
-.account-inspector-settings summary::after {
-  width: 7px;
-  height: 7px;
-  flex: none;
-  border-right: 1.5px solid #a3aaa6;
-  border-bottom: 1.5px solid #a3aaa6;
-  content: "";
-  transform: rotate(45deg) translateY(-2px);
-}
-
-.account-inspector-settings[open] summary::after {
-  transform: rotate(225deg) translateY(-2px);
-}
-
-.account-inspector-settings summary > span:last-child {
-  color: #89938d;
-  font-size: 12px;
-  font-weight: 400;
-}
-
-.account-settings-edit-link {
-  display: inline-flex;
-  min-height: 40px;
-  align-items: center;
-  color: #80c7a2;
-  font-size: 12px;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.account-inspector-settings dl {
-  display: grid;
-  gap: 9px;
-  border-top: 1px solid #292929;
-  padding: 12px 0;
-  font-size: 13px;
-}
-
-.account-inspector-settings dl > div {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.account-inspector-settings dt,
-.account-inspector-settings dd {
-  margin: 0;
-}
-
-.account-inspector-settings dt,
 .account-investment-note {
   color: #a3aaa6;
-}
-
-.account-inspector-settings dd {
-  color: #e9eeea;
-  text-align: right;
 }
 
 .account-investment-note {
@@ -4765,25 +4717,6 @@ button:disabled {
   padding: 12px 0 2px;
   font-size: 13px;
   line-height: 1.6;
-}
-
-.account-inspector-danger {
-  border-top: 1px solid #292929;
-  margin-top: 20px;
-  padding-top: 16px;
-}
-
-.account-inspector-danger h3 {
-  color: #e9eeea;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.account-inspector-danger > p {
-  margin: 6px 0 14px;
-  color: #a3aaa6;
-  font-size: 13px;
-  line-height: 1.55;
 }
 
 @media (max-width: 767px) {
@@ -4848,13 +4781,9 @@ button:disabled {
     padding: 0 16px;
   }
 
-  .account-inspector-scroll {
-    padding: 14px 15px calc(24px + env(safe-area-inset-bottom));
-  }
+  
 
-  .account-inspector-header h2 {
-    font-size: 20px;
-  }
+  
 }
 @media (max-width: 359px) {
   .account-networth-value {
@@ -6189,20 +6118,6 @@ button:disabled {
   color: var(--color-muted);
   font-size: 13px;
   line-height: 1.55;
-}
-
-.account-inspector-section {
-  border-top: 1px solid #292929;
-  margin-top: 20px;
-  padding-top: 16px;
-}
-
-.account-inspector-section h3 {
-  margin-bottom: 12px;
-  color: #f1f3f2;
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -0.025em;
 }
 
 /* Scoped under the movement value so it outranks the generic `.account-movement-value span` block rule. */
