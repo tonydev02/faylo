@@ -16,6 +16,7 @@ export function TransactionPeriodPicker({
   earliestKey,
   customRange,
   hiddenFields,
+  periodStartDay,
 }: {
   // The period the From/To filter matches, or null for a custom range or no range.
   selected: ReportingPeriod | null;
@@ -24,6 +25,8 @@ export function TransactionPeriodPicker({
   customRange: boolean;
   // The filters other than the period and the range, kept when the period changes.
   hiddenFields: Record<string, string>;
+  // The owner's period start day for the control's note (#196); null when unknown.
+  periodStartDay: number | null;
 }) {
   if (currentPeriodKey === null) return null;
   return (
@@ -37,6 +40,8 @@ export function TransactionPeriodPicker({
         keptParams={hiddenFields}
         param="period"
         pathname="/transactions"
+        periodStartDay={periodStartDay}
+        selectedBounds={selected}
         selectedKey={selected?.periodKey ?? null}
       />
     </div>

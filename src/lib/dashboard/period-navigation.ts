@@ -132,3 +132,15 @@ export function parsePeriodYearInput(input: unknown): { ok: true; value: PeriodY
   if (!MONTH_START_PATTERN.test(earliestKey) || !MONTH_START_PATTERN.test(currentKey) || earliestKey > currentKey) return { ok: false };
   return { ok: true, value: { year, earliestKey, currentKey } };
 }
+
+// "1st", "2nd", "3rd", "25th": the ordinal of a day of the month (#196 panel note).
+export function ordinalDay(day: number): string {
+  if (!Number.isSafeInteger(day) || day < 1 || day > 31) throw new RangeError(`not a day of the month: ${day}`);
+  const tens = day % 100;
+  if (tens >= 11 && tens <= 13) return `${day}th`;
+  const last = day % 10;
+  if (last === 1) return `${day}st`;
+  if (last === 2) return `${day}nd`;
+  if (last === 3) return `${day}rd`;
+  return `${day}th`;
+}

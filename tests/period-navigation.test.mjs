@@ -9,6 +9,7 @@ import {
   controlName,
   monthTile,
   monthsOfYear,
+  ordinalDay,
   nextPeriodKey,
   parsePeriodYearInput,
   periodNameFor,
@@ -97,4 +98,21 @@ test("the year request is accepted only as a year and two ordered month keys", (
   assert.equal(parsePeriodYearInput({ year: 2023, earliestKey: "2023-10", currentKey: CURRENT }).ok, false, "a month without its day");
   assert.equal(parsePeriodYearInput({ year: 2023, earliestKey: CURRENT, currentKey: EARLIEST }).ok, false, "earliest after current");
   assert.equal(parsePeriodYearInput(null).ok, false);
+});
+
+test("the start-day note reads its ordinal: 1st, 2nd, 3rd, 4th, 11th to 13th, 21st, 22nd, 23rd, 25th, 31st", () => {
+  assert.equal(ordinalDay(1), "1st");
+  assert.equal(ordinalDay(2), "2nd");
+  assert.equal(ordinalDay(3), "3rd");
+  assert.equal(ordinalDay(4), "4th");
+  assert.equal(ordinalDay(11), "11th");
+  assert.equal(ordinalDay(12), "12th");
+  assert.equal(ordinalDay(13), "13th");
+  assert.equal(ordinalDay(21), "21st");
+  assert.equal(ordinalDay(22), "22nd");
+  assert.equal(ordinalDay(23), "23rd");
+  assert.equal(ordinalDay(25), "25th");
+  assert.equal(ordinalDay(31), "31st");
+  assert.throws(() => ordinalDay(0));
+  assert.throws(() => ordinalDay(32));
 });

@@ -6,6 +6,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
+import { periodRangeText } from "@/lib/dashboard/period-label";
 import { useEffect, useRef, useState, useSyncExternalStore, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { loadPeriodYear } from "@/lib/dashboard/period-actions";
 import {
@@ -18,6 +19,7 @@ import {
   monthYearName,
   monthsOfYear,
   nextPeriodKey,
+  ordinalDay,
   previousPeriodKey,
   shortMonthName,
 } from "@/lib/dashboard/period-navigation";
@@ -37,6 +39,10 @@ export type PeriodControlProps = {
   customRange?: boolean;
   // Which edge of the card or toolbar the panel opens from.
   align?: "start" | "end";
+  // The owner's period start day, and the selected period's real bounds. The panel explains a period that does not run
+  // from the 1st only; null hides the note (no start day known, or no period selected).
+  periodStartDay?: number | null;
+  selectedBounds?: { startOn: string; endOn: string } | null;
 };
 
 const PHONE_QUERY = "(max-width: 700px)";
@@ -73,7 +79,7 @@ type YearState = ReadonlySet<string> | "failed";
 const CONTROL_BUTTON = "inline-flex h-11 items-center border border-stone bg-raised text-[14px] font-medium text-ink transition-colors hover:border-haze hover:bg-raised-hover focus-visible:z-[2] focus-visible:outline-2 focus-visible:outline-mint focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:border-track disabled:bg-canvas disabled:text-stone motion-reduce:transition-none";
 
 export function PeriodControl(props: PeriodControlProps) {
-  const { selectedKey, currentKey, earliestKey, align = "end", allDates = false, customRange = false } = props;
+  const { selectedKey, currentKey, earliestKey, align = "end", allDates = false, customRange = false, periodStartDay = null, selectedBounds = null } = props;
   const router = useRouter();
   const wrapRef = useRef<HTMLDivElement>(null);
   const nameRef = useRef<HTMLButtonElement>(null);
@@ -231,7 +237,8 @@ export function PeriodControl(props: PeriodControlProps) {
     }
   }
 
-  const arrowClass = "grid h-11 w-11 shrink-0 place-items-center p-0";
+  // justify-center centres the chevron horizontally; grid would conflict with the inline-flex of CONTROL_BUTTON.
+  const arrowClass = "h-11 w-11 shrink-0 justify-center p-0";
   const previous = prevEnabled ? (
     <Link aria-label="Previous period" className={`${CONTROL_BUTTON} ${arrowClass} rounded-l-[10px] hover:text-ink`} href={hrefFor(props, previousPeriodKey(selectedKey))} prefetch={false} scroll={false}>
       <ChevronIcon direction="left" />
@@ -315,11 +322,16 @@ export function PeriodControl(props: PeriodControlProps) {
                   >
                     <span className={tile.dimmed ? "text-ash" : undefined}>{shortMonthName(key)}</span>
                     {tile.current && <span className="text-[12px] leading-[14px] text-fog aria-[pressed=true]:text-canvas">so far</span>}
-                    {!tile.current && tile.dimmed && <span className="text-[12px] leading-[14px] text-slate">No activity</span>}
+                    {!tile.current && tile.dimmed && <span className="text-center text-[12px] leading-[14px] whitespace-normal text-slate">No activity</span>}
                   </button>
                 );
               })}
             </div>
+            {selectedKey !== null && selectedBounds !== null && periodStartDay !== null && periodStartDay !== 1 && (
+              <p className="mt-3 border-t border-border pt-3 text-[13px] leading-[18px] text-fog">
+                Periods start on the {ordinalDay(periodStartDay)}. {monthYearName(selectedKey)} runs {periodRangeText(selectedBounds.startOn, selectedBounds.endOn)}.
+              </p>
+            )}
       </div>
     </>
   ) : null;

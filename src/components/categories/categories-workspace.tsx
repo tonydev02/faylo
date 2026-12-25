@@ -55,6 +55,8 @@ type CategoriesWorkspaceProps = {
   // The current period (the "so far" label), the earliest period the control reaches (#196) and the parameters it keeps.
   currentPeriodKey: string | null;
   earliestKey: string | null;
+  // The owner's period start day for the control's note (#196); null when unknown.
+  periodStartDay: number | null;
   keptParams: Record<string, string>;
   selectedId: string | null;
   creating: boolean;
@@ -325,10 +327,10 @@ function IncomeSummaryCardView({ card }: { card: IncomeSummaryCard }) {
 }
 
 // The period control is the Dashboard's (#99 decision 3, #196): a month input cannot show a period's range.
-function CategoryPeriodPicker({ period, currentPeriodKey, earliestKey, keptParams }: { period: ReportingPeriod; currentPeriodKey: string; earliestKey: string | null; keptParams: Record<string, string> }) {
+function CategoryPeriodPicker({ period, currentPeriodKey, earliestKey, keptParams, periodStartDay }: { period: ReportingPeriod; currentPeriodKey: string; earliestKey: string | null; keptParams: Record<string, string>; periodStartDay: number | null }) {
   return (
     <div className="cat-period">
-      <PeriodControl align="end" currentKey={currentPeriodKey} earliestKey={earliestKey ?? currentPeriodKey} keptParams={keptParams} param="month" pathname="/categories" selectedKey={period.periodKey} />
+      <PeriodControl align="end" currentKey={currentPeriodKey} earliestKey={earliestKey ?? currentPeriodKey} keptParams={keptParams} param="month" pathname="/categories" periodStartDay={periodStartDay} selectedBounds={period} selectedKey={period.periodKey} />
     </div>
   );
 }
@@ -629,7 +631,7 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
         <header className="cat-header">
           <h1>Categories</h1>
           <div className="cat-header-tools">
-            {props.period && props.currentPeriodKey && <CategoryPeriodPicker currentPeriodKey={props.currentPeriodKey} earliestKey={props.earliestKey} keptParams={props.keptParams} period={props.period} />}
+            {props.period && props.currentPeriodKey && <CategoryPeriodPicker currentPeriodKey={props.currentPeriodKey} earliestKey={props.earliestKey} keptParams={props.keptParams} period={props.period} periodStartDay={props.periodStartDay} />}
             <Link className="page-add-button page-add-button--filled" data-confirm-discard="true" href={categoriesHref(monthStart, tab, { creating: true })} scroll={false}>
               <Icon className="size-4" name="plus" />
               <span>Add category</span>

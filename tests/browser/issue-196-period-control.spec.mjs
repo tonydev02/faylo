@@ -372,6 +372,96 @@ test.describe("Dashboard period control and Monthly summary (#196)", () => {
       assert.ok(inside, `focus left the sheet after ${press + 1} Tab presses`);
     }
   });
+
+  // The chevrons sit at the centre of their buttons (the mockup centres both; a flex/grid conflict had pushed them left).
+  for (const [label, viewport] of [["1440", DESKTOP], ["390", PHONE]]) {
+    test(`the previous and next chevrons are centred in their buttons at ${label}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await page.goto(`/?month=${fixture.currentMonth.slice(0, 7)}`);
+      const group = page.getByRole("region", { name: "Monthly summary" }).getByRole("group", { name: "Reporting period" });
+      for (const name of ["Previous period", "Next period"]) {
+        const control = group.locator(`[aria-label="${name}"]`);
+        await expect(control).toBeVisible();
+        // Both boxes are read in one call, so the layout cannot move between the two measurements.
+        const { dx, dy, button, icon } = await control.evaluate((element) => {
+          const svg = element.querySelector("svg");
+          const box = element.getBoundingClientRect();
+          const glyph = svg.getBoundingClientRect();
+          return {
+            dx: Math.abs(glyph.x + glyph.width / 2 - (box.x + box.width / 2)),
+            dy: Math.abs(glyph.y + glyph.height / 2 - (box.y + box.height / 2)),
+            button: [box.x, box.y, box.width, box.height],
+            icon: [glyph.x, glyph.y, glyph.width, glyph.height],
+          };
+        });
+        assert.ok(dx <= 1 && dy <= 1, `${name} chevron is off centre by ${dx.toFixed(2)}px across and ${dy.toFixed(2)}px down at ${label}; button ${JSON.stringify(button)} icon ${JSON.stringify(icon)}`);
+      }
+    });
+  }
+
+  // A month with no transactions is dimmed and captioned "No activity"; the caption must stay inside its tile and readable
+  // on the narrow sizes, and the tile stays at least 44px tall.
+  for (const [label, viewport] of [["390", PHONE], ["320", NARROW]]) {
+    test(`the "No activity" caption fits its month tile at ${label}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await page.goto(`/?month=${fixture.currentMonth.slice(0, 7)}`);
+      await openPanel(page, page.getByRole("region", { name: "Monthly summary" }));
+      const dimmedKey = monthKey(fixture.currentMonth, -3);
+      const tile = periodPanel(page).locator(`button[data-key="${dimmedKey}"]`);
+      await expect(tile).toBeVisible();
+      await expect(tile.getByText("No activity", { exact: true })).toBeVisible();
+      const box = await tile.boundingBox();
+      const caption = await tile.getByText("No activity", { exact: true }).boundingBox();
+      assert.ok(box && caption, "tile and caption have boxes");
+      assert.ok(box.height >= 44, `tile is ${box.height}px tall at ${label}`);
+      assert.ok(caption.x >= box.x - 0.5 && caption.x + caption.width <= box.x + box.width + 0.5, `caption spans ${caption.x}..${caption.x + caption.width} in a tile ${box.x}..${box.x + box.width} at ${label}`);
+      assert.ok(caption.y + caption.height <= box.y + box.height + 0.5, `caption runs below its tile at ${label}`);
+      const fontSize = await tile.getByText("No activity", { exact: true }).evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
+      assert.ok(fontSize >= 11, `caption is ${fontSize}px at ${label}`);
+    });
+  }
+
+  // The panel note appears only for a period that does not start on the 1st, and it gives the owner's start day and the
+  // selected period's real range. The start day is set through Settings and restored to the 1st at the end.
+  test("the panel note names the start day and the period's real range, and only shows when the start day is not the 1st", async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    const currentKey = fixture.currentMonth.slice(0, 7);
+    const card = page.getByRole("region", { name: "Monthly summary" });
+    await page.goto(`/?month=${currentKey}`);
+    await openPanel(page, card);
+    await expect(periodPanel(page).getByText(/^Periods start on the/)).toHaveCount(0);
+    await page.keyboard.press("Escape");
+
+    const setStartDay = async (day) => {
+      await page.goto("/settings");
+      await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "Edit reporting period", exact: true }).click();
+      await page.locator("#period-start-day").selectOption(day);
+      await page.getByRole("button", { name: "Save reporting period" }).click();
+      await expect(page).toHaveURL(/periodSaved=1/);
+    };
+    try {
+      await setStartDay("25");
+      const range = /[A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}/;
+      await page.goto(`/?month=${currentKey}`);
+      const cardRange = (await card.getByText(range).first().textContent())?.match(range)?.[0];
+      assert.ok(cardRange, "the card shows the period's exact range");
+      await openPanel(page, card);
+      await expect(periodPanel(page).getByText(`Periods start on the 25th. ${monthName(fixture.currentMonth)} runs ${cardRange}.`, { exact: true })).toBeVisible();
+      await page.keyboard.press("Escape");
+
+      await page.goto(`/categories?month=${currentKey}`);
+      await openPanel(page);
+      await expect(periodPanel(page).getByText(/^Periods start on the 25th\./)).toBeVisible();
+      await page.keyboard.press("Escape");
+
+      await page.goto(`/transactions?period=${currentKey}`);
+      await openPanel(page);
+      await expect(periodPanel(page).getByText(/^Periods start on the 25th\./)).toBeVisible();
+    } finally {
+      await setStartDay("1");
+    }
+  });
 });
 
 test.describe("Categories and Transactions use the same period control (#196)", () => {

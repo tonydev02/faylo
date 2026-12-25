@@ -4,6 +4,7 @@ import { AMOUNT_VISIBILITY_COOKIE, amountsHiddenFromCookie } from "@/lib/dashboa
 import { parseMonthParameter } from "@/lib/dashboard/presentation";
 import {
   getReportingPeriod,
+  getReportingPeriodSettings,
   listEarliestPeriodKey,
   listMonthlyCategorySpending,
   listMonthlyDailyCashFlow,
@@ -90,7 +91,9 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
   const goldSummariesPromise = listGoldAccountSummaries(owner.id, today);
   // The earliest period the control can reach (#196): the period of the owner's earliest transaction.
   const earliestPromise = currentPeriod === null ? Promise.resolve(null) : listEarliestPeriodKey(owner.id, currentPeriod);
-  const [periodData, setupResult, historyResult, trackedRates, trackedHistory, investmentResult, investmentGains, goldSummariesResult, earliestResult] = await Promise.all([
+  // The owner's period start day, for the period control's note (#196). One small read, in the same parallel batch.
+  const settingsPromise = getReportingPeriodSettings(owner.id);
+  const [periodData, setupResult, historyResult, trackedRates, trackedHistory, investmentResult, investmentGains, goldSummariesResult, earliestResult, periodSettingsResult] = await Promise.all([
     periodDataPromise,
     setupPromise,
     listTransactions(owner.id, RECENT_ACTIVITY_FILTERS, 1),
@@ -100,6 +103,7 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
     investmentGainsPromise,
     goldSummariesPromise,
     earliestPromise,
+    settingsPromise,
   ]);
   const totalsResult = periodData?.[0] ?? null;
   const dailyResult = periodData?.[1] ?? null;
@@ -142,6 +146,7 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
     email={owner.email}
     period={selectedPeriod}
     earliestKey={earliestResult !== null && earliestResult.ok ? earliestResult.value : null}
+    periodStartDay={periodSettingsResult.ok ? periodSettingsResult.value.startDay : null}
     keptParams={keptParams}
     monthlyTotals={totalsResult !== null && totalsResult.ok ? totalsResult.value : null}
     dailyCashFlow={dailyResult !== null && dailyResult.ok ? dailyResult.value : null}

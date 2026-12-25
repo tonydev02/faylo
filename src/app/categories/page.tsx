@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { CategoriesWorkspace } from "@/components/categories/categories-workspace";
 import { parseMonthParameter } from "@/lib/dashboard/presentation";
-import { getMonthlyBudget, getReportingPeriod, listEarliestPeriodKey, listMonthlyCategoryIncome, listMonthlyCategorySpending, listMonthlyDashboardTotals, listReportingPeriods } from "@/lib/dashboard/repository";
+import { getMonthlyBudget, getReportingPeriod, getReportingPeriodSettings, listEarliestPeriodKey, listMonthlyCategoryIncome, listMonthlyCategorySpending, listMonthlyDashboardTotals, listReportingPeriods } from "@/lib/dashboard/repository";
 import type { ReportingPeriod } from "@/lib/dashboard/reporting-period";
 import { requireOwner } from "@/lib/auth/server";
 import { listTransactionSetup } from "@/lib/transactions/repository";
@@ -55,7 +55,11 @@ export default async function CategoriesPage({ searchParams }: { searchParams: S
     }
   }
   // The earliest period the control reaches (#196), read with the period of the owner's earliest transaction.
-  const earliestResult = currentPeriod === null ? null : await listEarliestPeriodKey(owner.id, currentPeriod);
+  // The period start day (#196 note) is read in the same batch as the earliest period.
+  const [earliestResult, periodSettingsResult] = await Promise.all([
+    currentPeriod === null ? null : listEarliestPeriodKey(owner.id, currentPeriod),
+    getReportingPeriodSettings(owner.id),
+  ]);
   const [categoryRowsResult, monthlyTotalsResult, monthlyBudgetResult, categoryIncomeResult] = period === null
     ? [null, null, null, null]
     : await Promise.all([
@@ -78,6 +82,7 @@ export default async function CategoriesPage({ searchParams }: { searchParams: S
     monthlyTotals={monthlyTotalsResult !== null && monthlyTotalsResult.ok ? monthlyTotalsResult.value : null}
     notice={categoryNotice(query)}
     earliestKey={earliestResult !== null && earliestResult.ok ? earliestResult.value : null}
+    periodStartDay={periodSettingsResult.ok ? periodSettingsResult.value.startDay : null}
     keptParams={keptParams}
     period={period}
     selectedId={selectedId}

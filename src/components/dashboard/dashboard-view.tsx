@@ -38,6 +38,8 @@ export type DashboardViewProps = {
   period: ReportingPeriod | null;
   // The earliest period the period control reaches (#196); null when the owner's history could not be read.
   earliestKey: string | null;
+  // The owner's period start day (#196 note); null when the settings could not be read.
+  periodStartDay: number | null;
   // The query parameters the period control keeps when the period changes.
   keptParams: Record<string, string>;
   currentPeriodKey: string | null;
@@ -87,6 +89,7 @@ function MonthlySummaryCard({
   currentPeriodKey,
   earliestKey,
   keptParams,
+  periodStartDay,
   period,
   timezone,
   today,
@@ -96,6 +99,7 @@ function MonthlySummaryCard({
   currentPeriodKey: string | null;
   earliestKey: string | null;
   keptParams: Record<string, string>;
+  periodStartDay: number | null;
   period: ReportingPeriod | null;
   timezone: string;
   today: string;
@@ -103,7 +107,7 @@ function MonthlySummaryCard({
   unresolvedCurrencies: string[] | null;
 }) {
   const picker = period !== null && currentPeriodKey !== null
-    ? <PeriodControl align="end" currentKey={currentPeriodKey} earliestKey={earliestKey ?? currentPeriodKey} keptParams={keptParams} param="month" pathname="/" selectedKey={period.periodKey} />
+    ? <PeriodControl align="end" currentKey={currentPeriodKey} earliestKey={earliestKey ?? currentPeriodKey} keptParams={keptParams} param="month" pathname="/" periodStartDay={periodStartDay} selectedBounds={period} selectedKey={period.periodKey} />
     : null;
   const heading = <h2 className={TITLE} id="monthly-summary-title">Monthly summary</h2>;
   if (period === null || totals === null || currentPeriodKey === null) {
@@ -605,6 +609,7 @@ export function DashboardView(props: DashboardViewProps) {
     amountsHidden,
     period,
     earliestKey,
+    periodStartDay,
     keptParams,
     currentPeriodKey,
     today,
@@ -634,6 +639,7 @@ export function DashboardView(props: DashboardViewProps) {
               currentPeriodKey={currentPeriodKey}
               earliestKey={earliestKey}
               keptParams={keptParams}
+              periodStartDay={periodStartDay}
               period={period}
               timezone={timezone}
               today={today}
