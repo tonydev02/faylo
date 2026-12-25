@@ -2,7 +2,8 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
-import { discardMessageFor, draftsMatch, type DraftValue } from "@/components/settings/settings-draft-rules";
+import { discardMessageFor, draftsMatch, type DraftValue } from "@/lib/forms/draft-rules";
+import { isFormValueControl, snapshotFormValues, type FormValueControl } from "@/lib/forms/draft-snapshot";
 
 // Unsaved drafts only: a form is listed here while its values differ from its saved (baseline) values.
 const dirtyForms = new Map<string, HTMLFormElement>();
@@ -21,39 +22,11 @@ function findForm(key: string): HTMLFormElement | undefined {
     .find((form) => form.dataset.draftKey === key);
 }
 
-type FormValueControl = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
-
-function isFormValueControl(element: Element): element is FormValueControl {
-  return element instanceof HTMLInputElement || element instanceof HTMLSelectElement || element instanceof HTMLTextAreaElement;
-}
-
-function snapshotForm(form: HTMLFormElement): DraftValue[] {
-  const indexes = new Map<string, number>();
-  const snapshot: DraftValue[] = [];
-  for (const control of Array.from(form.elements)) {
-    if (!isFormValueControl(control) || !control.name) continue;
-    const index = indexes.get(control.name) ?? 0;
-    indexes.set(control.name, index + 1);
-    const value = control instanceof HTMLSelectElement && control.multiple
-      ? Array.from(control.selectedOptions, (option) => option.value)
-      : control.value;
-    snapshot.push({
-      name: control.name,
-      index,
-      value,
-      ...(control instanceof HTMLInputElement && ["checkbox", "radio"].includes(control.type)
-        ? { checked: control.checked }
-        : {}),
-    });
-  }
-  return snapshot;
-}
-
 // A form is dirty only while it differs from its saved values: changing a control and changing it back is clean.
 export function markSettingsDraft(form: HTMLFormElement) {
   const key = form.dataset.draftKey;
   if (!key) return;
-  const values = snapshotForm(form);
+  const values = snapshotFormValues(form);
   const saved = baselineValues.get(key);
   if (saved && draftsMatch(values, saved)) {
     dirtyForms.delete(key);
@@ -121,7 +94,7 @@ export function SettingsDraftGuard({ children, resetDraftKey }: { children: Reac
     dirtyValues.delete(formKey);
     if (form) {
       baselineForms.set(formKey, form);
-      baselineValues.set(formKey, snapshotForm(form));
+      baselineValues.set(formKey, snapshotFormValues(form));
     }
   }, [resetDraftKey]);
 
@@ -131,9 +104,14 @@ export function SettingsDraftGuard({ children, resetDraftKey }: { children: Reac
     for (const form of Array.from(document.querySelectorAll<HTMLFormElement>("form[data-draft-key]"))) {
       const key = form.dataset.draftKey;
       if (!key || baselineForms.get(key) === form) continue;
+      // The first capture is the server-rendered form. Its baseline is the server values, so an edit typed before React
+      // hydrated is a draft from the start (#154). Later captures (a form remounted after a save) keep the current values.
+      const firstCapture = !baselineForms.has(key);
       baselineForms.set(key, form);
-      baselineValues.set(key, snapshotForm(form));
-      const draft = dirtyValues.get(key);
+      baselineValues.set(key, firstCapture ? snapshotFormValues(form, "server") : snapshotFormValues(form));
+      if (firstCapture) markSettingsDraft(form);
+      // A first capture already shows the owner's values, so nothing is restored into it.
+      const draft = firstCapture ? undefined : dirtyValues.get(key);
       if (draft) {
         restoreForm(form, draft);
         dirtyForms.set(key, form);
@@ -153,7 +131,9 @@ export function SettingsDraftGuard({ children, resetDraftKey }: { children: Reac
       if (!section) return false;
       event.preventDefault();
       event.stopImmediatePropagation();
-      router.replace(`${pathname}${window.location.search}${anchor.hash}`, { scroll: false });
+      // The hash changes in place. A router.replace to the same route would be a soft navigation, and the intercepting
+      // @modal route (the Settings dialog) would open over the page (#164).
+      window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}${anchor.hash}`);
       section.scrollIntoView({ block: "start" });
       return true;
     }
@@ -170,17 +150,6 @@ export function SettingsDraftGuard({ children, resetDraftKey }: { children: Reac
       clearDrafts();
       const url = new URL(link.href);
       router.push(`${url.pathname}${url.search}${url.hash}`, { scroll: false });
-    }
-
-    function guardSubmit(event: SubmitEvent) {
-      const form = event.target;
-      if (!(form instanceof HTMLFormElement) || !form.hasAttribute("data-discard-guard") || dirtyForms.size === 0) return;
-      if (!confirmDiscard()) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        return;
-      }
-      clearDrafts();
     }
 
     function guardBack(event: PopStateEvent) {
@@ -212,14 +181,12 @@ export function SettingsDraftGuard({ children, resetDraftKey }: { children: Reac
     }
 
     document.addEventListener("click", guardNavigation, true);
-    document.addEventListener("submit", guardSubmit, true);
     document.addEventListener("input", markDirty, true);
     document.addEventListener("change", markDirty, true);
     window.addEventListener("popstate", guardBack, true);
     window.addEventListener("beforeunload", guardUnload);
     return () => {
       document.removeEventListener("click", guardNavigation, true);
-      document.removeEventListener("submit", guardSubmit, true);
       document.removeEventListener("input", markDirty, true);
       document.removeEventListener("change", markDirty, true);
       window.removeEventListener("popstate", guardBack, true);

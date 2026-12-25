@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { signOut } from "@/lib/auth/actions";
 import { shouldCloseAccountMenuOnFocusOut } from "@/lib/shell/account-menu-focus";
 import { Icon } from "@/components/shell/icons";
 import { AVATAR_BUTTON_CLASS } from "@/components/shell/top-bar-classes";
+import { SignOutForm } from "@/components/shell/sign-out-form";
 
 // Avatar menu with Settings and Sign out. A disclosure: Escape and an outside click close it.
 export function AccountMenu() {
@@ -64,12 +64,12 @@ export function AccountMenu() {
             <Icon className="size-[18px] shrink-0 text-muted" name="settings" />
             Settings
           </Link>
-          <form action={signOut} data-discard-guard data-draft-guard="true">
+          <SignOutForm>
             <button className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-[14px] text-ink transition-colors hover:bg-raised" type="submit">
               <Icon className="size-[18px] shrink-0 text-muted" name="arrow" />
               Sign out
             </button>
-          </form>
+          </SignOutForm>
         </div>
       )}
     </div>

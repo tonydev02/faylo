@@ -10,6 +10,9 @@ if (!loopbackHosts.has(localUrl.hostname) || !loopbackHosts.has(proxyUrl.hostnam
 
 const transport = localUrl.protocol === "https:" ? https : http;
 const failMissingFilter = process.env.FAYLO_BROWSER_MISSING_FILTER_ERROR === "1";
+// Paths that fail with a 503 until a spec changes the list (POST /__control with {"fail": [...]}). Used by the
+// Settings failure spec (#164) to make the reporting period reads or the save unavailable on demand.
+const runtimeFailures = new Set();
 const server = http.createServer((request, response) => {
   const requestUrl = new URL(request.url ?? "/", localUrl);
   if (requestUrl.pathname === "/health") {
@@ -22,7 +25,27 @@ const server = http.createServer((request, response) => {
   request.on("data", (chunk) => chunks.push(Buffer.from(chunk)));
   request.on("end", () => {
     const requestBody = Buffer.concat(chunks);
+    if (requestUrl.pathname === "/__control") {
+      try {
+        const { fail } = JSON.parse(requestBody.toString("utf8") || "{}");
+        if (!Array.isArray(fail) || !fail.every((item) => typeof item === "string" && item.startsWith("/rest/v1/"))) throw new Error("bad");
+        runtimeFailures.clear();
+        for (const item of fail) runtimeFailures.add(item);
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(JSON.stringify({ fail: [...runtimeFailures] }));
+      } catch {
+        response.writeHead(400, { "content-type": "application/json" });
+        response.end(JSON.stringify({ message: "Expected {\"fail\": [\"/rest/v1/...\"]}." }));
+      }
+      return;
+    }
     let failQuery = requestUrl.pathname === "/rest/v1/rpc/list_transactions" && !failMissingFilter;
+    if (runtimeFailures.has(requestUrl.pathname)) {
+      const body = JSON.stringify({ code: "PGRST500", message: "Synthetic local browser-test failure.", details: null, hint: null });
+      response.writeHead(503, { "content-type": "application/json", "content-length": Buffer.byteLength(body) });
+      response.end(body);
+      return;
+    }
     if (failMissingFilter && requestUrl.pathname === "/rest/v1/rpc/list_transactions") {
       try {
         const params = JSON.parse(requestBody.toString("utf8"));
