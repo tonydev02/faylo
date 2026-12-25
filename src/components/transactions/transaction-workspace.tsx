@@ -280,7 +280,7 @@ function TransactionCreateInspector({
               transactionKind,
               currencyCode: defaultAccount?.currencyCode ?? "JPY",
               occurredOn: dateInTimezone(new Date(), timezone),
-              categoryId: matchingCategories[0]?.id ?? "",
+              categoryId: "",
               paymentMethodId: defaultMethod?.id ?? "",
             };
             const paymentMethods = methodChoices.map((method) => {

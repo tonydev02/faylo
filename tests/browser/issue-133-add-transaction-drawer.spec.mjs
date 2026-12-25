@@ -81,10 +81,120 @@ async function screenshot(page, name, viewport) {
   await page.screenshot({ path: path.join(SHOTS, `${name}-${viewport.width}x${viewport.height}.png`) });
 }
 
+// The owner's synthetic fixture grows across the serial tests: first nothing (the empty states), then one income
+// category, then the expense categories and the accounts with their payment methods.
+const state = { today: tokyoToday() };
+
+async function createAccount(request, token, { name, kind, currency, opening }) {
+  const [row] = await apiJson(request, "/rest/v1/accounts", token, [{
+    user_id: OWNER_ID, name, account_kind: kind, currency_code: currency, opening_balance: opening, opening_as_of: shiftDate(state.today, -90),
+  }]);
+  return row;
+}
+
+async function createMethod(request, token, { name, kind, linkedAccountId }) {
+  const [row] = await apiJson(request, "/rest/v1/payment_methods", token, [{ user_id: OWNER_ID, name, method_kind: kind, linked_account_id: linkedAccountId }]);
+  return row;
+}
+
+async function createCategories(request, token, rows) {
+  return apiJson(request, "/rest/v1/categories", token, rows.map(([kind, name, icon]) => ({ user_id: OWNER_ID, kind, name, icon })));
+}
+
+function categoryId(rows, name) {
+  return rows.find((row) => row.name === name).id;
+}
+
+async function listedRow(page, text) {
+  return page.locator(".master-detail-list").getByText(text, { exact: true }).first();
+}
+
 test.describe.configure({ mode: "serial" });
 
 test.describe("Add transaction drawer (1440x900)", () => {
   test.use({ viewport: DESKTOP });
+
+  test("an owner with no account and no category sees both notices on Expense", async ({ page }) => {
+    await openAdd(page);
+    await expect(drawer(page).getByText("No active account is available.", { exact: false })).toBeVisible();
+    await expect(drawer(page).getByRole("heading", { name: "Add an expense category first", exact: true })).toBeVisible();
+    await expect(drawer(page).getByRole("link", { name: "Create a category", exact: true })).toHaveAttribute("href", "/categories?create=category");
+  });
+
+  test("an income category alone: Expense still says it needs a category, Income opens with no category chosen", async ({ page, request }) => {
+    const token = await authToken();
+    state.categories = await createCategories(request, token, [["income", `Salary 133 ${randomUUID().slice(0, 6)}`, "wallet"]]);
+    await openAdd(page);
+    await expect(drawer(page).getByRole("heading", { name: "Add an expense category first", exact: true })).toBeVisible();
+    await openAdd(page, "create=income");
+    await expect(drawer(page).getByLabel("Category", { exact: true })).toHaveValue("");
+  });
+
+  test("with the accounts and categories in place, a category is not preselected and a save without one is refused", async ({ page, request }) => {
+    const token = await authToken();
+    const suffix = randomUUID().slice(0, 6);
+    state.main = await createAccount(request, token, { name: `Synthetic 133 Main ${suffix}`, kind: "bank", currency: "JPY", opening: "500000" });
+    state.usd = await createAccount(request, token, { name: `Synthetic 133 USD ${suffix}`, kind: "bank", currency: "USD", opening: "1000" });
+    state.debit = await createMethod(request, token, { name: `Synthetic 133 debit ${suffix}`, kind: "debit_card", linkedAccountId: state.main.id });
+    state.usdDebit = await createMethod(request, token, { name: `Synthetic 133 USD debit ${suffix}`, kind: "debit_card", linkedAccountId: state.usd.id });
+    state.card = await createMethod(request, token, { name: `Synthetic 133 card ${suffix}`, kind: "credit_card", linkedAccountId: null });
+    state.expenseCategories = await createCategories(request, token, [
+      ["expense", `Groceries 133 ${suffix}`, "basket"],
+      ["expense", `Dining 133 ${suffix}`, "fork"],
+    ]);
+    state.suffix = suffix;
+    await openAdd(page);
+    const category = drawer(page).getByLabel("Category", { exact: true });
+    await expect(category).toHaveValue("");
+    await expect(drawer(page).getByRole("heading", { name: "Add an expense category first", exact: true })).toHaveCount(0);
+    await drawer(page).getByLabel("Amount", { exact: true }).fill("100");
+    await drawer(page).getByRole("button", { name: "Save transaction", exact: true }).click();
+    await expect(page).not.toHaveURL(/notice=/);
+    await expect(category).toBeFocused();
+    expect(await category.evaluate((element) => element.validationMessage)).not.toBe("");
+  });
+
+  test("each type saves through its form and shows in the list, with the same notice as before", async ({ page }) => {
+    const { main, usd, debit, card, expenseCategories, suffix } = state;
+    const groceries = categoryId(expenseCategories, `Groceries 133 ${suffix}`);
+    // Expense: the mockup's default payment method is the debit card on the JPY account.
+    await openAdd(page);
+    await drawer(page).getByLabel("Amount", { exact: true }).fill("4403");
+    await drawer(page).getByLabel("Category", { exact: true }).selectOption(groceries);
+    await drawer(page).getByLabel("Merchant or source", { exact: false }).fill(`Expense 133 ${suffix}`);
+    await drawer(page).getByRole("button", { name: "Save transaction", exact: true }).click();
+    await expect(page).toHaveURL(/notice=created$/);
+    await expect(await listedRow(page, `Expense 133 ${suffix}`)).toBeVisible();
+
+    // Card payment: one debit from the paying account (its currency follows the account).
+    await openAdd(page, "create=settlement");
+    await drawer(page).getByLabel("Credit card", { exact: true }).selectOption({ value: card.id });
+    await drawer(page).getByLabel("Pay from funded account", { exact: true }).selectOption({ value: main.id });
+    await drawer(page).getByLabel("Settlement amount", { exact: true }).fill("25000");
+    await drawer(page).getByRole("button", { name: "Record card settlement", exact: true }).click();
+    await expect(page).toHaveURL(/notice=settled$/);
+
+    // Transfer: two steps, the review shows the amounts, then Confirm posts it.
+    await openAdd(page, "create=transfer");
+    await drawer(page).getByLabel("From account", { exact: true }).selectOption({ value: main.id });
+    await drawer(page).getByLabel("To account", { exact: true }).selectOption({ value: usd.id });
+    await drawer(page).getByLabel(/Amount sent/).fill("10000");
+    await drawer(page).getByLabel(/Amount received/).fill("66.40");
+    await drawer(page).getByRole("button", { name: "Review transfer", exact: true }).click();
+    await expect(drawer(page).getByRole("heading", { name: "Review transfer", exact: true })).toBeVisible();
+    await drawer(page).getByRole("button", { name: "Confirm and post transfer", exact: true }).click();
+    await expect(page).toHaveURL(/notice=transferred$/);
+
+    // Adjustment: the signed amount and a reason, then Confirm.
+    await openAdd(page, "create=adjustment");
+    await drawer(page).getByLabel("Account", { exact: true }).selectOption({ value: usd.id });
+    await drawer(page).getByLabel(/Signed amount/).fill("-5");
+    await drawer(page).getByLabel("Why is the balance changing?", { exact: true }).fill(`Adjustment 133 ${suffix}`);
+    await drawer(page).getByRole("button", { name: "Review adjustment", exact: true }).click();
+    await drawer(page).getByRole("button", { name: "Confirm and post adjustment", exact: true }).click();
+    await expect(page).toHaveURL(/notice=adjusted$/);
+    void debit;
+  });
 
   test("the drawer has one labelled Transaction type select with the five types and no type links", async ({ page }) => {
     await openAdd(page);
