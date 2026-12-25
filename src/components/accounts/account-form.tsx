@@ -1,142 +1,190 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import Link from "next/link";
+import { useActionState, useRef, useState } from "react";
 import { createAccountAction } from "@/app/accounts/actions";
+import { DrawerActionRow } from "@/components/ui/drawer-action-row";
+import { drawerFormSubmit, useRefusalFocus } from "@/components/ui/refusal-focus";
+import { amountInputRule } from "@/lib/accounts/currency-input";
+import { ACCOUNT_KINDS, type AccountKind } from "@/lib/accounts/account-kinds";
 import type { CurrencyOption } from "@/lib/accounts/money";
-import { ACCOUNT_KINDS } from "@/lib/accounts/account-kinds";
+import { openingBalanceNote } from "@/lib/accounts/drawer-view";
 import type { AccountFormState, AccountField } from "@/lib/accounts/validation";
 
 const INITIAL_STATE: AccountFormState = {};
-const KIND_LABELS = { bank: "Bank", cash: "Cash", investment: "Investment", gold: "Gold" } as const;
+const KIND_LABELS: Record<AccountKind, string> = { bank: "Bank", cash: "Cash", investment: "Investment ledger", gold: "Gold" };
+const DEFAULT_CURRENCY = "JPY";
 
 function FieldError({ id, message }: { id: string; message?: string }) {
   if (!message) return null;
   return <p className="account-field-error" id={id}>{message}</p>;
 }
 
-export function AccountForm({ currencies, defaultDate }: { currencies: readonly CurrencyOption[]; defaultDate: string }) {
+// Add account (#136, #137): the drawer's form. Every value is controlled, so a refused save keeps what the owner typed
+// (P-001), and focus moves to the first invalid field (P-002). The fields, their names and the server action are unchanged.
+// A gold account is JPY only and starts with its holding (#110), so it has no opening balance or opening date to enter.
+export function AccountForm({ currencies, defaultDate, cancelHref = "/accounts" }: {
+  currencies: readonly CurrencyOption[];
+  defaultDate: string;
+  cancelHref?: string;
+}) {
   const [state, formAction, pending] = useActionState(createAccountAction, INITIAL_STATE);
-  const fieldError = (field: AccountField) => state.errors?.[field];
-  // A gold account is JPY only and starts with its holding (#110), so it has no opening balance or opening date to enter.
-  const [kind, setKind] = useState<string>("bank");
+  const formRef = useRef<HTMLFormElement>(null);
+  useRefusalFocus(formRef, state);
+  const submit = drawerFormSubmit(formAction);
+  const [name, setName] = useState("");
+  const [kind, setKind] = useState<AccountKind>("bank");
+  const [currencyCode, setCurrencyCode] = useState(DEFAULT_CURRENCY);
+  const [openingBalance, setOpeningBalance] = useState("");
+  const [openingAsOf, setOpeningAsOf] = useState(defaultDate);
+  const [includeInAssets, setIncludeInAssets] = useState(true);
   const isGold = kind === "gold";
+  const fieldError = (field: AccountField) => state.errors?.[field];
+  const rule = amountInputRule(currencyCode);
+  const balanceNote = openingBalanceNote(kind);
 
   return (
-    <form action={formAction} className="space-y-6" data-draft-guard="true" data-draft-submit="true">
+    <form className="transaction-drawer-form account-create-form" data-draft-guard="true" data-draft-submit="true" onSubmit={submit} ref={formRef}>
       <input name="returnScrollTop" type="hidden" value="0" />
-      {state.message && <p className="account-form-message" role="alert">{state.message}</p>}
+      {state.message && <p className="account-form-message" data-refusal-message role="alert" tabIndex={-1}>{state.message}</p>}
 
-      <div className="grid gap-5 sm:grid-cols-2">
-        <div className="sm:col-span-2">
-          <label className="account-field-label" htmlFor="account-name">Account name</label>
-          <input
-            aria-describedby={fieldError("name") ? "account-name-error" : undefined}
-            aria-invalid={Boolean(fieldError("name"))}
-            autoComplete="off"
-            className="account-field-control"
-            id="account-name"
-            name="name"
-            required
-          />
-          <FieldError id="account-name-error" message={fieldError("name")} />
-        </div>
+      <div>
+        <label className="account-field-label" htmlFor="account-name">Account name</label>
+        <input
+          aria-describedby={fieldError("name") ? "account-name-error" : undefined}
+          aria-invalid={Boolean(fieldError("name"))}
+          autoComplete="off"
+          className="account-field-control"
+          id="account-name"
+          name="name"
+          onChange={(event) => setName(event.currentTarget.value)}
+          placeholder="For example, Everyday"
+          required
+          type="text"
+          value={name}
+        />
+        <FieldError id="account-name-error" message={fieldError("name")} />
+      </div>
 
-        <div>
-          <label className="account-field-label" htmlFor="account-kind">Account type</label>
+      <div>
+        <label className="account-field-label" htmlFor="account-kind">Account type</label>
+        <select
+          aria-describedby={fieldError("accountKind") ? "account-kind-error" : undefined}
+          aria-invalid={Boolean(fieldError("accountKind"))}
+          className="account-field-control"
+          id="account-kind"
+          name="accountKind"
+          onChange={(event) => setKind(event.currentTarget.value as AccountKind)}
+          required
+          value={kind}
+        >
+          {ACCOUNT_KINDS.map((option) => <option key={option} value={option}>{KIND_LABELS[option]}</option>)}
+        </select>
+        <FieldError id="account-kind-error" message={fieldError("accountKind")} />
+      </div>
+
+      <div>
+        <label className="account-field-label" htmlFor="account-currency">Currency code</label>
+        {isGold ? (
+          <>
+            <input name="currencyCode" type="hidden" value={DEFAULT_CURRENCY} />
+            <p className="account-field-control account-field-fixed" id="account-currency">{DEFAULT_CURRENCY}</p>
+            <p className="account-field-help">Gold accounts are JPY only.</p>
+          </>
+        ) : (
           <select
-            aria-describedby={fieldError("accountKind") ? "account-kind-error" : undefined}
-            aria-invalid={Boolean(fieldError("accountKind"))}
+            aria-describedby={fieldError("currencyCode") ? "account-currency-error" : undefined}
+            aria-invalid={Boolean(fieldError("currencyCode"))}
             className="account-field-control"
-            id="account-kind"
-            name="accountKind"
-            onChange={(event) => setKind(event.target.value)}
+            id="account-currency"
+            name="currencyCode"
+            onChange={(event) => setCurrencyCode(event.currentTarget.value)}
             required
-            value={kind}
+            value={currencyCode}
           >
-            {ACCOUNT_KINDS.map((kind) => <option key={kind} value={kind}>{KIND_LABELS[kind]}</option>)}
+            {currencies.map(({ code }) => <option key={code} value={code}>{code}</option>)}
           </select>
-          <FieldError id="account-kind-error" message={fieldError("accountKind")} />
-        </div>
+        )}
+        <FieldError id="account-currency-error" message={fieldError("currencyCode")} />
+      </div>
 
+      {!isGold && rule && (
         <div>
-          <label className="account-field-label" htmlFor="account-currency">Currency code</label>
-          {isGold ? (
-            <>
-              <input name="currencyCode" type="hidden" value="JPY" />
-              <p className="account-field-control" id="account-currency">JPY</p>
-              <p className="account-field-help">Gold accounts are JPY only.</p>
-            </>
-          ) : (
-            <select
-              aria-describedby={fieldError("currencyCode") ? "account-currency-error" : undefined}
-              aria-invalid={Boolean(fieldError("currencyCode"))}
-              className="account-field-control"
-              defaultValue="JPY"
-              id="account-currency"
-              name="currencyCode"
+          <label className="account-field-label" htmlFor="opening-balance">{rule.label}</label>
+          <div className="account-amount-field">
+            <span aria-hidden="true" className="account-amount-prefix">{rule.prefix}</span>
+            <input
+              aria-describedby={fieldError("openingBalance") ? "opening-balance-error" : "opening-balance-help"}
+              aria-invalid={Boolean(fieldError("openingBalance"))}
+              autoComplete="off"
+              className="account-field-control account-amount-input tabular-nums"
+              id="opening-balance"
+              inputMode={rule.inputMode}
+              name="openingBalance"
+              onChange={(event) => setOpeningBalance(event.currentTarget.value)}
+              placeholder="0"
               required
-            >
-              {currencies.map(({ code }) => <option key={code} value={code}>{code}</option>)}
-            </select>
-          )}
-          <FieldError id="account-currency-error" message={fieldError("currencyCode")} />
-        </div>
-
-        {!isGold && <div>
-          <label className="account-field-label" htmlFor="opening-balance">Opening balance</label>
-          <input
-            aria-describedby={fieldError("openingBalance") ? "opening-balance-error" : "opening-balance-help"}
-            aria-invalid={Boolean(fieldError("openingBalance"))}
-            autoComplete="off"
-            className="account-field-control tabular-nums"
-            id="opening-balance"
-            inputMode="decimal"
-            name="openingBalance"
-            required
-            type="text"
-          />
-          <p className="account-field-help" id="opening-balance-help">Enter the exact amount in the selected currency. Negative balances are allowed by the current account schema.</p>
+              type="text"
+              value={openingBalance}
+            />
+          </div>
+          <p className="account-field-help" id="opening-balance-help">
+            {rule.help} {balanceNote}
+          </p>
           <FieldError id="opening-balance-error" message={fieldError("openingBalance")} />
-        </div>}
+        </div>
+      )}
 
-        {!isGold && <div>
+      {!isGold && (
+        <div>
           <label className="account-field-label" htmlFor="opening-as-of">Opening effective date</label>
           <input
             aria-describedby={fieldError("openingAsOf") ? "opening-as-of-error" : "opening-as-of-help"}
             aria-invalid={Boolean(fieldError("openingAsOf"))}
             className="account-field-control"
-            defaultValue={defaultDate}
             id="opening-as-of"
             name="openingAsOf"
+            onChange={(event) => setOpeningAsOf(event.currentTarget.value)}
             required
             type="date"
+            value={openingAsOf}
           />
           <p className="account-field-help" id="opening-as-of-help">Date only. Tracking starts on this date; no time of day is stored.</p>
           <FieldError id="opening-as-of-error" message={fieldError("openingAsOf")} />
-        </div>}
-      </div>
+        </div>
+      )}
 
-      <div className="rounded-2xl border border-border bg-canvas/40 p-4 sm:p-5">
-        <label className="flex min-h-11 cursor-pointer items-start gap-3 text-[14px] leading-6 text-ink">
-          <input className="account-checkbox mt-1" defaultChecked name="includeInAssets" type="checkbox" value="on" />
-          <span>
-            <span className="block font-medium">Include in net worth</span>
-            <span className="block text-[13px] text-muted">Use this account when showing estimated net worth. You can change this later.</span>
-          </span>
+      <div>
+        <label className="account-drawer-check">
+          <input
+            checked={includeInAssets}
+            className="account-checkbox"
+            name="includeInAssets"
+            onChange={(event) => setIncludeInAssets(event.currentTarget.checked)}
+            type="checkbox"
+            value="on"
+          />
+          <span>Include in net worth</span>
         </label>
-        <p className="mt-4 border-t border-border pt-4 text-[13px] leading-6 text-muted">
-          {isGold
-            ? "A gold account is valued from grams and a price you enter. Add its starting holding after you create it."
-            : "This opening balance is a starting snapshot, not income or an expense. Faylo will not create historical transactions."}
-        </p>
+        <p className="account-field-help">Use this account when showing estimated net worth. You can change this later.</p>
+        <FieldError id="account-include-error" message={fieldError("includeInAssets")} />
       </div>
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <button className="inline-flex min-h-12 items-center justify-center rounded-2xl bg-mint px-5 text-[14px] font-semibold text-canvas transition-colors hover:bg-mint-hover disabled:cursor-wait disabled:opacity-60" disabled={pending} type="submit">
+      <p className="transaction-drawer-note">
+        {isGold
+          ? "A gold account is valued from grams and a price you enter. Add its starting holding after you create it."
+          : "This opening balance is a starting snapshot, not income or an expense. Faylo will not create historical transactions."}
+      </p>
+      <p aria-live="polite" className="transaction-drawer-note">
+        {pending ? "Saving your account securely." : "Your opening amount and account type cannot be edited later."}
+      </p>
+
+      <DrawerActionRow>
+        <Link className="cat-secondary-button" data-confirm-discard="true" href={cancelHref} scroll={false}>Cancel</Link>
+        <button className="cat-primary-button" disabled={pending} type="submit">
           {pending ? "Saving account…" : "Create account"}
         </button>
-        <p aria-live="polite" className="text-[13px] text-muted">{pending ? "Saving your account securely." : "Your opening amount and account type cannot be edited later."}</p>
-      </div>
+      </DrawerActionRow>
     </form>
   );
 }
