@@ -287,6 +287,12 @@ function TransactionCreateInspector({
               const account = activeAccounts.find((candidate) => candidate.id === method.linkedAccountId);
               return { ...method, accountName: account?.name ?? null, accountCurrency: account?.currencyCode ?? null, accountKind: account?.accountKind ?? null };
             });
+            const setupLinks = (
+              <div className="transaction-setup-links" key="manage-links">
+                <Link className="transaction-setup-link" data-confirm-discard="true" href="/categories">Manage categories</Link>
+                <Link className="transaction-setup-link" data-confirm-discard="true" href="/settings">Manage payment methods</Link>
+              </div>
+            );
             return matchingCategories.length === 0 ? (
               <div className="transaction-inline-notice"><h3>Add an {transactionKind} category first</h3><Link data-confirm-discard="true" href="/categories?create=category">Create a category</Link></div>
             ) : (
@@ -300,8 +306,8 @@ function TransactionCreateInspector({
                 initialValues={initialValues}
                 key={editing ? `correct-${selectedRecord!.id}` : createMode}
                 paymentMethods={paymentMethods}
-                showKindSelector={false}
                 cancelHref={cancelHref}
+                setupLinks={setupLinks}
                 returnTo={transactionHref(filters, page)}
                 transactionId={editing ? selectedRecord!.id : undefined}
               />
@@ -318,7 +324,6 @@ function TransactionCreateInspector({
       ) : (
         <AccountMovementForm action={postBalanceAdjustmentAction} accounts={activeAccounts} cancelHref={cancelHref} defaultDate={dateInTimezone(new Date(), timezone)} idempotencyKey={randomUUID()} mode="adjustment" returnTo={transactionHref(filters, page)} />
       )}
-      {kind === "expense" || kind === "income" ? <div className="flex flex-wrap gap-x-4"><Link className="transaction-setup-link" data-confirm-discard="true" href="/categories">Manage categories</Link><Link className="transaction-setup-link" data-confirm-discard="true" href="/settings">Manage payment methods</Link></div> : null}
     </div>
   );
 }

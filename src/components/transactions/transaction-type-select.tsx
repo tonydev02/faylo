@@ -18,7 +18,7 @@ export function TransactionTypeSelect({ value, hrefs }: { value: CreateTypeValue
   }
 
   return (
-    <div className="transaction-type-field" data-draft-ignore="true">
+    <div className="transaction-drawer-form transaction-type-field" data-draft-ignore="true">
       <label className="account-field-label" htmlFor="transaction-type">Transaction type</label>
       <select className="account-field-control" id="transaction-type" onChange={(event) => choose(event.currentTarget.value)} value={value}>
         {CREATE_TYPE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}

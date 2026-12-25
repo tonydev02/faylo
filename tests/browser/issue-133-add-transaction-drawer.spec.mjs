@@ -71,6 +71,12 @@ async function openAdd(page, query = "create=expense") {
   await page.goto(`/transactions?${query}`);
   await expect(page.locator("header.app-header")).toHaveCount(1);
   await expect(drawer(page)).toBeVisible();
+  await settled(page);
+}
+
+// The drawer slides in for 180ms; a box read during the slide is shifted, so layout reads wait for it to finish.
+async function settled(page) {
+  await drawer(page).evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)).catch(() => {}));
 }
 
 async function screenshot(page, name, viewport) {
@@ -107,6 +113,59 @@ function categoryId(rows, name) {
 
 async function listedRow(page, text) {
   return page.locator(".master-detail-list").getByText(text, { exact: true }).first();
+}
+
+
+// Asserts the refused form's values and that the amount, the first invalid field, has focus and is inside the drawer body.
+async function expectRefusedAmountInView(page, dialog) {
+  const amount = dialog.getByLabel("Amount", { exact: true });
+  await expect(page.locator("#transaction-amount-error")).toBeVisible();
+  await expect(amount).toBeFocused();
+  const body = await dialog.locator(".app-drawer-body").boundingBox();
+  const box = await amount.boundingBox();
+  assert.ok(box && body, "the amount and the drawer body are laid out");
+  assert.ok(box.y >= body.y && box.y + box.height <= body.y + body.height, `the amount is inside the drawer body (${JSON.stringify({ box, body })})`);
+}
+
+// A JPY amount with decimals is refused by the server (whole units). Every other typed value must survive the refusal.
+async function refusedExpenseKeepsValues(page) {
+  const { groceries } = { groceries: categoryId(state.expenseCategories, `Groceries 133 ${state.suffix}`) };
+  const threeDaysAgo = shiftDate(state.today, -3);
+  await openAdd(page);
+  const dialog = drawer(page);
+  await dialog.getByLabel("Amount", { exact: true }).fill("1.5");
+  await dialog.getByLabel("Transaction date", { exact: true }).fill(threeDaysAgo);
+  await dialog.getByLabel("Category", { exact: true }).selectOption(groceries);
+  await dialog.getByLabel(/^Merchant or source/).fill(`Refused 133 ${state.suffix}`);
+  await dialog.getByLabel(/^Note/).fill("Keep me 133");
+  await dialog.getByRole("button", { name: "Save transaction", exact: true }).click();
+  await expectRefusedAmountInView(page, dialog);
+  await expect(page).not.toHaveURL(/notice=/);
+  await expect(dialog.getByLabel("Amount", { exact: true })).toHaveValue("1.5");
+  await expect(dialog.getByLabel("Transaction date", { exact: true })).toHaveValue(threeDaysAgo);
+  await expect(dialog.getByLabel("Category", { exact: true })).toHaveValue(groceries);
+  await expect(dialog.getByLabel(/^Merchant or source/)).toHaveValue(`Refused 133 ${state.suffix}`);
+  await expect(dialog.getByLabel(/^Note/)).toHaveValue("Keep me 133");
+}
+
+async function refusedCorrectionKeepsValues(page) {
+  const threeDaysAgo = shiftDate(state.today, -3);
+  await page.goto(`/transactions?selected=${state.expenseId}&edit=1`);
+  await expect(page.locator("header.app-header")).toHaveCount(1);
+  const dialog = drawer(page);
+  await expect(dialog.getByRole("heading", { name: "Correct transaction", exact: true })).toBeVisible();
+  await dialog.getByLabel("Amount", { exact: true }).fill("1.5");
+  await dialog.getByLabel("Transaction date", { exact: true }).fill(threeDaysAgo);
+  await dialog.getByLabel(/^Merchant or source/).fill(`Corrected 133 ${state.suffix}`);
+  await dialog.getByLabel(/^Note/).fill("Keep the note 133");
+  await dialog.getByLabel(/Why is this being corrected/).fill("Correction 133");
+  await dialog.getByRole("button", { name: "Save correction", exact: true }).click();
+  await expectRefusedAmountInView(page, dialog);
+  await expect(dialog.getByLabel("Amount", { exact: true })).toHaveValue("1.5");
+  await expect(dialog.getByLabel("Transaction date", { exact: true })).toHaveValue(threeDaysAgo);
+  await expect(dialog.getByLabel(/^Merchant or source/)).toHaveValue(`Corrected 133 ${state.suffix}`);
+  await expect(dialog.getByLabel(/^Note/)).toHaveValue("Keep the note 133");
+  await expect(dialog.getByLabel(/Why is this being corrected/)).toHaveValue("Correction 133");
 }
 
 test.describe.configure({ mode: "serial" });
@@ -165,6 +224,7 @@ test.describe("Add transaction drawer (1440x900)", () => {
     await drawer(page).getByRole("button", { name: "Save transaction", exact: true }).click();
     await expect(page).toHaveURL(/notice=created$/);
     await expect(await listedRow(page, `Expense 133 ${suffix}`)).toBeVisible();
+    state.expenseId = new URL(page.url()).searchParams.get("selected");
 
     // Card payment: one debit from the paying account (its currency follows the account).
     await openAdd(page, "create=settlement");
@@ -196,6 +256,14 @@ test.describe("Add transaction drawer (1440x900)", () => {
     void debit;
   });
 
+  test("a refused expense keeps every typed value and focuses the amount in view (1440x900)", async ({ page }) => {
+    await refusedExpenseKeepsValues(page);
+  });
+
+  test("a refused correction keeps every typed value and focuses the amount in view (1440x900)", async ({ page }) => {
+    await refusedCorrectionKeepsValues(page);
+  });
+
   test("the drawer has one labelled Transaction type select with the five types and no type links", async ({ page }) => {
     await openAdd(page);
     const select = drawer(page).getByLabel("Transaction type", { exact: true });
@@ -211,5 +279,179 @@ test.describe("Add transaction drawer (1440x900)", () => {
     await expect(page).toHaveURL(/create=income/);
     await expect(drawer(page).getByRole("heading", { name: "Add income", exact: true })).toBeVisible();
     await expect(drawer(page).getByLabel("Transaction type", { exact: true })).toHaveValue("income");
+  });
+});
+
+test.describe("Add transaction drawer (390x844)", () => {
+  test.use({ viewport: PHONE });
+
+  test("on the phone sheet a refused expense keeps every typed value and brings the amount into view", async ({ page }) => {
+    await refusedExpenseKeepsValues(page);
+    await screenshot(page, "refused-expense", PHONE);
+  });
+});
+
+// Measured boxes of the drawer's controls.
+async function boxOf(locator) {
+  const box = await locator.boundingBox();
+  assert.ok(box, "the element is laid out");
+  return box;
+}
+
+async function inViewport(locator, viewport) {
+  const box = await boxOf(locator);
+  return box.y >= 0 && box.y + box.height <= viewport.height + 0.5;
+}
+
+test.describe("Add transaction drawer layout (1440x900)", () => {
+  test.use({ viewport: DESKTOP });
+
+  test("one action row: Cancel with a border on the left of the mint Save, both 44px, right aligned", async ({ page }) => {
+    await openAdd(page);
+    const dialog = drawer(page);
+    const row = dialog.locator(".transaction-drawer-actions");
+    const cancel = row.getByRole("link", { name: "Cancel", exact: true });
+    const save = row.getByRole("button", { name: "Save transaction", exact: true });
+    const cancelBox = await boxOf(cancel);
+    const saveBox = await boxOf(save);
+    const form = await boxOf(dialog.locator("form.transaction-drawer-form"));
+    assert.ok(cancelBox.x + cancelBox.width <= saveBox.x, `Cancel is left of Save ${JSON.stringify({ cancelBox, saveBox })}`);
+    assert.equal(Math.round(cancelBox.height), 44);
+    assert.equal(Math.round(saveBox.height), 44);
+    assert.ok(Math.abs(saveBox.x + saveBox.width - (form.x + form.width)) <= 1, "Save is flush with the form's right edge");
+    await expect(cancel).toHaveCSS("border-top-width", "1px");
+    await expect(save).toHaveCSS("background-color", "rgb(128, 199, 162)");
+  });
+
+  test("Manage categories and Manage payment methods sit above the action row, at 13px with 44px targets", async ({ page }) => {
+    await openAdd(page);
+    const dialog = drawer(page);
+    const row = await boxOf(dialog.locator(".transaction-drawer-actions"));
+    for (const name of ["Manage categories", "Manage payment methods"]) {
+      const link = dialog.getByRole("link", { name, exact: true });
+      await expect(link).toHaveCSS("font-size", "13px");
+      const box = await boxOf(link);
+      assert.equal(Math.round(box.height), 44, `${name} is a 44px target`);
+      assert.ok(box.y + box.height <= row.y, `${name} is above the action row`);
+    }
+  });
+
+  test("the help lines are 13px and the list behind keeps its place when the drawer opens", async ({ page }) => {
+    await page.goto("/transactions");
+    await expect(page.locator("header.app-header")).toHaveCount(1);
+    const closed = await boxOf(page.locator(".master-detail-list"));
+    await openAdd(page);
+    await expect(drawer(page).locator(".transaction-drawer-help")).toHaveCSS("font-size", "13px");
+    await expect(drawer(page).locator(".account-field-help").first()).toHaveCSS("font-size", "13px");
+    const open = await boxOf(page.locator(".master-detail-list"));
+    for (const key of ["x", "y", "width", "height"]) {
+      assert.ok(Math.abs(closed[key] - open[key]) <= 0.5, `the list's ${key} does not change when the drawer opens (${closed[key]} vs ${open[key]})`);
+    }
+  });
+
+  test("the old add URLs open the drawer in their form, and the edit URL opens the correction", async ({ page }) => {
+    const cases = [
+      ["/transactions/new", "Add expense", /create=expense/],
+      ["/transactions/new?kind=income", "Add income", /create=income/],
+      ["/transactions/transfer", "Transfer between accounts", /create=transfer/],
+      ["/transactions/settlement", "Settle a credit card", /create=settlement/],
+      ["/transactions/adjustment", "Adjust account balance", /create=adjustment/],
+    ];
+    for (const [url, heading, pattern] of cases) {
+      await page.goto(url);
+      await expect(page).toHaveURL(pattern);
+      await expect(drawer(page).getByRole("heading", { name: heading, exact: true })).toBeVisible();
+    }
+    await page.goto(`/transactions/${state.expenseId}/edit`);
+    await expect(page).toHaveURL(/edit=1/);
+    await expect(drawer(page).getByRole("heading", { name: "Correct transaction", exact: true })).toBeVisible();
+  });
+
+  test("Add transaction from another page opens Transactions with the drawer open, by the button and by Alt+N", async ({ page }) => {
+    await page.goto("/accounts");
+    await expect(page.locator("header.app-header")).toHaveCount(1);
+    await page.locator("header.app-header").getByRole("link", { name: "Add transaction", exact: true }).click();
+    await expect(page).toHaveURL(/\/transactions\?create=expense$/);
+    await expect(drawer(page).getByRole("heading", { name: "Add expense", exact: true })).toBeVisible();
+    await page.goto("/categories");
+    await expect(page.locator("header.app-header")).toHaveCount(1);
+    await page.locator("body").click({ position: { x: 5, y: 5 } });
+    await page.keyboard.press("Alt+n");
+    await expect(page).toHaveURL(/\/transactions\?create=expense$/);
+    await expect(drawer(page).getByRole("heading", { name: "Add expense", exact: true })).toBeVisible();
+  });
+
+  test("a refused void (a reason of spaces) keeps the reason and moves focus to the server's message", async ({ page, request }) => {
+    const token = await authToken();
+    const groceries = categoryId(state.expenseCategories, `Groceries 133 ${state.suffix}`);
+    const transactionId = await apiJson(request, "/rest/v1/rpc/post_transaction", token, {
+      p_idempotency_key: randomUUID(), p_transaction_kind: "expense", p_occurred_on: state.today, p_amount: "310", p_currency_code: "JPY",
+      p_category_id: groceries, p_payment_method_id: state.debit.id, p_entries: [{ account_id: state.main.id, amount: "-310", currency_code: "JPY" }],
+      p_source: "manual", p_merchant: `Void 133 ${state.suffix}`, p_note: null, p_adjustment_reason: null, p_occurred_at: null,
+    });
+    await page.goto(`/transactions?selected=${transactionId}`);
+    await expect(page.locator("header.app-header")).toHaveCount(1);
+    const dialog = drawer(page);
+    await dialog.locator("summary", { hasText: "Void transaction" }).click();
+    await dialog.getByLabel("Reason for voiding").fill("   ");
+    await dialog.getByRole("checkbox").check();
+    await dialog.getByRole("button", { name: "Void transaction", exact: true }).click();
+    const message = page.locator("[data-refusal-message]");
+    await expect(message).toBeVisible();
+    await expect(message).toBeFocused();
+    await expect(dialog.getByLabel("Reason for voiding")).toHaveValue("   ");
+    await expect(dialog.getByRole("checkbox")).toBeChecked();
+  });
+});
+
+test.describe("Add transaction drawer on the phone (390x844 and 390x667)", () => {
+  test.use({ viewport: PHONE });
+
+  test("the phone sheet is near full height and Amount and Currency share one row", async ({ page }) => {
+    await openAdd(page);
+    const dialog = drawer(page);
+    const sheet = await boxOf(dialog);
+    assert.ok(sheet.height >= PHONE.height * 0.8, `the sheet is near full height (${sheet.height})`);
+    const amount = await boxOf(dialog.getByLabel("Amount", { exact: true }));
+    const currency = await boxOf(dialog.getByLabel("Currency", { exact: true }));
+    assert.ok(Math.abs(amount.y - currency.y) <= 1, "Amount and Currency are on one row");
+    await screenshot(page, "add-expense", PHONE);
+  });
+
+  test("Save stays on screen at the bottom of the sheet while the form scrolls, and both action buttons stretch", async ({ page }) => {
+    await openAdd(page);
+    const dialog = drawer(page);
+    const save = dialog.getByRole("button", { name: "Save transaction", exact: true });
+    const cancel = dialog.getByRole("link", { name: "Cancel", exact: true });
+    assert.ok(await inViewport(save, PHONE), "Save is on screen when the drawer opens");
+    const saveBox = await boxOf(save);
+    const cancelBox = await boxOf(cancel);
+    // Both buttons stretch across the row, as Settings does (flex: 1 1 auto): the row spans the form's width.
+    const form = await boxOf(dialog.locator("form.transaction-drawer-form"));
+    assert.ok(Math.abs(cancelBox.x - form.x) <= 1 && Math.abs(saveBox.x + saveBox.width - (form.x + form.width)) <= 1, `the two buttons span the form width ${JSON.stringify({ saveBox, cancelBox, form })}`);
+    assert.equal(Math.round(saveBox.height), 44);
+    for (const position of ["middle", "bottom", "top"]) {
+      await dialog.locator(".app-drawer-body").evaluate((element, where) => {
+        element.scrollTop = where === "top" ? 0 : where === "middle" ? element.scrollHeight / 2 : element.scrollHeight;
+      }, position);
+      assert.ok(await inViewport(save, PHONE), `Save is on screen after scrolling to the ${position}`);
+    }
+    await expect(dialog.locator(".transaction-drawer-actions")).toHaveCSS("position", "sticky");
+  });
+
+  test("on the shorter 390x667 phone Save is on screen, and a refused amount is brought into view", async ({ page }) => {
+    await page.setViewportSize(PHONE_SHORT);
+    await openAdd(page);
+    const dialog = drawer(page);
+    const save = dialog.getByRole("button", { name: "Save transaction", exact: true });
+    await expect(save).toBeVisible();
+    assert.ok(await inViewport(save, PHONE_SHORT), "Save is on screen at 390x667");
+    await dialog.getByLabel("Amount", { exact: true }).fill("2.5");
+    await dialog.getByLabel("Category", { exact: true }).selectOption(categoryId(state.expenseCategories, `Groceries 133 ${state.suffix}`));
+    await save.click();
+    await expect(page.locator("#transaction-amount-error")).toBeVisible();
+    await expect(dialog.getByLabel("Amount", { exact: true })).toBeFocused();
+    assert.ok(await inViewport(dialog.getByLabel("Amount", { exact: true }), PHONE_SHORT), "the refused amount is on screen at 390x667");
+    await screenshot(page, "refused-expense-short", PHONE_SHORT);
   });
 });
