@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
@@ -174,22 +174,50 @@ test("opening a row overlays the drawer and the list does not move (desktop)", a
 // Owner decision (#136 round 3): Accounts fills the width beside the sidebar like Transactions (AppShell wide). The drawer
 // overlays the list, so the list box is the same with the drawer closed and open.
 test("Accounts fills the width beside the sidebar like Transactions at 1920, and the list does not move with the drawer (1920)", async ({ page }) => {
-  await page.setViewportSize({ width: 1920, height: 1000 });
-  const edges = async (path, frame) => {
+  // The content edges: the title (h1), the first card and a list card, against the same elements on Transactions. The
+  // top bar edges too. Measured at four widths; the h1 top offsets are written out for the review.
+  const measure = async (path, parts) => {
     await page.goto(path);
     await expect(page.locator("header.app-header")).toHaveCount(1);
-    await expect(page.locator(frame).first()).toBeVisible();
-    const f = await page.locator(frame).first().boundingBox();
-    const h = await page.locator("header.app-header > div").first().boundingBox();
-    assert.ok(f && h, `${path} is measured`);
-    return { frameLeft: f.x, frameRight: f.x + f.width, headerLeft: h.x, headerRight: h.x + h.width };
+    await expect(page.locator(parts.h1).first()).toBeVisible();
+    const boxes = {};
+    for (const [key, selector] of Object.entries(parts.boxes)) {
+      await expect(page.locator(selector).first()).toBeVisible();
+      const box = await page.locator(selector).first().boundingBox();
+      assert.ok(box, `${path}: ${selector} is measured`);
+      boxes[key] = { left: box.x, right: box.x + box.width, top: box.y };
+    }
+    const bar = await page.locator("header.app-header > div").first().boundingBox();
+    assert.ok(bar, `${path}: the top bar is measured`);
+    boxes.topBar = { left: bar.x, right: bar.x + bar.width };
+    return boxes;
   };
-  const transactions = await edges("/transactions", ".transactions-frame");
-  const accounts = await edges("/accounts", ".accounts-frame");
-  assert.ok(Math.abs(accounts.frameLeft - transactions.frameLeft) <= 1, `Accounts content starts where Transactions does (${accounts.frameLeft} vs ${transactions.frameLeft})`);
-  assert.ok(Math.abs(accounts.frameRight - transactions.frameRight) <= 1, `Accounts content ends where Transactions does (${accounts.frameRight} vs ${transactions.frameRight})`);
-  assert.ok(Math.abs(accounts.headerLeft - transactions.headerLeft) <= 1 && Math.abs(accounts.headerRight - transactions.headerRight) <= 1, `the top bar sits the same on Accounts and Transactions (${JSON.stringify(accounts)} vs ${JSON.stringify(transactions)})`);
+  const edgeReport = {};
+  for (const viewport of [{ width: 1920, height: 1000 }, { width: 1440, height: 900 }, { width: 1024, height: 768 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    const transactions = await measure("/transactions", {
+      h1: "h1.tx-title",
+      boxes: { h1: "h1.tx-title", firstCard: ".tx-list-card", listCard: ".tx-list-card" },
+    });
+    const accounts = await measure("/accounts", {
+      h1: ".account-workspace-list-header h1",
+      boxes: { h1: ".account-workspace-list-header h1", firstCard: ".account-networth", listCard: ".account-workspace-group" },
+    });
+    edgeReport[viewport.width] = { transactions, accounts };
+    const near = (a, b) => Math.abs(a - b) <= 1;
+    const label = `${viewport.width}px`;
+    assert.ok(near(accounts.h1.left, transactions.h1.left), `${label}: the Accounts title starts where the Transactions title does (${accounts.h1.left} vs ${transactions.h1.left})`);
+    assert.ok(near(accounts.firstCard.left, transactions.firstCard.left) && near(accounts.firstCard.right, transactions.firstCard.right), `${label}: the first card's edges match Transactions (${JSON.stringify(accounts.firstCard)} vs ${JSON.stringify(transactions.firstCard)})`);
+    assert.ok(near(accounts.listCard.left, transactions.listCard.left) && near(accounts.listCard.right, transactions.listCard.right), `${label}: the list card's edges match Transactions (${JSON.stringify(accounts.listCard)} vs ${JSON.stringify(transactions.listCard)})`);
+    assert.ok(near(accounts.topBar.left, transactions.topBar.left) && near(accounts.topBar.right, transactions.topBar.right), `${label}: the top bar sits the same on Accounts and Transactions`);
+  }
+  await mkdir(path.join(os.homedir(), ".cache", "faylo-redesign-notes"), { recursive: true });
+  await writeFile(path.join(os.homedir(), ".cache", "faylo-redesign-notes", "136-round4-edges.json"), JSON.stringify(edgeReport, null, 2));
 
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  await page.goto("/accounts");
+  await expect(page.locator("header.app-header")).toHaveCount(1);
+  await expect(listRegion(page)).toBeVisible();
   const closed = await listRegion(page).boundingBox();
   assert.ok(closed, "the list is measured with the drawer closed");
   const shotDir = path.join(os.homedir(), ".cache", "faylo-redesign-notes", "136-shots");
@@ -209,7 +237,11 @@ test("Accounts fills the width beside the sidebar like Transactions at 1920, and
     await expect(drawer(page)).toBeHidden();
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.screenshot({ path: path.join(shotDir, "width-accounts-1440x900.png") });
+    // A fresh load at the phone size, so the shot is the phone layout and not a resize of the desktop page.
     await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/accounts");
+    await expect(page.locator("header.app-header")).toHaveCount(1);
+    await expect(listRegion(page)).toBeVisible();
     await page.screenshot({ path: path.join(shotDir, "width-accounts-390x844.png") });
   }
 });

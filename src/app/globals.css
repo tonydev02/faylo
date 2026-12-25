@@ -4246,7 +4246,7 @@ button:disabled {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 20px 20px 0;
+  padding: 20px 0 0;
 }
 
 .account-workspace-list-header h1 {
@@ -4268,7 +4268,7 @@ button:disabled {
   flex: 1;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 16px 20px 24px;
+  padding: 16px 0 24px;
 }
 
 .account-networth {
