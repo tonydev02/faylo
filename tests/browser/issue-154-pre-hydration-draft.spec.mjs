@@ -123,20 +123,21 @@ test("an untouched category form closes without a prompt", async ({ page }) => {
   await expect(page).not.toHaveURL(/create=category/);
 });
 
-test("a sign-out with an unsaved account draft asks once and stays when refused", async ({ page }) => {
-  await page.goto("/accounts/new");  // full-page form: the drawer is modal and covers the avatar menu (#136)
+// #137: Add account is a modal drawer over the list, so the avatar menu is covered while it is open and Sign out cannot be
+// reached from it. The account draft is guarded where it can be left: the drawer's Close asks once and keeps the drawer
+// open when refused. Sign out's own single prompt is covered by the settings test below.
+test("an unsaved account draft asks once before the Add account drawer closes, and the drawer stays when refused", async ({ page }) => {
+  await page.goto("/accounts?create=account");
   const accountName = page.locator("#account-name");
   await waitForHydration(accountName);
   await accountName.fill("Draft account");
 
-  const accountMenu = page.getByRole("button", { name: "Account menu" });
-  await waitForHydration(accountMenu);
-  await accountMenu.click();
   const dialogs = recordDialogs(page);
-  await page.locator("#account-menu").getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
   dialogs.stop();
   expect(dialogs.messages).toEqual(["Discard your unsaved changes and continue?"]);
-  await expect(page).toHaveURL(/\/accounts\/new/);
+  await expect(page).toHaveURL(/\/accounts\?create=account$/);
+  await expect(accountName).toHaveValue("Draft account");
 });
 
 // #165: the payment-method forms are in modal drawers, where Sign out cannot be reached, so the page's own draft is the
@@ -159,8 +160,8 @@ test("a sign-out on settings with an unsaved reporting period draft asks once an
 
 // Keep this test last in the file: a sign-out that goes through ends the owner session that later tests need.
 test("an untouched sign-out from the avatar menu goes through without a prompt", async ({ page }) => {
-  // /accounts/new, not the drawer: the modal drawer covers the avatar menu (#136).
-  await page.goto("/accounts/new");
+  // The list, with no drawer open: the modal drawer covers the avatar menu (#136). /accounts/new now opens that drawer (#137).
+  await page.goto("/accounts");
   const accountMenu = page.getByRole("button", { name: "Account menu" });
   await waitForHydration(accountMenu);
   await accountMenu.click();

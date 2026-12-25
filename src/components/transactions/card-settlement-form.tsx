@@ -1,10 +1,12 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import Link from "next/link";
 import type { TrackedAccount } from "@/lib/accounts/repository";
 import type { TransactionPaymentMethod } from "@/lib/transactions/repository";
 import type { CardSettlementFormState } from "@/lib/transactions/validation";
+import { drawerFormSubmit, useRefusalFocus } from "@/components/ui/refusal-focus";
+import { DrawerActionRow } from "@/components/ui/drawer-action-row";
 
 type CardSettlementAction = (previous: CardSettlementFormState, formData: FormData) => Promise<CardSettlementFormState>;
 
@@ -13,6 +15,7 @@ function FieldError({ id, message }: { id: string; message?: string }) {
   return <p className="account-field-error" id={id}>{message}</p>;
 }
 
+// Card payment (#133). Its values are controlled, so a refused save keeps them (P-001); the action and its validation are unchanged.
 export function CardSettlementForm({
   action,
   accounts,
@@ -31,20 +34,26 @@ export function CardSettlementForm({
   returnTo?: string;
 }) {
   const [state, formAction, pending] = useActionState(action, {});
+  const formRef = useRef<HTMLFormElement>(null);
+  useRefusalFocus(formRef, state);
+  const submit = drawerFormSubmit(formAction);
   const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
   const [paymentMethodId, setPaymentMethodId] = useState(creditCards[0]?.id ?? "");
+  const [amount, setAmount] = useState("");
+  const [occurredOn, setOccurredOn] = useState(defaultDate);
+  const [note, setNote] = useState("");
   const selectedAccount = accounts.find((account) => account.id === accountId);
   const errors = state.errors;
 
   return (
-    <form action={formAction} className="space-y-5" data-draft-guard="true" data-draft-submit="true">
-      {state.message && <p className="account-form-message" role="alert">{state.message}</p>}
+    <form className="transaction-drawer-form" data-draft-guard="true" data-draft-submit="true" onSubmit={submit} ref={formRef}>
+      {state.message && <p className="account-form-message" data-refusal-message role="alert" tabIndex={-1}>{state.message}</p>}
       <input name="returnTo" type="hidden" value={returnTo} />
       <input name="returnScrollTop" type="hidden" value="0" />
       <input name="idempotencyKey" type="hidden" value={idempotencyKey} />
       <input name="currencyCode" type="hidden" value={selectedAccount?.currencyCode ?? ""} />
 
-      <div>
+      <div className="transaction-drawer-full">
         <label className="account-field-label" htmlFor="settlement-card">Credit card</label>
         <select
           aria-describedby={errors?.paymentMethodId ? "settlement-card-error" : undefined}
@@ -62,7 +71,7 @@ export function CardSettlementForm({
         <FieldError id="settlement-card-error" message={errors?.paymentMethodId} />
       </div>
 
-      <div>
+      <div className="transaction-drawer-full">
         <label className="account-field-label" htmlFor="settlement-account">Pay from funded account</label>
         <select
           aria-describedby={errors?.accountId ? "settlement-account-error" : errors?.currencyCode ? "settlement-currency-error" : undefined}
@@ -82,20 +91,22 @@ export function CardSettlementForm({
         <FieldError id="settlement-currency-error" message={errors?.currencyCode} />
       </div>
 
-      <div className="grid gap-5 sm:grid-cols-2">
+      <div className="transaction-amount-row">
         <div>
           <label className="account-field-label" htmlFor="settlement-amount">Settlement amount</label>
           <input
             aria-describedby={errors?.amount ? "settlement-amount-error" : undefined}
             aria-invalid={Boolean(errors?.amount)}
             autoComplete="off"
-            className="account-field-control text-[20px] font-medium tabular-nums"
+            className="account-field-control transaction-amount-input"
             id="settlement-amount"
             inputMode="decimal"
             name="amount"
+            onChange={(event) => setAmount(event.currentTarget.value)}
             placeholder="0"
             required
             type="text"
+            value={amount}
           />
           <FieldError id="settlement-amount-error" message={errors?.amount} />
         </div>
@@ -105,28 +116,29 @@ export function CardSettlementForm({
             aria-describedby={errors?.occurredOn ? "settlement-date-error" : undefined}
             aria-invalid={Boolean(errors?.occurredOn)}
             className="account-field-control"
-            defaultValue={defaultDate}
             id="settlement-date"
             name="occurredOn"
+            onChange={(event) => setOccurredOn(event.currentTarget.value)}
             required
             type="date"
+            value={occurredOn}
           />
           <FieldError id="settlement-date-error" message={errors?.occurredOn} />
         </div>
       </div>
 
-      <div>
+      <div className="transaction-drawer-full">
         <label className="account-field-label" htmlFor="settlement-note">Note <span className="font-normal text-muted">· optional</span></label>
-        <textarea className="account-field-control min-h-24 resize-y py-3" id="settlement-note" maxLength={4000} name="note" placeholder="For example, October card payment" />
+        <textarea className="account-field-control transaction-note-input" id="settlement-note" maxLength={4000} name="note" onChange={(event) => setNote(event.currentTarget.value)} placeholder="For example, October card payment" value={note} />
         <FieldError id="settlement-note-error" message={errors?.note} />
       </div>
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <button className="inline-flex min-h-12 w-full items-center justify-center rounded-2xl bg-mint px-5 text-[14px] font-semibold text-canvas transition-colors hover:bg-mint-hover disabled:cursor-wait disabled:opacity-60 sm:w-auto" disabled={pending} type="submit">
+      <DrawerActionRow>
+        <Link className="cat-secondary-button" data-confirm-discard="true" href={cancelHref} scroll={false}>Cancel</Link>
+        <button className="cat-primary-button" disabled={pending} type="submit">
           {pending ? "Recording settlement…" : "Record card settlement"}
         </button>
-        <Link className="inline-flex min-h-12 items-center justify-center px-4 text-[14px] font-medium text-muted underline underline-offset-4 hover:text-ink" data-confirm-discard="true" href={cancelHref} scroll={false}>Cancel</Link>
-      </div>
+      </DrawerActionRow>
     </form>
   );
 }

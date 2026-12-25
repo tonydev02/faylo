@@ -3623,6 +3623,10 @@ button:disabled {
   flex-basis: 100%;
 }
 
+.transaction-void-details > .transaction-drawer-actions {
+  margin-top: 20px;
+}
+
 .transaction-void-details summary {
   display: inline-flex;
   min-height: 44px;
@@ -3647,107 +3651,195 @@ button:disabled {
   line-height: 1.5;
 }
 
-.transaction-void-details .account-field-label {
-  font-size: 13px;
-}
-
-.transaction-void-details .account-field-control {
-  min-height: 96px;
-  font-size: 14px;
-}
-
 .transaction-void-details button {
   min-height: 44px;
   font-size: 14px;
 }
 
-.transaction-create-types {
-  display: flex;
-  gap: 5px;
-  overflow-x: auto;
-  margin: 14px -2px 16px;
-  border-bottom: 1px solid #292e2b;
-  padding: 0 2px 9px;
-  scrollbar-width: none;
-}
-
-.transaction-create-types::-webkit-scrollbar {
-  display: none;
-}
-
-.transaction-create-types a {
-  display: inline-flex;
-  min-height: 32px;
-  flex: none;
-  align-items: center;
-  border: 1px solid transparent;
-  border-radius: 7px;
-  padding: 0 9px;
-  color: #9aa39e;
-  font-size: 10px;
-  text-decoration: none;
-}
-
-.transaction-create-types a:hover {
-  background: #202422;
-  color: #e7ebe8;
-}
-
-.transaction-create-types a.is-active {
-  border-color: #3d634b;
-  background: #1a3023;
-  color: #b6e4c6;
-}
-
-.transaction-create-inspector > form {
+/* The Add transaction drawer (#133): the shared drawer's form. Fields take the Categories drawer's 44px box, 10px radius and
+   stone edge; the amount is the mockup's 20px; the note has room for its text (P-007). Labels and help are 13px (P-015). */
+.transaction-drawer-form {
   display: grid;
-  gap: 15px;
+  gap: 20px;
+  padding-top: 4px;
 }
 
-.transaction-create-inspector .account-field-label {
-  margin-bottom: 6px;
-  font-size: 11px;
+/* The first label sits 20px below the drawer header, as in the mockup (16px inspector + 4px form). */
+.transaction-create-inspector {
+  display: grid;
+  gap: 20px;
+  padding-top: 16px;
 }
 
-.transaction-create-inspector .account-field-control {
-  min-height: 42px;
-  font-size: 13px;
-}
-
-.transaction-create-inspector textarea.account-field-control {
-  min-height: 72px;
-}
-
-.transaction-create-inspector .account-field-help {
-  font-size: 10px;
-  line-height: 1.4;
-}
-
-.transaction-create-inspector .account-form-message {
-  font-size: 11px;
-}
-
-.transaction-create-inspector .transaction-setup-link {
-  display: inline-flex;
-  min-height: 34px;
-  align-items: center;
-  margin-top: 10px;
-  color: #9ed9b5;
-  font-size: 10px;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+/* The type label sits 8px above its select, as in the mockup; the form's 20px grid gap would separate them. */
+.transaction-drawer-form.transaction-type-field {
+  display: grid;
+  gap: 8px;
 }
 
 .transaction-create-inspector .transaction-inline-notice {
-  margin: 0 0 12px;
+  margin: 0;
 }
 
-.transaction-create-inspector .account-field-error {
-  font-size: 10px;
+.transaction-drawer-grid {
+  display: grid;
+  gap: 16px;
 }
 
-.transaction-create-inspector .transaction-form-correction-note {
-  font-size: 11px;
+/* The Categories drawer's label: muted, 13px, regular weight (cat-field-label). */
+.transaction-drawer-form .account-field-label {
+  margin-bottom: 6px;
+  color: var(--color-muted);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.3;
+}
+
+.app-drawer .transaction-drawer-form .account-field-control {
+  min-height: 44px;
+  border-color: var(--color-stone);
+  border-radius: 10px;
+  background: var(--color-canvas);
+  font-size: 15px;
+}
+
+.app-drawer .transaction-drawer-form .account-field-control[aria-invalid="true"] {
+  border-color: #c26d6d;
+}
+
+.transaction-drawer-form .account-field-help,
+.transaction-drawer-form .account-field-error {
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.app-drawer .transaction-drawer-form .account-field-control.transaction-amount-input {
+  font-size: 20px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.transaction-drawer-form .transaction-note-input {
+  min-height: 96px;
+  padding: 10px 12px;
+  resize: vertical;
+}
+
+.transaction-amount-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 9.5rem);
+  gap: 12px;
+}
+
+.transaction-date-category {
+  display: grid;
+  gap: 16px;
+}
+
+.transaction-drawer-help,
+.transaction-drawer-note,
+.transaction-confirm-check {
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.transaction-drawer-help {
+  margin-top: -10px;
+}
+
+.transaction-setup-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  margin-top: -8px;
+}
+
+/* A 44px target that does not add line height: the negative margin cancels the extra box. */
+.transaction-setup-link {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  margin: -12px 0;
+  color: var(--color-mint);
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.transaction-confirm-check {
+  display: flex;
+  min-height: 44px;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.transaction-drawer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.transaction-drawer-actions > * {
+  min-height: 44px;
+}
+
+.transaction-danger-button {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--color-danger-line);
+  border-radius: 10px;
+  background: var(--color-danger-surface);
+  padding: 0 16px;
+  color: var(--color-danger-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.transaction-danger-button:hover {
+  background: var(--color-danger-hover);
+}
+
+.transaction-danger-button:disabled {
+  opacity: 0.6;
+}
+
+@media (min-width: 701px) {
+  .transaction-date-category {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 12px;
+  }
+}
+
+/* Phone: the sheet's action row stays at the bottom, so Save is always on screen (P-013). Both buttons stretch (P-012). */
+@media (max-width: 700px) {
+  .app-drawer .transaction-drawer-form .account-field-control {
+    font-size: 16px;
+  }
+
+  /* The row is the sheet's last element: the body has no padding under it, so the row's bottom is the sheet's bottom
+     and nothing scrolls below it. Content above the row ends at the row's top when the body is scrolled to its end. */
+  .app-drawer-body:has(.transaction-drawer-actions) {
+    padding-bottom: 0;
+  }
+
+  .transaction-drawer-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    margin: 4px -16px 0;
+    border-top: 1px solid var(--color-border);
+    background: var(--color-surface);
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  }
+
+  .transaction-drawer-actions > * {
+    flex: 1 1 auto;
+  }
 }
 
 @media (max-width: 1023px) {
@@ -3778,10 +3870,6 @@ button:disabled {
     font-size: 26px;
   }
 
-  .transaction-create-types a {
-    padding-right: 8px;
-    padding-left: 8px;
-  }
 }
 
 .account-workspace-list {
@@ -6587,4 +6675,40 @@ button:disabled {
 
 .page-add-button.page-add-button--filled svg {
   color: inherit;
+}
+
+/* Add account drawer (#137): the amount field carries the currency's symbol as a prefix, from the currency code. */
+.account-amount-field {
+  position: relative;
+}
+
+.account-amount-prefix {
+  position: absolute;
+  top: 50%;
+  left: 14px;
+  z-index: 1;
+  color: var(--color-muted);
+  font-size: 15px;
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.app-drawer .transaction-drawer-form .account-field-control.account-amount-input {
+  padding-left: 30px;
+}
+
+.account-field-fixed {
+  display: flex;
+  align-items: center;
+  color: var(--color-ink);
+}
+
+/* The Include in net worth checkbox row: a 44px target, label text in ink (the mockup's check row). */
+.account-drawer-check {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 10px;
+  color: var(--color-ink);
+  font-size: 14px;
 }

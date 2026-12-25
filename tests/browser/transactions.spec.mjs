@@ -609,7 +609,8 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await page.getByLabel("Amount", { exact: true }).fill("999");
 
   const typeWarningPromise = page.waitForEvent("dialog");
-  const typeSwitch = page.getByRole("link", { name: "Income", exact: true }).click();
+  // #133: the type is a select in the drawer, so changing it is the same guarded switch the old tab links made.
+  const typeSwitch = page.getByLabel("Transaction type", { exact: true }).selectOption("income");
   const typeWarning = await typeWarningPromise;
   await typeWarning.dismiss();
   await typeSwitch;
