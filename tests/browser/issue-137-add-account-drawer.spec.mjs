@@ -250,12 +250,25 @@ test("Escape with an unsaved draft asks first and keeps the drawer open when dec
   await expect(drawer(page)).toBeHidden();
 });
 
-test("the add form and settings carry no developer wording (desktop)", async ({ page }) => {
+// Developer words that must not reach the owner in the add or settings forms (#137 owner notes).
+const DEVELOPER_WORDING = /schema|database|deployed|\brows?\b|payload|supabase|\bRPC\b|\bISO\b|migration/i;
+
+test("the add form carries no developer wording and says the balance can be negative for each type (desktop)", async ({ page }) => {
   await openList(page);
   await openAddAccount(page);
   const text = await drawer(page).innerText();
-  assert.doesNotMatch(text, /schema|database|deployed|row|payload|supabase|RPC/i);
-  assert.match(text, /can be negative/);
+  assert.doesNotMatch(text, DEVELOPER_WORDING);
+  assert.match(text, /The balance can be negative, for example an overdraft\./);
+  await field(page, "Account type").selectOption("cash");
+  assert.match(await drawer(page).innerText(), /The balance can be negative, for example if more cash has gone out than you hold\./);
+  await field(page, "Account type").selectOption("investment");
+  assert.match(await drawer(page).innerText(), /The balance can be negative, for example when withdrawals are larger than the money put in\./);
+  assert.doesNotMatch(await drawer(page).innerText(), /current account schema/);
+});
+
+test("the settings form carries no developer wording (desktop)", async ({ page }) => {
+  await openSettings(page, state.everydayId);
+  assert.doesNotMatch(await drawer(page).innerText(), DEVELOPER_WORDING);
 });
 
 test("a phone shows the add account sheet with its action row pinned and the list unchanged (390×844)", async ({ page }) => {
