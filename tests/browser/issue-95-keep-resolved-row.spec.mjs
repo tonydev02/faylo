@@ -253,6 +253,9 @@ test("Issue 95 Enter my own then Save rate keeps the row as Resolved, and a new 
   await expect(keptRow(page, otherMerchant)).toHaveCount(1);
   await expect(listCount(page)).toHaveText(transactionCount(2));
 
+  // #132: the drawer is modal, so the list's chip is reached after its Close control. Closing keeps the kept row.
+  await clickHydrated(page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }));
+  await expect(keptRow(page, merchant).locator(".transaction-row-resolved")).toHaveText("Resolved");
   // Removing the filter is a new list: the kept row is dropped and the count is the server's.
   await page.getByRole("button", { name: "Remove Missing JPY conversion filter" }).click();
   await expect(page).toHaveURL((url) => !url.searchParams.has("missingJpy"), { timeout: 30_000 });
@@ -325,7 +328,7 @@ test("Issue 95 a row resolved in another tab is not kept: Use this rate on the s
   await expect(page.locator(".transaction-kept-announcement")).toBeEmpty();
 });
 
-test("Issue 95 on a phone the kept row stays after Back to transactions, and is captured at 390x844", async ({ page, request }) => {
+test("Issue 95 on a phone the kept row stays after the drawer closes, and is captured at 390x844", async ({ page, request }) => {
   const { token, categoryId } = await setup(request);
   const token95 = `Issue 95 phone ${randomUUID().slice(0, 8)}`;
   const occurredOn = dayInCurrentMonth(9);
@@ -339,7 +342,7 @@ test("Issue 95 on a phone the kept row stays after Back to transactions, and is 
   const panel = mobile.getByRole("region", { name: "Reporting conversion" });
   await clickHydrated(panel.getByRole("button", { name: "Use this rate", exact: true }));
   await expect(mobile).toHaveURL(/fx=suggested/, { timeout: 30_000 });
-  await clickHydrated(mobile.getByRole("link", { name: "Back to transactions" }));
+  await clickHydrated(mobile.getByRole("button", { name: "Close", exact: true }));
   await expect(mobile).toHaveURL((url) => !url.searchParams.has("selected"), { timeout: 30_000 });
   await expect(keptRow(mobile, merchant).locator(".transaction-row-resolved")).toHaveText("Resolved");
   await capturePage(mobile, "phone-kept-resolved-390x844.png");

@@ -22,7 +22,7 @@ async function openUnavailable(page, deviceName) {
   const navigation = page.goto(`/transactions?selected=${selectedId}`, { waitUntil: "commit" });
   await expect(page.getByRole("status", { name: "Loading transactions" })).toBeVisible({ timeout: 10_000 });
   // #162: the navigation stays on screen while the route loads, so the rail never disappears and reappears.
-  await expect(page.getByRole("navigation", { name: deviceName === "desktop" ? "Primary navigation" : "Mobile primary navigation" })).toBeVisible({ timeout: 1_000 });
+  await expect(page.getByRole("navigation", { name: deviceName === "desktop" ? "Primary navigation" : "Mobile primary navigation", exact: true })).toBeVisible({ timeout: 1_000 });
   await captureViewport(page, `transaction-loading-${deviceName}`);
   await navigation;
   await expect(page.getByRole("heading", { name: "Transaction unavailable" })).toBeFocused({ timeout: 20_000 });

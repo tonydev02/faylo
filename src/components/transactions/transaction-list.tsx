@@ -65,7 +65,8 @@ function countText(serverCount: number, keptCount: number, narrowed: boolean, to
   return `${formatCount(total)} ${total === 1 ? "transaction" : "transactions"}`;
 }
 
-function TileIcon({ row }: { row: TransactionListRow }) {
+// The category or kind tile of a row, also the drawer's header tile (#132).
+export function TransactionTile({ row }: { row: TransactionListRow }) {
   if (row.tile.kind === "category") {
     return <span aria-hidden="true" className="tx-tile" data-tint={categoryIconTint(row.tile.icon)}><CategoryIcon className="tx-tile-icon" icon={row.tile.icon} /></span>;
   }
@@ -160,7 +161,7 @@ export function TransactionList({
                           href={row.href}
                           scroll={false}
                         >
-                          <TileIcon row={row} />
+                          <TransactionTile row={row} />
                           <span className="tx-row-main">
                             <span className="transaction-row-title tx-row-title">{row.title}</span>{" "}
                             <span className="tx-row-sub">

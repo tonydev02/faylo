@@ -4,6 +4,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE_PATH } from "./constants.mjs";
+import { openAddPaymentMethod } from "./payment-method-drawer.mjs";
 
 const SUPABASE_URL = process.env.LOCAL_SUPABASE_URL ?? "";
 const PUBLISHABLE_KEY = process.env.LOCAL_SUPABASE_PUBLISHABLE_KEY ?? "";
@@ -139,10 +140,11 @@ async function createCategory(page, { name, kind = "expense" }) {
 
 async function createPaymentMethod(page, { name, accountName, currency }) {
   await page.goto("/settings");
-  await page.getByLabel("Method type").selectOption("debit_card");
-  await page.getByLabel("Method name").fill(name);
-  await page.getByLabel("Linked bank or cash account").selectOption({ label: `${accountName} · ${currency}` });
-  await page.getByRole("button", { name: "Add payment method" }).click();
+  const drawer = await openAddPaymentMethod(page);
+  await drawer.getByLabel("Method type").selectOption("debit_card");
+  await drawer.getByLabel("Method name").fill(name);
+  await drawer.getByLabel("Linked bank or cash account").selectOption({ label: `${accountName} · ${currency}` });
+  await drawer.getByRole("button", { name: "Add payment method", exact: true }).click();
   await expect(page).toHaveURL(/methodCreated=1/);
 }
 

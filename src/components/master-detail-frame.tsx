@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
+import { formDiffersFromServerValues } from "@/lib/forms/draft-snapshot";
 
 export function MasterDetailFrame({
   list,
@@ -11,6 +12,7 @@ export function MasterDetailFrame({
   inspectorLabel,
   className,
   pageScroll = false,
+  overlayInspector = false,
 }: {
   list: ReactNode;
   inspector: ReactNode;
@@ -21,6 +23,9 @@ export function MasterDetailFrame({
   className?: string;
   // Opt-in (#131): the page, not a list element, scrolls. The scroll position is then the window's scrollY.
   pageScroll?: boolean;
+  // Opt-in (#132): the inspector is a drawer that lays over the list, so the frame has no side column for it. Its heading is
+  // the drawer's title.
+  overlayInspector?: boolean;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -45,14 +50,24 @@ export function MasterDetailFrame({
     draftDirtyRef.current = draftDirty;
   }, [draftDirty]);
 
+  // A guarded form can hydrate after the mount-time scan, so an edit typed before its hydration is only visible when the
+  // decision is made: compare the forms with their server-rendered values (#154).
+  const hasDraftEdits = useCallback((): boolean => {
+    if (draftDirtyRef.current) return true;
+    const frame = frameRef.current;
+    if (!frame) return false;
+    return Array.from(frame.querySelectorAll<HTMLFormElement>("form[data-draft-guard='true']"))
+      .some((form) => !form.closest("[data-draft-ignore='true']") && formDiffersFromServerValues(form));
+  }, []);
+
   useEffect(() => {
     function guardExternalNavigation(event: globalThis.MouseEvent) {
-      if (!draftDirtyRef.current || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const target = event.target;
       if (!(target instanceof Element)) return;
       const link = target.closest<HTMLAnchorElement>('a[data-confirm-discard="true"]');
       const button = target.closest<HTMLButtonElement>('button[data-confirm-discard="true"]');
-      if ((!link && !button) || (link && link.target === "_blank")) return;
+      if ((!link && !button) || (link && link.target === "_blank") || !hasDraftEdits()) return;
       event.preventDefault();
       if (!window.confirm("Discard your unsaved changes and continue?")) {
         event.stopImmediatePropagation();
@@ -67,7 +82,8 @@ export function MasterDetailFrame({
 
     function guardExternalSubmit(event: globalThis.SubmitEvent) {
       const form = event.target;
-      if (!(form instanceof HTMLFormElement) || form.closest(".master-detail-frame") || form.dataset.draftGuard !== "true" || !draftDirtyRef.current) return;
+      // A sign-out asks once, in its own submit handler (SignOutForm), so the document listener leaves it alone (#154).
+      if (!(form instanceof HTMLFormElement) || form.closest(".master-detail-frame") || form.dataset.draftGuard !== "true" || form.hasAttribute("data-discard-guard") || !hasDraftEdits()) return;
       if (!window.confirm("Discard your unsaved changes and continue?")) {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -81,7 +97,7 @@ export function MasterDetailFrame({
         restorePopStateRef.current = false;
         return;
       }
-      if (!draftDirtyRef.current) return;
+      if (!hasDraftEdits()) return;
       if (window.confirm("Discard your unsaved changes and continue?")) {
         clearDraftForms();
         return;
@@ -92,7 +108,7 @@ export function MasterDetailFrame({
     }
 
     function guardUnload(event: globalThis.BeforeUnloadEvent) {
-      if (!draftDirtyRef.current) return;
+      if (!hasDraftEdits()) return;
       event.preventDefault();
       event.returnValue = "";
     }
@@ -107,7 +123,7 @@ export function MasterDetailFrame({
       window.removeEventListener("popstate", guardBackNavigation, true);
       window.removeEventListener("beforeunload", guardUnload);
     };
-  }, [clearDraftForms, router]);
+  }, [clearDraftForms, hasDraftEdits, router]);
 
   useEffect(() => {
     const frame = frameRef.current;
@@ -129,6 +145,14 @@ export function MasterDetailFrame({
     };
     const observer = new MutationObserver(syncDraftState);
     observer.observe(frame, { childList: true, subtree: true });
+    // An edit made before React hydrated never reached the change handlers, so a form that already differs from its
+    // server-rendered values is dirty from the start (#154).
+    for (const form of frame.querySelectorAll<HTMLFormElement>("form[data-draft-guard='true']")) {
+      if (form.closest("[data-draft-ignore='true']") || !formDiffersFromServerValues(form)) continue;
+      dirtyFormsRef.current.add(form);
+      form.dataset.draftDirty = "true";
+    }
+    syncDraftState();
     frame.addEventListener("masterdetaildraftsaved", handleDraftSaved);
     return () => {
       observer.disconnect();
@@ -169,7 +193,7 @@ export function MasterDetailFrame({
     const selectedId = searchParams.get("selected");
     if (inspectorOpen) {
       if (!wasInspectorOpenRef.current || previousSelectionRef.current !== selectedId) {
-        frame.querySelector<HTMLElement>("[data-inspector-heading]")?.focus({ preventScroll: true });
+        frame.querySelector<HTMLElement>(overlayInspector ? ".app-drawer-head h2" : "[data-inspector-heading]")?.focus({ preventScroll: true });
       }
       wasInspectorOpenRef.current = true;
       previousSelectionRef.current = selectedId;
@@ -189,7 +213,7 @@ export function MasterDetailFrame({
     (selectedTarget ?? fallback).focus({ preventScroll: true });
     wasInspectorOpenRef.current = false;
     previousSelectionRef.current = null;
-  }, [inspectorOpen, queryKey, searchParams]);
+  }, [inspectorOpen, overlayInspector, queryKey, searchParams]);
 
   function handleChangeCapture(event: SyntheticEvent<HTMLDivElement>) {
     const target = event.target;
@@ -219,7 +243,7 @@ export function MasterDetailFrame({
       preserveDraftRef.current = true;
       return;
     }
-    if (!draftDirtyRef.current) return;
+    if (!hasDraftEdits()) return;
     if (!window.confirm("Discard your unsaved changes and continue?")) {
       // A period picker that the owner refused goes back to the period on screen (#103).
       if (form.dataset.draftResetOnCancel === "true") form.reset();
@@ -244,9 +268,11 @@ export function MasterDetailFrame({
       <section aria-label={listLabel} className="master-detail-list" tabIndex={-1}>
         {list}
       </section>
-      <aside aria-label={inspectorLabel} className="master-detail-inspector">
-        {inspector}
-      </aside>
+      {overlayInspector ? inspector : (
+        <aside aria-label={inspectorLabel} className="master-detail-inspector">
+          {inspector}
+        </aside>
+      )}
     </div>
   );
 }

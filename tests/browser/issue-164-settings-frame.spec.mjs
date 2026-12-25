@@ -103,7 +103,7 @@ test.describe("Settings page frame, General and Owner account (#164)", () => {
     await expect(links.nth(1)).toHaveAttribute("href", "#transactions");
     await expect(links.nth(2)).toHaveAttribute("href", "#account");
     await expect(page.locator("#general h2")).toHaveText("General");
-    await expect(page.locator("#transactions h2")).toHaveText("Payment methods");
+    await expect(page.locator("#settings-transactions-title")).toHaveText("Payment methods");
     await expect(page.locator("#account h2")).toHaveText("Owner account");
 
     // Desktop frame: jump links in a left column, sections in the right column, 1000px wide at most, 40px apart.
@@ -146,7 +146,7 @@ test.describe("Settings page frame, General and Owner account (#164)", () => {
 
     await page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "Payment methods", exact: true }).click();
     await expect(page).toHaveURL(/\/settings#transactions$/);
-    await expect(page.locator("#transactions h2")).toBeInViewport();
+    await expect(page.locator("#settings-transactions-title")).toBeInViewport();
     await expect(page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "Payment methods", exact: true })).toHaveAttribute("aria-current", "location");
   });
 

@@ -23,6 +23,8 @@ export default defineConfig({
     baseURL: APP_ORIGIN,
     storageState: path.resolve(process.cwd(), AUTH_STATE_PATH),
     viewport: { width: 1440, height: 1000 },
+    // CI keeps a screenshot of each failed test next to its trace (#154). Local runs are unchanged.
+    screenshot: process.env.CI ? "only-on-failure" : "off",
     trace: "retain-on-failure",
   },
   webServer: transactionErrorProxyUrl

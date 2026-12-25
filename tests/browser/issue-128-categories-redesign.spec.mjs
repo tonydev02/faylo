@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { expect, test } from "@playwright/test";
+import { openAddPaymentMethod } from "./payment-method-drawer.mjs";
 
 // #128: the Categories page redesign. The drawer and the disclosure (#127) are checked here on the real page; the
 // #127 test route is retired. Fixtures are synthetic and created through the page, in the owner's own data.
@@ -79,10 +80,11 @@ async function createCategory(page, { name, kind = "expense" }) {
 
 async function createPaymentMethod(page, { name, accountName, currency }) {
   await page.goto("/settings");
-  await page.getByLabel("Method type").selectOption("debit_card");
-  await page.getByLabel("Method name").fill(name);
-  await page.getByLabel("Linked bank or cash account").selectOption({ label: `${accountName} · ${currency}` });
-  await page.getByRole("button", { name: "Add payment method" }).click();
+  const drawer = await openAddPaymentMethod(page);
+  await drawer.getByLabel("Method type").selectOption("debit_card");
+  await drawer.getByLabel("Method name").fill(name);
+  await drawer.getByLabel("Linked bank or cash account").selectOption({ label: `${accountName} · ${currency}` });
+  await drawer.getByRole("button", { name: "Add payment method", exact: true }).click();
   await expect(page).toHaveURL(/methodCreated=1/);
 }
 
@@ -164,11 +166,12 @@ function defineSuite(name, viewport) {
   test.describe(`categories at ${name} ${viewport.width}x${viewport.height}`, () => {
     test.use({ viewport });
 
-    test("Add transaction is in the top bar, and the page header Add category is filled as in the mockup", async ({ page }) => {
+    test("Add transaction is in the top bar as quiet chrome, and the page header Add category is filled as in the mockup", async ({ page }) => {
       await page.goto("/categories");
       const topBarAdd = page.locator(".app-header").getByRole("link", { name: "Add transaction", exact: true });
       await expect(topBarAdd).toBeVisible();
-      await expect(topBarAdd).toHaveCSS("background-color", FOREST_RGB);
+      // #173: the top bar's Add transaction is quiet chrome now (surface fill); the page's own add action is the filled one.
+      await expect(topBarAdd).toHaveCSS("background-color", "rgb(23, 23, 23)");
 
       const pageAdd = page.locator(".cat-header .page-add-button");
       await expect(pageAdd).toHaveCount(1);

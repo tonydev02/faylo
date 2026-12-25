@@ -330,7 +330,7 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
   filteredUrl(mobile.url());
   assert.ok(new URL(mobile.url()).searchParams.has("selected"), "opening a result preserves the active missing-conversion context");
   await expect(mobile.getByRole("region", { name: "Reporting conversion" })).toBeVisible();
-  await mobile.getByRole("link", { name: "Back to transactions" }).click();
+  await mobile.getByRole("button", { name: "Close", exact: true }).click();
   await expect(mobile).toHaveURL((url) => url.pathname === "/transactions" && url.searchParams.get("missingJpy") === "1" && !url.searchParams.has("selected"));
   filteredUrl(mobile.url());
   await expect(mobile.locator(".tx-count")).toHaveText(transactionCount(3));
@@ -430,7 +430,7 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
   await expect(page.locator(".tx-row")).toHaveCount(10);
   await expect(page.getByRole("heading", { name: "No matching transactions" })).toHaveCount(0);
   await capture(page, "transactions-page-two-resolution-fallback-desktop.png");
-  await page.getByRole("link", { name: "Close transaction inspector" }).click();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
   // Closing returns to the same page: the last page the resolved row left (#161), not page one.
   await expect(page).toHaveURL((url) => url.pathname === "/transactions" && url.searchParams.get("missingJpy") === "1" && url.searchParams.get("page") === "5" && !url.searchParams.has("selected"));
   await expect(page.locator(".tx-count")).toHaveText(pagedCount(41, 50, 50));
@@ -637,38 +637,30 @@ test("Issue 88 removing the Missing JPY chip from a dirty correction form asks b
   await merchant.fill("Issue 88 guard edited merchant");
   const listUrl = page.url();
 
+  // #132: the drawer is modal, so the list's chips are not reachable while it is open. Its close control asks first.
   const dialogs = recordDialogs(page);
-  await page.getByRole("button", { name: "Remove Missing JPY conversion filter" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
   await expect.poll(() => dialogs.messages.length).toBe(1);
   dialogs.stop();
   assert.equal(dialogs.messages[0], "Discard your unsaved changes and continue?");
 
-  // Dismissing the prompt keeps the URL, the chip and the unsaved correction.
+  // Dismissing the prompt keeps the URL and the unsaved correction in the drawer.
   await expect(page).toHaveURL(listUrl);
-  await expect(page.getByRole("button", { name: "Remove Missing JPY conversion filter" })).toBeVisible();
   await expect(merchant).toHaveValue("Issue 88 guard edited merchant");
 });
 
-test("Issue 88 removing the Missing JPY chip from a create draft keeps the leave-page guard for the draft", async ({ page }) => {
+test("Issue 88 closing a create draft from the drawer keeps the discard guard for the draft", async ({ page }) => {
   await page.goto("/transactions?missingJpy=1&create=expense");
   const merchant = page.locator("#transaction-merchant");
   await merchant.fill("Issue 88 guard create merchant");
-
-  // Applying the chip removal keeps the create draft without asking, as Apply does.
-  const chipDialogs = recordDialogs(page);
-  await page.getByRole("button", { name: "Remove Missing JPY conversion filter" }).click();
-  await expect(page).toHaveURL((url) => url.pathname === "/transactions" && !url.searchParams.has("missingJpy") && url.searchParams.get("create") === "expense");
-  await expect(merchant).toHaveValue("Issue 88 guard create merchant");
-  chipDialogs.stop();
-  assert.deepEqual(chipDialogs.messages, []);
-
-  // Leaving through the dashboard link still asks before discarding the draft.
-  const leaveDialogs = recordDialogs(page);
   const listUrl = page.url();
-  await page.getByRole("link", { name: "Faylo dashboard" }).click();
-  await expect.poll(() => leaveDialogs.messages.length).toBe(1);
-  leaveDialogs.stop();
-  assert.equal(leaveDialogs.messages[0], "Discard your unsaved changes and continue?");
+
+  // #132: the drawer is modal; closing it asks before the unsaved create draft is discarded.
+  const dialogs = recordDialogs(page);
+  await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
+  await expect.poll(() => dialogs.messages.length).toBe(1);
+  dialogs.stop();
+  assert.equal(dialogs.messages[0], "Discard your unsaved changes and continue?");
   await expect(page).toHaveURL(listUrl);
   await expect(merchant).toHaveValue("Issue 88 guard create merchant");
 });

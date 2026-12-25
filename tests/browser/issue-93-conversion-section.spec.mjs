@@ -64,23 +64,18 @@ async function capturePage(page, filename) {
   await page.screenshot({ path: path.join(ARTIFACTS, filename) });
 }
 
-// Full-screen phone/tablet detail: the frame covers the viewport at (0, 0) and the page does not scroll or overflow.
-async function expectFullViewportFrame(page, width, height, label) {
-  const frame = page.locator(".master-detail-frame.is-inspector-open");
-  const box = await frame.boundingBox();
-  assert.ok(box, `${label}: the detail frame must be rendered`);
-  assert.equal(Math.round(box.x), 0, `${label}: frame starts at x=0`);
-  assert.equal(Math.round(box.y), 0, `${label}: frame starts at y=0`);
-  assert.equal(Math.round(box.width), width, `${label}: frame spans the full viewport width`);
-  const metrics = await page.evaluate(() => ({
-    scrollHeight: document.documentElement.scrollHeight,
-    innerHeight: window.innerHeight,
-    scrollWidth: document.documentElement.scrollWidth,
-    innerWidth: window.innerWidth,
-  }));
-  assert.equal(metrics.innerHeight, height, `${label}: viewport height`);
-  assert.equal(metrics.scrollHeight, metrics.innerHeight, `${label}: the page must not scroll past the viewport`);
-  assert.ok(metrics.scrollWidth <= metrics.innerWidth, `${label}: no horizontal overflow`);
+// Phone detail is a bottom sheet over the list (#132): it sits on the bottom edge and spans the phone width.
+async function expectBottomSheet(page, width, height, label) {
+  const dialog = page.getByRole("dialog");
+  // Polled: the sheet slides in for 180ms, so the geometry is read once it has settled.
+  await expect.poll(async () => {
+    const box = await dialog.boundingBox();
+    return box ? Math.abs(box.y + box.height - height) <= 1 : false;
+  }, { message: `${label}: the sheet sits on the bottom edge` }).toBe(true);
+  const box = await dialog.boundingBox();
+  assert.ok(box, `${label}: the detail sheet must be rendered`);
+  assert.equal(Math.round(box.width), width, `${label}: the sheet spans the phone width`);
+  assert.ok(box.height <= height * 0.85 + 1, `${label}: the sheet is at most 85% of the viewport`);
 }
 
 async function postSyntheticExpense(request, token, { categoryId, amount, occurredOn, merchant }) {
@@ -178,7 +173,7 @@ test("Issue 93 reporting conversion section shows JPY first, one rate line, clos
 
     await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/transactions?selected=${resolvedId}`);
-  const inspector = page.locator(".master-detail-inspector");
+  const inspector = page.getByRole("dialog");
   const panel = page.getByRole("region", { name: "Reporting conversion" });
   await expect(panel.getByRole("heading", { name: "Reporting conversion" })).toBeVisible();
   // Display only: no extra status line or explanatory line under the resolved amount.
@@ -240,7 +235,7 @@ test("Issue 93 reporting conversion section shows JPY first, one rate line, clos
   const revisionTimes = await panel.locator(".reporting-conversion-history li").innerText();
   assert.doesNotMatch(revisionTimes, /\d{4}-\d{2}-\d{2}/, "revision history shows formatted times, not ISO timestamps");
   assert.match(revisionTimes, /Fetched [A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2}\s(AM|PM)/, "revision times read as a formatted date and time");
-  // Desktop has no Back control; the close link stays.
+  // The drawer has no Back control; its close button stays.
   await expect(page.getByRole("link", { name: "Back to transactions" })).toBeHidden();
 
   // Clear all with a dirty override form asks first; dismissing keeps the URL and the typed rate.
@@ -252,8 +247,9 @@ test("Issue 93 reporting conversion section shows JPY first, one rate line, clos
     dialogMessage = dialog.message();
     void dialog.dismiss();
   });
+  // #132: the drawer is modal, so the list's Clear all is not reachable; the drawer Close asks before discarding.
   const urlBeforeClearAll = page.url();
-  await page.getByRole("button", { name: "Clear all", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
   await expect.poll(() => dialogMessage).toBe("Discard your unsaved changes and continue?");
   expect(page.url()).toBe(urlBeforeClearAll);
   await expect(panel.getByLabel("Rate · JPY per $1")).toHaveValue("151.00");
@@ -285,25 +281,29 @@ test("Issue 93 reporting conversion section shows JPY first, one rate line, clos
   await mobile.goto(`/transactions?selected=${resolvedId}`);
   const mobilePanel = mobile.getByRole("region", { name: "Reporting conversion" });
   await expect(mobilePanel.locator(".reporting-conversion-amount")).toHaveText("¥1,514");
-  const back = mobile.getByRole("link", { name: "Back to transactions" });
-  await expect(back).toBeVisible();
-  const backBox = await back.boundingBox();
-  assert.ok(backBox && backBox.width >= 44 && backBox.height >= 44, "the phone Back target must be at least 44×44px");
-  // Full screen: the app header and bottom navigation step aside, the close X is hidden, and only Back remains.
-  await expect(mobile.locator(".app-header")).toBeHidden();
-  await expect(mobile.locator(".mobile-nav-shell")).toBeHidden();
-  await expect(mobile.getByRole("link", { name: "Close transaction inspector" })).toBeHidden();
-  await expectFullViewportFrame(mobile, 390, 844, "phone resolved detail");
+  const close = mobile.getByRole("button", { name: "Close", exact: true });
+  await expect(close).toBeVisible();
+  // Polled for the same reason as the sheet edge below: the 180ms slide-in can still be running on the first read.
+  await expect.poll(async () => {
+    const box = await close.boundingBox();
+    return box !== null && box.width >= 43.99 && box.height >= 43.99;
+  }, { message: "the phone drawer close target must be at least 44×44px" }).toBe(true);
+  // A bottom sheet (#132): it sits on the bottom edge of the phone, with the list still behind it.
+  // Polled: the sheet is still sliding in for 180ms after it opens, so its edge settles after the first read.
+  await expect.poll(async () => {
+    const box = await mobile.getByRole("dialog").boundingBox();
+    return box ? Math.abs(box.y + box.height - 844) <= 1 && box.width >= 389 : false;
+  }, { message: "the phone detail is a bottom sheet" }).toBe(true);
   await expect(mobilePanel.locator(".reporting-conversion-amount")).toHaveText("¥1,514");
   await capturePage(mobile, "phone-resolved.png");
   await mobile.getByText("Edit rate", { exact: true }).click();
   await expect(mobilePanel.getByLabel("Rate · JPY per $1")).toBeVisible();
-  await expectFullViewportFrame(mobile, 390, 844, "phone override detail");
+  await expectBottomSheet(mobile, 390, 844, "phone override detail");
   await mobilePanel.getByLabel("Explanation · required").scrollIntoViewIfNeeded();
   await capturePage(mobile, "phone-override.png");
   await mobile.goto(`/transactions?selected=${unavailableId}`);
   await expect(mobile.getByRole("region", { name: "Reporting conversion" }).locator(".reporting-conversion-lead")).toHaveText(/^No Frankfurter rate within 7 days of /);
-  await expectFullViewportFrame(mobile, 390, 844, "phone unavailable detail");
+  await expectBottomSheet(mobile, 390, 844, "phone unavailable detail");
   // The unavailable lead reads as one line on a phone (the date is part of it).
   const unavailableLead = await mobile.getByRole("region", { name: "Reporting conversion" }).locator(".reporting-conversion-lead").boundingBox();
   assert.ok(unavailableLead && unavailableLead.height < 24, `the phone unavailable lead must read as one line, got ${unavailableLead?.height}px`);
@@ -313,11 +313,11 @@ test("Issue 93 reporting conversion section shows JPY first, one rate line, clos
   const manualRateLine = await mobile.getByRole("region", { name: "Reporting conversion" }).locator(".reporting-conversion-line").boundingBox();
   assert.ok(manualRateLine && manualRateLine.height < 30, `the phone manual rate line must read as one line, got ${manualRateLine?.height}px`);
   await mobile.goto(`/transactions?selected=${resolvedId}`);
-  await back.click();
+  await mobile.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
   await expect(mobile).toHaveURL((url) => url.pathname === "/transactions" && !url.searchParams.has("selected"));
   await mobileContext.close();
 
-  // Tablet width (800×1024) is also full screen with no page scroll.
+  // Tablet width (800×1024): a right-hand drawer, with the list still visible on the left.
   const tabletContext = await browser.newContext({
     viewport: { width: 800, height: 1024 },
     deviceScaleFactor: 1,
@@ -326,6 +326,10 @@ test("Issue 93 reporting conversion section shows JPY first, one rate line, clos
   const tablet = await tabletContext.newPage();
   await tablet.goto(`/transactions?selected=${resolvedId}`);
   await expect(tablet.getByRole("region", { name: "Reporting conversion" }).locator(".reporting-conversion-amount")).toHaveText("¥1,514");
-  await expectFullViewportFrame(tablet, 800, 1024, "tablet resolved detail");
+  // #132: above 700px the drawer is a right-hand panel (not a bottom sheet): full height, pinned to the right edge, 440px wide at most.
+  await expect.poll(async () => {
+    const box = await tablet.getByRole("dialog").boundingBox();
+    return box ? Math.abs(box.x + box.width - 800) <= 1 && Math.abs(box.height - 1024) <= 1 && Math.round(box.width) === 440 : false;
+  }, { message: "tablet resolved detail is a right-hand drawer" }).toBe(true);
   await tabletContext.close();
 });

@@ -3,6 +3,7 @@ import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE_PATH } from "./constants.mjs";
+import { openAddPaymentMethod } from "./payment-method-drawer.mjs";
 
 const artifacts = path.resolve(process.cwd(), "artifacts/issue-38");
 
@@ -99,14 +100,15 @@ test("Accounts workspace preserves native balances, real movements, account edit
   await addCategoryForm.getByRole("button", { name: "Add category", exact: true }).click();
   await expect(page).toHaveURL(/categoryCreated=1/);
   await page.goto("/settings");
-  await page.getByLabel("Method type").selectOption("debit_card");
-  await page.getByLabel("Method name").fill("USD debit");
-  await page.getByLabel("Linked bank or cash account").selectOption({ label: "Travel cash · USD" });
-  await page.getByRole("button", { name: "Add payment method" }).click();
+  const usdDebitDrawer = await openAddPaymentMethod(page);
+  await usdDebitDrawer.getByLabel("Method type").selectOption("debit_card");
+  await usdDebitDrawer.getByLabel("Method name").fill("USD debit");
+  await usdDebitDrawer.getByLabel("Linked bank or cash account").selectOption({ label: "Travel cash · USD" });
+  await usdDebitDrawer.getByRole("button", { name: "Add payment method", exact: true }).click();
   await expect(page).toHaveURL(/\/settings\?methodCreated=1(?:&|$)/);
 
   await createUsdExpense(page, { amount: "12.34", merchant: "Fractional USD movement" });
-  await expect(page.getByRole("complementary", { name: "Transaction inspector" }).getByText("−$12.34", { exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog").getByText("−$12.34", { exact: true })).toBeVisible();
 
   const futureDate = new Date();
   futureDate.setUTCDate(futureDate.getUTCDate() + 3);

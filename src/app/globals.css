@@ -423,7 +423,6 @@ button:disabled {
   padding-bottom: calc(6px + env(safe-area-inset-bottom));
 }
 
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -2854,20 +2853,10 @@ button:disabled {
   border-right: 0;
 }
 
-/* Desktop: with a row open, the inspector stays in view beside the list as the page scrolls. */
-@media (min-width: 1024px) {
-  .master-detail-frame.transactions-frame {
-    column-gap: 24px;
-  }
-
-  .master-detail-frame.transactions-frame.is-inspector-open .master-detail-inspector {
-    position: sticky;
-    top: 16px;
-    align-self: start;
-    max-height: calc(100dvh - 32px);
-    overflow-y: auto;
-    border-radius: 12px;
-  }
+/* The transaction details are a drawer over the list (#132), so the list keeps the full width with or without a row open. */
+.master-detail-frame.transactions-frame,
+.master-detail-frame.transactions-frame.is-inspector-open {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .master-detail-frame.transactions-frame .tx-page {
@@ -2875,15 +2864,6 @@ button:disabled {
   min-height: 0;
   flex: 1 1 auto;
   flex-direction: column;
-}
-
-.master-detail-frame.transactions-frame:not(.is-inspector-open) .master-detail-inspector {
-  display: none;
-}
-
-/* No open row: the list takes the full width; the hidden inspector track must not keep its share of the grid. */
-.master-detail-frame.transactions-frame:not(.is-inspector-open) {
-  grid-template-columns: minmax(0, 1fr);
 }
 
 @media (min-width: 1024px) {
@@ -3109,16 +3089,6 @@ button:disabled {
 }
 
 .transaction-empty-icon,
-.transaction-inspector-empty-mark {
-  display: grid;
-  width: 38px;
-  height: 38px;
-  place-items: center;
-  border: 1px solid #343937;
-  border-radius: 12px;
-  background: #1e211f;
-  color: #99a39d;
-}
 
 .transaction-empty-state h2 {
   margin: 14px 0 0;
@@ -3148,24 +3118,14 @@ button:disabled {
   text-underline-offset: 3px;
 }
 
+/* The transaction drawer body (#132): the shared drawer scrolls; the content keeps the mockup's plain sections, no cards. */
 .transaction-inspector-scroll {
-  height: 100%;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 22px 22px 24px;
-  scrollbar-color: #353a37 transparent;
-  scrollbar-width: thin;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  color: var(--color-ink);
 }
 
-.transaction-inspector-empty {
-  display: flex;
-  height: 100%;
-  min-height: 300px;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  padding: 32px;
-}
 .transaction-inspector-unavailable {
   display: flex;
   height: 100%;
@@ -3209,99 +3169,26 @@ button:disabled {
   outline-offset: 2px;
 }
 
-.transaction-inspector-empty > p {
-  margin: 18px 0 0;
-  color: #96a099;
-  font-size: 11px;
-  font-weight: 550;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-}
-
-.transaction-inspector-empty h2 {
-  margin: 8px 0 0;
-  color: #eff2f0;
-  font-size: 20px;
-  font-weight: 560;
-  letter-spacing: -0.035em;
-}
-
-.transaction-inspector-empty > span {
-  max-width: 260px;
-  margin-top: 8px;
-  color: #89928d;
-  font-size: 12px;
-  line-height: 1.55;
-}
-
-.transaction-inspector-header,
-.transaction-create-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 14px;
-  padding-bottom: 17px;
-  border-bottom: 1px solid #2b302d;
-}
-
-.transaction-inspector-heading {
-  min-width: 0;
-}
-
-.transaction-inspector-heading > p,
-.transaction-create-header > div > p {
-  margin: 0;
-  color: #9ba59f;
-  font-size: 10.5px;
-  font-weight: 550;
-  line-height: 1.45;
-}
-
-.transaction-inspector-heading h2,
-.transaction-create-header h2 {
-  max-width: 100%;
-  margin: 7px 0 0;
-  color: #f1f3f2;
-  font-size: 22px;
-  font-weight: 570;
-  letter-spacing: -0.045em;
-  line-height: 1.18;
-  overflow-wrap: anywhere;
-}
-
-.transaction-inspector-close {
-  display: grid;
-  width: 44px;
-  min-width: 44px;
-  height: 44px;
-  flex: none;
-  place-items: center;
-  border: 1px solid #343937;
-  border-radius: 10px;
-  color: #a2aaa6;
-  text-decoration: none;
-}
-
-.transaction-inspector-close:hover {
-  border-color: #577461;
-  background: #1c2a21;
-  color: #bde4ca;
-}
-
-.transaction-inspector-close svg {
-  width: 16px;
-  height: 16px;
-}
-
-.transaction-success-note,
 .transaction-inline-notice {
   margin-top: 14px;
   border: 1px solid #315c48;
   border-radius: 10px;
   background: #14231b;
-  padding: 10px 11px;
+  padding: 10px 12px;
   color: #b4e1c4;
-  font-size: 11px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* The drawer's own notice: 13px, the smallest size the drawer uses for body-like text. */
+.transaction-success-note {
+  margin-top: 14px;
+  border: 1px solid #315c48;
+  border-radius: 10px;
+  background: #14231b;
+  padding: 10px 12px;
+  color: #b4e1c4;
+  font-size: 13px;
   line-height: 1.5;
 }
 
@@ -3312,70 +3199,62 @@ button:disabled {
   color: var(--color-amber);
 }
 
+/* Mockup d-section: the hairline under the header, then the amount block with 16px padding. */
 .transaction-inspector-primary {
-  margin-top: 18px;
-  border: 1px solid #303633;
-  border-radius: 12px;
-  background: #111312;
-  padding: 15px;
+  border-top: 1px solid var(--color-border);
+  padding: 16px 0;
 }
 
 .transaction-inspector-amount-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
 }
 
 .transaction-inspector-amount-row > p {
   margin: 0;
-  color: #8f9993;
-  font-size: 10px;
+  color: var(--color-muted);
+  font-size: 13px;
 }
 
 .transaction-status {
   display: inline-flex;
-  min-height: 22px;
   align-items: center;
-  border: 1px solid #3b403d;
-  border-radius: 999px;
-  padding: 0 8px;
-  color: #a9b0ac;
-  font-size: 9px;
+  color: var(--color-muted);
+  font-size: 13px;
   white-space: nowrap;
 }
 
 .transaction-status.is-posted {
-  border-color: #315c48;
-  background: #1b3327;
-  color: #a5d9b8;
+  color: var(--color-muted);
 }
 
 .transaction-inspector-amount {
-  margin: 12px 0 0;
-  color: #f0f3f1;
+  margin: 6px 0 0;
+  color: var(--color-ink);
   font-size: 28px;
-  font-weight: 620;
-  letter-spacing: -0.045em;
+  font-weight: 600;
+  letter-spacing: -0.03em;
   line-height: 1.15;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 
 .transaction-inspector-amount.is-income {
-  color: #9ed9b5;
+  color: var(--color-mint);
 }
 
 .transaction-transfer-amounts {
   display: grid;
   gap: 8px;
-  margin-top: 11px;
+  margin-top: 8px;
 }
 .transaction-transfer-amounts h3 {
   margin: 0;
-  color: #a3aaa6;
-  font-size: 10px;
-  font-weight: 600;
+  color: var(--color-muted);
+  font-size: 13px;
+  font-weight: 500;
 }
 
 .transaction-transfer-amounts p.transaction-semantic-note {
@@ -3384,25 +3263,24 @@ button:disabled {
 }
 
 .transaction-semantic-note {
-  margin: 10px 0 0;
-  color: #89928d;
-  font-size: 10px;
+  margin: 8px 0 0;
+  color: var(--color-muted);
+  font-size: 13px;
   line-height: 1.45;
 }
 
 .transaction-settlement-note {
-  padding: 10px 0;
-  border-bottom: 1px solid #282c2a;
+  margin-top: 8px;
 }
 
 .transaction-transfer-amounts p {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
   margin: 0;
-  color: #a2aaa6;
-  font-size: 10px;
+  color: var(--color-muted);
+  font-size: 14px;
   line-height: 1.45;
 }
 
@@ -3413,60 +3291,60 @@ button:disabled {
 
 .transaction-transfer-amounts strong {
   flex: none;
-  color: #edf0ee;
-  font-size: 12px;
+  color: var(--color-ink);
+  font-size: 14px;
   font-weight: 600;
   text-align: right;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 
+/* Mockup .facts: no hairline between rows; the label stays on one line and the value wraps. */
 .transaction-inspector-facts {
   display: grid;
   gap: 0;
-  margin: 15px 0 0;
+  margin: 8px 0 0;
 }
 
 .transaction-inspector-facts > div {
   display: grid;
-  grid-template-columns: minmax(90px, 0.65fr) minmax(0, 1.35fr);
-  gap: 10px;
-  border-bottom: 1px solid #282c2a;
-  padding: 10px 0;
-  font-size: 11px;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: baseline;
+  gap: 16px;
+  border-bottom: 0;
+  padding: 7px 0;
+  font-size: 14px;
 }
 
 .transaction-inspector-facts dt {
-  color: #89928d;
+  color: var(--color-muted);
+  white-space: nowrap;
 }
 
 .transaction-inspector-facts dd {
   margin: 0;
-  color: #dce1dd;
-  font-weight: 520;
+  color: var(--color-ink);
   text-align: right;
   overflow-wrap: anywhere;
 }
 
 .transaction-inspector-section {
-  border-bottom: 1px solid #282c2a;
-  padding: 14px 0;
+  border-top: 1px solid var(--color-border);
+  padding: 16px 0;
 }
 
 .transaction-inspector-section h3 {
-  margin: 0 0 7px;
-  color: #a3aaa6;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  margin: 0 0 6px;
+  color: var(--color-muted);
+  font-size: 13px;
+  font-weight: 500;
 }
 
 .transaction-inspector-section p {
   margin: 0;
-  color: #d2d8d4;
-  font-size: 11px;
-  line-height: 1.55;
+  color: var(--color-ink);
+  font-size: 14px;
+  line-height: 1.5;
   overflow-wrap: anywhere;
 }
 
@@ -3474,26 +3352,34 @@ button:disabled {
   margin-top: 7px;
 }
 
-.transaction-audit-section a {
-  display: block;
-  width: fit-content;
-  min-height: 32px;
-  padding-top: 8px;
-  color: #9ed9b5;
-  font-size: 11px;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+/* Mockup .audit: 13px muted text; the links are 14px text links with a 44px target. */
+.transaction-audit-section p {
+  color: var(--color-muted);
+  font-size: 13px;
 }
 
-.transaction-audit-meta {
-  margin-top: 7px !important;
-  color: #89928d !important;
-  font-size: 10px !important;
+.transaction-audit-section a {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  min-height: 44px;
+  padding: 0;
+  color: #9ed9b5;
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.transaction-audit-section .transaction-audit-meta {
+  margin-top: 6px;
+  color: var(--color-muted);
+  font-size: 13px;
 }
 
 /* Reporting conversion (transaction inspector, issue #93): a plain inspector section, no card. Tokens only. */
 .reporting-conversion {
-  @apply flex flex-col gap-2.5 border-b border-border py-3.5;
+  @apply flex flex-col gap-2.5 border-t border-border py-4;
 }
 
 .reporting-conversion-head {
@@ -3501,19 +3387,19 @@ button:disabled {
 }
 
 .reporting-conversion-title {
-  @apply text-[10px] font-semibold uppercase tracking-[0.06em] text-muted;
+  @apply text-[13px] font-medium text-muted;
 }
 
 .reporting-conversion-status {
-  @apply min-w-0 whitespace-nowrap text-[11px] text-muted;
+  @apply min-w-0 whitespace-nowrap text-[12px] text-muted;
 }
 
 .reporting-conversion-amount {
-  @apply break-words text-[20px] font-semibold leading-tight tracking-[-0.03em] text-ink tabular-nums;
+  @apply break-words text-[22px] font-semibold leading-tight tracking-[-0.03em] text-ink tabular-nums;
 }
 
 .reporting-conversion-line {
-  @apply break-words text-[12px] leading-[1.55] text-fog;
+  @apply break-words text-[14px] leading-[1.55] text-fog;
 }
 
 .reporting-conversion-line span {
@@ -3521,11 +3407,11 @@ button:disabled {
 }
 
 .reporting-conversion-meta {
-  @apply break-words text-[11px] leading-[1.5] text-muted;
+  @apply break-words text-[13px] leading-[1.5] text-muted;
 }
 
 .reporting-conversion-note {
-  @apply break-words text-[11px] leading-[1.55] text-fog;
+  @apply break-words text-[13px] leading-[1.55] text-fog;
 }
 
 .reporting-conversion-note span {
@@ -3533,7 +3419,7 @@ button:disabled {
 }
 
 .reporting-conversion-body {
-  @apply break-words text-[12px] leading-[1.55] text-fog;
+  @apply break-words text-[13px] leading-[1.55] text-fog;
 }
 
 .reporting-conversion-actions {
@@ -3541,15 +3427,16 @@ button:disabled {
 }
 
 .reporting-conversion-kicker {
-  @apply text-[11px] text-muted;
+  @apply text-[13px] text-muted;
 }
 
+/* 13px, not the mockup's 15px: the #93 phone check needs the unavailable lead on one line with a real date. */
 .reporting-conversion-lead {
   @apply break-words text-[13px] font-medium leading-[1.45] text-ink;
 }
 
 .reporting-conversion-quiet {
-  @apply text-[12px] text-muted;
+  @apply text-[13px] text-muted;
 }
 
 /* Primary action of an offer: "Use this rate", "Try again", "Enter rate". */
@@ -3558,7 +3445,7 @@ button:disabled {
 }
 
 .reporting-conversion-button {
-  @apply inline-flex min-h-11 items-center justify-center rounded-[10px] border border-stone bg-raised px-4 text-[13px] font-semibold text-ink transition-colors hover:bg-raised-hover disabled:cursor-wait disabled:opacity-60;
+  @apply inline-flex min-h-11 items-center justify-center rounded-[10px] border border-stone bg-raised px-4 text-[14px] font-semibold text-ink transition-colors hover:bg-raised-hover disabled:cursor-wait disabled:opacity-60;
 }
 
 /* Secondary weight: the override save is the rarest action, so it does not carry primary emphasis. */
@@ -3568,12 +3455,10 @@ button:disabled {
 
 /* Text-style control (Edit rate, Cancel) that opens or closes the override form. */
 .reporting-conversion-edit {
-  @apply inline-flex min-h-11 w-fit items-center justify-start text-[12px] font-medium text-muted underline underline-offset-4 transition-colors hover:text-ink;
+  @apply inline-flex min-h-11 w-fit items-center justify-start text-[14px] font-medium text-mint underline underline-offset-4 transition-colors hover:text-mint-hover;
 }
 
-.reporting-conversion-form-actions {
-  @apply flex flex-wrap items-center gap-x-4 gap-y-1;
-}
+
 
 .reporting-conversion-disclosure {
   @apply border-t border-border;
@@ -3619,161 +3504,118 @@ button:disabled {
   @apply text-[12px] text-muted tabular-nums;
 }
 
+/* Mockup override form: one full-width column, 16px apart; the wide fields span the column explicitly
+   (col-span in a one-column grid would create implicit columns and put rate and date side by side). */
 .reporting-conversion-form {
-  @apply grid grid-cols-2 gap-2.5 pt-1 pb-3;
+  @apply grid gap-4 pt-3 pb-3;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .reporting-conversion-form-wide {
-  @apply col-span-2;
+  grid-column: 1 / -1;
 }
 
 .reporting-conversion-form .account-field-label {
-  @apply mb-1 text-[11px] font-medium text-muted;
+  @apply mb-1.5 text-[13px] font-normal text-muted;
 }
 
 .reporting-conversion-form .account-field-control {
-  @apply min-h-11 rounded-[10px] px-2.5 text-[13px];
+  @apply min-h-11 rounded-[10px] border-stone bg-canvas px-3 text-[14px];
 }
 
 .reporting-conversion-form textarea.account-field-control {
-  @apply min-h-14 resize-y py-2;
+  @apply resize-y py-2.5;
+  min-height: 88px;
 }
 
 .reporting-conversion-form .account-field-error,
 .reporting-conversion-form .account-form-message {
-  @apply text-[11px] leading-[1.5];
+  @apply text-[13px] leading-[1.5];
 }
 
 .reporting-conversion-preview {
-  @apply text-[12px] leading-[1.4] text-fog;
+  @apply text-[13px] leading-[1.4] text-fog;
 }
 
 .reporting-conversion-preview span {
   @apply font-semibold text-ink;
 }
 
-/* Phone: the transaction inspector is a full-screen view with a Back control (the close link stays for keyboard use). */
-.transaction-inspector-back {
-  display: none;
-  min-height: 44px;
-  align-items: center;
-  gap: 6px;
-  margin-left: -4px;
-  color: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  text-decoration: none;
+/* Save rate on the right, Cancel as a text link on the left. */
+.reporting-conversion-form-actions {
+  @apply flex flex-wrap items-center justify-between gap-x-4 gap-y-1;
 }
 
-.transaction-inspector-back svg {
-  width: 18px;
-  height: 18px;
-}
 
-@media (max-width: 1023px) {
-  .transaction-inspector-back {
-    display: inline-flex;
-  }
-
-  /* Phone: the open transaction detail shows Back only; the close X is hidden at this width (the create form keeps its X). */
-  .transaction-inspector-scroll:has(> .transaction-inspector-back) .transaction-inspector-close {
-    display: none;
-  }
-
-  /* Phone: an open transaction detail is a full-screen view; the app header and bottom navigation step aside.
-     The frame is fixed to the viewport and the page's own padding and minimum height are removed, so nothing scrolls behind it. */
-  :root:has(.master-detail-frame.is-inspector-open .transaction-inspector-back) .app-header,
-  :root:has(.master-detail-frame.is-inspector-open .transaction-inspector-back) .mobile-nav-shell {
-    display: none;
-  }
-
-  :root:has(.master-detail-frame.is-inspector-open .transaction-inspector-back) main#main-content {
-    min-height: 0;
-    padding: 0;
-  }
-
-  :root:has(.master-detail-frame.is-inspector-open .transaction-inspector-back) .master-detail-frame.is-inspector-open {
-    position: fixed;
-    inset: 0;
-    z-index: 40;
-    width: 100%;
-    height: 100dvh;
-    margin: 0;
-  }
-}
-
-@media (max-width: 479px) {
-  .reporting-conversion-form {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .reporting-conversion-form-wide {
-    grid-column: auto;
-  }
-}
 
 .transaction-inspector-actions {
-  display: grid;
-  gap: 12px;
-  padding-top: 15px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding-top: 18px;
 }
 
 .transaction-action-secondary {
   display: inline-flex;
-  min-height: 40px;
-  width: fit-content;
+  min-height: 44px;
   align-items: center;
-  justify-content: center;
-  border: 1px solid #3a4d41;
-  border-radius: 9px;
-  background: #1a2b21;
-  padding: 0 13px;
-  color: #b4e1c4;
-  font-size: 11px;
-  font-weight: 580;
-  text-decoration: none;
+  color: var(--color-mint);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
 .transaction-action-secondary:hover {
-  background: #22392a;
+  color: var(--color-mint-hover);
 }
 
 .transaction-void-details {
-  border-top: 1px solid #302c2c;
-  padding-top: 10px;
+  min-width: 0;
+}
+
+.transaction-void-details[open] {
+  flex-basis: 100%;
 }
 
 .transaction-void-details summary {
-  min-height: 34px;
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
   cursor: pointer;
-  color: #dfa9a9;
-  font-size: 11px;
-  font-weight: 600;
+  color: var(--color-rose);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  list-style: none;
+}
+
+.transaction-void-details summary::-webkit-details-marker {
+  display: none;
 }
 
 .transaction-void-details > p {
-  margin: 3px 0 12px;
-  color: #a9a09f;
-  font-size: 10px;
+  margin: 4px 0 12px;
+  color: var(--color-muted);
+  font-size: 13px;
   line-height: 1.5;
 }
 
 .transaction-void-details .account-field-label {
-  font-size: 10px;
+  font-size: 13px;
 }
 
 .transaction-void-details .account-field-control {
-  min-height: 70px;
-  font-size: 12px;
+  min-height: 96px;
+  font-size: 14px;
 }
 
 .transaction-void-details button {
-  min-height: 40px;
-  font-size: 12px;
-}
-
-.transaction-create-header {
-  margin-bottom: 15px;
+  min-height: 44px;
+  font-size: 14px;
 }
 
 .transaction-create-types {
@@ -3886,40 +3728,20 @@ button:disabled {
     display: none;
   }
 
-  .master-detail-frame.is-inspector-open .master-detail-list {
+  /* Accounts (side inspector) swap the list for the inspector on phone. The transaction drawer (#132) lays over the list. */
+  .master-detail-frame:not(.transactions-frame).is-inspector-open .master-detail-list {
     display: none;
   }
 
-  .master-detail-frame.is-inspector-open .master-detail-inspector {
+  .master-detail-frame:not(.transactions-frame).is-inspector-open .master-detail-inspector {
     display: block;
   }
 
-  .transaction-inspector-scroll {
-    padding: 17px 16px calc(20px + env(safe-area-inset-bottom));
-  }
-
-  .transaction-inspector-empty {
-    display: none;
-  }
-
-  .transaction-inspector-header,
-  .transaction-create-header {
-    padding-bottom: 14px;
-  }
 }
 
 @media (max-width: 479px) {
-  .transaction-inspector-heading h2,
-  .transaction-create-header h2 {
-    font-size: 20px;
-  }
-
   .transaction-inspector-amount {
-    font-size: 25px;
-  }
-
-  .transaction-inspector-facts > div {
-    grid-template-columns: minmax(78px, 0.6fr) minmax(0, 1.4fr);
+    font-size: 26px;
   }
 
   .transaction-create-types a {
@@ -5120,6 +4942,338 @@ button:disabled {
   border: 1px solid #633f3f;
   background: #1d1717;
   color: #f2c5c5;
+}
+
+/* Payment methods (#165): list rows, the shared drawer's forms and footers, and the archive disclosure. Tokens only. */
+.settings-methods {
+  display: grid;
+  gap: 16px;
+}
+
+.settings-method-toolbar {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Section layout (#165, mockup): on desktop the Add button sits in the heading row on the right; on phone it sits under the
+   link, left-aligned, above the notice and the list. The methods wrapper takes part in the section layout. */
+#transactions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 18px;
+  align-items: start;
+}
+
+#transactions > .settings-section-heading {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+#transactions > .settings-notice,
+#transactions > .settings-error,
+#transactions .settings-methods > :not(.settings-method-toolbar) {
+  grid-column: 1 / -1;
+}
+
+#transactions .settings-methods {
+  display: contents;
+}
+
+#transactions .settings-method-toolbar {
+  grid-column: 2;
+  grid-row: 1;
+  justify-content: flex-end;
+}
+
+@media (max-width: 700px) {
+  #transactions {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  #transactions > .settings-section-heading {
+    order: 0;
+  }
+
+  #transactions .settings-method-toolbar {
+    order: 1;
+    justify-content: flex-start;
+    margin: 14px 0 0;
+  }
+
+  #transactions > .settings-notice,
+  #transactions > .settings-error {
+    order: 2;
+    margin-top: 14px;
+  }
+
+  #transactions .settings-methods > :not(.settings-method-toolbar) {
+    order: 3;
+  }
+}
+
+.settings-card {
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-surface);
+  overflow: hidden;
+}
+
+.settings-method-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-method-list > li + li {
+  border-top: 1px solid var(--color-border);
+}
+
+.settings-method-row {
+  display: flex;
+  width: 100%;
+  min-height: 64px;
+  align-items: center;
+  gap: 12px;
+  border: 0;
+  background: transparent;
+  padding: 12px 20px;
+  color: var(--color-ink);
+  font: inherit;
+  text-align: left;
+}
+
+.settings-method-row:hover {
+  background: var(--color-raised);
+}
+
+.settings-method-row:focus-visible {
+  outline: 2px solid var(--color-mint);
+  outline-offset: -2px;
+}
+
+.settings-method-text {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 auto;
+  gap: 2px;
+}
+
+.settings-method-name {
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.settings-method-meta {
+  overflow-wrap: anywhere;
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.settings-method-row.is-archived .settings-method-name {
+  color: var(--color-muted);
+}
+
+.settings-method-chevron {
+  flex: none;
+  color: var(--color-muted);
+}
+
+.settings-chip {
+  display: inline-flex;
+  min-height: 24px;
+  flex: none;
+  align-items: center;
+  border-radius: 999px;
+  background: var(--color-chip-neutral);
+  padding: 0 10px;
+  color: var(--color-chip-neutral-ink);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.settings-empty {
+  border-style: dashed;
+  background: transparent;
+  padding: 32px 20px;
+  text-align: center;
+}
+
+.settings-empty h3 {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.settings-empty p {
+  max-width: 420px;
+  margin: 6px auto 0;
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.settings-empty .page-add-button {
+  margin-top: 16px;
+}
+
+/* Drawer forms: one column, the field spacing of the mockup. The fields keep the shared account field styling but take
+   the mockup's 44px height, 10px radius and stone border, which reaches the 3:1 contrast of a control edge. */
+.settings-drawer-form,
+.settings-archive-form,
+.settings-drawer-readonly {
+  display: grid;
+  gap: 20px;
+  padding-top: 4px;
+}
+
+.settings-field {
+  display: grid;
+  min-width: 0;
+}
+
+.settings-drawer-form .account-field-control {
+  min-height: 44px;
+  border-color: var(--color-stone);
+  border-radius: 10px;
+  background: var(--color-canvas);
+}
+
+.settings-field-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.settings-required {
+  color: var(--color-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.settings-hints {
+  display: grid;
+  gap: 6px;
+}
+
+.settings-hint {
+  color: var(--color-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* A 44px touch target that does not add line height: the negative vertical margin cancels the extra box. */
+.settings-inline-link {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  margin: -12px 0;
+  color: var(--color-mint);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.settings-drawer-note {
+  color: var(--color-ink);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.settings-drawer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.settings-drawer-actions .settings-primary {
+  min-width: 128px;
+}
+
+/* Pending labels: both texts in one grid cell, so the button keeps its width. */
+.settings-swap {
+  display: inline-grid;
+  justify-items: center;
+  align-items: center;
+}
+
+.settings-swap > span {
+  grid-area: 1 / 1;
+  white-space: nowrap;
+}
+
+.settings-swap > .is-off {
+  visibility: hidden;
+}
+
+.settings-danger-button {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--color-danger-line);
+  border-radius: 10px;
+  background: var(--color-danger-surface);
+  padding: 0 16px;
+  color: var(--color-danger-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.settings-danger-button:hover {
+  background: var(--color-danger-hover);
+}
+
+.settings-danger-button:disabled,
+.settings-danger-button:disabled:hover,
+.settings-primary:disabled {
+  opacity: 0.6;
+}
+
+.settings-check {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 10px;
+  color: var(--color-ink);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* The archive disclosure inside the drawer (the mockup's d-link). */
+.settings-archive {
+  border-top: 1px solid var(--color-border);
+  padding-top: 12px;
+}
+
+.settings-archive .app-disclosure-heading {
+  font-size: inherit;
+}
+
+.settings-archive .app-disclosure-toggle {
+  min-height: 44px;
+  color: var(--color-ink);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.settings-archive .app-disclosure-panel {
+  padding-top: 8px;
+}
+
+@media (max-width: 700px) {
+  .settings-drawer-actions .cat-secondary-button,
+  .settings-drawer-actions .cat-primary-button,
+  .settings-drawer-actions .settings-danger-button {
+    flex: 1 1 auto;
+  }
+
+  .settings-method-row {
+    padding: 12px 16px;
+  }
 }
 
 .settings-dialog {

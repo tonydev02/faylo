@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { signOut } from "@/lib/auth/actions";
+import { SignOutForm } from "@/components/shell/sign-out-form";
 import { PaymentMethodManager } from "@/components/transactions/setup-manager";
 import { AppShell } from "@/components/app-shell";
 import { SettingsDraftGuard } from "@/components/settings/settings-draft-guard";
@@ -26,10 +26,12 @@ type SettingsContentProps = {
   periodSaved: boolean;
   reportingPeriod: ReportingPeriodInputs | null;
   timezone: string;
+  // The draft reset token of the last save (page.tsx); closes a Payment methods drawer after its save (#165).
+  resetDraftKey?: string | null;
 };
 
 // "page" is the full Settings page frame (#164). "dialog" keeps the dialog layout until the dialog ticket (#166).
-export function SettingsContent({ accounts, email, paymentMethods, notice, periodSaved, reportingPeriod, timezone, presentation }: SettingsContentProps & { presentation: "page" | "dialog" }) {
+export function SettingsContent({ accounts, email, paymentMethods, notice, periodSaved, reportingPeriod, timezone, presentation, resetDraftKey = null }: SettingsContentProps & { presentation: "page" | "dialog" }) {
   return (
     <div className={presentation === "page" ? "settings-page settings-page-frame" : "settings-page"}>
       <header className="settings-page-header">
@@ -64,7 +66,7 @@ export function SettingsContent({ accounts, email, paymentMethods, notice, perio
           {notice && <p className="settings-notice" role="status">{notice === "methodCreated" ? "Payment method added." : notice === "methodSaved" ? "Payment method name updated." : "Payment method archived. Existing transaction history is unchanged."}</p>}
           {accounts === null || paymentMethods === null
             ? <p className="settings-error" role="alert">Payment methods are unavailable. Try again after the transaction database is available.</p>
-            : <PaymentMethodManager accounts={accounts} paymentMethods={paymentMethods} />}
+            : <PaymentMethodManager accounts={accounts} paymentMethods={paymentMethods} resetDraftKey={resetDraftKey} />}
         </section>
 
         <section aria-labelledby="settings-account-title" className="settings-section" id="account">
@@ -75,9 +77,9 @@ export function SettingsContent({ accounts, email, paymentMethods, notice, perio
                 <p className="settings-value-label">Signed in as</p>
                 <p className="settings-owner-email">{ownerAccountLabel(email)}</p>
               </div>
-              <form action={signOut} data-discard-guard>
+              <SignOutForm>
                 <button className="settings-signout" type="submit">Sign out</button>
-              </form>
+              </SignOutForm>
             </div>
           </div>
         </section>
@@ -90,7 +92,7 @@ export function SettingsWorkspace({ accounts, email, paymentMethods, notice, per
   return (
     <AppShell activeSection="settings">
       <SettingsDraftGuard resetDraftKey={resetDraftKey}>
-        <SettingsContent accounts={accounts} email={email} notice={notice} paymentMethods={paymentMethods} periodSaved={periodSaved} presentation="page" reportingPeriod={reportingPeriod} timezone={timezone} />
+        <SettingsContent accounts={accounts} email={email} notice={notice} paymentMethods={paymentMethods} periodSaved={periodSaved} presentation="page" reportingPeriod={reportingPeriod} resetDraftKey={resetDraftKey} timezone={timezone} />
       </SettingsDraftGuard>
     </AppShell>
   );

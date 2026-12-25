@@ -264,7 +264,7 @@ test("Issue 94 Use this rate saves exactly the shown rate and rate date, and a d
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/transactions?selected=${targetId}`);
   const panel = page.getByRole("region", { name: "Reporting conversion" });
-  await expect(panel.locator(".reporting-conversion-kicker")).toHaveText("Suggested rate");
+  await expect(panel.locator(".reporting-conversion-kicker")).toHaveText("Suggested · not saved");
   await expect(panel.locator(".reporting-conversion-amount")).toHaveText("¥1,786");
   await expect(panel.locator(".reporting-conversion-line")).toHaveText(`1 EUR = 178.40 JPY · ${formatDate(effectiveOn)} · Frankfurter`);
   await expect(panel.getByRole("button", { name: "Use this rate", exact: true })).toBeVisible();
@@ -380,7 +380,7 @@ test("Issue 94 provider failure shows its state and saves nothing; Try again re-
   });
   await panel.getByRole("button", { name: "Try again", exact: true }).click();
   await expect(page).toHaveURL(/fx=retry/);
-  await expect(panel.locator(".reporting-conversion-kicker")).toHaveText("Suggested rate");
+  await expect(panel.locator(".reporting-conversion-kicker")).toHaveText("Suggested · not saved");
   await expect(panel.locator(".reporting-conversion-amount")).toHaveText("¥2,041");
   assert.deepEqual(await listSnapshots(request, token, targetId), [], "Try again re-runs the lookup and still saves nothing");
 

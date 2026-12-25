@@ -23,6 +23,7 @@ import {
 import { confirmTransactionReportingFxSuggestion, overrideTransactionReportingFx } from "@/lib/transactions/fx-service";
 import { validateReportingFxOverride, type ReportingFxFormState } from "@/lib/transactions/fx-validation";
 import {
+  createPaymentMethodFailureMessage,
   validateAccountTransferInput,
   validateBalanceAdjustmentInput,
   validateCardSettlementInput,
@@ -356,7 +357,7 @@ export async function createPaymentMethodAction(_previous: PaymentMethodFormStat
   });
   if (!validation.ok) return { message: "Review the payment method details.", errors: validation.errors };
   const result = await createPaymentMethod(owner.id, validation.value);
-  if (!result.ok) return { message: result.message ?? "Choose an active bank or cash account for this method." };
+  if (!result.ok) return { message: createPaymentMethodFailureMessage(result) };
   revalidatePath("/transactions");
   revalidatePath("/transactions/new");
   revalidatePath("/transactions/settlement");
@@ -369,7 +370,7 @@ export async function renamePaymentMethodAction(_previous: PaymentMethodFormStat
   const methodId = stringField(formData, "methodId");
   const name = stringField(formData, "name")?.trim() ?? "";
   if (!validateTransactionId(methodId)) return { message: "This payment method could not be found." };
-  if (!name) return { message: "Enter a payment method name." };
+  if (!name) return { errors: { name: "Enter a payment method name." } };
   const result = await renamePaymentMethod(owner.id, methodId, name);
   if (!result.ok) return { message: result.kind === "not-found" ? "This payment method is archived or unavailable." : "The payment method name could not be saved." };
   revalidatePath("/transactions");
@@ -383,7 +384,7 @@ export async function archivePaymentMethodAction(_previous: PaymentMethodFormSta
   const owner = await requireOwner();
   const methodId = stringField(formData, "methodId");
   if (!validateTransactionId(methodId)) return { message: "This payment method could not be found." };
-  if (formData.get("confirmArchive") !== "on") return { message: "Confirm that this payment method will no longer be available for new transactions." };
+  if (formData.get("confirmArchive") !== "on") return { errors: { confirmArchive: "Confirm that this payment method will no longer be available for new transactions." } };
   const result = await archivePaymentMethod(owner.id, methodId);
   if (!result.ok) return { message: result.kind === "not-found" ? "This payment method is archived or unavailable." : "The payment method could not be archived." };
   revalidatePath("/transactions");
