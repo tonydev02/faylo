@@ -1,10 +1,35 @@
-// #129: category icons. A category shows the icon the owner saved; with none saved, the icon is picked from the current
+// #129: category icons. #198: the set is the mockup's Lucide-based list (162 keys: the 19 of #129 and 143 more). A category shows the icon the owner saved; with none saved, the icon is picked from the current
 // name. The rule is pure and deterministic: the same name always gives the same icon. The stored key set here must match
-// the categories_icon_known check in the migration that added the column.
+// the categories_icon_known check (the newest migration that defines it); tests/category-icons.test.mjs enforces that.
 
 export const CATEGORY_ICON_KEYS = [
-  "fork", "cup", "basket", "gamepad", "heart", "train", "bolt", "bag", "card", "house",
-  "pulse", "gift", "dumbbell", "wallet", "laptop", "percent", "refund", "briefcase", "tag",
+  "fork", "cup", "basket", "gamepad", "heart", "train",
+  "bolt", "bag", "card", "house", "pulse", "gift",
+  "dumbbell", "wallet", "laptop", "percent", "refund", "briefcase",
+  "tag", "activity", "apple", "award", "baby", "backpack",
+  "badge-check", "bandage", "banknote", "bath", "bed", "bed-double",
+  "beef", "beer", "bell", "bike", "bone", "book",
+  "book-open", "bookmark", "bot", "brain", "bus", "calculator",
+  "calendar", "camera", "car", "carrot", "cat", "chart-pie",
+  "circle-dollar-sign", "clock", "cloud", "code", "coffee", "coins",
+  "compass", "contact", "cookie", "credit-card", "croissant", "cross",
+  "cup-soda", "dices", "dog", "droplet", "drum", "egg-fried",
+  "ellipsis", "eye", "film", "flag", "flame", "flask-conical",
+  "flower-2", "footprints", "fuel", "gem", "glasses", "globe",
+  "graduation-cap", "guitar", "hammer", "hand-coins", "hand-heart", "handshake",
+  "headphones", "heart-handshake", "heart-pulse", "hospital", "hotel", "ice-cream-cone",
+  "key", "landmark", "leaf", "library", "lightbulb", "luggage",
+  "map", "map-pin", "monitor", "moon", "mountain", "music",
+  "notebook", "package", "paintbrush", "palette", "palmtree", "party-popper",
+  "paw-print", "pen-tool", "pencil", "people", "piggy-bank", "pill",
+  "pizza", "plane", "plug", "popcorn", "presentation", "printer",
+  "receipt", "route", "salad", "sandwich", "scissors", "server",
+  "ship", "shirt", "shopping-basket", "shopping-cart", "smartphone", "smile",
+  "sofa", "soup", "sparkles", "spray-can", "star", "stethoscope",
+  "store", "sun", "syringe", "tent", "thermometer", "ticket",
+  "train-front", "tram-front", "trash-2", "trend", "trending-up", "trophy",
+  "truck", "tv", "umbrella", "user", "user-round", "utensils-crossed",
+  "volleyball", "washing-machine", "watch", "wifi", "wine", "zap",
 ] as const;
 
 export type CategoryIconKey = (typeof CATEGORY_ICON_KEYS)[number];
