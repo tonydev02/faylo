@@ -15,6 +15,7 @@ export const BROWSER_SHARDS = Object.freeze({
     "issue-152-budget-form.spec.mjs",
     "issue-161-transactions-pager.spec.mjs",
     "issue-164-settings-failures.spec.mjs",
+    "issue-167-logo.spec.mjs",
     "issue-108-investments-in-net-worth.spec.mjs",
     "issue-93-conversion-section.spec.mjs",
     "issue-94-suggested-rate.spec.mjs",

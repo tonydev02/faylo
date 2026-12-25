@@ -101,6 +101,18 @@ The approved Transactions mockup is the visual target (local review artifact, no
 - **No amount hiding.** The Transactions page has no Hide amounts toggle.
 - **Not on this page yet.** The transaction details drawer (#132), the Add transaction drawer (#133), category and account filters (#134) and bulk "Use suggested rates" (#96).
 
+## Logo (#167)
+
+The mark is the F-vein leaf approved by the owner on 2026-12-24 (#163). `src/components/shell/brand-mark.tsx` is the only place the mark is drawn; the sidebar, the phone top bar and the login page all render it.
+
+- **Bare in chrome.** The mark stands alone with no tile: a 24px box (18px of ink). Lockup with the wordmark "Faylo": Host Grotesk 600, 20px, letter-spacing -0.05em, a 7px gap, and the mark centred on the middle of the cap height (within 0.75px). Do not show the F below 20px; the browser tab uses the plain leaf instead.
+- **Tile only for app icons.** A forest `#174A39` tile with the mint `#80C7A2` mark at 270 of 512px: `src/app/apple-icon.png` (180px, apple-touch-icon) and `public/icons/icon-192.png`, `icon-512.png` and `icon-maskable-512.png` (manifest). The maskable icon keeps the mark inside the 80% safe circle (farthest ink 191px of a 204.8px radius).
+- **Browser tab.** `src/app/icon.svg` is the plain leaf with no F: forest on light tabs, mint on dark (`prefers-color-scheme` inside the SVG). No ICO or PNG fallback is shipped, because Next's icon convention serves the SVG without one.
+- **Manifest.** `src/app/manifest.ts` serves `/manifest.webmanifest`: name and short name "Faylo", standalone display, background `#0B0B0C` (canvas) and theme `#0F0F10` (chrome). Icons and the manifest are public and answer without a session; the proxy never redirects them.
+- **Colours.** One colour at a time: mint on dark chrome `#0F0F10`, forest on light `#F4F5F4`, ink on dark `#0B0B0C`, black on white. No gradients, shadows or outlines, and no tile inside the app.
+- **Clear space.** Keep a quarter of the mark's ink height free on every side (4.5px at the 24px box). The 10px ink-to-text distance in the lockup already meets it.
+- **Regenerating.** `npm run icons` renders the four PNGs from the brand component's path with Playwright's Chromium, loading only `file://` pages.
+
 ## Taste skill
 
 Taste Skill is the public [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill) project. Its README documents this installation command from the development workspace:

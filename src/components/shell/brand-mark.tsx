@@ -1,5 +1,5 @@
-// The Faylo mark (#163, F-vein leaf): one filled even-odd path, bare, no tile. The sidebar and the phone top bar both
-// use this component; the favicon and app icons are a separate ticket (#167).
+// The Faylo mark (#163, F-vein leaf): one filled even-odd path, bare, no tile. It is the only place the mark is drawn:
+// the sidebar, the phone top bar and the login page use it. The browser-tab and app icons are separate files (#167).
 export function BrandMark({ className = "" }: { className?: string }) {
   return (
     <svg
