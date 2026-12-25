@@ -11,10 +11,17 @@ import { isPointOutsideRect, nextTrappedFocusIndex } from "@/lib/ui/focus-trap";
 // call onClose so the parent resyncs. Children mount only while open, so a form starts empty each time.
 const FOCUSABLE = "a[href], button, input:not([type='hidden']), select, textarea, summary, [contenteditable='true'], [tabindex]";
 
+// Content of a closed <details> cannot take focus, though a browser may still lay it out, so the trap must skip it.
+function insideClosedDisclosure(element: HTMLElement): boolean {
+  const details = element.closest("details");
+  return details !== null && !details.open && !element.closest("summary");
+}
+
 function focusableWithin(container: HTMLElement): HTMLElement[] {
   return [...container.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((element) => (
     (element.tabIndex >= 0 || element.isContentEditable)
     && !element.matches(":disabled")
+    && !insideClosedDisclosure(element)
     && getComputedStyle(element).visibility !== "hidden"
     && element.getClientRects().length > 0
   ));

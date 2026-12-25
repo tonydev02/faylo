@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useActionState } from "react";
+import { useRef, useState, useActionState, type ReactNode } from "react";
 import type { CurrencyOption } from "@/lib/accounts/money";
 import type { TransactionCategory, TransactionPaymentMethod } from "@/lib/transactions/repository";
 import { categoryPath } from "@/lib/transactions/presentation";
 import type { TransactionFormState, TransactionKind } from "@/lib/transactions/validation";
+import { drawerFormSubmit, useRefusalFocus } from "@/components/ui/refusal-focus";
+import { DrawerActionRow } from "@/components/ui/drawer-action-row";
 
 type TransactionAction = (previous: TransactionFormState, formData: FormData) => Promise<TransactionFormState>;
 type MethodOption = TransactionPaymentMethod & { accountName: string | null; accountCurrency: string | null; accountKind: "bank" | "cash" | "investment" | "gold" | null };
@@ -30,6 +32,8 @@ function methodLabel(method: MethodOption): string {
   return method.accountName ? `${method.name} · ${type} · ${method.accountName}` : `${method.name} · ${type}`;
 }
 
+// Expense and income, and the correction of a manual one. Every value is controlled, so a refused save keeps what the
+// owner typed, the date included (P-001). The fields keep their names and validation; the server action is unchanged.
 export function TransactionForm({
   action,
   categories,
@@ -40,9 +44,9 @@ export function TransactionForm({
   initialValues,
   transactionId,
   correcting = false,
-  showKindSelector = true,
   cancelHref = "/transactions",
   returnTo = "/transactions",
+  setupLinks,
 }: {
   action: TransactionAction;
   categories: TransactionCategory[];
@@ -53,15 +57,24 @@ export function TransactionForm({
   initialValues?: Partial<InitialValues>;
   transactionId?: string;
   correcting?: boolean;
-  showKindSelector?: boolean;
   cancelHref?: string;
   returnTo?: string;
+  // The Manage categories and Manage payment methods links, shown above the action row (#133).
+  setupLinks?: ReactNode;
 }) {
   const [state, formAction, pending] = useActionState(action, {});
-  const [transactionKind, setTransactionKind] = useState<TransactionKind>(initialValues?.transactionKind ?? "expense");
+  const formRef = useRef<HTMLFormElement>(null);
+  useRefusalFocus(formRef, state);
+  const submit = drawerFormSubmit(formAction);
+  const transactionKind: TransactionKind = initialValues?.transactionKind ?? "expense";
+  const [amount, setAmount] = useState(initialValues?.amount ?? "");
+  const [occurredOn, setOccurredOn] = useState(initialValues?.occurredOn ?? defaultDate);
   const [categoryId, setCategoryId] = useState(initialValues?.categoryId ?? "");
   const [paymentMethodId, setPaymentMethodId] = useState(initialValues?.paymentMethodId ?? "");
   const [currencyCode, setCurrencyCode] = useState(initialValues?.currencyCode ?? "JPY");
+  const [merchant, setMerchant] = useState(initialValues?.merchant ?? "");
+  const [note, setNote] = useState(initialValues?.note ?? "");
+  const [correctionReason, setCorrectionReason] = useState("");
   const availableCategories = categories.filter((category) => category.kind === transactionKind && category.archivedAt === null);
   const availableMethods = paymentMethods.filter((method) => method.archivedAt === null && (transactionKind !== "income" || method.methodKind !== "credit_card") && (transactionKind !== "expense" || (method.accountKind !== "investment" && method.accountKind !== "gold")));
   const selectedMethod = availableMethods.find((method) => method.id === paymentMethodId);
@@ -71,14 +84,6 @@ export function TransactionForm({
   const dateError = state.errors?.occurredOn;
   const currencyError = state.errors?.currencyCode;
 
-  function chooseKind(kind: TransactionKind) {
-    setTransactionKind(kind);
-    const currentCategory = categories.find((category) => category.id === categoryId);
-    if (currentCategory?.kind !== kind) setCategoryId("");
-    const currentMethod = paymentMethods.find((method) => method.id === paymentMethodId);
-    if ((kind === "income" && currentMethod?.methodKind === "credit_card") || (kind === "expense" && (currentMethod?.accountKind === "investment" || currentMethod?.accountKind === "gold"))) setPaymentMethodId("");
-  }
-
   function chooseMethod(methodId: string) {
     setPaymentMethodId(methodId);
     const method = paymentMethods.find((candidate) => candidate.id === methodId);
@@ -86,111 +91,95 @@ export function TransactionForm({
   }
 
   return (
-    <form action={formAction} className="space-y-5" data-draft-guard="true" data-draft-submit="true">
-      {state.message && <p className="account-form-message" role="alert">{state.message}</p>}
+    <form className="transaction-drawer-form" data-draft-guard="true" data-draft-submit="true" onSubmit={submit} ref={formRef}>
+      {state.message && <p className="account-form-message" data-refusal-message role="alert" tabIndex={-1}>{state.message}</p>}
       <input name="returnTo" type="hidden" value={returnTo} />
       <input name="returnScrollTop" type="hidden" value="0" />
       <input name="idempotencyKey" type="hidden" value={idempotencyKey} />
       {transactionId && <input name="transactionId" type="hidden" value={transactionId} />}
       <input name="transactionKind" type="hidden" value={transactionKind} />
 
-      {showKindSelector && (
-        <fieldset>
-          <legend className="account-field-label">Transaction type</legend>
-          <div className="grid grid-cols-2 rounded-2xl border border-border bg-canvas p-1">
-            {(["expense", "income"] as const).map((kind) => (
-              <button
-                aria-pressed={transactionKind === kind}
-                className={transactionKind === kind
-                  ? "min-h-11 rounded-xl bg-forest px-3 text-[14px] font-semibold text-mint"
-                  : "min-h-11 rounded-xl px-3 text-[14px] font-medium text-muted transition-colors hover:bg-raised hover:text-ink"}
-                key={kind}
-                data-confirm-discard={transactionKind === kind ? undefined : "true"}
-                onClick={() => chooseKind(kind)}
-                type="button"
-              >
-                {kind === "expense" ? "Expense" : "Income"}
-              </button>
-            ))}
+      <div className="transaction-drawer-grid">
+        <div className="transaction-amount-row">
+          <div>
+            <label className="account-field-label" htmlFor="transaction-amount">Amount</label>
+            <input
+              aria-describedby={amountError ? "transaction-amount-error" : undefined}
+              aria-invalid={Boolean(amountError)}
+              autoComplete="off"
+              className="account-field-control transaction-amount-input"
+              id="transaction-amount"
+              inputMode="decimal"
+              name="amount"
+              onChange={(event) => setAmount(event.currentTarget.value)}
+              placeholder="0"
+              required
+              type="text"
+              value={amount}
+            />
+            <FieldError id="transaction-amount-error" message={amountError} />
           </div>
-        </fieldset>
-      )}
-
-      <div className="grid gap-5 sm:grid-cols-2">
-        <div>
-          <label className="account-field-label" htmlFor="transaction-amount">Amount</label>
-          <input
-            aria-describedby={amountError ? "transaction-amount-error" : undefined}
-            aria-invalid={Boolean(amountError)}
-            autoComplete="off"
-            className="account-field-control text-[20px] font-medium tabular-nums"
-            id="transaction-amount"
-            inputMode="decimal"
-            name="amount"
-            placeholder="0"
-            required
-            defaultValue={initialValues?.amount ?? ""}
-            type="text"
-          />
-          <FieldError id="transaction-amount-error" message={amountError} />
+          <div>
+            <label className="account-field-label" htmlFor="transaction-currency">Currency</label>
+            <select
+              aria-describedby={currencyError ? "transaction-currency-error" : undefined}
+              aria-invalid={Boolean(currencyError)}
+              className="account-field-control"
+              id="transaction-currency"
+              name="currencyCode"
+              onChange={(event) => setCurrencyCode(event.currentTarget.value)}
+              required
+              value={currencyCode}
+            >
+              {currencies.filter(({ code }) => !selectedMethod?.accountCurrency || code === selectedMethod.accountCurrency).map(({ code }) => (
+                <option key={code} value={code}>{code}</option>
+              ))}
+            </select>
+            <FieldError id="transaction-currency-error" message={currencyError} />
+          </div>
         </div>
-        <div>
-          <label className="account-field-label" htmlFor="transaction-currency">Currency</label>
-          <select
-            aria-describedby={currencyError ? "transaction-currency-error" : undefined}
-            aria-invalid={Boolean(currencyError)}
-            className="account-field-control"
-            id="transaction-currency"
-            name="currencyCode"
-            onChange={(event) => setCurrencyCode(event.currentTarget.value)}
-            required
-            value={currencyCode}
-          >
-            {currencies.filter(({ code }) => !selectedMethod?.accountCurrency || code === selectedMethod.accountCurrency).map(({ code, fractionDigits }) => (
-              <option key={code} value={code}>{code}{code === "JPY" || code === "VND" ? " · whole units" : ` · ${fractionDigits} decimals`}</option>
-            ))}
-          </select>
-          <FieldError id="transaction-currency-error" message={currencyError} />
-        </div>
+        <p className="transaction-drawer-help">JPY and VND use whole units; USD uses 2 decimals.</p>
 
-        <div>
-          <label className="account-field-label" htmlFor="transaction-date">Transaction date</label>
-          <input
-            aria-describedby={dateError ? "transaction-date-error" : undefined}
-            aria-invalid={Boolean(dateError)}
-            className="account-field-control"
-            defaultValue={initialValues?.occurredOn ?? defaultDate}
-            id="transaction-date"
-            name="occurredOn"
-            required
-            type="date"
-          />
-          <FieldError id="transaction-date-error" message={dateError} />
-        </div>
-
-        <div>
-          <label className="account-field-label" htmlFor="transaction-category">Category</label>
-          <select
-            aria-describedby={categoryError ? "transaction-category-error" : undefined}
-            aria-invalid={Boolean(categoryError)}
-            className="account-field-control"
-            id="transaction-category"
-            name="categoryId"
-            onChange={(event) => setCategoryId(event.currentTarget.value)}
-            required
-            value={categoryId}
-          >
-            <option value="">Choose category</option>
-            {availableCategories.map((category) => {
-              const parent = categories.find((candidate) => candidate.id === category.parentId);
-              return <option key={category.id} value={category.id}>{categoryPath(category.name, parent?.name ?? null)}</option>;
-            })}
-          </select>
-          <FieldError id="transaction-category-error" message={categoryError} />
-          {availableCategories.length === 0 && <p className="account-field-help">Create an {transactionKind} category before saving.</p>}
+        <div className="transaction-date-category">
+          <div>
+            <label className="account-field-label" htmlFor="transaction-date">Transaction date</label>
+            <input
+              aria-describedby={dateError ? "transaction-date-error" : undefined}
+              aria-invalid={Boolean(dateError)}
+              className="account-field-control"
+              id="transaction-date"
+              name="occurredOn"
+              onChange={(event) => setOccurredOn(event.currentTarget.value)}
+              required
+              type="date"
+              value={occurredOn}
+            />
+            <FieldError id="transaction-date-error" message={dateError} />
+          </div>
+          <div>
+            <label className="account-field-label" htmlFor="transaction-category">Category</label>
+            <select
+              aria-describedby={categoryError ? "transaction-category-error" : undefined}
+              aria-invalid={Boolean(categoryError)}
+              className="account-field-control"
+              id="transaction-category"
+              name="categoryId"
+              onChange={(event) => setCategoryId(event.currentTarget.value)}
+              required
+              value={categoryId}
+            >
+              <option value="">Choose category</option>
+              {availableCategories.map((category) => {
+                const parent = categories.find((candidate) => candidate.id === category.parentId);
+                return <option key={category.id} value={category.id}>{categoryPath(category.name, parent?.name ?? null)}</option>;
+              })}
+            </select>
+            <FieldError id="transaction-category-error" message={categoryError} />
+            {availableCategories.length === 0 && <p className="account-field-help">Create an {transactionKind} category before saving.</p>}
+          </div>
         </div>
 
-        <div className="sm:col-span-2">
+        <div className="transaction-drawer-full">
           <label className="account-field-label" htmlFor="transaction-payment-method">Payment method and account</label>
           <select
             aria-describedby={paymentMethodError ? "transaction-payment-method-error" : undefined}
@@ -214,31 +203,32 @@ export function TransactionForm({
           </p>
         </div>
 
-        <div className="sm:col-span-2">
+        <div className="transaction-drawer-full">
           <label className="account-field-label" htmlFor="transaction-merchant">Merchant or source <span className="font-normal text-muted">· optional</span></label>
-          <input autoComplete="organization" className="account-field-control" defaultValue={initialValues?.merchant ?? ""} id="transaction-merchant" maxLength={200} name="merchant" placeholder="Where it happened" type="text" />
+          <input autoComplete="organization" className="account-field-control" id="transaction-merchant" maxLength={200} name="merchant" onChange={(event) => setMerchant(event.currentTarget.value)} placeholder="Where it happened" type="text" value={merchant} />
         </div>
 
-        <div className="sm:col-span-2">
+        <div className="transaction-drawer-full">
           <label className="account-field-label" htmlFor="transaction-note">Note <span className="font-normal text-muted">· optional</span></label>
-          <textarea className="account-field-control min-h-24 resize-y py-3" defaultValue={initialValues?.note ?? ""} id="transaction-note" maxLength={4000} name="note" placeholder="Add a detail for your records" />
+          <textarea className="account-field-control transaction-note-input" id="transaction-note" maxLength={4000} name="note" onChange={(event) => setNote(event.currentTarget.value)} placeholder="Add a detail for your records" value={note} />
         </div>
 
         {correcting && (
-          <div className="sm:col-span-2">
+          <div className="transaction-drawer-full">
             <label className="account-field-label" htmlFor="correction-reason">Why is this being corrected?</label>
-            <input className="account-field-control" id="correction-reason" maxLength={500} name="correctionReason" placeholder="For example, entered the wrong amount" required />
+            <input className="account-field-control" id="correction-reason" maxLength={500} name="correctionReason" onChange={(event) => setCorrectionReason(event.currentTarget.value)} placeholder="For example, entered the wrong amount" required value={correctionReason} />
           </div>
         )}
       </div>
 
-      {correcting && <p className="rounded-2xl border border-border bg-canvas/50 p-4 text-[13px] leading-5 text-muted">Saving creates an atomic correction: the original will remain in history as voided, and the replacement becomes the active transaction. If the replacement fails validation, the original stays posted.</p>}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <button className="inline-flex min-h-12 w-full items-center justify-center rounded-2xl bg-mint px-5 text-[14px] font-semibold text-canvas transition-colors hover:bg-mint-hover disabled:cursor-wait disabled:opacity-60 sm:w-auto" disabled={pending || availableCategories.length === 0} type="submit">
+      {correcting && <p className="transaction-drawer-note">Saving creates an atomic correction: the original will remain in history as voided, and the replacement becomes the active transaction. If the replacement fails validation, the original stays posted.</p>}
+      {setupLinks}
+      <DrawerActionRow>
+        <Link className="cat-secondary-button" data-confirm-discard="true" href={cancelHref} scroll={false}>Cancel</Link>
+        <button className="cat-primary-button" disabled={pending || availableCategories.length === 0} type="submit">
           {pending ? "Saving transaction…" : correcting ? "Save correction" : "Save transaction"}
         </button>
-        <Link className="inline-flex min-h-12 items-center justify-center px-4 text-[14px] font-medium text-muted underline underline-offset-4 hover:text-ink" data-confirm-discard="true" href={cancelHref} scroll={false}>Cancel</Link>
-      </div>
+      </DrawerActionRow>
     </form>
   );
 }
