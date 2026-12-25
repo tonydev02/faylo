@@ -64,6 +64,8 @@ async function pagerItems(page) {
 }
 // A disabled Previous or Next: a plain span, so its accessible text is its visible label plus the hidden reason.
 async function settle(page) {
+  // #173: a loading route shows a placeholder top bar until the page arrives; wait until only the real one is left.
+  await expect(page.locator("header.app-header")).toHaveCount(1);
   await expect(page.locator("header.app-header")).toBeVisible();
   await page.waitForLoadState("networkidle");
   await page.evaluate(() => document.fonts.ready);
