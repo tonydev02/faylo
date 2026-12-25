@@ -92,10 +92,13 @@ test("an untouched settings page leaves without a prompt", async ({ page }) => {
 test("a saved reporting period leaves without a prompt", async ({ page }) => {
   const startDay = page.locator("#period-start-day");
   const keepStartDay = page.getByRole("radio", { name: "Keep the start day" });
+  const editPeriod = page.getByRole("button", { name: "Edit reporting period", exact: true });
   const save = page.getByRole("button", { name: "Save reporting period" });
   try {
     await page.goto("/settings");
     await waitForHydration(startDay);
+    // #164: the reporting period form opens under its row.
+    await editPeriod.click();
     await startDay.selectOption("25");
     await page.getByRole("radio", { name: "Move to the previous business day" }).check();
     await save.click();
@@ -110,6 +113,7 @@ test("a saved reporting period leaves without a prompt", async ({ page }) => {
     // Restore the default period so later tests in the run see calendar months (as settings.spec.mjs does).
     await page.goto("/settings");
     await waitForHydration(startDay);
+    await editPeriod.click();
     await startDay.selectOption("1");
     await keepStartDay.check();
     await save.click();

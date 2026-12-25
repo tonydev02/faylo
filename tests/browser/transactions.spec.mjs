@@ -685,6 +685,9 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(page.getByRole("link", { name: /Lunch/ })).toHaveCount(2);
   await expect(page.getByRole("link", { name: /Lunch Food .*Voided · corrected/ })).toBeVisible();
   await capture(page, "issue-5-transactions-desktop.png");
+  // The list URL must carry every applied filter before it is read; the Lunch rows alone do not prove the navigation landed.
+  await expect(page).toHaveURL(/[?&]kind=expense(&|$)/);
+  await expect(page).toHaveURL(/[?&]status=voided(&|$)/);
   const filteredListUrl = page.url();
   await page.getByRole("link", { name: /Lunch Food .*Voided · corrected/ }).click();
   await expect(page.getByRole("complementary", { name: "Transaction inspector" }).getByRole("heading", { name: "Lunch" })).toBeVisible();
