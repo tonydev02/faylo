@@ -1778,6 +1778,48 @@ button:disabled {
   }
 }
 
+/* Period control in the Monthly summary header (#196). The header row is a container: the title and the control share its row
+   while the row is wide enough. The full name needs about 497px beside the title, the short name ("Sep 2027 · so far")
+   about 425px. Below that the control takes its own full-width row, with the arrows at the two ends. Other pages keep the full
+   name at its fixed width, because their control is not inside a period-row. */
+.period-row {
+  container: period-row / inline-size;
+}
+
+.period-name-short {
+  display: none;
+}
+
+@container period-row (min-width: 425px) and (max-width: 496px) {
+  .period-name-full {
+    display: none;
+  }
+
+  .period-name-short {
+    display: inline;
+  }
+
+  .period-name {
+    width: 168px;
+  }
+}
+
+@container period-row (max-width: 424px) {
+  .period-control,
+  .period-group {
+    width: 100%;
+  }
+
+  .period-control {
+    flex: 1 1 100%;
+  }
+
+  .period-name {
+    width: auto;
+    flex: 1 1 auto;
+  }
+}
+
 /* Phone summary, as in the approved mockup: one card, Total spent large across the top with its foot at the right,
    Monthly budget and Remaining beneath it. Values never wrap, so a large amount stays on one line. */
 @media (max-width: 700px) {

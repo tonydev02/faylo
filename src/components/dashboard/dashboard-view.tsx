@@ -113,7 +113,7 @@ function MonthlySummaryCard({
   if (period === null || totals === null || currentPeriodKey === null) {
     return (
       <section aria-labelledby="monthly-summary-title" className={`${CARD} gap-4`}>
-        <div className="flex flex-wrap items-center justify-between gap-3">{heading}{picker}</div>
+        <div className="period-row flex flex-wrap items-center justify-between gap-3">{heading}{picker}</div>
         <p className="text-[13px] text-muted" role="alert">Monthly totals could not be loaded. Try reloading the Dashboard.</p>
       </section>
     );
@@ -144,7 +144,7 @@ function MonthlySummaryCard({
 
   return (
     <section aria-labelledby="monthly-summary-title" className={`${CARD} gap-4`}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="period-row flex flex-wrap items-center justify-between gap-3">
         {heading}
         {picker}
       </div>

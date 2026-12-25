@@ -401,6 +401,9 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
   const filters: TransactionFilters = pickedPeriod !== null
     ? { ...parsedFilters, occurredFrom: pickedPeriod.startOn, occurredThrough: pickedPeriod.endOn }
     : parsedFilters;
+  // Owner decision 14 (#196): a chosen period is the control's, not a filter. Its dates are not shown as a chip, counted, or
+  // cleared; only custom From/To dates are. This changes presentation only: the list, the totals and the queries use `filters`.
+  const chipFilters: TransactionFilters = pickedPeriod !== null ? { ...filters, occurredFrom: "", occurredThrough: "" } : filters;
 
   const page = parsePageParam(scalar(query, "page"));
   // A category or account the URL names but the owner does not have: the list is withheld, with its own message.
@@ -464,7 +467,7 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
   const isCreating = createMode !== null;
   const inspectorOpen = Boolean(selectedId || isCreating);
   const addHref = transactionHref(filters, effectivePage, { create: "expense" });
-  const hasActiveFilters = Boolean(filters.search || filters.kind !== "all" || filters.status !== "all" || filters.occurredFrom || filters.occurredThrough || filters.categoryId || filters.accountId || filters.missingJpyConversion);
+  const hasActiveFilters = Boolean(chipFilters.search || chipFilters.kind !== "all" || chipFilters.status !== "all" || chipFilters.occurredFrom || chipFilters.occurredThrough || chipFilters.categoryId || chipFilters.accountId || chipFilters.missingJpyConversion);
   // Only the list's own state carries a just-resolved row: a Missing JPY conversion list redirected here after a save.
   const resolvedId = filters.missingJpyConversion && selectedId && (success === "fx-suggested" || success === "fx-updated") ? selectedId : null;
   const summary = (
@@ -496,8 +499,9 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
       categoryOptions={categoryOptions}
       chipNames={{ category: categoryChipName, account: accountChipName }}
       createMode={createMode}
-      filters={filters}
+      filters={chipFilters}
       key={`${selectedId ?? ""}|${createMode ?? ""}`}
+      period={pickedPeriod !== null ? periodParameter : null}
     />
   );
   const list = (

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { AUTH_STATE_PATH } from "./constants.mjs";
+import { APP_ORIGIN, AUTH_STATE_PATH } from "./constants.mjs";
 
 // Issue #196: the period control (year and month grid, arrows, bounds) on Dashboard, Categories and Transactions, and the
 // Monthly summary card rework. Every figure is seeded synthetic JPY, so the expected values below are written out here.
@@ -172,7 +172,7 @@ async function seedHistory(page, request) {
       p_cache_requested_through: null,
     });
   }
-  return fixture;
+  return { ...fixture, categoryIds: ids };
 }
 
 function periodPanel(page) {
@@ -192,6 +192,42 @@ async function openPanel(page, scope = page) {
 // Year and month keys as the panel names them: "December 2023" for a tile, "December 2023, no transactions" when dimmed.
 function tileLabel(key, suffix = "") {
   return `${monthName(key)}${suffix}`;
+}
+
+const WIDE = { width: 1920, height: 1000 };
+
+// The full and the short name of a month, as the control shows them (the current month reads "so far").
+function fullLabel(key, currentKey) {
+  return `${monthName(key)}${key === currentKey ? " · so far" : ""}`;
+}
+
+function shortLabel(key, currentKey) {
+  const short = `${MONTH_NAMES[Number(key.slice(5, 7)) - 1].slice(0, 3)} ${key.slice(0, 4)}`;
+  return `${short}${key === currentKey ? " · so far" : ""}`;
+}
+
+// Sets the sidebar choice the way the app saves it (a cookie read on the next page load), without clicking the toggle.
+async function setSidebar(page, expanded) {
+  await page.context().addCookies([{ name: "faylo-sidebar", value: expanded ? "expanded" : "collapsed", url: APP_ORIGIN }]);
+}
+
+// The card's title box, the control's box and the card's content edges, read in one call so the layout cannot move between them.
+async function cardLayout(page) {
+  return page.evaluate(() => {
+    const title = document.getElementById("monthly-summary-title");
+    const card = title.closest("section");
+    const style = getComputedStyle(card);
+    const box = card.getBoundingClientRect();
+    const group = card.querySelector('[role="group"][aria-label="Reporting period"]').getBoundingClientRect();
+    const t = title.getBoundingClientRect();
+    const inset = (name) => parseFloat(style.getPropertyValue(name));
+    return {
+      title: [t.left, t.top, t.right, t.bottom],
+      control: [group.left, group.top, group.right, group.bottom],
+      contentLeft: box.left + inset("border-left-width") + inset("padding-left"),
+      contentRight: box.right - inset("border-right-width") - inset("padding-right"),
+    };
+  });
 }
 
 let fixture;
@@ -214,12 +250,12 @@ test.describe("Dashboard period control and Monthly summary (#196)", () => {
       const currentKey = fixture.currentMonth;
       await page.goto(`/?month=${currentKey.slice(0, 7)}`);
       const card = page.getByRole("region", { name: "Monthly summary" });
-      await expect(nameButton(card)).toHaveText(`${monthName(currentKey)} · so far`);
+      await expect(nameButton(card)).toHaveAccessibleName(`${monthName(currentKey)} · so far`);
 
       await card.getByRole("link", { name: "Previous period" }).click();
       const previousKey = monthKey(currentKey, -1);
       await expect(page).toHaveURL(new RegExp(`month=${previousKey.slice(0, 7)}$`));
-      await expect(nameButton(card)).toHaveText(monthName(previousKey));
+      await expect(nameButton(card)).toHaveAccessibleName(monthName(previousKey));
 
       const figures = fixture.months[previousKey.slice(0, 7)];
       await expect(card.getByText(yen(figures.income), { exact: true })).toBeVisible();
@@ -246,7 +282,7 @@ test.describe("Dashboard period control and Monthly summary (#196)", () => {
       const card = page.getByRole("region", { name: "Monthly summary" });
       const earliestKey = fixture.earliest;
       await page.goto(`/?month=${earliestKey.slice(0, 7)}`);
-      await expect(nameButton(card)).toHaveText(monthName(earliestKey));
+      await expect(nameButton(card)).toHaveAccessibleName(monthName(earliestKey));
       await expect(card.getByText("No earlier period to compare", { exact: true })).toBeVisible();
       await expect(card.getByRole("button", { name: "Previous period" })).toBeDisabled();
 
@@ -284,7 +320,7 @@ test.describe("Dashboard period control and Monthly summary (#196)", () => {
       await periodPanel(page).getByRole("button", { name: "Previous year" }).click();
       await periodPanel(page).getByRole("button", { name: tileLabel(fixture.earliest, "") }).click();
       await expect(page).toHaveURL(new RegExp(`month=${fixture.earliest.slice(0, 7)}$`));
-      await expect(nameButton(card)).toHaveText(monthName(fixture.earliest));
+      await expect(nameButton(card)).toHaveAccessibleName(monthName(fixture.earliest));
     });
   }
 
@@ -309,7 +345,7 @@ test.describe("Dashboard period control and Monthly summary (#196)", () => {
     await expect(periodPanel(page).getByRole("button", { name: tileLabel(fixture.earliest) })).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(new RegExp(`month=${fixture.earliest.slice(0, 7)}$`));
-    await expect(nameButton(card)).toHaveText(monthName(fixture.earliest));
+    await expect(nameButton(card)).toHaveAccessibleName(monthName(fixture.earliest));
   });
 
   test("the panel closes with Escape and returns focus to the name", async ({ page }) => {
@@ -323,16 +359,61 @@ test.describe("Dashboard period control and Monthly summary (#196)", () => {
     await expect(nameButton(card)).toHaveAttribute("aria-expanded", "false");
   });
 
-  test("the control width is the same for every period name", async ({ page }) => {
-    await page.setViewportSize(DESKTOP);
+  // Within each mode the control keeps one width: the short form beside the title on the narrow card, the full name on a wide one.
+  for (const [label, viewport, expectedName] of [
+    ["the short form on the 7:5 card (1440)", DESKTOP, "short"],
+    ["the full name on a wide card (1920)", WIDE, "full"],
+  ]) {
+    test(`the control width is the same for every period name: ${label}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      const card = page.getByRole("region", { name: "Monthly summary" });
+      const widths = [];
+      for (const key of [fixture.earliest, monthKey(fixture.earliest, 4), fixture.currentMonth]) {
+        await page.goto(`/?month=${key.slice(0, 7)}`);
+        const box = await nameButton(card).boundingBox();
+        widths.push(Math.round(box.width));
+        const visible = expectedName === "short" ? shortLabel(key, fixture.currentMonth) : fullLabel(key, fixture.currentMonth);
+        await expect(card.getByText(visible, { exact: true })).toBeVisible();
+      }
+      assert.equal(new Set(widths).size, 1, `control widths ${widths.join(", ")}`);
+    });
+  }
+
+  // The title and the control share one row at the 7:5 card widths (expanded and collapsed sidebar, and 1280), the control sits at
+  // the card's right edge and clears the title by at least 12px. The accessible name always carries the full month.
+  for (const [label, viewport, expanded] of [
+    ["1440 with the sidebar expanded", DESKTOP, true],
+    ["1440 with the sidebar collapsed", DESKTOP, false],
+    // Pending an owner decision (#196 round 3): with the sidebar expanded the card content is 362px at 1280, and the title
+    // (159px) with the shortest control (254px) needs 425px. The control takes its own row there, so this check cannot pass
+    // on the 7:5 card as it is. Kept as fixme so the decision stays visible; it is not weakened.
+    ["1280 with the sidebar expanded", { width: 1280, height: 800 }, true],
+  ]) {
+    const layoutTest = label.startsWith("1280") ? test.fixme : test;
+    layoutTest(`the Monthly summary title and the control share one row at ${label}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await setSidebar(page, expanded);
+      await page.goto(`/?month=${fixture.currentMonth.slice(0, 7)}`);
+      const card = page.getByRole("region", { name: "Monthly summary" });
+      await expect(nameButton(card)).toBeVisible();
+      const layout = await cardLayout(page);
+      assert.ok(layout.control[1] < layout.title[3] && layout.control[3] > layout.title[1], `control ${layout.control} is not in the title's row ${layout.title}`);
+      assert.ok(Math.abs(layout.control[2] - layout.contentRight) <= 1, `control right ${layout.control[2]} is not the content edge ${layout.contentRight}`);
+      assert.ok(layout.control[0] - layout.title[2] >= 12, `control starts ${layout.control[0] - layout.title[2]}px after the title`);
+      await expect(nameButton(card)).toHaveAccessibleName(fullLabel(fixture.currentMonth, fixture.currentMonth));
+      await expect(card.getByText(shortLabel(fixture.currentMonth, fixture.currentMonth), { exact: true })).toBeVisible();
+    });
+  }
+
+  test("on a phone the control spans the card's content width, under the title", async ({ page }) => {
+    await page.setViewportSize(PHONE);
+    await page.goto(`/?month=${fixture.currentMonth.slice(0, 7)}`);
     const card = page.getByRole("region", { name: "Monthly summary" });
-    const widths = [];
-    for (const key of [fixture.earliest, monthKey(fixture.earliest, 4), fixture.currentMonth]) {
-      await page.goto(`/?month=${key.slice(0, 7)}`);
-      const box = await nameButton(card).boundingBox();
-      widths.push(Math.round(box.width));
-    }
-    assert.equal(new Set(widths).size, 1, `control widths ${widths.join(", ")}`);
+    await expect(nameButton(card)).toBeVisible();
+    const layout = await cardLayout(page);
+    assert.ok(Math.abs(layout.control[0] - layout.contentLeft) <= 1, `control starts ${layout.control[0]} not at the content edge ${layout.contentLeft}`);
+    assert.ok(Math.abs(layout.control[2] - layout.contentRight) <= 1, `control ends ${layout.control[2]} not at the content edge ${layout.contentRight}`);
+    assert.ok(layout.control[1] >= layout.title[3] - 0.5, `control ${layout.control} is not under the title ${layout.title}`);
   });
 
   test("a deep link to an older month and other URL parameters survive", async ({ page }) => {
@@ -340,7 +421,7 @@ test.describe("Dashboard period control and Monthly summary (#196)", () => {
     const card = page.getByRole("region", { name: "Monthly summary" });
     const key = monthKey(fixture.earliest, 1);
     await page.goto(`/?month=${key.slice(0, 7)}&probe=kept`);
-    await expect(nameButton(card)).toHaveText(monthName(key));
+    await expect(nameButton(card)).toHaveAccessibleName(monthName(key));
     await card.getByRole("link", { name: "Next period" }).click();
     await expect(page).toHaveURL(/month=\d{4}-\d{2}&probe=kept$/);
   });
@@ -462,6 +543,42 @@ test.describe("Dashboard period control and Monthly summary (#196)", () => {
       await setStartDay("1");
     }
   });
+
+  // Owner decision 14 (#196): a period chosen with the control is not a filter. It adds no chip, no count and no Clear all.
+  // Only custom From/To dates count, one chip each, and Clear all returns to the period the control shows.
+  for (const [label, viewport] of [["1440", DESKTOP], ["390", PHONE]]) {
+    test(`Transactions: a chosen period is not a filter, and custom dates count once at ${label}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      const current = fixture.currentMonth.slice(0, 7);
+      const control = page.getByRole("group", { name: "Reporting period" });
+      await page.goto(`/transactions?period=${current}`);
+      await expect(nameButton(page)).toHaveAccessibleName(fullLabel(fixture.currentMonth, fixture.currentMonth));
+      await expect(page.locator(".tx-chips")).toHaveCount(0);
+      await expect(page.locator(".tx-chip")).toHaveCount(0);
+      await expect(page.locator(".tx-filter-count")).toHaveCount(0);
+      await expect(page.locator(".tx-chip-clear")).toHaveCount(0);
+      await expect(control).toBeVisible();
+
+      await page.goto(`/transactions?from=${current}-01&to=${current}-10`);
+      await expect(nameButton(page)).toHaveAccessibleName("Custom dates");
+      await expect(page.locator(".tx-chip")).toHaveCount(1);
+      await expect(page.locator(".tx-filter-count")).toHaveText("1");
+      await expect(page.locator(".tx-chip-clear")).toHaveCount(1);
+
+      await page.goto(`/transactions?from=${current}-01&to=${current}-10&category=${fixture.categoryIds.groceries}`);
+      await expect(page.locator(".tx-chip")).toHaveCount(2);
+      await expect(page.locator(".tx-filter-count")).toHaveText("2");
+
+      // Clear all removes a filter and keeps the period the control shows.
+      await page.goto(`/transactions?period=${current}&kind=expense`);
+      await expect(page.locator(".tx-filter-count")).toHaveText("1");
+      await page.locator(".tx-chip-clear").click();
+      await expect(page).toHaveURL(new RegExp(`period=${current}`));
+      await expect(page).not.toHaveURL(/kind=/);
+      await expect(nameButton(page)).toHaveAccessibleName(fullLabel(fixture.currentMonth, fixture.currentMonth));
+      await expect(page.locator(".tx-filter-count")).toHaveCount(0);
+    });
+  }
 });
 
 test.describe("Categories and Transactions use the same period control (#196)", () => {
@@ -473,7 +590,7 @@ test.describe("Categories and Transactions use the same period control (#196)", 
       const currentKey = fixture.currentMonth;
       await page.goto(`/categories?month=${currentKey.slice(0, 7)}&tab=income`);
       const header = page.locator(".cat-header");
-      await expect(nameButton(header)).toHaveText(`${monthName(currentKey)} · so far`);
+      await expect(nameButton(header)).toHaveAccessibleName(`${monthName(currentKey)} · so far`);
       await header.getByRole("link", { name: "Previous period" }).click();
       await expect(page).toHaveURL(new RegExp(`month=${monthKey(currentKey, -1).slice(0, 7)}`));
       await expect.poll(() => new URL(page.url()).searchParams.get("tab")).toBe("income");
@@ -486,7 +603,7 @@ test.describe("Categories and Transactions use the same period control (#196)", 
       await periodPanel(page).getByRole("button", { name: tileLabel(fixture.earliest) }).click();
       await expect(page).toHaveURL(new RegExp(`month=${fixture.earliest.slice(0, 7)}$`));
       await expect.poll(() => new URL(page.url()).searchParams.get("tab")).toBe("income");
-      await expect(nameButton(header)).toHaveText(monthName(fixture.earliest));
+      await expect(nameButton(header)).toHaveAccessibleName(monthName(fixture.earliest));
       await expect(header.getByRole("button", { name: "Previous period" })).toBeDisabled();
     });
   }
@@ -496,25 +613,25 @@ test.describe("Categories and Transactions use the same period control (#196)", 
       await page.setViewportSize(viewport);
       const currentKey = fixture.currentMonth;
       await page.goto("/transactions");
-      await expect(nameButton(page)).toHaveText("All dates");
+      await expect(nameButton(page)).toHaveAccessibleName("All dates");
       await page.goto(`/transactions?kind=expense&period=${currentKey.slice(0, 7)}`);
-      await expect(nameButton(page)).toHaveText(`${monthName(currentKey)} · so far`);
+      await expect(nameButton(page)).toHaveAccessibleName(`${monthName(currentKey)} · so far`);
 
       // The previous arrow keeps the expense filter, drops the page and the range, and sets the period.
       await page.getByRole("link", { name: "Previous period" }).click();
       await expect(page).toHaveURL(new RegExp(`kind=expense&period=${monthKey(currentKey, -1).slice(0, 7)}$`));
-      await expect(nameButton(page)).toHaveText(monthName(monthKey(currentKey, -1)));
+      await expect(nameButton(page)).toHaveAccessibleName(monthName(monthKey(currentKey, -1)));
 
       // The panel offers All dates; choosing it clears the period.
       await openPanel(page);
       await expect(periodPanel(page).getByRole("button", { name: "All dates", exact: true })).toHaveAttribute("aria-pressed", "false");
       await periodPanel(page).getByRole("button", { name: "All dates", exact: true }).click();
       await expect(page).toHaveURL(/\/transactions\?kind=expense$/);
-      await expect(nameButton(page)).toHaveText("All dates");
+      await expect(nameButton(page)).toHaveAccessibleName("All dates");
 
       // A custom From/To range without a period reads Custom dates, and both arrows are disabled.
       await page.goto("/transactions?from=2026-11-01&to=2026-11-15");
-      await expect(nameButton(page)).toHaveText("Custom dates");
+      await expect(nameButton(page)).toHaveAccessibleName("Custom dates");
       await expect(page.getByRole("button", { name: "Previous period" })).toBeDisabled();
       await expect(page.getByRole("button", { name: "Next period" })).toBeDisabled();
     });
@@ -532,7 +649,7 @@ test.describe("Categories and Transactions use the same period control (#196)", 
       }
       await periodPanel(page).getByRole("button", { name: tileLabel(fixture.earliest) }).click();
       await expect(page).toHaveURL(new RegExp(`period=${fixture.earliest.slice(0, 7)}$`));
-      await expect(nameButton(page)).toHaveText(monthName(fixture.earliest));
+      await expect(nameButton(page)).toHaveAccessibleName(monthName(fixture.earliest));
     });
   }
 });

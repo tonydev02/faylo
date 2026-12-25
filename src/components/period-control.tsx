@@ -16,6 +16,7 @@ import {
   canGoPreviousYear,
   monthTile,
   periodNameFor,
+  shortPeriodNameFor,
   monthYearName,
   monthsOfYear,
   nextPeriodKey,
@@ -100,6 +101,7 @@ export function PeriodControl(props: PeriodControlProps) {
   const prevEnabled = hasPeriod && canGoPrevious(selectedKey, earliestKey);
   const nextEnabled = hasPeriod && canGoNext(selectedKey, currentKey);
   const name = periodNameFor({ selectedKey, currentKey, customRange });
+  const shortName = shortPeriodNameFor({ selectedKey, currentKey, customRange });
 
   // The months of the shown year, loaded once per year. Until a year loads, no month is dimmed.
   const loaded = cache[year];
@@ -336,19 +338,24 @@ export function PeriodControl(props: PeriodControlProps) {
     </>
   ) : null;
   return (
-    <div className="relative flex min-w-0 max-[700px]:w-full" ref={wrapRef}>
-      <div className="flex min-w-0 items-stretch max-[700px]:w-full" role="group" aria-label="Reporting period">
+    <div className="period-control relative flex min-w-0 max-[700px]:w-full" ref={wrapRef}>
+      <div className="period-group flex min-w-0 items-stretch max-[700px]:w-full" role="group" aria-label="Reporting period">
         {previous}
         <button
           aria-controls={panelId}
           aria-expanded={open}
           aria-haspopup="dialog"
-          className={`${CONTROL_BUTTON} relative -ml-px w-[240px] min-w-0 justify-center gap-2 rounded-none px-2.5 whitespace-nowrap max-[700px]:w-auto max-[700px]:flex-1 ${open ? "!border-mint text-mint" : ""}`}
+          aria-label={name}
+          className={`${CONTROL_BUTTON} period-name relative -ml-px w-[240px] min-w-0 justify-center gap-2 rounded-none px-2.5 whitespace-nowrap max-[700px]:w-auto max-[700px]:flex-1 ${open ? "!border-mint text-mint" : ""}`}
           onClick={openPanel}
           ref={nameRef}
           type="button"
         >
-          <span aria-live="polite" className="min-w-0 overflow-hidden text-ellipsis">{name}</span>
+          <span aria-live="polite" className="min-w-0 overflow-hidden text-ellipsis">
+            {/* The full name is the button's accessible name; the short form shows only where the card header is too narrow for it (globals.css). */}
+            <span className="period-name-full">{name}</span>
+            <span aria-hidden="true" className="period-name-short">{shortName}</span>
+          </span>
           <ChevronIcon direction="down" className="size-4 shrink-0 text-muted" />
         </button>
         {next}

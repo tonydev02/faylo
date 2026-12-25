@@ -86,6 +86,19 @@ export function periodNameFor(input: { selectedKey: string | null; currentKey: s
   return input.customRange ? "Custom dates" : "All dates";
 }
 
+// The short form the control shows where the full name does not fit beside the Monthly summary title (#196): "Sep 2027 · so far".
+export function shortControlName(key: string, currentKey: string): string {
+  assertPeriodKey(currentKey);
+  const name = `${shortMonthName(key)} ${yearOf(key)}`;
+  return key === currentKey ? `${name} · so far` : name;
+}
+
+// The short form of periodNameFor. All dates and Custom dates are already short.
+export function shortPeriodNameFor(input: { selectedKey: string | null; currentKey: string; customRange: boolean }): string {
+  if (input.selectedKey !== null) return shortControlName(input.selectedKey, input.currentKey);
+  return input.customRange ? "Custom dates" : "All dates";
+}
+
 // The short month name used in comparison labels ("Income vs December").
 export function comparisonMonthName(key: string): string {
   assertPeriodKey(key);

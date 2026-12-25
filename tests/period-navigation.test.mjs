@@ -14,6 +14,8 @@ import {
   parsePeriodYearInput,
   periodNameFor,
   previousPeriodKey,
+  shortControlName,
+  shortPeriodNameFor,
 } from "../src/lib/dashboard/period-navigation.ts";
 
 // Mockup bounds (artifacts/period-control): earliest transaction in October 2023, current period January 2027.
@@ -115,4 +117,13 @@ test("the start-day note reads its ordinal: 1st, 2nd, 3rd, 4th, 11th to 13th, 21
   assert.equal(ordinalDay(31), "31st");
   assert.throws(() => ordinalDay(0));
   assert.throws(() => ordinalDay(32));
+});
+
+test("the short name keeps so far and shortens the month to three letters, for the narrow control (#196)", () => {
+  assert.equal(shortControlName("2027-01-01", CURRENT), "Jan 2027 · so far");
+  assert.equal(shortControlName("2026-12-01", CURRENT), "Dec 2026");
+  assert.equal(shortControlName("2023-10-01", CURRENT), "Oct 2023");
+  assert.equal(shortPeriodNameFor({ selectedKey: CURRENT, currentKey: CURRENT, customRange: false }), "Jan 2027 · so far");
+  assert.equal(shortPeriodNameFor({ selectedKey: null, currentKey: CURRENT, customRange: true }), "Custom dates");
+  assert.equal(shortPeriodNameFor({ selectedKey: null, currentKey: CURRENT, customRange: false }), "All dates");
 });
