@@ -208,79 +208,85 @@ test.describe("Dashboard period control and Monthly summary (#196)", () => {
     await context.close();
   });
 
-  test("the seeded history: arrows walk one month, the URL carries it, and the figures match", async ({ page }) => {
-    await page.setViewportSize(DESKTOP);
-    const currentKey = fixture.currentMonth;
-    await page.goto(`/?month=${currentKey.slice(0, 7)}`);
-    const card = page.getByRole("region", { name: "Monthly summary" });
-    await expect(nameButton(card)).toHaveText(`${monthName(currentKey)} · so far`);
+  for (const [label, viewport] of [["1440", DESKTOP], ["390", PHONE]]) {
+    test(`the seeded history: arrows walk one month, the URL carries it, and the figures match at ${label}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      const currentKey = fixture.currentMonth;
+      await page.goto(`/?month=${currentKey.slice(0, 7)}`);
+      const card = page.getByRole("region", { name: "Monthly summary" });
+      await expect(nameButton(card)).toHaveText(`${monthName(currentKey)} · so far`);
 
-    await card.getByRole("link", { name: "Previous period" }).click();
-    const previousKey = monthKey(currentKey, -1);
-    await expect(page).toHaveURL(new RegExp(`month=${previousKey.slice(0, 7)}$`));
-    await expect(nameButton(card)).toHaveText(monthName(previousKey));
+      await card.getByRole("link", { name: "Previous period" }).click();
+      const previousKey = monthKey(currentKey, -1);
+      await expect(page).toHaveURL(new RegExp(`month=${previousKey.slice(0, 7)}$`));
+      await expect(nameButton(card)).toHaveText(monthName(previousKey));
 
-    const figures = fixture.months[previousKey.slice(0, 7)];
-    await expect(card.getByText(yen(figures.income), { exact: true })).toBeVisible();
-    await expect(card.getByText(yen(figures.expense), { exact: true })).toBeVisible();
-    // Income spent: expenses over income, two decimals truncated.
-    const spent = Math.floor((figures.expense * 10000) / figures.income) / 100;
-    await expect(card.getByText(`${spent.toFixed(2)}%`, { exact: true })).toBeVisible();
-    // Comparison with the period before: the signed JPY difference of each kind.
-    const before = fixture.months[monthKey(previousKey, -1).slice(0, 7)];
-    await expect(card.getByText(`Income vs ${MONTH_NAMES[Number(monthKey(previousKey, -1).slice(5, 7)) - 1]}`, { exact: true })).toBeVisible();
-    await expect(card.getByText(`+${yen(figures.income - before.income)}`, { exact: true })).toBeVisible();
-    await expect(card.getByText(`−${yen(before.expense - figures.expense)}`, { exact: true })).toBeVisible();
-    // The current period is compared only when it ends.
-    await page.goto(`/?month=${currentKey.slice(0, 7)}`);
-    await expect(card.getByText("Compared when this period ends", { exact: true })).toBeVisible();
-    await expect(card.getByRole("link", { name: "Next period" })).toHaveCount(0);
-    await expect(card.getByRole("button", { name: "Next period" })).toBeDisabled();
-  });
+      const figures = fixture.months[previousKey.slice(0, 7)];
+      await expect(card.getByText(yen(figures.income), { exact: true })).toBeVisible();
+      await expect(card.getByText(yen(figures.expense), { exact: true })).toBeVisible();
+      // Income spent: expenses over income, two decimals truncated.
+      const spent = Math.floor((figures.expense * 10000) / figures.income) / 100;
+      await expect(card.getByText(`${spent.toFixed(2)}%`, { exact: true })).toBeVisible();
+      // Comparison with the period before: the signed JPY difference of each kind.
+      const before = fixture.months[monthKey(previousKey, -1).slice(0, 7)];
+      await expect(card.getByText(`Income vs ${MONTH_NAMES[Number(monthKey(previousKey, -1).slice(5, 7)) - 1]}`, { exact: true })).toBeVisible();
+      await expect(card.getByText(`+${yen(figures.income - before.income)}`, { exact: true })).toBeVisible();
+      await expect(card.getByText(`−${yen(before.expense - figures.expense)}`, { exact: true })).toBeVisible();
+      // The current period is compared only when it ends.
+      await page.goto(`/?month=${currentKey.slice(0, 7)}`);
+      await expect(card.getByText("Compared when this period ends", { exact: true })).toBeVisible();
+      await expect(card.getByRole("link", { name: "Next period" })).toHaveCount(0);
+      await expect(card.getByRole("button", { name: "Next period" })).toBeDisabled();
+    });
+  }
 
-  test("the earliest transaction's period has no earlier period to compare, and a month without income reads dash", async ({ page }) => {
-    await page.setViewportSize(DESKTOP);
-    const card = page.getByRole("region", { name: "Monthly summary" });
-    const earliestKey = fixture.earliest;
-    await page.goto(`/?month=${earliestKey.slice(0, 7)}`);
-    await expect(nameButton(card)).toHaveText(monthName(earliestKey));
-    await expect(card.getByText("No earlier period to compare", { exact: true })).toBeVisible();
-    await expect(card.getByRole("button", { name: "Previous period" })).toBeDisabled();
+  for (const [label, viewport] of [["1440", DESKTOP], ["390", PHONE]]) {
+    test(`the earliest transaction's period has no earlier period to compare, and a month without income reads dash at ${label}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      const card = page.getByRole("region", { name: "Monthly summary" });
+      const earliestKey = fixture.earliest;
+      await page.goto(`/?month=${earliestKey.slice(0, 7)}`);
+      await expect(nameButton(card)).toHaveText(monthName(earliestKey));
+      await expect(card.getByText("No earlier period to compare", { exact: true })).toBeVisible();
+      await expect(card.getByRole("button", { name: "Previous period" })).toBeDisabled();
 
-    // April of the earliest year has expenses only: income reads a dash with the no-income note.
-    const expenseOnly = monthKey(earliestKey, 4);
-    await page.goto(`/?month=${expenseOnly.slice(0, 7)}`);
-    await expect(card.getByText("No income in this period", { exact: true })).toBeVisible();
-    await expect(card.getByText("—", { exact: true }).first()).toBeVisible();
-  });
+      // April of the earliest year has expenses only: income reads a dash with the no-income note.
+      const expenseOnly = monthKey(earliestKey, 4);
+      await page.goto(`/?month=${expenseOnly.slice(0, 7)}`);
+      await expect(card.getByText("No income in this period", { exact: true })).toBeVisible();
+      await expect(card.getByText("—", { exact: true }).first()).toBeVisible();
+    });
+  }
 
-  test("mouse: December of the earliest year is reachable and months before it are disabled", async ({ page }) => {
-    await page.setViewportSize(DESKTOP);
-    const currentKey = fixture.currentMonth;
-    await page.goto(`/?month=${currentKey.slice(0, 7)}`);
-    const card = page.getByRole("region", { name: "Monthly summary" });
-    await openPanel(page, card);
-    const earliestYear = Number(fixture.earliest.slice(0, 4));
-    const currentYear = Number(currentKey.slice(0, 4));
-    for (let year = currentYear; year > earliestYear; year -= 1) {
+  for (const [label, viewport] of [["1440", DESKTOP], ["390", PHONE]]) {
+    test(`mouse: December of the earliest year is reachable and months before it are disabled at ${label}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      const currentKey = fixture.currentMonth;
+      await page.goto(`/?month=${currentKey.slice(0, 7)}`);
+      const card = page.getByRole("region", { name: "Monthly summary" });
+      await openPanel(page, card);
+      const earliestYear = Number(fixture.earliest.slice(0, 4));
+      const currentYear = Number(currentKey.slice(0, 4));
+      for (let year = currentYear; year > earliestYear; year -= 1) {
+        await periodPanel(page).getByRole("button", { name: "Previous year" }).click();
+      }
+      await expect(periodPanel(page).getByText(String(earliestYear), { exact: true })).toBeVisible();
+      await expect(periodPanel(page).getByRole("button", { name: "Previous year" })).toBeDisabled();
+      for (const month of MONTH_NAMES.slice(0, 11)) {
+        await expect(periodPanel(page).getByRole("button", { name: new RegExp(`^${month} ${earliestYear}`) })).toBeDisabled();
+      }
+      // Dimmed but selectable: March of the earliest year has no transactions.
+      const march = periodPanel(page).getByRole("button", { name: tileLabel(`${earliestYear}-03-01`, ", before first transaction") });
+      await expect(march).toBeDisabled();
+      await periodPanel(page).getByRole("button", { name: "Next year" }).click();
+      const dimmed = periodPanel(page).getByRole("button", { name: tileLabel(`${earliestYear + 1}-03-01`, ", no transactions") });
+      await expect(dimmed).toBeEnabled();
       await periodPanel(page).getByRole("button", { name: "Previous year" }).click();
-    }
-    await expect(periodPanel(page).getByText(String(earliestYear), { exact: true })).toBeVisible();
-    await expect(periodPanel(page).getByRole("button", { name: "Previous year" })).toBeDisabled();
-    for (const month of MONTH_NAMES.slice(0, 11)) {
-      await expect(periodPanel(page).getByRole("button", { name: new RegExp(`^${month} ${earliestYear}`) })).toBeDisabled();
-    }
-    // Dimmed but selectable: March of the earliest year has no transactions.
-    const march = periodPanel(page).getByRole("button", { name: tileLabel(`${earliestYear}-03-01`, ", before first transaction") });
-    await expect(march).toBeDisabled();
-    await periodPanel(page).getByRole("button", { name: "Next year" }).click();
-    const dimmed = periodPanel(page).getByRole("button", { name: tileLabel(`${earliestYear + 1}-03-01`, ", no transactions") });
-    await expect(dimmed).toBeEnabled();
-    await periodPanel(page).getByRole("button", { name: "Previous year" }).click();
-    await periodPanel(page).getByRole("button", { name: tileLabel(fixture.earliest, "") }).click();
-    await expect(page).toHaveURL(new RegExp(`month=${fixture.earliest.slice(0, 7)}$`));
-    await expect(nameButton(card)).toHaveText(monthName(fixture.earliest));
-  });
+      await periodPanel(page).getByRole("button", { name: tileLabel(fixture.earliest, "") }).click();
+      await expect(page).toHaveURL(new RegExp(`month=${fixture.earliest.slice(0, 7)}$`));
+      await expect(nameButton(card)).toHaveText(monthName(fixture.earliest));
+    });
+  }
 
   test("keyboard only: the name opens the panel, years step back, and December is chosen with Enter", async ({ page }) => {
     await page.setViewportSize(DESKTOP);
@@ -371,66 +377,72 @@ test.describe("Dashboard period control and Monthly summary (#196)", () => {
 test.describe("Categories and Transactions use the same period control (#196)", () => {
   test.describe.configure({ mode: "serial" });
 
-  test("Categories: the control reaches the earliest period and keeps the tab parameter", async ({ page }) => {
-    await page.setViewportSize(DESKTOP);
-    const currentKey = fixture.currentMonth;
-    await page.goto(`/categories?month=${currentKey.slice(0, 7)}&tab=income`);
-    const header = page.locator(".cat-header");
-    await expect(nameButton(header)).toHaveText(`${monthName(currentKey)} · so far`);
-    await header.getByRole("link", { name: "Previous period" }).click();
-    await expect(page).toHaveURL(new RegExp(`month=${monthKey(currentKey, -1).slice(0, 7)}`));
-    await expect.poll(() => new URL(page.url()).searchParams.get("tab")).toBe("income");
+  for (const [label, viewport] of [["1440", DESKTOP], ["390", PHONE]]) {
+    test(`Categories: the control reaches the earliest period and keeps the tab parameter at ${label}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      const currentKey = fixture.currentMonth;
+      await page.goto(`/categories?month=${currentKey.slice(0, 7)}&tab=income`);
+      const header = page.locator(".cat-header");
+      await expect(nameButton(header)).toHaveText(`${monthName(currentKey)} · so far`);
+      await header.getByRole("link", { name: "Previous period" }).click();
+      await expect(page).toHaveURL(new RegExp(`month=${monthKey(currentKey, -1).slice(0, 7)}`));
+      await expect.poll(() => new URL(page.url()).searchParams.get("tab")).toBe("income");
 
-    await openPanel(page, header);
-    const earliestYear = Number(fixture.earliest.slice(0, 4));
-    for (let year = Number(currentKey.slice(0, 4)); year > earliestYear; year -= 1) {
-      await periodPanel(page).getByRole("button", { name: "Previous year" }).click();
-    }
-    await periodPanel(page).getByRole("button", { name: tileLabel(fixture.earliest) }).click();
-    await expect(page).toHaveURL(new RegExp(`month=${fixture.earliest.slice(0, 7)}$`));
-    await expect.poll(() => new URL(page.url()).searchParams.get("tab")).toBe("income");
-    await expect(nameButton(header)).toHaveText(monthName(fixture.earliest));
-    await expect(header.getByRole("button", { name: "Previous period" })).toBeDisabled();
-  });
+      await openPanel(page, header);
+      const earliestYear = Number(fixture.earliest.slice(0, 4));
+      for (let year = Number(currentKey.slice(0, 4)); year > earliestYear; year -= 1) {
+        await periodPanel(page).getByRole("button", { name: "Previous year" }).click();
+      }
+      await periodPanel(page).getByRole("button", { name: tileLabel(fixture.earliest) }).click();
+      await expect(page).toHaveURL(new RegExp(`month=${fixture.earliest.slice(0, 7)}$`));
+      await expect.poll(() => new URL(page.url()).searchParams.get("tab")).toBe("income");
+      await expect(nameButton(header)).toHaveText(monthName(fixture.earliest));
+      await expect(header.getByRole("button", { name: "Previous period" })).toBeDisabled();
+    });
+  }
 
-  test("Transactions: All dates, a picked period, the kept filters and a custom range", async ({ page }) => {
-    await page.setViewportSize(DESKTOP);
-    const currentKey = fixture.currentMonth;
-    await page.goto("/transactions");
-    await expect(nameButton(page)).toHaveText("All dates");
-    await page.goto(`/transactions?kind=expense&period=${currentKey.slice(0, 7)}`);
-    await expect(nameButton(page)).toHaveText(`${monthName(currentKey)} · so far`);
+  for (const [label, viewport] of [["1440", DESKTOP], ["390", PHONE]]) {
+    test(`Transactions: All dates, a picked period, the kept filters and a custom range at ${label}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      const currentKey = fixture.currentMonth;
+      await page.goto("/transactions");
+      await expect(nameButton(page)).toHaveText("All dates");
+      await page.goto(`/transactions?kind=expense&period=${currentKey.slice(0, 7)}`);
+      await expect(nameButton(page)).toHaveText(`${monthName(currentKey)} · so far`);
 
-    // The previous arrow keeps the expense filter, drops the page and the range, and sets the period.
-    await page.getByRole("link", { name: "Previous period" }).click();
-    await expect(page).toHaveURL(new RegExp(`kind=expense&period=${monthKey(currentKey, -1).slice(0, 7)}$`));
-    await expect(nameButton(page)).toHaveText(monthName(monthKey(currentKey, -1)));
+      // The previous arrow keeps the expense filter, drops the page and the range, and sets the period.
+      await page.getByRole("link", { name: "Previous period" }).click();
+      await expect(page).toHaveURL(new RegExp(`kind=expense&period=${monthKey(currentKey, -1).slice(0, 7)}$`));
+      await expect(nameButton(page)).toHaveText(monthName(monthKey(currentKey, -1)));
 
-    // The panel offers All dates; choosing it clears the period.
-    await openPanel(page);
-    await expect(periodPanel(page).getByRole("button", { name: "All dates", exact: true })).toHaveAttribute("aria-pressed", "false");
-    await periodPanel(page).getByRole("button", { name: "All dates", exact: true }).click();
-    await expect(page).toHaveURL(/\/transactions\?kind=expense$/);
-    await expect(nameButton(page)).toHaveText("All dates");
+      // The panel offers All dates; choosing it clears the period.
+      await openPanel(page);
+      await expect(periodPanel(page).getByRole("button", { name: "All dates", exact: true })).toHaveAttribute("aria-pressed", "false");
+      await periodPanel(page).getByRole("button", { name: "All dates", exact: true }).click();
+      await expect(page).toHaveURL(/\/transactions\?kind=expense$/);
+      await expect(nameButton(page)).toHaveText("All dates");
 
-    // A custom From/To range without a period reads Custom dates, and both arrows are disabled.
-    await page.goto("/transactions?from=2026-11-01&to=2026-11-15");
-    await expect(nameButton(page)).toHaveText("Custom dates");
-    await expect(page.getByRole("button", { name: "Previous period" })).toBeDisabled();
-    await expect(page.getByRole("button", { name: "Next period" })).toBeDisabled();
-  });
+      // A custom From/To range without a period reads Custom dates, and both arrows are disabled.
+      await page.goto("/transactions?from=2026-11-01&to=2026-11-15");
+      await expect(nameButton(page)).toHaveText("Custom dates");
+      await expect(page.getByRole("button", { name: "Previous period" })).toBeDisabled();
+      await expect(page.getByRole("button", { name: "Next period" })).toBeDisabled();
+    });
+  }
 
-  test("Transactions: the month grid reaches the earliest period by mouse", async ({ page }) => {
-    await page.setViewportSize(DESKTOP);
-    const currentKey = fixture.currentMonth;
-    await page.goto(`/transactions?period=${currentKey.slice(0, 7)}`);
-    await openPanel(page);
-    const earliestYear = Number(fixture.earliest.slice(0, 4));
-    for (let year = Number(currentKey.slice(0, 4)); year > earliestYear; year -= 1) {
-      await periodPanel(page).getByRole("button", { name: "Previous year" }).click();
-    }
-    await periodPanel(page).getByRole("button", { name: tileLabel(fixture.earliest) }).click();
-    await expect(page).toHaveURL(new RegExp(`period=${fixture.earliest.slice(0, 7)}$`));
-    await expect(nameButton(page)).toHaveText(monthName(fixture.earliest));
-  });
+  for (const [label, viewport] of [["1440", DESKTOP], ["390", PHONE]]) {
+    test(`Transactions: the month grid reaches the earliest period by mouse at ${label}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      const currentKey = fixture.currentMonth;
+      await page.goto(`/transactions?period=${currentKey.slice(0, 7)}`);
+      await openPanel(page);
+      const earliestYear = Number(fixture.earliest.slice(0, 4));
+      for (let year = Number(currentKey.slice(0, 4)); year > earliestYear; year -= 1) {
+        await periodPanel(page).getByRole("button", { name: "Previous year" }).click();
+      }
+      await periodPanel(page).getByRole("button", { name: tileLabel(fixture.earliest) }).click();
+      await expect(page).toHaveURL(new RegExp(`period=${fixture.earliest.slice(0, 7)}$`));
+      await expect(nameButton(page)).toHaveText(monthName(fixture.earliest));
+    });
+  }
 });
