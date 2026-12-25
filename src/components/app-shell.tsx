@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { SettingsOpenerTracker } from "@/components/settings/settings-opener-tracker";
 import { AccountMenu } from "@/components/shell/account-menu";
+import { AddTransactionLink } from "@/components/shell/add-transaction-link";
 import { BrandMark } from "@/components/shell/brand-mark";
 import { Icon, type IconName } from "@/components/shell/icons";
 import { SearchForm } from "@/components/shell/search-form";
 import { ShellFrame } from "@/components/shell/shell-frame";
+import { ADD_TRANSACTION_CLASS, AVATAR_BUTTON_CLASS } from "@/components/shell/top-bar-classes";
 
 export { Icon };
 
@@ -79,6 +81,27 @@ function MobileNavigation({ activeSection }: { activeSection: AppSection }) {
   );
 }
 
+// The route's loading fallback keeps the top bar's Add transaction and avatar on screen, inert (#173). It carries no ids,
+// no search field and no menu: the page behind it renders those once it arrives.
+function LoadingTopBar({ wide }: { wide: boolean }) {
+  return (
+    <header className="app-header sticky top-0 z-20 border-b border-border bg-chrome">
+      <div className={`relative mx-auto flex h-16 ${wide ? "" : "max-w-[1440px] "}items-center gap-2 px-4 sm:px-6 lg:h-[68px] lg:gap-[18px] lg:px-8`}>
+        <div className="ml-auto flex shrink-0 items-center gap-2 lg:gap-[18px]">
+          <span aria-disabled="true" aria-label="Add transaction" className={ADD_TRANSACTION_CLASS} role="link">
+            <Icon className="size-4 text-mint" name="plus" />
+            <span className="hidden sm:inline">Add transaction</span>
+            <span className="sm:hidden">Add</span>
+          </span>
+          <button aria-label="Account menu" className={AVATAR_BUTTON_CLASS} disabled type="button">
+            <Icon className="size-[18px]" name="user" />
+          </button>
+        </div>
+      </div>
+    </header>
+  );
+}
+
 // Add transaction is always in the top bar (#127). Pages add their own add action in their page header, not here.
 export function AppShell({
   children,
@@ -93,7 +116,7 @@ export function AppShell({
   addTransactionHref?: string;
   // Fills the width beside the sidebar rather than the 1440px column (Categories, #144; Transactions, #131).
   wide?: boolean;
-  // A route's loading fallback: the navigation stays, the top bar is an empty strip of the same height (#162).
+  // A route's loading fallback: the navigation stays, and the top bar keeps its Add transaction and avatar inert (#162, #173).
   loading?: boolean;
   // The applied search text and the filters a search keeps. Only the Transactions page passes it (#131).
   search?: { query: string; hiddenFields: Record<string, string> };
@@ -104,7 +127,7 @@ export function AppShell({
       <ShellFrame
         brand={<Brand />}
         loading={loading}
-        header={loading ? <div aria-hidden="true" className="sticky top-0 z-20 h-[65px] border-b border-border bg-chrome lg:h-[69px]" /> :
+        header={loading ? <LoadingTopBar wide={wide} /> :
           <header className="app-header sticky top-0 z-20 border-b border-border bg-chrome">
             <div className={`relative mx-auto flex h-16 ${wide ? "" : "max-w-[1440px] "}items-center gap-2 px-4 sm:px-6 lg:h-[68px] lg:gap-[18px] lg:px-8`}>
               <div className="mr-auto lg:hidden">
@@ -112,17 +135,7 @@ export function AppShell({
               </div>
               <SearchForm applied={search?.query} hiddenFields={search?.hiddenFields} key={JSON.stringify([search?.query ?? "", search?.hiddenFields ?? {}])} />
               <div className="flex shrink-0 items-center gap-2 lg:gap-[18px]">
-                <Link
-                  aria-label="Add transaction"
-                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-mint/30 bg-forest px-3.5 text-[14px] font-semibold text-ink transition-colors hover:brightness-110 sm:px-4"
-                  data-confirm-discard="true"
-                  href={addTransactionHref}
-                  scroll={false}
-                >
-                  <Icon className="size-4" name="plus" />
-                  <span className="hidden sm:inline">Add transaction</span>
-                  <span className="sm:hidden">Add</span>
-                </Link>
+                <AddTransactionLink href={addTransactionHref} />
                 <AccountMenu />
               </div>
             </div>

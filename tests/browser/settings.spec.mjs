@@ -13,7 +13,9 @@ async function capture(page, filename) {
 
 async function captureHeader(page, filename) {
   await mkdir(screenshots, { recursive: true });
-  await page.locator(".app-header").screenshot({ path: path.join(screenshots, filename) });
+  // #173: a loading route shows a placeholder top bar, so wait for the real one (it alone has the enabled Account menu).
+  const header = page.locator(".app-header").filter({ has: page.getByRole("button", { name: "Account menu", disabled: false }) });
+  await header.screenshot({ path: path.join(screenshots, filename) });
 }
 
 test("Settings supports direct access, context dialog, protected drafts, and payment-method workflows", async ({ page, browser }) => {
@@ -123,10 +125,12 @@ test("Settings supports direct access, context dialog, protected drafts, and pay
     await expect(page).toHaveURL(/month=2026-10$/);
     await expect(page.getByRole("heading", { level: 1, name: "Categories", exact: true })).toBeVisible();
     expect(await page.evaluate(() => window.scrollY)).toBe(originalScrollY);
-    await expect(page.getByRole("link", { name: "Payment methods", exact: true })).toBeFocused();
+    // #164: scoped to the Categories content; the Settings jump link has the same name and stays in the DOM.
+    await expect(page.locator("#main-content").getByRole("link", { name: "Payment methods", exact: true })).toBeFocused();
   };
   await openSettings();
-  await page.getByRole("link", { name: "Transaction setup", exact: true }).click();
+  // #164: the jump link reads "Payment methods" (owner decision); it is scoped to the dialog, as the Categories link has the same name.
+  await page.getByRole("dialog").getByRole("link", { name: "Payment methods", exact: true }).click();
   await expect(page).toHaveURL(/#transactions$/);
   const modalMethodName = `Modal method ${Date.now()}`;
   await page.getByLabel("Method type").selectOption("credit_card");
@@ -382,9 +386,12 @@ test("Reporting period keeps the saved start day and shift after save, without a
   const keepStartDay = page.getByRole("radio", { name: "Keep the start day" });
   const save = page.getByRole("button", { name: "Save reporting period" });
 
+  // #164: the period form is closed until "Edit reporting period" opens it, and closes again after each save.
+  const editPeriod = page.getByRole("button", { name: "Edit reporting period", exact: true });
   await page.goto("/settings");
   await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
   try {
+    await editPeriod.click();
     await startDay.selectOption("25");
     await businessDayShift.check();
     await expect(page.getByText("Every past period will be regrouped")).toBeVisible();
@@ -393,6 +400,7 @@ test("Reporting period keeps the saved start day and shift after save, without a
     await expect(page.getByRole("status").filter({ hasText: "Reporting period saved" })).toBeVisible();
 
     // The saved values are what the controls show after the redirect, with no warning and nothing to save.
+    await editPeriod.click();
     await expect(startDay).toHaveValue("25");
     await expect(businessDayShift).toBeChecked();
     await expect(keepStartDay).not.toBeChecked();
@@ -413,6 +421,7 @@ test("Reporting period keeps the saved start day and shift after save, without a
   } finally {
     // Restore the default period settings so later browser tests see calendar months.
     await page.goto("/settings");
+    await editPeriod.click();
     await startDay.selectOption("1");
     await keepStartDay.check();
     await save.click();
