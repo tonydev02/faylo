@@ -178,6 +178,16 @@ test.describe("Add transaction drawer (1440x900)", () => {
     await expect(drawer(page).getByText("No active account is available.", { exact: false })).toBeVisible();
     await expect(drawer(page).getByRole("heading", { name: "Add an expense category first", exact: true })).toBeVisible();
     await expect(drawer(page).getByRole("link", { name: "Create a category", exact: true })).toHaveAttribute("href", "/categories?create=category");
+    await screenshot(page, "add-no-account-no-category", DESKTOP);
+    // The same notices on the phone sheet (the owner has nothing yet, so the notices are the same at both sizes).
+    await page.setViewportSize(PHONE);
+    await settled(page);
+    await expect(drawer(page).getByText("No active account is available.", { exact: false })).toBeVisible();
+    await expect(drawer(page).getByRole("heading", { name: "Add an expense category first", exact: true })).toBeVisible();
+    await expect(drawer(page).getByRole("link", { name: "Create a category", exact: true })).toBeVisible();
+    await screenshot(page, "add-no-account-no-category", PHONE);
+    await page.setViewportSize(DESKTOP);
+    await settled(page);
   });
 
   test("an income category alone: Expense still says it needs a category, Income opens with no category chosen", async ({ page, request }) => {
@@ -334,6 +344,34 @@ test.describe("Add transaction drawer layout (1440x900)", () => {
       assert.equal(Math.round(box.height), 44, `${name} is a 44px target`);
       assert.ok(box.y + box.height <= row.y, `${name} is above the action row`);
     }
+  });
+
+  test("the amount is 20px, the note has its padding (P-007), and the form's fields are 44px tall", async ({ page }) => {
+    await openAdd(page);
+    const dialog = drawer(page);
+    await expect(dialog.getByLabel("Amount", { exact: true })).toHaveCSS("font-size", "20px");
+    await expect(dialog.getByLabel("Amount", { exact: true })).toHaveCSS("font-weight", "500");
+    await expect(dialog.getByLabel(/^Note/)).toHaveCSS("padding-left", "12px");
+    await expect(dialog.getByLabel(/^Note/)).toHaveCSS("padding-top", "10px");
+    const amount = await boxOf(dialog.getByLabel("Amount", { exact: true }));
+    assert.equal(Math.round(amount.height), 44);
+  });
+
+  test("changing the transaction type asks before it discards an unsaved draft, and a declined change keeps the draft", async ({ page }) => {
+    await openAdd(page);
+    const dialog = drawer(page);
+    await dialog.getByLabel("Amount", { exact: true }).fill("77");
+    let asked = 0;
+    page.once("dialog", (prompt) => { asked += 1; prompt.dismiss(); });
+    await dialog.getByLabel("Transaction type", { exact: true }).selectOption("transfer");
+    await expect.poll(() => asked).toBe(1);
+    await expect(page).toHaveURL(/create=expense/);
+    await expect(dialog.getByLabel("Amount", { exact: true })).toHaveValue("77");
+    await expect(dialog.getByLabel("Transaction type", { exact: true })).toHaveValue("expense");
+    page.once("dialog", (prompt) => { asked += 1; prompt.accept(); });
+    await dialog.getByLabel("Transaction type", { exact: true }).selectOption("transfer");
+    await expect(page).toHaveURL(/create=transfer/);
+    await expect.poll(() => asked).toBe(2);
   });
 
   test("the help lines are 13px and the list behind keeps its place when the drawer opens", async ({ page }) => {
