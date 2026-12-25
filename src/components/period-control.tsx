@@ -12,8 +12,8 @@ import {
   canGoNextYear,
   canGoPrevious,
   canGoPreviousYear,
-  controlName,
   monthTile,
+  periodNameFor,
   monthYearName,
   monthsOfYear,
   nextPeriodKey,
@@ -89,8 +89,7 @@ export function PeriodControl(props: PeriodControlProps) {
   const hasPeriod = selectedKey !== null;
   const prevEnabled = hasPeriod && canGoPrevious(selectedKey, earliestKey);
   const nextEnabled = hasPeriod && canGoNext(selectedKey, currentKey);
-  // Without a period, a From/To range is a custom range; otherwise nothing is filtered by date (All dates).
-  const name = hasPeriod ? controlName(selectedKey, currentKey) : customRange ? "Custom dates" : "All dates";
+  const name = periodNameFor({ selectedKey, currentKey, customRange });
 
   // The months of the shown year, loaded once per year. Until a year loads, no month is dimmed.
   const loaded = cache[year];

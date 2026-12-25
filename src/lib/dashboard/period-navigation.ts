@@ -80,6 +80,12 @@ export function controlName(key: string, currentKey: string): string {
   return key === currentKey ? `${name} · so far` : name;
 }
 
+// The name the control shows: a period's name when one is selected, else Custom dates for a From/To range, else All dates.
+export function periodNameFor(input: { selectedKey: string | null; currentKey: string; customRange: boolean }): string {
+  if (input.selectedKey !== null) return controlName(input.selectedKey, input.currentKey);
+  return input.customRange ? "Custom dates" : "All dates";
+}
+
 // The short month name used in comparison labels ("Income vs December").
 export function comparisonMonthName(key: string): string {
   assertPeriodKey(key);

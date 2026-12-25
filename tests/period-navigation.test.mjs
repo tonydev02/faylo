@@ -11,6 +11,7 @@ import {
   monthsOfYear,
   nextPeriodKey,
   parsePeriodYearInput,
+  periodNameFor,
   previousPeriodKey,
 } from "../src/lib/dashboard/period-navigation.ts";
 
@@ -37,6 +38,18 @@ test("the control names a period by month and year, with so far on the current p
   assert.equal(controlName("2027-01-01", CURRENT), "January 2027 · so far");
   assert.equal(controlName("2026-12-01", CURRENT), "December 2026");
   assert.equal(controlName("2023-10-01", CURRENT), "October 2023");
+});
+
+test("the name is All dates or Custom dates without a period, and the period's name with one", () => {
+  assert.equal(periodNameFor({ selectedKey: null, currentKey: CURRENT, customRange: false }), "All dates");
+  assert.equal(periodNameFor({ selectedKey: null, currentKey: CURRENT, customRange: true }), "Custom dates");
+  assert.equal(periodNameFor({ selectedKey: "2026-12-01", currentKey: CURRENT, customRange: true }), "December 2026");
+  assert.equal(periodNameFor({ selectedKey: CURRENT, currentKey: CURRENT, customRange: false }), "January 2027 · so far");
+});
+
+test("a period older than the recent list is still named and reachable in the grid", () => {
+  assert.equal(controlName("2024-03-01", CURRENT), "March 2024");
+  assert.equal(monthTile({ key: "2024-03-01", earliestKey: EARLIEST, currentKey: CURRENT, withTransactions, selectedKey: "2024-03-01" }).selected, true);
 });
 
 test("the comparison label is the short month name of the previous period", () => {

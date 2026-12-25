@@ -29,6 +29,7 @@ export const BROWSER_SHARDS = Object.freeze({
   2: Object.freeze([
     "issue-129-category-icons.spec.mjs",
     "issue-130-income-per-category.spec.mjs",
+    "issue-196-period-control.spec.mjs",
     "issue-131-unavailable.spec.mjs",
     "issue-132-transaction-drawer.spec.mjs",
     "issue-136-account-drawer.spec.mjs",

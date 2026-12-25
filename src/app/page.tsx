@@ -141,7 +141,6 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
     amountsHidden={amountsHidden}
     email={owner.email}
     period={selectedPeriod}
-    periods={periods}
     earliestKey={earliestResult !== null && earliestResult.ok ? earliestResult.value : null}
     keptParams={keptParams}
     monthlyTotals={totalsResult !== null && totalsResult.ok ? totalsResult.value : null}

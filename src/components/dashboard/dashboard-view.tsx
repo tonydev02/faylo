@@ -34,9 +34,8 @@ export type DashboardViewProps = {
   // The per-device amount preference, read from its cookie on the server so the first paint is already hidden.
   amountsHidden: boolean;
   email: string | null;
-  // The selected reporting period (#101) and the owner's recent periods for the picker; null when unavailable.
+  // The selected reporting period (#101); null when unavailable.
   period: ReportingPeriod | null;
-  periods: ReportingPeriod[];
   // The earliest period the period control reaches (#196); null when the owner's history could not be read.
   earliestKey: string | null;
   // The query parameters the period control keeps when the period changes.

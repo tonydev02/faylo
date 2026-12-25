@@ -562,28 +562,12 @@ button:disabled {
   gap: 12px;
 }
 
-/* The period picker is the Dashboard's select (#103); each wrapper may shrink so the select truncates, never the page. */
+/* The period control (#196) is one group that may shrink; the name keeps its width and the page never scrolls sideways. */
 .cat-period {
   display: flex;
   min-width: 0;
   max-width: 100%;
   align-items: center;
-}
-
-.cat-period label {
-  color: var(--color-muted);
-  font-size: 11px;
-}
-
-.cat-period form,
-.cat-period form > span,
-.cat-period select {
-  min-width: 0;
-  max-width: 100%;
-}
-
-.cat-period form > span {
-  min-width: 190px;
 }
 
 .cat-link {

@@ -5,7 +5,6 @@ import {
   PERIOD_TOTALS_FILTER_NOTE,
   periodTotalsDisplay,
   periodTotalsFilterNote,
-  transactionPeriodEmptyLabel,
 } from "../src/lib/dashboard/period-totals.ts";
 
 const complete = (resolvedJpyTotal, includedCount) => ({ resolvedJpyTotal, includedCount, unresolvedCount: 0 });
@@ -97,9 +96,3 @@ test("a fully tracked period with every rate resolved shows no markers", () => {
   assert.deepEqual(periodTotalsDisplay(summary, "fully_tracked", sides({ income: [1, 0], expense: [1, 0] })).markers, []);
 });
 
-test("the picker's empty option reads All dates with a period selected and Custom dates only for a range with no period", () => {
-  assert.equal(transactionPeriodEmptyLabel(true, true), "All dates");
-  assert.equal(transactionPeriodEmptyLabel(true, false), "All dates");
-  assert.equal(transactionPeriodEmptyLabel(false, true), "Custom dates");
-  assert.equal(transactionPeriodEmptyLabel(false, false), "All dates");
-});
