@@ -4538,15 +4538,20 @@ button:disabled {
   font-weight: 550;
 }
 
+/* Sign out is a neutral secondary button (#164): it is not destructive, so it is not danger-coloured. */
 .settings-signout {
   min-height: 44px;
-  border: 1px solid #633f3f;
+  border: 1px solid var(--color-stone);
   border-radius: 10px;
-  background: #251919;
-  padding: 0 15px;
-  color: #f2c5c5;
-  font-size: 13px;
+  background: var(--color-raised);
+  padding: 0 16px;
+  color: var(--color-ink);
+  font-size: 14px;
   font-weight: 600;
+}
+
+.settings-signout:hover {
+  background: var(--color-raised-hover);
 }
 
 .settings-notice,
@@ -4851,6 +4856,502 @@ button:disabled {
   color: var(--color-amber);
   font-size: 13px;
   line-height: 1.5;
+}
+
+/* Settings page frame, General and Owner account (#164). Scoped to the page (.settings-page-frame); the dialog keeps
+   its own layout until its ticket (#166). Tokens only: no gradients, no decorative cards, one card radius (12px). */
+.settings-page-frame {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 24px 0 calc(24px + env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  grid-template-areas: "nav title" "nav content";
+  column-gap: 40px;
+  row-gap: 24px;
+  align-items: start;
+  color: var(--color-ink);
+}
+
+.settings-page-frame .settings-page-header {
+  grid-area: title;
+  padding: 0;
+}
+
+.settings-page-frame .settings-page-header h1 {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.settings-page-frame .settings-section-nav {
+  grid-area: nav;
+  position: sticky;
+  top: 24px;
+  display: grid;
+  gap: 4px;
+  align-self: start;
+  overflow: visible;
+  border-bottom: 0;
+  padding: 0;
+}
+
+.settings-page-frame .settings-section-nav a {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--color-muted);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.settings-page-frame .settings-section-nav a:hover,
+.settings-page-frame .settings-section-nav a[aria-current="location"] {
+  background: var(--color-raised);
+  color: var(--color-ink);
+}
+
+.settings-page-frame .settings-sections {
+  grid-area: content;
+  display: grid;
+  gap: 40px;
+  align-content: start;
+  min-width: 0;
+}
+
+.settings-page-frame .settings-section {
+  display: block;
+  padding: 0;
+  border-bottom: 0;
+  scroll-margin-top: 24px;
+}
+
+.settings-page-frame .settings-section h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+
+.settings-page-frame .settings-section-heading {
+  display: block;
+}
+
+.settings-page-frame .settings-section-heading p {
+  margin: 4px 0 0;
+  max-width: 520px;
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.settings-page-frame .settings-shortcut {
+  display: inline-flex;
+  min-height: 44px;
+  margin-top: 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-mint);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+.settings-page-frame .settings-shortcut:hover {
+  background: transparent;
+  color: var(--color-mint-hover);
+}
+
+.settings-card {
+  margin-top: 16px;
+  border-radius: 12px;
+  background: var(--color-surface);
+  overflow: hidden;
+}
+
+.settings-card > * + * {
+  border-top: 1px solid var(--color-border);
+}
+
+.settings-card .settings-readonly-list {
+  display: block;
+  margin: 0;
+}
+
+.settings-card .settings-readonly-list > div {
+  display: grid;
+  gap: 2px;
+  min-height: 64px;
+  padding: 12px 20px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.settings-card .settings-readonly-list > div + div {
+  border-top: 1px solid var(--color-border);
+}
+
+.settings-card .settings-readonly-list dt {
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
+.settings-card .settings-readonly-list dd {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.settings-card .settings-account-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  min-height: 64px;
+  padding: 12px 20px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.settings-card .settings-owner-email {
+  color: var(--color-ink);
+  font-size: 15px;
+}
+
+.settings-card .settings-card-alert {
+  padding: 16px 20px;
+}
+
+.settings-card .settings-card-alert .settings-error {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+}
+
+.settings-card .settings-card-alert {
+  background: #1d1717;
+}
+
+#general .settings-notice {
+  border-color: var(--color-stone);
+  background: var(--color-raised);
+  color: var(--color-ink);
+}
+
+.settings-card .reporting-period {
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+.reporting-period-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  min-height: 64px;
+  padding: 16px 20px;
+}
+
+.reporting-period-row-text {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.reporting-period-row-text h3 {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.reporting-period-summary {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: 15px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.reporting-period-row-text .reporting-period-hint,
+.reporting-period-field .reporting-period-hint,
+.reporting-period-shift .reporting-period-hint {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.reporting-period-field .reporting-period-hint,
+.reporting-period-shift .reporting-period-hint {
+  margin-top: 6px;
+}
+
+.reporting-period-row-preview,
+.reporting-period-preview {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.reporting-period-row-preview strong,
+.reporting-period-preview strong {
+  color: var(--color-ink);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.reporting-period-toggle-icon {
+  width: 16px;
+  height: 16px;
+  margin-right: 8px;
+  vertical-align: -3px;
+}
+
+.reporting-period-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--color-stone);
+  border-radius: 10px;
+  background: var(--color-raised);
+  color: var(--color-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.reporting-period-toggle:hover {
+  background: var(--color-raised-hover);
+}
+
+.reporting-period-form {
+  display: grid;
+  gap: 20px;
+  margin: 0;
+  max-width: none;
+  padding: 20px;
+  border-top: 1px solid var(--color-border);
+}
+
+.reporting-period-form[hidden] {
+  display: none;
+}
+
+.reporting-period-field {
+  display: grid;
+  min-width: 0;
+}
+
+.reporting-period-label {
+  display: block;
+  margin-bottom: 6px;
+  padding: 0;
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
+.reporting-period-select {
+  width: 100%;
+  max-width: 200px;
+  font-family: inherit;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--color-stone);
+  border-radius: 10px;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-size: 14px;
+}
+
+.reporting-period-form .reporting-period-note {
+  border-left: 0;
+  padding-left: 0;
+  color: var(--color-amber);
+  font-size: 12px;
+}
+
+/* The whole label row (44px tall) is the tap target; the radio itself is a 20px visual control. */
+.reporting-period-shift label {
+  gap: 10px;
+  min-height: 44px;
+  color: var(--color-ink);
+  cursor: pointer;
+}
+
+.reporting-period-shift input[type="radio"] {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  flex: none;
+  accent-color: var(--color-mint);
+}
+
+.reporting-period-error {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--color-danger-line);
+  border-radius: 10px;
+  background: var(--color-danger-surface);
+  color: var(--color-danger-ink);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.reporting-period-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.reporting-period-actions button {
+  min-height: 44px;
+  padding: 0 16px;
+  white-space: nowrap;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.reporting-period-actions .reporting-period-discard {
+  border: 1px solid var(--color-stone);
+  background: var(--color-raised);
+  color: var(--color-ink);
+}
+
+.reporting-period-actions .reporting-period-save:not(:disabled) {
+  min-width: 196px;
+  border: 1px solid var(--color-mint);
+  background: var(--color-mint);
+  color: var(--color-canvas);
+}
+
+.reporting-period-actions .reporting-period-save:disabled {
+  min-width: 196px;
+  border: 1px solid var(--color-mint);
+  background: var(--color-mint);
+  color: var(--color-canvas);
+}
+
+.reporting-period-actions button:disabled {
+  opacity: 0.5;
+}
+
+@media (max-width: 959px) {
+  .settings-page-frame {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "title" "nav" "content";
+    row-gap: 12px;
+    padding-top: 20px;
+  }
+
+  .settings-page-frame .settings-section-nav {
+    position: sticky;
+    /* Under the 64px top bar (h-16) and its 1px bottom border. */
+    top: 65px;
+    z-index: 4;
+    display: flex;
+    gap: 4px;
+    margin-inline: -10px;
+    padding: 0 10px;
+    overflow-x: auto;
+    background: var(--color-canvas);
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .settings-page-frame .settings-section-nav a {
+    flex: none;
+    padding: 0 10px;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .settings-page-frame .settings-section-nav a:hover {
+    background: transparent;
+  }
+
+  .settings-page-frame .settings-section-nav a[aria-current="location"] {
+    background: transparent;
+    color: var(--color-ink);
+    box-shadow: inset 0 -2px 0 var(--color-mint);
+  }
+
+  .settings-page-frame .settings-sections {
+    gap: 32px;
+  }
+
+  .settings-page-frame .settings-section {
+    scroll-margin-top: 120px;
+  }
+}
+
+/* At 320px the three jump links (Payment methods is the longest) need the narrower padding to fit without clipping. */
+@media (max-width: 359px) {
+  .settings-page-frame .settings-section-nav a {
+    padding: 0 6px;
+  }
+}
+
+@media (max-width: 767px) {
+  .settings-page-frame {
+    padding-top: 9px;
+  }
+
+  .settings-page-frame .settings-page-header h1 {
+    font-size: 24px;
+  }
+
+  .reporting-period-toggle {
+    width: 100%;
+  }
+
+  .settings-card .settings-account-row .settings-signout {
+    width: 100%;
+  }
+
+  .settings-card .settings-account-row form {
+    width: 100%;
+  }
+
+  .reporting-period-form {
+    padding: 16px;
+  }
+
+  .reporting-period-actions button {
+    flex: 1 1 auto;
+    padding: 0 12px;
+    font-size: 13px;
+  }
+
+  .reporting-period-actions .reporting-period-save:not(:disabled),
+  .reporting-period-actions .reporting-period-save:disabled {
+    min-width: 0;
+  }
 }
 
 /* Investment values (#107): stale marker, first-value and history actions. */

@@ -1,9 +1,11 @@
 import Link from "next/link";
-import { signOut } from "@/lib/auth/actions";
+import { SignOutForm } from "@/components/shell/sign-out-form";
 import { PaymentMethodManager } from "@/components/transactions/setup-manager";
 import { AppShell } from "@/components/app-shell";
 import { SettingsDraftGuard } from "@/components/settings/settings-draft-guard";
 import { ReportingPeriodForm } from "@/components/settings/reporting-period-form";
+import { SettingsSectionNav } from "@/components/settings/settings-section-nav";
+import { ownerAccountLabel } from "@/components/settings/settings-presentation";
 import type { TrackedAccount } from "@/lib/accounts/repository";
 import type { ReportingPeriodCandidate } from "@/lib/dashboard/reporting-period";
 import type { ReportingPeriodSettings } from "@/lib/dashboard/repository";
@@ -26,67 +28,60 @@ type SettingsContentProps = {
   timezone: string;
 };
 
-export function SettingsContent({ accounts, email, paymentMethods, notice, periodSaved, reportingPeriod, timezone }: SettingsContentProps) {
+// "page" is the full Settings page frame (#164). "dialog" keeps the dialog layout until the dialog ticket (#166).
+export function SettingsContent({ accounts, email, paymentMethods, notice, periodSaved, reportingPeriod, timezone, presentation }: SettingsContentProps & { presentation: "page" | "dialog" }) {
   return (
-    <div className="settings-page">
+    <div className={presentation === "page" ? "settings-page settings-page-frame" : "settings-page"}>
       <header className="settings-page-header">
-        <p className="settings-kicker">Workspace</p>
         <h1>Settings</h1>
-        <p>Manage payment methods and your Faylo account.</p>
       </header>
 
-      <nav aria-label="Settings sections" className="settings-section-nav">
-        <a href="#general">General</a>
-        <a href="#transactions">Transaction setup</a>
-        <a href="#account">Account</a>
-      </nav>
+      <SettingsSectionNav />
 
-      <section aria-labelledby="settings-general-title" className="settings-section" id="general">
-        <div>
-          <p className="settings-kicker">Workspace</p>
+      <div className="settings-sections">
+        <section aria-labelledby="settings-general-title" className="settings-section" id="general">
           <h2 id="settings-general-title">General</h2>
-        </div>
-        <dl className="settings-readonly-list">
-          <div><dt>Reporting currency</dt><dd>JPY</dd></div>
-          <div><dt>Time zone</dt><dd>{timezone}</dd></div>
-        </dl>
-        <div className="reporting-period">
-          <h3>Reporting period</h3>
-          <p>Each period runs from one paycheck to the next. Transactions keep their real dates.</p>
           {periodSaved && <p className="settings-notice" role="status">Reporting period saved. Every period now follows the new settings.</p>}
-          {reportingPeriod === null
-            ? <p className="settings-error" role="alert">Reporting period settings are unavailable. Try again later.</p>
-            : <ReportingPeriodForm key={`${reportingPeriod.settings.startDay}-${reportingPeriod.settings.shift}`} saved={reportingPeriod.settings} candidates={reportingPeriod.candidates} missingHolidayYears={reportingPeriod.missingHolidayYears} />}
-        </div>
-      </section>
-
-      <section aria-labelledby="settings-transactions-title" className="settings-section" id="transactions">
-        <div className="settings-section-heading">
-          <div>
-            <p className="settings-kicker">Transaction setup</p>
-            <h2 id="settings-transactions-title">Payment methods</h2>
-            <p>Manage how income and expenses are paid. Credit cards are payment methods, not tracked balances.</p>
+          <div className="settings-card">
+            <dl className="settings-readonly-list">
+              <div><dt>Reporting currency</dt><dd>JPY</dd></div>
+              <div><dt>Time zone</dt><dd>{timezone}</dd></div>
+            </dl>
+            {reportingPeriod === null
+              ? <div className="settings-card-alert"><p className="settings-error" role="alert">Reporting period settings are unavailable. Try again later.</p></div>
+              : <ReportingPeriodForm key={`${reportingPeriod.settings.startDay}-${reportingPeriod.settings.shift}`} saved={reportingPeriod.settings} candidates={reportingPeriod.candidates} missingHolidayYears={reportingPeriod.missingHolidayYears} />}
           </div>
-          <Link className="settings-shortcut" data-confirm-discard="true" href="/categories">Manage categories <span aria-hidden="true">→</span></Link>
-        </div>
-        {notice && <p className="settings-notice" role="status">{notice === "methodCreated" ? "Payment method added." : notice === "methodSaved" ? "Payment method name updated." : "Payment method archived. Existing transaction history is unchanged."}</p>}
-        {accounts === null || paymentMethods === null
-          ? <p className="settings-error" role="alert">Payment methods are unavailable. Try again after the transaction database is available.</p>
-          : <PaymentMethodManager accounts={accounts} paymentMethods={paymentMethods} />}
-      </section>
+        </section>
 
-      <section aria-labelledby="settings-account-title" className="settings-section" id="account">
-        <div>
-          <p className="settings-kicker">Account</p>
+        <section aria-labelledby="settings-transactions-title" className="settings-section" id="transactions">
+          <div className="settings-section-heading">
+            <div>
+              <h2 id="settings-transactions-title">Payment methods</h2>
+              <p>Manage how income and expenses are paid. Credit cards are payment methods, not tracked balances.</p>
+              <Link className="settings-shortcut" data-confirm-discard="true" href="/categories">Manage categories <span aria-hidden="true">→</span></Link>
+            </div>
+          </div>
+          {notice && <p className="settings-notice" role="status">{notice === "methodCreated" ? "Payment method added." : notice === "methodSaved" ? "Payment method name updated." : "Payment method archived. Existing transaction history is unchanged."}</p>}
+          {accounts === null || paymentMethods === null
+            ? <p className="settings-error" role="alert">Payment methods are unavailable. Try again after the transaction database is available.</p>
+            : <PaymentMethodManager accounts={accounts} paymentMethods={paymentMethods} />}
+        </section>
+
+        <section aria-labelledby="settings-account-title" className="settings-section" id="account">
           <h2 id="settings-account-title">Owner account</h2>
-        </div>
-        <div className="settings-account-row">
-          <div><p className="settings-value-label">Signed in as</p><p className="settings-owner-email">{email ?? "Owner account"}</p></div>
-          <form action={signOut} data-discard-guard>
-            <button className="settings-signout" type="submit">Sign out</button>
-          </form>
-        </div>
-      </section>
+          <div className="settings-card">
+            <div className="settings-account-row">
+              <div>
+                <p className="settings-value-label">Signed in as</p>
+                <p className="settings-owner-email">{ownerAccountLabel(email)}</p>
+              </div>
+              <SignOutForm>
+                <button className="settings-signout" type="submit">Sign out</button>
+              </SignOutForm>
+            </div>
+          </div>
+        </section>
+      </div>
     </div>
   );
 }
@@ -95,7 +90,7 @@ export function SettingsWorkspace({ accounts, email, paymentMethods, notice, per
   return (
     <AppShell activeSection="settings">
       <SettingsDraftGuard resetDraftKey={resetDraftKey}>
-        <SettingsContent accounts={accounts} email={email} notice={notice} paymentMethods={paymentMethods} periodSaved={periodSaved} reportingPeriod={reportingPeriod} timezone={timezone} />
+        <SettingsContent accounts={accounts} email={email} notice={notice} paymentMethods={paymentMethods} periodSaved={periodSaved} presentation="page" reportingPeriod={reportingPeriod} timezone={timezone} />
       </SettingsDraftGuard>
     </AppShell>
   );

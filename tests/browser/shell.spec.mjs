@@ -85,7 +85,11 @@ test.describe("desktop shell", () => {
     await expect(accountName).toBeVisible();
     await accountName.fill("Draft account");
 
-    await page.getByRole("button", { name: "Account menu" }).click();
+    // The avatar trigger does nothing until React hydrates, so the test waits for it before clicking. This is test
+    // readiness, not a guard case: the menu renders only when open, and its Sign out submit is checked by SignOutForm (#154).
+    const accountMenu = page.getByRole("button", { name: "Account menu" });
+    await expect.poll(() => accountMenu.evaluate((element) => Object.keys(element).some((key) => key.startsWith("__reactProps"))), { timeout: 90_000 }).toBe(true);
+    await accountMenu.click();
     const dialogPromise = page.waitForEvent("dialog");
     // The confirm blocks the page, so the click is not awaited until the prompt is answered.
     const signOutClick = page.locator("#account-menu").getByRole("button", { name: "Sign out" }).click();
