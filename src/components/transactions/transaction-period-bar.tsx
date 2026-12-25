@@ -27,7 +27,7 @@ export function TransactionPeriodPicker({
 }) {
   if (currentPeriodKey === null) return null;
   return (
-    <div className="tx-period">
+    <div className="tx-period min-w-0 max-[700px]:!basis-full max-[700px]:w-full">
       <PeriodControl
         align="start"
         allDates

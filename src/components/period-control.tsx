@@ -5,7 +5,8 @@
 // the URL parameters those pages already read: ?month=YYYY-MM (Dashboard, Categories) and ?period=YYYY-MM (Transactions).
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { createPortal } from "react-dom";
+import { useEffect, useRef, useState, useSyncExternalStore, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { loadPeriodYear } from "@/lib/dashboard/period-actions";
 import {
   canGoNext,
@@ -81,6 +82,9 @@ export function PeriodControl(props: PeriodControlProps) {
   const yearPrevRef = useRef<HTMLButtonElement>(null);
   const yearNextRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  // The trigger's position while the panel is open: the panel is portalled to the body (so no ancestor stacking context
+  // can put it under the bottom navigation) and placed from this rectangle on desktop.
+  const [anchor, setAnchor] = useState<{ top: number; bottom: number; left: number; right: number } | null>(null);
   const [year, setYear] = useState(() => Number((selectedKey ?? currentKey).slice(0, 4)));
   const [cache, setCache] = useState<Record<number, YearState>>({});
   const phone = useSyncExternalStore(subscribePhone, isPhone, notPhone);
@@ -117,11 +121,26 @@ export function PeriodControl(props: PeriodControlProps) {
     target?.focus();
   }, [open, year]);
 
-  // A click outside the control closes the panel (the phone scrim does the same).
+  // Keeps the desktop panel under the trigger while the page scrolls or the window resizes.
+  useEffect(() => {
+    if (!open) return;
+    function measure() {
+      const rect = nameRef.current?.getBoundingClientRect();
+      if (rect) setAnchor({ top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right });
+    }
+    window.addEventListener("resize", measure);
+    window.addEventListener("scroll", measure, true);
+    return () => {
+      window.removeEventListener("resize", measure);
+      window.removeEventListener("scroll", measure, true);
+    };
+  }, [open]);
+
+  // A click outside the control and its panel closes the panel (the phone scrim does the same).
   useEffect(() => {
     if (!open) return;
     function onPointerDown(event: PointerEvent) {
-      if (event.target instanceof Node && wrapRef.current?.contains(event.target)) return;
+      if (event.target instanceof Node && (wrapRef.current?.contains(event.target) || panelRef.current?.contains(event.target))) return;
       setOpen(false);
     }
     document.addEventListener("pointerdown", onPointerDown);
@@ -143,6 +162,8 @@ export function PeriodControl(props: PeriodControlProps) {
       return;
     }
     setYear(Number((selectedKey ?? currentKey).slice(0, 4)));
+    const rect = nameRef.current?.getBoundingClientRect();
+    if (rect) setAnchor({ top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right });
     focusOnOpen.current = true;
     setOpen(true);
   }
@@ -152,7 +173,9 @@ export function PeriodControl(props: PeriodControlProps) {
     nameRef.current?.focus();
   }
 
+  // The focused tile unmounts when the panel closes, so focus goes back to the name button first.
   function choose(key: string | null) {
+    nameRef.current?.focus();
     setOpen(false);
     router.push(hrefFor(props, key), { scroll: false });
   }
@@ -176,6 +199,15 @@ export function PeriodControl(props: PeriodControlProps) {
     }
     event.preventDefault();
     if (target !== undefined && !tiles[target].disabled) tiles[target].focus();
+  }
+
+  // On desktop Tab can leave the panel; leaving it closes the panel. A null target (a click on non-focusable panel text) does not.
+  function onPanelBlur(event: ReactFocusEvent<HTMLDivElement>) {
+    if (phone) return;
+    const next = event.relatedTarget;
+    if (!(next instanceof Node)) return;
+    if (wrapRef.current?.contains(next) || panelRef.current?.contains(next)) return;
+    setOpen(false);
   }
 
   function onPanelKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
@@ -220,37 +252,21 @@ export function PeriodControl(props: PeriodControlProps) {
   const yearMinimum = Number(earliestKey.slice(0, 4));
   const yearMaximum = Number(currentKey.slice(0, 4));
 
-  return (
-    <div className="relative flex min-w-0 max-[700px]:w-full" ref={wrapRef}>
-      <div className="flex min-w-0 items-stretch max-[700px]:w-full" role="group" aria-label="Reporting period">
-        {previous}
-        <button
-          aria-controls={panelId}
-          aria-expanded={open}
-          aria-haspopup="dialog"
-          className={`${CONTROL_BUTTON} relative -ml-px w-[240px] min-w-0 justify-center gap-2 rounded-none px-2.5 whitespace-nowrap max-[700px]:w-auto max-[700px]:flex-1 ${open ? "!border-mint text-mint" : ""}`}
-          onClick={openPanel}
-          ref={nameRef}
-          type="button"
-        >
-          <span className="min-w-0 overflow-hidden text-ellipsis">{name}</span>
-          <ChevronIcon direction="down" className="size-4 shrink-0 text-muted" />
-        </button>
-        {next}
-      </div>
-      {open && (
-        <>
-          <div className="fixed inset-0 z-20 hidden bg-scrim max-[700px]:block" onClick={() => setOpen(false)} aria-hidden="true" />
-          <div
-            aria-labelledby={titleId}
-            aria-modal={phone ? "true" : undefined}
-            className={`z-[21] flex flex-col gap-2 border border-stone bg-raised p-4 max-[700px]:fixed max-[700px]:inset-x-0 max-[700px]:bottom-0 max-[700px]:top-auto max-[700px]:max-h-[85vh] max-[700px]:overflow-y-auto max-[700px]:rounded-b-none max-[700px]:rounded-t-[12px] max-[700px]:border-x-0 max-[700px]:border-b-0 max-[700px]:px-4 max-[700px]:pb-[calc(16px+env(safe-area-inset-bottom))] ${align === "end" ? "right-0" : "left-0"} absolute top-[calc(100%+8px)] w-[344px] max-w-[calc(100vw-32px)] rounded-[12px]`}
-            id={panelId}
-            onKeyDown={onPanelKeyDown}
-            ref={panelRef}
-            role="dialog"
-          >
-            <span aria-hidden="true" className="mx-auto mb-1 hidden h-1 w-10 rounded-full bg-stone max-[700px]:block" />
+  const panel = open && anchor !== null ? (
+    <>
+      <div className="fixed inset-0 z-40 hidden bg-scrim max-[700px]:block" onClick={() => setOpen(false)} aria-hidden="true" />
+      <div
+        aria-labelledby={titleId}
+        aria-modal={phone ? "true" : undefined}
+        className={`fixed z-[41] flex w-[344px] max-w-[calc(100vw-32px)] flex-col gap-2 rounded-[12px] border border-stone bg-raised p-4 max-[700px]:inset-x-0 max-[700px]:bottom-0 max-[700px]:top-auto max-[700px]:max-h-[85vh] max-[700px]:w-auto max-[700px]:max-w-none max-[700px]:overflow-y-auto max-[700px]:rounded-b-none max-[700px]:rounded-t-[12px] max-[700px]:border-x-0 max-[700px]:border-b-0 max-[700px]:px-4 max-[700px]:pb-[calc(16px+env(safe-area-inset-bottom))]`}
+        id={panelId}
+        onBlur={onPanelBlur}
+        onKeyDown={onPanelKeyDown}
+        ref={panelRef}
+        role="dialog"
+        style={phone ? undefined : { top: anchor.bottom + 8, left: align === "start" ? anchor.left : undefined, right: align === "end" ? window.innerWidth - anchor.right : undefined }}
+      >
+        <span aria-hidden="true" className="mx-auto mb-1 hidden h-1 w-10 rounded-full bg-stone max-[700px]:block" />
             <div className="flex items-center justify-between gap-2">
               <p className="text-[15px] font-semibold text-ink" id={titleId}>Choose a period</p>
               <button aria-label="Close period choice" className="-mr-2.5 grid h-11 w-11 place-items-center rounded-[10px] text-ink hover:bg-raised-hover" onClick={closePanel} type="button">
@@ -269,11 +285,11 @@ export function PeriodControl(props: PeriodControlProps) {
               </button>
             )}
             <div className="mt-1 flex items-center justify-between">
-              <button aria-label="Previous year" className="grid h-11 w-11 place-items-center rounded-[10px] text-ink hover:bg-raised-hover active:bg-track disabled:cursor-not-allowed disabled:text-stone disabled:hover:bg-transparent" disabled={!canGoPreviousYear(year, yearMinimum)} onClick={() => setYear((value) => value - 1)} ref={yearPrevRef} type="button">
+              <button aria-label="Previous year" title="Previous year" className="grid h-11 w-11 place-items-center rounded-[10px] text-ink hover:bg-raised-hover active:bg-track disabled:cursor-not-allowed disabled:text-stone disabled:hover:bg-transparent" disabled={!canGoPreviousYear(year, yearMinimum)} onClick={() => setYear((value) => value - 1)} ref={yearPrevRef} type="button">
                 <ChevronIcon direction="left" />
               </button>
               <span aria-live="polite" className="text-[16px] font-semibold tabular-nums text-ink">{year}</span>
-              <button aria-label="Next year" className="grid h-11 w-11 place-items-center rounded-[10px] text-ink hover:bg-raised-hover active:bg-track disabled:cursor-not-allowed disabled:text-stone disabled:hover:bg-transparent" disabled={!canGoNextYear(year, yearMaximum)} onClick={() => setYear((value) => value + 1)} ref={yearNextRef} type="button">
+              <button aria-label="Next year" title="Next year" className="grid h-11 w-11 place-items-center rounded-[10px] text-ink hover:bg-raised-hover active:bg-track disabled:cursor-not-allowed disabled:text-stone disabled:hover:bg-transparent" disabled={!canGoNextYear(year, yearMaximum)} onClick={() => setYear((value) => value + 1)} ref={yearNextRef} type="button">
                 <ChevronIcon direction="right" />
               </button>
             </div>
@@ -289,7 +305,7 @@ export function PeriodControl(props: PeriodControlProps) {
                   <button
                     aria-label={`${monthYearName(key)}${suffix}`}
                     aria-pressed={tile.selected}
-                    className="flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-[10px] border border-transparent bg-surface px-0.5 py-1 text-[14px] font-medium whitespace-nowrap text-ink hover:border-haze active:bg-track focus-visible:outline-2 focus-visible:outline-mint focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:border-transparent disabled:bg-transparent disabled:text-stone aria-[pressed=true]:border-mint aria-[pressed=true]:bg-mint aria-[pressed=true]:text-canvas motion-reduce:transition-none"
+                    className="flex min-h-[52px] flex-col items-center justify-start gap-0.5 rounded-[10px] border border-transparent bg-surface px-0.5 pt-2 pb-1 text-[14px] font-medium whitespace-nowrap text-ink hover:border-haze active:bg-track focus-visible:outline-2 focus-visible:outline-mint focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:border-transparent disabled:bg-transparent disabled:text-stone aria-[pressed=true]:border-mint aria-[pressed=true]:bg-mint aria-[pressed=true]:text-canvas motion-reduce:transition-none"
                     data-key={key}
                     disabled={tile.disabled}
                     key={key}
@@ -304,9 +320,28 @@ export function PeriodControl(props: PeriodControlProps) {
                 );
               })}
             </div>
-          </div>
-        </>
-      )}
+      </div>
+    </>
+  ) : null;
+  return (
+    <div className="relative flex min-w-0 max-[700px]:w-full" ref={wrapRef}>
+      <div className="flex min-w-0 items-stretch max-[700px]:w-full" role="group" aria-label="Reporting period">
+        {previous}
+        <button
+          aria-controls={panelId}
+          aria-expanded={open}
+          aria-haspopup="dialog"
+          className={`${CONTROL_BUTTON} relative -ml-px w-[240px] min-w-0 justify-center gap-2 rounded-none px-2.5 whitespace-nowrap max-[700px]:w-auto max-[700px]:flex-1 ${open ? "!border-mint text-mint" : ""}`}
+          onClick={openPanel}
+          ref={nameRef}
+          type="button"
+        >
+          <span aria-live="polite" className="min-w-0 overflow-hidden text-ellipsis">{name}</span>
+          <ChevronIcon direction="down" className="size-4 shrink-0 text-muted" />
+        </button>
+        {next}
+      </div>
+      {panel !== null && createPortal(panel, document.body)}
     </div>
   );
 }

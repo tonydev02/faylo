@@ -221,7 +221,16 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   // The period picker sits behind the drawer while it is open (the drawer is modal), so each change closes the drawer first.
   const monthPicker = page.locator(".cat-period");
   const visitMonth = async (month) => {
-    await monthPicker.getByLabel("Reporting period").selectOption(month);
+    if (month === previousCategoryMonth) {
+      // The picker cannot choose a month before the owner's first transaction (#196 bounds), and this owner's budgets for the
+      // previous month are set on a month with no transactions, so that month is reached by its URL. The picker is covered by
+      // the period-control spec.
+      await page.goto(`/categories?month=${month}`);
+    } else {
+      // The period control (#196): open the panel from its name button, then pick the month tile.
+      await monthPicker.getByRole("group", { name: "Reporting period" }).locator('button[aria-haspopup="dialog"]').click();
+      await page.getByRole("dialog", { name: "Choose a period" }).locator(`button[data-key="${month}-01"]`).click();
+    }
     await expect.poll(() => new URL(page.url()).searchParams.get("month")).toBe(month);
   };
   // Expenses and Income are tabs (#144); one panel shows at a time.

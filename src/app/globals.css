@@ -1765,6 +1765,19 @@ button:disabled {
   }
 }
 
+/* Phone (#196): the period control and Add category take the full width, on one left edge, as in the approved mockup. */
+@media (max-width: 700px) {
+  .cat-header-tools {
+    width: 100%;
+    justify-content: stretch;
+  }
+
+  .cat-period,
+  .cat-header-tools .page-add-button {
+    width: 100%;
+  }
+}
+
 /* Phone summary, as in the approved mockup: one card, Total spent large across the top with its foot at the right,
    Monthly budget and Remaining beneath it. Values never wrap, so a large amount stays on one line. */
 @media (max-width: 700px) {
