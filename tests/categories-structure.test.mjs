@@ -5,6 +5,7 @@ import {
   categorySetupPayload,
   parseCategorySetupSummary,
   parseStructureRefusal,
+  structureFailure,
 } from "../src/lib/categories/structure.ts";
 
 // #198 slice 7: the typed refusals of the category RPCs and trigger. The messages and detail keys are the ones the
@@ -171,4 +172,72 @@ test("a rollup row with a malformed id, amount, budget source or date is refused
   assert.equal(parseMonthlyCategoryRollupRow({ ...ROLLUP_ROW, as_of: "yesterday" }), null);
   assert.equal(parseMonthlyCategoryRollupRow({ ...ROLLUP_ROW, native_totals: [{ currency_code: "JPY", native_total: "x", transaction_count: 1 }] }), null);
   assert.equal(parseMonthlyCategoryRollupRow({ ...ROLLUP_ROW, is_archived: "no" }), null);
+});
+
+
+// Fix round (PR #203): the move and restore budget refusals, the archived-parent reason, the transaction refusal, and
+// the rule that a failed call is never reported as a success.
+test("a move or restore that breaks the subcategory rule reads the amounts the parent needs", () => {
+  assert.deepEqual(
+    parseStructureRefusal({
+      code: "23514",
+      message: "parent_budget_below_subcategory_budgets",
+      details: '{"minimum_jpy": 7000, "subcategory_budgets_jpy": 7000, "parent_budget_jpy": 6000}',
+    }),
+    { kind: "subcategory_budget", minimumJpy: "7000", subcategoryBudgetsJpy: "7000", parentBudgetJpy: "6000" },
+  );
+});
+
+test("a move or restore that breaks the monthly rule reads the excess and both totals", () => {
+  assert.deepEqual(
+    parseStructureRefusal({
+      code: "23514",
+      message: "category_budgets_exceed_monthly_budget",
+      details: '{"over_by_jpy": 4000, "monthly_budget_jpy": 14000, "category_budgets_jpy": 18000}',
+    }),
+    { kind: "monthly_budget", overByJpy: "4000", monthlyBudgetJpy: "14000", categoryBudgetsJpy: "18000" },
+  );
+});
+
+test("the archived-parent hierarchy reason and the transaction refusal name their reasons", () => {
+  assert.deepEqual(parseStructureRefusal({ code: "23514", message: "category_hierarchy_refused", details: '{"reason":"parent_archived"}' }), {
+    kind: "hierarchy",
+    reason: "parent_archived",
+  });
+  assert.deepEqual(
+    parseStructureRefusal({ code: "23514", message: "transaction_category_refused", details: '{"reason":"category_has_subcategories"}' }),
+    { kind: "transaction_category", reason: "category_has_subcategories" },
+  );
+  assert.equal(parseStructureRefusal({ code: "23514", message: "transaction_category_refused", details: '{"reason":"other"}' }), null);
+});
+
+test("an unknown or raw database error is not a refusal, and the call reports it as a failure, never a success", () => {
+  const raw = [
+    { code: "23514", message: "some trigger we do not know", details: '{"reason":"x"}' },
+    { code: "XX000", message: "internal error" },
+    { code: "42501", message: "category_move_refused", details: '{"reason":"same_parent"}' },
+    { code: "23514", message: "parent_budget_below_subcategory_budgets", details: '{"minimum_jpy": "lots"}' },
+    { code: "23505", message: "duplicate key value violates unique constraint" },
+    {},
+  ];
+  for (const error of raw) {
+    assert.equal(parseStructureRefusal(error), null, JSON.stringify(error));
+    const failure = structureFailure(error);
+    assert.equal(failure.ok, false, JSON.stringify(error));
+    assert.equal(failure.kind, "unavailable", JSON.stringify(error));
+  }
+});
+
+test("a missing or archived category is reported as not-found and a malformed input as rejected, both failures", () => {
+  assert.deepEqual(structureFailure({ code: "P0002", message: "category not found" }), { ok: false, kind: "not-found" });
+  assert.deepEqual(structureFailure({ code: "22023", message: "month start must be the first calendar day" }), { ok: false, kind: "rejected" });
+  assert.deepEqual(
+    structureFailure({ code: "23514", message: "category_move_refused", details: '{"reason":"target_archived"}' }),
+    { ok: false, kind: "refused", refusal: { kind: "move", reason: "target_archived" } },
+  );
+});
+
+test("the setup summary and the rollup row parsers reject a raw error object instead of reading it as data", () => {
+  assert.equal(parseCategorySetupSummary({ code: "23505", message: "categories_already_set_up" }), null);
+  assert.equal(parseMonthlyCategoryRollupRow({ code: "42501", message: "database owner authorization required" }), null);
 });

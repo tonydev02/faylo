@@ -5,10 +5,10 @@ import { parseMonthlyCategoryRollupRow, type MonthlyCategoryRollupRow } from "./
 import {
   categorySetupPayload,
   parseCategorySetupSummary,
-  parseStructureRefusal,
+  structureFailure,
   type CategorySetupEntry,
   type CategorySetupSummary,
-  type StructureRefusal,
+  type StructureFailure,
 } from "./structure.ts";
 
 // Issue #198: the repository calls for archive_category, move_subcategory, set_up_categories and monthly_category_rollup.
@@ -18,20 +18,7 @@ import {
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MONTH_START_PATTERN = /^\d{4}-\d{2}-01$/;
 
-export type StructureResult<T> =
-  | { ok: true; value: T }
-  | { ok: false; kind: "unavailable" | "not-found" | "rejected"; refusal?: undefined }
-  | { ok: false; kind: "refused"; refusal: StructureRefusal };
-
-type DatabaseError = { code?: unknown; message?: unknown; details?: unknown };
-
-function failure(error: DatabaseError): StructureResult<never> {
-  const refusal = parseStructureRefusal(error);
-  if (refusal) return { ok: false, kind: "refused", refusal };
-  if (error.code === "P0002") return { ok: false, kind: "not-found" };
-  if (error.code === "22023") return { ok: false, kind: "rejected" };
-  return { ok: false, kind: "unavailable" };
-}
+export type StructureResult<T> = { ok: true; value: T } | StructureFailure;
 
 // Archives a top-level category and its active subcategories at once. Returns how many subcategories were archived with it.
 export async function archiveCategoryWithSubcategories(ownerId: string, categoryId: string): Promise<StructureResult<number>> {
@@ -39,7 +26,7 @@ export async function archiveCategoryWithSubcategories(ownerId: string, category
   try {
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase.rpc("archive_category", { p_category_id: categoryId });
-    if (error) return failure(error);
+    if (error) return structureFailure(error);
     if (typeof data !== "number" || !Number.isSafeInteger(data) || data < 0) return { ok: false, kind: "unavailable" };
     return { ok: true, value: data };
   } catch {
@@ -54,7 +41,7 @@ export async function moveSubcategory(ownerId: string, subcategoryId: string, ne
   try {
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase.rpc("move_subcategory", { p_category_id: subcategoryId, p_new_parent_id: newParentId });
-    if (error) return failure(error);
+    if (error) return structureFailure(error);
     if (typeof data !== "string" || !UUID_PATTERN.test(data)) return { ok: false, kind: "unavailable" };
     return { ok: true, value: data };
   } catch {
@@ -70,7 +57,7 @@ export async function setUpCategories(ownerId: string, entries: readonly Categor
   try {
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase.rpc("set_up_categories", { p_mapping: categorySetupPayload(entries) });
-    if (error) return failure(error);
+    if (error) return structureFailure(error);
     const summary = parseCategorySetupSummary(data);
     if (summary === null) return { ok: false, kind: "unavailable" };
     return { ok: true, value: summary };
@@ -85,7 +72,7 @@ export async function listMonthlyCategoryRollup(ownerId: string, monthStart: str
   try {
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase.rpc("monthly_category_rollup", { p_month_start: monthStart });
-    if (error) return failure(error);
+    if (error) return structureFailure(error);
     if (!Array.isArray(data)) return { ok: false, kind: "unavailable" };
     const rows = data.map(parseMonthlyCategoryRollupRow);
     if (rows.some((row) => row === null)) return { ok: false, kind: "unavailable" };
