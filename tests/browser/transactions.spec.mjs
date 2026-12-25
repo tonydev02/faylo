@@ -3,6 +3,7 @@ import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE_PATH } from "./constants.mjs";
+import { openAddPaymentMethod } from "./payment-method-drawer.mjs";
 
 async function capture(page, filename, fullPage = true) {
   const outputDirectory = (filename.startsWith("issue-6-") || filename.startsWith("issue-7-")) && process.env.SAVE_BROWSER_SCREENSHOTS === "1" ? "docs/screenshots" : "test-results";
@@ -156,10 +157,11 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(categoryRow(page, "Transit")).toBeVisible();
 
   await page.goto("/settings");
-  await page.getByLabel("Method type").selectOption("cash");
-  await page.getByLabel("Method name").fill("Pocket cash");
-  await page.getByLabel("Linked bank or cash account").selectOption({ label: "Browser cash account · JPY" });
-  await page.getByRole("button", { name: "Add payment method" }).click();
+  const pocketCashDrawer = await openAddPaymentMethod(page);
+  await pocketCashDrawer.getByLabel("Method type").selectOption("cash");
+  await pocketCashDrawer.getByLabel("Method name").fill("Pocket cash");
+  await pocketCashDrawer.getByLabel("Linked bank or cash account").selectOption({ label: "Browser cash account · JPY" });
+  await pocketCashDrawer.getByRole("button", { name: "Add payment method", exact: true }).click();
   await expect(page).toHaveURL(/\/settings\?methodCreated=1(?:&|$)/);
   await expect(page.getByText("Pocket cash", { exact: true })).toBeVisible();
 
@@ -679,10 +681,11 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await expect(page).toHaveURL(filteredListUrl);
   await page.goto("/settings");
-  await page.getByLabel("Method type").selectOption("credit_card");
-  await page.getByLabel("Method name").fill("Travel card");
-  await expect(page.getByLabel("Linked bank or cash account")).toBeDisabled();
-  await page.getByRole("button", { name: "Add payment method" }).click();
+  const drawer = await openAddPaymentMethod(page);
+  await drawer.getByLabel("Method type").selectOption("credit_card");
+  await drawer.getByLabel("Method name").fill("Travel card");
+  await expect(drawer.getByLabel("Linked bank or cash account")).toBeDisabled();
+  await drawer.getByRole("button", { name: "Add payment method", exact: true }).click();
   await expect(page).toHaveURL(/\/settings\?methodCreated=1(?:&|$)/);
   await expect(page.getByText("Travel card", { exact: true })).toBeVisible();
 

@@ -8,7 +8,7 @@ export type PaymentMethodKind = "cash" | "debit_card" | "credit_card" | "bank_tr
 export type TransactionField = "transactionKind" | "amount" | "currencyCode" | "occurredOn" | "categoryId" | "paymentMethodId" | "merchant" | "note";
 export type TransactionFormState = { message?: string; errors?: Partial<Record<TransactionField, string>> };
 export type CategoryFormState = { message?: string; errors?: Partial<Record<"kind" | "name" | "parentId" | "icon", string>> };
-export type PaymentMethodFormState = { message?: string; errors?: Partial<Record<"name" | "methodKind" | "linkedAccountId", string>> };
+export type PaymentMethodFormState = { message?: string; errors?: Partial<Record<"name" | "methodKind" | "linkedAccountId" | "confirmArchive", string>> };
 export type CardSettlementField = "amount" | "currencyCode" | "occurredOn" | "paymentMethodId" | "accountId" | "note";
 export type CardSettlementFormState = { message?: string; errors?: Partial<Record<CardSettlementField, string>> };
 export type AccountTransferField = "sourceAccountId" | "destinationAccountId" | "sentAmount" | "receivedAmount" | "occurredOn" | "note";
@@ -313,6 +313,12 @@ export function validatePaymentMethodInput(fields: { name: unknown; methodKind: 
   }
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return { ok: true, value: { name, methodKind: methodKind as PaymentMethodKind, linkedAccountId } };
+}
+
+// The message for a failed create (#165, C1). A database failure is not an account choice, so it gets its own copy.
+export function createPaymentMethodFailureMessage(result: { kind: "unavailable" | "not-found" | "rejected"; message?: string }): string {
+  if (result.kind === "unavailable") return "The payment method could not be saved. Try again.";
+  return result.message ?? "Choose an active bank or cash account for this method.";
 }
 
 export function isValidTransactionDate(value: string): boolean {

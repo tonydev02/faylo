@@ -76,6 +76,22 @@ export function hasSettingsDrafts(): boolean {
   return dirtyForms.size > 0;
 }
 
+// The keys of every unsaved draft, for a prompt that names them (the Payment methods drawers, #165).
+export function settingsDraftKeys(): string[] {
+  return Array.from(dirtyForms.keys());
+}
+
+// A form that mounts (a drawer opened again) starts from its own values as the saved baseline, so an unchanged form is
+// never dirty. Any draft left under the same key is dropped (the drawer closes only after its draft is decided).
+export function registerSettingsDraft(form: HTMLFormElement) {
+  const key = form.dataset.draftKey;
+  if (!key) return;
+  baselineForms.set(key, form);
+  baselineValues.set(key, snapshotFormValues(form));
+  dirtyForms.delete(key);
+  dirtyValues.delete(key);
+}
+
 export function discardSettingsDrafts() {
   dirtyForms.clear();
   dirtyValues.clear();
