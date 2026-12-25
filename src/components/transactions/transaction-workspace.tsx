@@ -14,6 +14,8 @@ import { TransactionDrawer } from "@/components/transactions/transaction-drawer"
 import { TransactionForm } from "@/components/transactions/transaction-form";
 import { TransactionList, TransactionTile } from "@/components/transactions/transaction-list";
 import { TransactionPager } from "@/components/transactions/transaction-pager";
+import { TransactionTypeSelect } from "@/components/transactions/transaction-type-select";
+import { CREATE_TYPE_OPTIONS, type CreateTypeValue } from "@/lib/transactions/create-types";
 import { VoidTransactionForm } from "@/components/transactions/void-transaction-form";
 import { supportedCurrencies } from "@/lib/accounts/money";
 import { periodCashFlow, periodTotalsFilterNote } from "@/lib/dashboard/period-totals";
@@ -195,8 +197,8 @@ function TransactionDetails({
       {record.status === "voided" && <section className="transaction-inspector-section transaction-audit-section"><h3>Voiding audit</h3><p>{record.voidReason ?? "No reason recorded."}</p>{record.voidedAt && timezone && <p className="transaction-audit-meta">Voided {formatRecordingTime(record.voidedAt, timezone)}{record.voidedBy ? " · by owner" : " · actor unavailable"}</p>}<p className="transaction-audit-meta">The original transaction and account entries remain in history. Voided events no longer affect derived balances or reports.</p></section>}
 
       <footer className="transaction-inspector-actions">
-        {record.status === "posted" && <details className="transaction-void-details"><summary>Void transaction</summary><p>Voiding removes the event from derived balances and reports while preserving its audit history. This cannot be undone.</p><VoidTransactionForm returnTo={transactionHref(filters, page)} transactionId={record.id} /></details>}
         {hasCorrection && <Link className="transaction-action-secondary" data-confirm-discard="true" href={editHref} scroll={false}>Correct transaction</Link>}
+        {record.status === "posted" && <details className="transaction-void-details"><summary>Void transaction</summary><p>Voiding removes the event from derived balances and reports while preserving its audit history. This cannot be undone.</p><VoidTransactionForm returnTo={transactionHref(filters, page)} transactionId={record.id} /></details>}
       </footer>
     </div>
   );
@@ -240,13 +242,12 @@ function TransactionCreateInspector({
   const cancelHref = editing && selectedRecord
     ? transactionHref(filters, page, { selected: selectedRecord.id })
     : transactionHref(filters, page);
+  const typeHrefs = Object.fromEntries(CREATE_TYPE_OPTIONS.map((option) => [option.value, transactionHref(filters, page, { create: option.value })])) as Record<CreateTypeValue, string>;
   const canEdit = editing && selectedRecord && (selectedRecord.kind === "income" || selectedRecord.kind === "expense") && selectedRecord.status === "posted" && selectedRecord.source === "manual";
 
   return (
     <div className="transaction-inspector-scroll transaction-create-inspector">
-      {!editing && <nav aria-label="New transaction type" className="transaction-create-types">
-        {CREATE_MODES.map((option) => <Link aria-current={createMode === option ? "page" : undefined} className={createMode === option ? "is-active" : ""} data-confirm-discard="true" href={transactionHref(filters, page, { create: option })} key={option} scroll={false}>{option === "settlement" ? "Card payment" : option === "adjustment" ? "Adjustment" : option.charAt(0).toUpperCase() + option.slice(1)}</Link>)}
-      </nav>}
+      {!editing && <TransactionTypeSelect hrefs={typeHrefs} value={createMode} />}
 
       {!setup ? (
         <p className="transaction-list-alert" role="alert">Accounts, categories, and payment methods are unavailable. Try again after the transaction database migration is deployed.</p>
@@ -279,16 +280,25 @@ function TransactionCreateInspector({
               transactionKind,
               currencyCode: defaultAccount?.currencyCode ?? "JPY",
               occurredOn: dateInTimezone(new Date(), timezone),
-              categoryId: matchingCategories[0]?.id ?? "",
+              categoryId: "",
               paymentMethodId: defaultMethod?.id ?? "",
             };
             const paymentMethods = methodChoices.map((method) => {
               const account = activeAccounts.find((candidate) => candidate.id === method.linkedAccountId);
               return { ...method, accountName: account?.name ?? null, accountCurrency: account?.currencyCode ?? null, accountKind: account?.accountKind ?? null };
             });
-            return matchingCategories.length === 0 ? (
-              <div className="transaction-inline-notice"><h3>Add an {transactionKind} category first</h3><Link data-confirm-discard="true" href="/categories?create=category">Create a category</Link></div>
-            ) : (
+            const setupLinks = (
+              <div className="transaction-setup-links" key="manage-links">
+                <Link className="transaction-setup-link" data-confirm-discard="true" href="/categories">Manage categories</Link>
+                <Link className="transaction-setup-link" data-confirm-discard="true" href="/settings#transactions">Manage payment methods</Link>
+              </div>
+            );
+            // The mockup keeps the form under the notice; the empty category select stops a save until a category exists.
+            return (
+              <>
+                {matchingCategories.length === 0 && (
+                  <div className="transaction-inline-notice"><h3>Add an {transactionKind} category first</h3><Link data-confirm-discard="true" href="/categories?create=category">Create a category</Link></div>
+                )}
               <TransactionForm
                 action={editing ? correctTransactionAction : createTransactionAction}
                 categories={setup.categories}
@@ -299,11 +309,12 @@ function TransactionCreateInspector({
                 initialValues={initialValues}
                 key={editing ? `correct-${selectedRecord!.id}` : createMode}
                 paymentMethods={paymentMethods}
-                showKindSelector={false}
                 cancelHref={cancelHref}
+                setupLinks={setupLinks}
                 returnTo={transactionHref(filters, page)}
                 transactionId={editing ? selectedRecord!.id : undefined}
               />
+              </>
             );
           })()}
         </>
@@ -317,7 +328,6 @@ function TransactionCreateInspector({
       ) : (
         <AccountMovementForm action={postBalanceAdjustmentAction} accounts={activeAccounts} cancelHref={cancelHref} defaultDate={dateInTimezone(new Date(), timezone)} idempotencyKey={randomUUID()} mode="adjustment" returnTo={transactionHref(filters, page)} />
       )}
-      {kind === "expense" || kind === "income" ? <div className="flex flex-wrap gap-x-4"><Link className="transaction-setup-link" data-confirm-discard="true" href="/categories">Manage categories</Link><Link className="transaction-setup-link" data-confirm-discard="true" href="/settings#transactions">Manage payment methods</Link></div> : null}
     </div>
   );
 }

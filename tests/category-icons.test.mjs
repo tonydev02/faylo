@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 import {
   CATEGORY_ICON_KEYS,
@@ -12,11 +15,28 @@ import {
 // #129: a category's icon is the one the owner saved, or else one picked from its name. The names below are the
 // categories of the approved Categories mockup, so the defaults shown there are the defaults the app shows.
 
-test("the icon set is the nineteen icons of the mockup picker, with the neutral tag among them", () => {
-  assert.equal(CATEGORY_ICON_KEYS.length, 19);
-  assert.equal(new Set(CATEGORY_ICON_KEYS).size, 19);
+// #198: the set grew to the mockup's Lucide-based list. The nineteen #129 keys are still in it and unchanged.
+const ORIGINAL_NINETEEN = ["fork", "cup", "basket", "gamepad", "heart", "train", "bolt", "bag", "card", "house", "pulse",
+  "gift", "dumbbell", "wallet", "laptop", "percent", "refund", "briefcase", "tag"];
+
+test("the icon set is the 162 keys of the approved mockup, with the nineteen of #129 among them and the neutral tag", () => {
+  assert.equal(CATEGORY_ICON_KEYS.length, 162);
+  assert.equal(new Set(CATEGORY_ICON_KEYS).size, 162);
   assert.equal(CATEGORY_ICON_NEUTRAL, "tag");
-  assert.ok(CATEGORY_ICON_KEYS.includes("tag"));
+  for (const key of ORIGINAL_NINETEEN) assert.ok(CATEGORY_ICON_KEYS.includes(key), key);
+});
+
+// The key list here and the categories_icon_known check must be the same set. The check lives in the newest migration
+// that defines it; this test reads that migration and fails when the two drift apart.
+test("the icon keys match the categories_icon_known check in the newest migration that defines it", () => {
+  const migrationsDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "supabase", "migrations");
+  const definitions = readdirSync(migrationsDir).sort().filter((file) => {
+    return readFileSync(path.join(migrationsDir, file), "utf8").includes("ADD CONSTRAINT categories_icon_known");
+  });
+  const newest = readFileSync(path.join(migrationsDir, definitions.at(-1)), "utf8");
+  const block = newest.slice(newest.indexOf("ADD CONSTRAINT categories_icon_known"));
+  const listed = [...block.slice(0, block.indexOf(");")).matchAll(/'([a-z0-9-]+)'/g)].map((match) => match[1]);
+  assert.deepEqual([...listed].sort(), [...CATEGORY_ICON_KEYS].sort());
 });
 
 test("the mockup's category names get the mockup's icons", () => {

@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
+import { focusRefusal, useRefusalFocus } from "@/components/ui/refusal-focus";
+import { DrawerActionRow } from "@/components/ui/drawer-action-row";
 import { currencyFractionDigits, formatMoney } from "@/lib/accounts/money";
 import { formatSignedAmount } from "@/lib/transactions/presentation";
 import type { TrackedAccount } from "@/lib/accounts/repository";
@@ -62,6 +64,12 @@ export function AccountMovementForm({ mode, action, accounts, defaultDate, idemp
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
+  const reviewRef = useRef<HTMLFormElement>(null);
+  useRefusalFocus(reviewRef, state);
+  // A client-side refusal of the details (before the review) also moves focus to the first invalid field (P-002).
+  useEffect(() => {
+    if (Object.keys(clientErrors).length > 0) focusRefusal(formRef.current);
+  }, [clientErrors]);
   const sourceAccount = accounts.find((account) => account.id === sourceAccountId);
   const destinationAccount = accounts.find((account) => account.id === destinationAccountId);
   const selectedAccount = accounts.find((account) => account.id === accountId);
@@ -118,8 +126,8 @@ export function AccountMovementForm({ mode, action, accounts, defaultDate, idemp
   return (
     <div className="space-y-5">
       {step === "details" ? (
-        <form className="space-y-5" data-draft-guard="true" data-draft-review="true" onSubmit={(event) => { event.preventDefault(); reviewDetails(); }} ref={formRef}>
-          {state.message && <p className="account-form-message" role="alert">{state.message}</p>}
+        <form className="transaction-drawer-form" data-draft-guard="true" data-draft-review="true" onSubmit={(event) => { event.preventDefault(); reviewDetails(); }} ref={formRef}>
+          {state.message && <p className="account-form-message" data-refusal-message role="alert" tabIndex={-1}>{state.message}</p>}
           <input name="idempotencyKey" type="hidden" value={idempotencyKey} />
         <>
           {isTransfer ? (
@@ -144,12 +152,12 @@ export function AccountMovementForm({ mode, action, accounts, defaultDate, idemp
               </div>
               <div>
                 <label className="account-field-label" htmlFor="transfer-sent-amount">Amount sent {sourceAccount ? `(${sourceAccount.currencyCode})` : ""}</label>
-                <input aria-describedby={errors.sentAmount ? "transfer-sent-error" : undefined} aria-invalid={Boolean(errors.sentAmount)} autoComplete="off" className="account-field-control text-[20px] font-medium tabular-nums" id="transfer-sent-amount" inputMode="decimal" name="sentAmount" onChange={(event) => setSentAmount(event.currentTarget.value)} placeholder="0" required value={sentAmount} />
+                <input aria-describedby={errors.sentAmount ? "transfer-sent-error" : undefined} aria-invalid={Boolean(errors.sentAmount)} autoComplete="off" className="account-field-control transaction-amount-input" id="transfer-sent-amount" inputMode="decimal" name="sentAmount" onChange={(event) => setSentAmount(event.currentTarget.value)} placeholder="0" required value={sentAmount} />
                 <FieldError id="transfer-sent-error" message={errors.sentAmount} />
               </div>
               <div>
                 <label className="account-field-label" htmlFor="transfer-received-amount">Amount received {destinationAccount ? `(${destinationAccount.currencyCode})` : ""}</label>
-                <input aria-describedby={errors.receivedAmount ? "transfer-received-error" : undefined} aria-invalid={Boolean(errors.receivedAmount)} autoComplete="off" className="account-field-control text-[20px] font-medium tabular-nums" id="transfer-received-amount" inputMode="decimal" name="receivedAmount" onChange={(event) => setReceivedAmount(event.currentTarget.value)} placeholder="0" required value={receivedAmount} />
+                <input aria-describedby={errors.receivedAmount ? "transfer-received-error" : undefined} aria-invalid={Boolean(errors.receivedAmount)} autoComplete="off" className="account-field-control transaction-amount-input" id="transfer-received-amount" inputMode="decimal" name="receivedAmount" onChange={(event) => setReceivedAmount(event.currentTarget.value)} placeholder="0" required value={receivedAmount} />
                 <FieldError id="transfer-received-error" message={errors.receivedAmount} />
               </div>
               <div>
@@ -159,7 +167,7 @@ export function AccountMovementForm({ mode, action, accounts, defaultDate, idemp
               </div>
               <div className="sm:col-span-2">
                 <label className="account-field-label" htmlFor="transfer-note">Note <span className="font-normal text-muted">· optional</span></label>
-                <textarea aria-describedby={errors.note ? "transfer-note-error" : undefined} aria-invalid={Boolean(errors.note)} className="account-field-control min-h-24 resize-y py-3" id="transfer-note" maxLength={4000} name="note" onChange={(event) => setNote(event.currentTarget.value)} placeholder="Add a detail for your records" value={note} />
+                <textarea aria-describedby={errors.note ? "transfer-note-error" : undefined} aria-invalid={Boolean(errors.note)} className="account-field-control transaction-note-input" id="transfer-note" maxLength={4000} name="note" onChange={(event) => setNote(event.currentTarget.value)} placeholder="Add a detail for your records" value={note} />
                 <FieldError id="transfer-note-error" message={errors.note} />
               </div>
               <p className="sm:col-span-2 rounded-2xl border border-border bg-canvas/50 p-4 text-[13px] leading-5 text-muted">Enter the actual amount sent and the actual amount received. For different currencies, Faylo stores each native amount independently and does not calculate an exchange rate.</p>
@@ -177,7 +185,7 @@ export function AccountMovementForm({ mode, action, accounts, defaultDate, idemp
               </div>
               <div>
                 <label className="account-field-label" htmlFor="adjustment-amount">Signed amount {selectedAccount ? `(${selectedAccount.currencyCode})` : ""}</label>
-                <input aria-describedby={errors.amount ? "adjustment-amount-error" : undefined} aria-invalid={Boolean(errors.amount)} autoComplete="off" className="account-field-control text-[20px] font-medium tabular-nums" id="adjustment-amount" inputMode="decimal" name="amount" onChange={(event) => setAdjustmentAmount(event.currentTarget.value)} placeholder="500 or -500" required value={adjustmentAmount} />
+                <input aria-describedby={errors.amount ? "adjustment-amount-error" : undefined} aria-invalid={Boolean(errors.amount)} autoComplete="off" className="account-field-control transaction-amount-input" id="adjustment-amount" inputMode="decimal" name="amount" onChange={(event) => setAdjustmentAmount(event.currentTarget.value)} placeholder="500 or -500" required value={adjustmentAmount} />
                 <FieldError id="adjustment-amount-error" message={errors.amount} />
                 <p className="account-field-help">Use a positive amount to increase the balance or a minus sign to decrease it.</p>
               </div>
@@ -188,24 +196,24 @@ export function AccountMovementForm({ mode, action, accounts, defaultDate, idemp
               </div>
               <div className="sm:col-span-2">
                 <label className="account-field-label" htmlFor="adjustment-reason">Why is the balance changing?</label>
-                <textarea aria-describedby={errors.reason ? "adjustment-reason-error" : undefined} aria-invalid={Boolean(errors.reason)} className="account-field-control min-h-24 resize-y py-3" id="adjustment-reason" maxLength={500} name="reason" onChange={(event) => setReason(event.currentTarget.value)} placeholder="Explain the reconciliation or correction" required value={reason} />
+                <textarea aria-describedby={errors.reason ? "adjustment-reason-error" : undefined} aria-invalid={Boolean(errors.reason)} className="account-field-control transaction-note-input" id="adjustment-reason" maxLength={500} name="reason" onChange={(event) => setReason(event.currentTarget.value)} placeholder="Explain the reconciliation or correction" required value={reason} />
                 <FieldError id="adjustment-reason-error" message={errors.reason} />
               </div>
               <p className="sm:col-span-2 rounded-2xl border border-border bg-canvas/50 p-4 text-[13px] leading-5 text-muted">This signed adjustment is an auditable balance movement, not income or spending. The opening balance and its date remain unchanged.</p>
             </div>
           )}
 
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <button className="inline-flex min-h-12 w-full items-center justify-center rounded-2xl bg-mint px-5 text-[14px] font-semibold text-canvas transition-colors hover:bg-mint-hover disabled:cursor-wait disabled:opacity-60 sm:w-auto" disabled={pending || (isTransfer ? accounts.length < 2 : accounts.length === 0)} type="submit">
+          <DrawerActionRow>
+            <Link className="cat-secondary-button" data-confirm-discard="true" href={cancelHref} scroll={false}>Cancel</Link>
+            <button className="cat-primary-button" disabled={pending || (isTransfer ? accounts.length < 2 : accounts.length === 0)} type="submit">
               {isTransfer ? "Review transfer" : "Review adjustment"}
             </button>
-            <Link className="inline-flex min-h-12 items-center justify-center px-4 text-[14px] font-medium text-muted underline underline-offset-4 hover:text-ink" data-confirm-discard="true" href={cancelHref} scroll={false}>Cancel</Link>
-          </div>
+          </DrawerActionRow>
         </>
         </form>
       ) : (
-        <form action={formAction} className="space-y-5" data-draft-guard="true" data-draft-submit="true">
-          {state.message && <p className="account-form-message" role="alert">{state.message}</p>}
+        <form action={formAction} className="transaction-drawer-form" data-draft-guard="true" data-draft-submit="true" ref={reviewRef}>
+          {state.message && <p className="account-form-message" data-refusal-message role="alert" tabIndex={-1}>{state.message}</p>}
           <input name="returnTo" type="hidden" value={returnTo} />
           <input name="returnScrollTop" type="hidden" value="0" />
           <input name="idempotencyKey" type="hidden" value={idempotencyKey} />
@@ -246,12 +254,12 @@ export function AccountMovementForm({ mode, action, accounts, defaultDate, idemp
               </section>
             </>
           ) : null}
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <button className="inline-flex min-h-12 w-full items-center justify-center rounded-2xl bg-mint px-5 text-[14px] font-semibold text-canvas transition-colors hover:bg-mint-hover disabled:cursor-wait disabled:opacity-60 sm:w-auto" disabled={pending || (isTransfer ? !sourceAccount || !destinationAccount : !selectedAccount)} type="submit">
+          <DrawerActionRow>
+            <button className="cat-secondary-button" disabled={pending} onClick={editDetails} type="button">Edit details</button>
+            <button className="cat-primary-button" disabled={pending || (isTransfer ? !sourceAccount || !destinationAccount : !selectedAccount)} type="submit">
               {pending ? "Posting movement…" : isTransfer ? "Confirm and post transfer" : "Confirm and post adjustment"}
             </button>
-            <button className="inline-flex min-h-12 items-center justify-center px-4 text-[14px] font-medium text-muted underline underline-offset-4 hover:text-ink" disabled={pending} onClick={editDetails} type="button">Edit details</button>
-          </div>
+          </DrawerActionRow>
         </>
           </form>
       )}
