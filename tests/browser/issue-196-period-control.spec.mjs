@@ -367,3 +367,70 @@ test.describe("Dashboard period control and Monthly summary (#196)", () => {
     }
   });
 });
+
+test.describe("Categories and Transactions use the same period control (#196)", () => {
+  test.describe.configure({ mode: "serial" });
+
+  test("Categories: the control reaches the earliest period and keeps the tab parameter", async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    const currentKey = fixture.currentMonth;
+    await page.goto(`/categories?month=${currentKey.slice(0, 7)}&tab=income`);
+    const header = page.locator(".cat-header");
+    await expect(nameButton(header)).toHaveText(`${monthName(currentKey)} · so far`);
+    await header.getByRole("link", { name: "Previous period" }).click();
+    await expect(page).toHaveURL(new RegExp(`month=${monthKey(currentKey, -1).slice(0, 7)}`));
+    await expect.poll(() => new URL(page.url()).searchParams.get("tab")).toBe("income");
+
+    await openPanel(page, header);
+    const earliestYear = Number(fixture.earliest.slice(0, 4));
+    for (let year = Number(currentKey.slice(0, 4)); year > earliestYear; year -= 1) {
+      await periodPanel(page).getByRole("button", { name: "Previous year" }).click();
+    }
+    await periodPanel(page).getByRole("button", { name: tileLabel(fixture.earliest) }).click();
+    await expect(page).toHaveURL(new RegExp(`month=${fixture.earliest.slice(0, 7)}$`));
+    await expect.poll(() => new URL(page.url()).searchParams.get("tab")).toBe("income");
+    await expect(nameButton(header)).toHaveText(monthName(fixture.earliest));
+    await expect(header.getByRole("button", { name: "Previous period" })).toBeDisabled();
+  });
+
+  test("Transactions: All dates, a picked period, the kept filters and a custom range", async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    const currentKey = fixture.currentMonth;
+    await page.goto("/transactions");
+    await expect(nameButton(page)).toHaveText("All dates");
+    await page.goto(`/transactions?kind=expense&period=${currentKey.slice(0, 7)}`);
+    await expect(nameButton(page)).toHaveText(`${monthName(currentKey)} · so far`);
+
+    // The previous arrow keeps the expense filter, drops the page and the range, and sets the period.
+    await page.getByRole("link", { name: "Previous period" }).click();
+    await expect(page).toHaveURL(new RegExp(`kind=expense&period=${monthKey(currentKey, -1).slice(0, 7)}$`));
+    await expect(nameButton(page)).toHaveText(monthName(monthKey(currentKey, -1)));
+
+    // The panel offers All dates; choosing it clears the period.
+    await openPanel(page);
+    await expect(periodPanel(page).getByRole("button", { name: "All dates", exact: true })).toHaveAttribute("aria-pressed", "false");
+    await periodPanel(page).getByRole("button", { name: "All dates", exact: true }).click();
+    await expect(page).toHaveURL(/\/transactions\?kind=expense$/);
+    await expect(nameButton(page)).toHaveText("All dates");
+
+    // A custom From/To range without a period reads Custom dates, and both arrows are disabled.
+    await page.goto("/transactions?from=2026-11-01&to=2026-11-15");
+    await expect(nameButton(page)).toHaveText("Custom dates");
+    await expect(page.getByRole("button", { name: "Previous period" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Next period" })).toBeDisabled();
+  });
+
+  test("Transactions: the month grid reaches the earliest period by mouse", async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    const currentKey = fixture.currentMonth;
+    await page.goto(`/transactions?period=${currentKey.slice(0, 7)}`);
+    await openPanel(page);
+    const earliestYear = Number(fixture.earliest.slice(0, 4));
+    for (let year = Number(currentKey.slice(0, 4)); year > earliestYear; year -= 1) {
+      await periodPanel(page).getByRole("button", { name: "Previous year" }).click();
+    }
+    await periodPanel(page).getByRole("button", { name: tileLabel(fixture.earliest) }).click();
+    await expect(page).toHaveURL(new RegExp(`period=${fixture.earliest.slice(0, 7)}$`));
+    await expect(nameButton(page)).toHaveText(monthName(fixture.earliest));
+  });
+});

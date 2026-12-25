@@ -1,48 +1,43 @@
-// Transactions period picker and period totals (#99 decision 2, #103, #131). Picking a period is a plain GET form that sets
-// the From/To filter to that period's range on the server. The totals come from the same monthly rows as the Dashboard
+// Transactions period control and period totals (#99 decision 2, #103, #131, #196). The control sets the period (?period=),
+// and All dates or a custom From/To range is the empty state. The totals come from the same monthly rows as the Dashboard
 // Monthly summary, so the two agree for one period. The totals are three cards: Income, Expenses and Net.
 import Link from "next/link";
-import { MonthSelect } from "@/components/dashboard/month-select";
-import { periodOptions } from "@/lib/dashboard/period-label";
+import { PeriodControl } from "@/components/period-control";
 import { periodTotalsDisplay, type CoverageStatus, type PeriodSides } from "@/lib/dashboard/period-totals";
 import type { MonthlyCashFlowSummary } from "@/lib/dashboard/monthly-summary";
 import type { ReportingPeriod } from "@/lib/dashboard/reporting-period";
 
 export type PeriodTotalsInput = { summary: MonthlyCashFlowSummary; coverageStatus: CoverageStatus; sides: PeriodSides };
 
-// The period picker: a GET form on the Transactions page. The empty option is "All dates" or "Custom dates".
+// The period control on the Transactions page. Its panel offers All dates; a custom From/To range reads Custom dates.
 export function TransactionPeriodPicker({
-  periods,
   selected,
   currentPeriodKey,
-  emptyLabel,
+  earliestKey,
+  customRange,
   hiddenFields,
 }: {
-  periods: ReportingPeriod[];
   // The period the From/To filter matches, or null for a custom range or no range.
   selected: ReportingPeriod | null;
   currentPeriodKey: string | null;
-  // The filters other than the period, kept when the picker submits.
+  earliestKey: string | null;
+  customRange: boolean;
+  // The filters other than the period and the range, kept when the period changes.
   hiddenFields: Record<string, string>;
-  emptyLabel: string;
 }) {
-  // periods[0] is the current period; it anchors the options when no period is selected (a custom range).
-  const anchor = selected ?? periods[0] ?? null;
-  const options = anchor !== null && currentPeriodKey !== null ? periodOptions(periods, anchor, currentPeriodKey) : [];
-  if (options.length === 0) return null;
+  if (currentPeriodKey === null) return null;
   return (
     <div className="tx-period">
-      <MonthSelect
-        action="/transactions"
-        emptyOption={emptyLabel}
-        hiddenFields={hiddenFields}
-        id="transaction-period"
-        ignoreDraft
-        label="Reporting period"
-        name="period"
-        options={options}
-        resetOnCancel
-        value={selected ? selected.periodKey.slice(0, 7) : ""}
+      <PeriodControl
+        align="start"
+        allDates
+        currentKey={currentPeriodKey}
+        customRange={customRange}
+        earliestKey={earliestKey ?? currentPeriodKey}
+        keptParams={hiddenFields}
+        param="period"
+        pathname="/transactions"
+        selectedKey={selected?.periodKey ?? null}
       />
     </div>
   );

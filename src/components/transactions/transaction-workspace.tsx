@@ -16,8 +16,8 @@ import { TransactionList, TransactionTile } from "@/components/transactions/tran
 import { TransactionPager } from "@/components/transactions/transaction-pager";
 import { VoidTransactionForm } from "@/components/transactions/void-transaction-form";
 import { supportedCurrencies } from "@/lib/accounts/money";
-import { periodCashFlow, periodTotalsFilterNote, transactionPeriodEmptyLabel } from "@/lib/dashboard/period-totals";
-import { getReportingPeriod, listMonthlyDashboardTotals, listReportingPeriods } from "@/lib/dashboard/repository";
+import { periodCashFlow, periodTotalsFilterNote } from "@/lib/dashboard/period-totals";
+import { getReportingPeriod, listEarliestPeriodKey, listMonthlyDashboardTotals, listReportingPeriods } from "@/lib/dashboard/repository";
 import { matchPeriodToRange } from "@/lib/dashboard/reporting-period";
 import { clampPage, pageCount, pageItems, pageSpan, parsePageParam, TRANSACTION_LIST_PAGE_SIZE } from "@/lib/transactions/pager";
 import { dateInTimezone, formatRecordingTime, formatSignedAmount, formatTransactionAmount, formatTransactionDate } from "@/lib/transactions/presentation";
@@ -416,7 +416,9 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
 
   // Phase two: the history list needs the range the filters resolved to, and the totals need the selected period.
   const narrowed = Boolean(filters.search || filters.kind !== "all" || filters.status !== "all" || filters.categoryId || filters.accountId || filters.missingJpyConversion);
-  const [requestedHistoryResult, periodTotalsResult, rangeResult] = await Promise.all([
+  // The earliest period the period control reaches (#196), from the owner's earliest transaction.
+  const earliestPromise = currentPeriod === null ? Promise.resolve(null) : listEarliestPeriodKey(owner.id, currentPeriod);
+  const [requestedHistoryResult, periodTotalsResult, rangeResult, earliestResult] = await Promise.all([
     invalidFilters || referenceLookupFailed ? Promise.resolve(null) : listTransactions(owner.id, filters, page, null, TRANSACTION_LIST_PAGE_SIZE),
     // The same monthly rows as the Dashboard Monthly summary, so the two agree for one period.
     selectedPeriod !== null ? listMonthlyDashboardTotals(owner.id, selectedPeriod.periodKey, 1) : Promise.resolve(null),
@@ -424,6 +426,7 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
     narrowed && !invalidFilters
       ? listTransactions(owner.id, { ...EMPTY_FILTERS, occurredFrom: filters.occurredFrom, occurredThrough: filters.occurredThrough }, 1, null, TRANSACTION_LIST_PAGE_SIZE)
       : Promise.resolve(null),
+    earliestPromise,
   ]);
   const totalInRange = rangeResult?.ok ? rangeResult.value.totalCount : null;
   const periodCashFlowResult = selectedPeriod !== null && periodTotalsResult?.ok
@@ -473,9 +476,9 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
   const picker = (
     <TransactionPeriodPicker
       currentPeriodKey={currentPeriod?.periodKey ?? null}
-      emptyLabel={transactionPeriodEmptyLabel(selectedPeriod !== null, parsedFilters.occurredFrom !== "" || parsedFilters.occurredThrough !== "")}
+      customRange={selectedPeriod === null && (parsedFilters.occurredFrom !== "" || parsedFilters.occurredThrough !== "")}
+      earliestKey={earliestResult !== null && earliestResult.ok ? earliestResult.value : null}
       hiddenFields={periodPickerHiddenFields(parsedFilters)}
-      periods={periods}
       selected={selectedPeriod}
     />
   );
