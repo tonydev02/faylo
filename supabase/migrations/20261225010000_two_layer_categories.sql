@@ -13,8 +13,9 @@ BEGIN;
 --   * names are unique among active siblings: top level = same owner and kind with parent NULL; below a parent = same
 --     parent. Names compare ignoring capitals and surrounding spaces (decision 27 of #194); the stored name keeps the case
 --     typed. Archived rows are excluded.
---   * a subcategory's budget counts toward its parent and the monthly budget; an archived category's budget row is handled
---     as the rules in the budget section say (see the open question in the pull request).
+--   * budgets (decision 29 of #194): a subcategory's budget row for a period counts toward its parent's sum for that
+--     period and the monthly budget, whether or not the subcategory is archived. An archived category keeps the budget
+--     rows it had for the months they were set in; archiving or restoring never changes a sum, and no row is deleted.
 --   * locking: the parent row is locked FOR UPDATE by a subcategory insert, a move and the archive cascade; a transaction
 --     filed under a category locks it FOR KEY SHARE. The two conflict, so the checks cannot race each other.
 
@@ -355,9 +356,9 @@ $$;
 REVOKE ALL ON FUNCTION public.move_subcategory(uuid, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.move_subcategory(uuid, uuid) TO authenticated;
 
--- Budget in effect (#198 slice 4). A parent's budget in effect for a period is its own row, else the sum of its active
--- subcategories' rows for that period (NULL when neither). Archived subcategories are not counted (coordinator decision,
--- round 2 of the PR review; the archived-row rule is an open question in the pull request).
+-- Budget in effect (#198 slice 4). A parent's budget in effect for a period is its own row, else the sum of its
+-- subcategories' rows for that period (NULL when neither). Archived subcategories count too, for the months their rows
+-- were set in (decision 29 of #194, #198 round 3).
 CREATE FUNCTION private.subcategory_budget_total(p_user_id uuid, p_parent_id uuid, p_period_key date)
 RETURNS numeric
 LANGUAGE sql
@@ -368,11 +369,11 @@ AS $$
   FROM public.categories AS child
   JOIN public.category_budgets AS budget
     ON budget.user_id = child.user_id AND budget.category_id = child.id AND budget.month_start = p_period_key
-  WHERE child.user_id = p_user_id AND child.parent_id = p_parent_id AND child.archived_at IS NULL;
+  WHERE child.user_id = p_user_id AND child.parent_id = p_parent_id;
 $$;
 REVOKE ALL ON FUNCTION private.subcategory_budget_total(uuid, uuid, date) FROM PUBLIC, anon, authenticated;
 
--- The sum, over top-level categories (archived ones too, as today), of the budget in effect for one period.
+-- The sum, over top-level categories (archived ones too), of the budget in effect for one period.
 CREATE FUNCTION private.top_level_budget_in_effect_total(p_user_id uuid, p_period_key date)
 RETURNS numeric
 LANGUAGE sql
@@ -407,8 +408,8 @@ $$;
 REVOKE ALL ON FUNCTION private.current_budget_period(uuid) FROM PUBLIC, anon, authenticated;
 
 -- All the budget rules for one period, checked over the whole period (used by the move and the restore). It raises the
--- same refusals as the row triggers: the first parent whose own row is below its active subcategories, then the monthly
--- budget against the top-level total in effect. Archived subcategories are not counted (as in subcategory_budget_total).
+-- same refusals as the row triggers: the first parent whose own row is below its subcategories' rows, then the monthly
+-- budget against the top-level total in effect. Archived subcategories count, as in subcategory_budget_total.
 CREATE FUNCTION private.assert_category_budget_rules(p_user_id uuid, p_period_key date)
 RETURNS void
 LANGUAGE plpgsql
@@ -496,7 +497,6 @@ SET search_path = ''
 AS $$
 DECLARE
   v_parent_id uuid;
-  v_category_archived boolean;
   v_parent_own_limit numeric;
   v_subcategory_total numeric;
   v_monthly_limit numeric;
@@ -504,13 +504,13 @@ DECLARE
 BEGIN
   PERFORM private.lock_monthly_budget_period(NEW.user_id, NEW.month_start);
 
-  SELECT category.parent_id, category.archived_at IS NOT NULL
-  INTO v_parent_id, v_category_archived
+  SELECT category.parent_id
+  INTO v_parent_id
   FROM public.categories AS category
   WHERE category.user_id = NEW.user_id AND category.id = NEW.category_id;
 
-  -- Rule A, subcategory side: the parent's own row, when there is one, covers its active subcategories.
-  IF v_parent_id IS NOT NULL AND NOT v_category_archived THEN
+  -- Rule A, subcategory side: the parent's own row, when there is one, covers its subcategories' rows (archived ones too).
+  IF v_parent_id IS NOT NULL THEN
     SELECT budget.limit_jpy INTO v_parent_own_limit
     FROM public.category_budgets AS budget
     WHERE budget.user_id = NEW.user_id AND budget.category_id = v_parent_id AND budget.month_start = NEW.month_start;
@@ -528,7 +528,7 @@ BEGIN
     END IF;
   END IF;
 
-  -- Rule A, parent side: when this row is a parent's own budget, it covers the parent's active subcategories.
+  -- Rule A, parent side: when this row is a parent's own budget, it covers the parent's subcategories' rows.
   v_subcategory_total := private.subcategory_budget_total(NEW.user_id, NEW.category_id, NEW.month_start);
   IF v_subcategory_total IS NOT NULL AND v_subcategory_total > NEW.limit_jpy THEN
     RAISE EXCEPTION USING
@@ -806,7 +806,7 @@ NOTIFY pgrst, 'reload schema';
 -- any such subcategory. Spend uses the same base as monthly_category_spending (private.monthly_reporting_transactions:
 -- posted expenses, stored latest FX snapshot). A top-level row's spend is its own direct spend plus its subcategories'
 -- spend, each transaction counted once. Budgets: own row, and for a top-level category its budget in effect (own row, else
--- the active subcategories' sum; budget_source says which). native_totals is one object per currency; JPY fields follow
+-- the subcategories' sum, archived ones included, as decision 29 says; budget_source says which). native_totals is one object per currency; JPY fields follow
 -- the existing rule (resolved subtotal only, counts of unresolved kept apart). Archived rows keep their history.
 CREATE FUNCTION public.monthly_category_rollup(p_month_start date)
 RETURNS TABLE (
@@ -900,7 +900,7 @@ BEGIN
     FROM public.categories AS child
     JOIN public.category_budgets AS budget
       ON budget.user_id = child.user_id AND budget.category_id = child.id AND budget.month_start = p_month_start
-    WHERE child.user_id = v_user_id AND child.parent_id IS NOT NULL AND child.archived_at IS NULL
+    WHERE child.user_id = v_user_id AND child.parent_id IS NOT NULL
     GROUP BY child.parent_id
   ),
   reporting AS (

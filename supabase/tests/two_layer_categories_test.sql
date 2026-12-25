@@ -501,11 +501,12 @@ SELECT extensions.is(pg_temp.refusal($$INSERT INTO public.category_budgets (user
   VALUES (auth.uid(), 'e1981000-0000-4000-8000-0000000000d4', '2026-12-01', 1000)$$)->>'ok',
   'true', 'with Groceries at 4,000 there is room: Dinner at 1,000 is allowed (4,000 + 4,000 + 1,000 = 9,000)');
 
--- An archived subcategory does not count toward its parent's total (active subcategories only, #198 constraint 7).
+-- An archived subcategory's budget keeps counting toward its parent for the months it was set in (decision 29, #198 round 3).
+-- Food's subcategories sum to 9,000 for December, so an archived Budget Archived row of 2,000 takes the parent over.
 UPDATE public.categories SET archived_at = now() WHERE id = 'e1981000-0000-4000-8000-0000000000d8';
 SELECT extensions.is(pg_temp.refusal($$INSERT INTO public.category_budgets (user_id, category_id, month_start, limit_jpy)
-  VALUES (auth.uid(), 'e1981000-0000-4000-8000-0000000000d8', '2026-12-01', 2000)$$)->>'ok',
-  'true', 'a budget row of an archived subcategory is not counted in the parent total');
+  VALUES (auth.uid(), 'e1981000-0000-4000-8000-0000000000d8', '2026-12-01', 2000)$$)->>'message',
+  'subcategory_budget_exceeds_parent_budget', 'a budget row of an archived subcategory counts toward its parent total (decision 29)');
 
 -- Removing the parent's own row: the parent falls back to its subcategories, which is never above the own row.
 SELECT extensions.is(pg_temp.refusal($$DELETE FROM public.category_budgets
