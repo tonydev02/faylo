@@ -131,8 +131,8 @@ export function TransactionForm({
               required
               value={currencyCode}
             >
-              {currencies.filter(({ code }) => !selectedMethod?.accountCurrency || code === selectedMethod.accountCurrency).map(({ code, fractionDigits }) => (
-                <option key={code} value={code}>{code}{code === "JPY" || code === "VND" ? " · whole units" : ` · ${fractionDigits} decimals`}</option>
+              {currencies.filter(({ code }) => !selectedMethod?.accountCurrency || code === selectedMethod.accountCurrency).map(({ code }) => (
+                <option key={code} value={code}>{code}</option>
               ))}
             </select>
             <FieldError id="transaction-currency-error" message={currencyError} />

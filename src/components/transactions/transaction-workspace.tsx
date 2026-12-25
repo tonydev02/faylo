@@ -293,9 +293,12 @@ function TransactionCreateInspector({
                 <Link className="transaction-setup-link" data-confirm-discard="true" href="/settings">Manage payment methods</Link>
               </div>
             );
-            return matchingCategories.length === 0 ? (
-              <div className="transaction-inline-notice"><h3>Add an {transactionKind} category first</h3><Link data-confirm-discard="true" href="/categories?create=category">Create a category</Link></div>
-            ) : (
+            // The mockup keeps the form under the notice; the empty category select stops a save until a category exists.
+            return (
+              <>
+                {matchingCategories.length === 0 && (
+                  <div className="transaction-inline-notice"><h3>Add an {transactionKind} category first</h3><Link data-confirm-discard="true" href="/categories?create=category">Create a category</Link></div>
+                )}
               <TransactionForm
                 action={editing ? correctTransactionAction : createTransactionAction}
                 categories={setup.categories}
@@ -311,6 +314,7 @@ function TransactionCreateInspector({
                 returnTo={transactionHref(filters, page)}
                 transactionId={editing ? selectedRecord!.id : undefined}
               />
+              </>
             );
           })()}
         </>

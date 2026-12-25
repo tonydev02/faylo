@@ -3669,6 +3669,11 @@ button:disabled {
   gap: 20px;
 }
 
+.transaction-type-field {
+  display: block;
+  padding-top: 0;
+}
+
 .transaction-create-inspector .transaction-inline-notice {
   margin: 0;
 }
@@ -3689,6 +3694,10 @@ button:disabled {
   border-radius: 10px;
   background: var(--color-canvas);
   font-size: 15px;
+}
+
+.transaction-drawer-form .account-field-control[aria-invalid="true"] {
+  border-color: #c26d6d;
 }
 
 .transaction-drawer-form .account-field-help,

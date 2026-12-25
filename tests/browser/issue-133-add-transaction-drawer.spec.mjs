@@ -493,3 +493,40 @@ test.describe("Add transaction drawer on the phone (390x844 and 390x667)", () =>
     await screenshot(page, "refused-expense-short", PHONE_SHORT);
   });
 });
+
+// Design captures (not assertions): every state of the drawer at both sizes, for the side-by-side review with the mockup.
+const CAPTURE_STATES = [
+  ["add-expense", "/transactions?create=expense"],
+  ["add-income", "/transactions?create=income"],
+  ["add-settlement", "/transactions?create=settlement"],
+  ["add-transfer", "/transactions?create=transfer"],
+  ["add-adjustment", "/transactions?create=adjustment"],
+];
+
+for (const viewport of [DESKTOP, PHONE]) {
+  test.describe(`Add transaction drawer captures (${viewport.width}x${viewport.height})`, () => {
+    test.use({ viewport });
+
+    test("every state is captured for review", async ({ page }) => {
+      for (const [name, url] of CAPTURE_STATES) {
+        await page.goto(url);
+        await expect(page.locator("header.app-header")).toHaveCount(1);
+        await expect(drawer(page)).toBeVisible();
+        await settled(page);
+        await screenshot(page, name, viewport);
+      }
+      await refusedExpenseKeepsValues(page);
+      await screenshot(page, "refused-expense", viewport);
+      await page.goto(`/transactions?selected=${state.expenseId}&edit=1`);
+      await expect(drawer(page).getByRole("heading", { name: "Correct transaction", exact: true })).toBeVisible();
+      await settled(page);
+      await screenshot(page, "correct", viewport);
+      await page.goto(`/transactions?selected=${state.expenseId}`);
+      await expect(drawer(page)).toBeVisible();
+      await settled(page);
+      await screenshot(page, "details", viewport);
+      await drawer(page).locator("summary", { hasText: "Void transaction" }).click();
+      await screenshot(page, "void", viewport);
+    });
+  });
+}
