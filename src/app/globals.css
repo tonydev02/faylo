@@ -5326,168 +5326,7 @@ button:disabled {
   }
 }
 
-.settings-dialog {
-  width: min(880px, calc(100vw - 48px));
-  max-width: none;
-  max-height: min(900px, calc(100dvh - 48px));
-  overflow: hidden;
-  border: 1px solid #383838;
-  border-radius: 22px;
-  background: #0b0b0c;
-  padding: 0;
-  color: #f1f3f2;
-  box-shadow: 0 24px 90px rgb(0 0 0 / 55%);
-}
-
-.settings-dialog::backdrop {
-  background: rgb(0 0 0 / 68%);
-  backdrop-filter: blur(3px);
-}
-
-.settings-dialog-bar {
-  position: sticky;
-  z-index: 2;
-  top: 0;
-  display: flex;
-  min-height: 58px;
-  align-items: center;
-  justify-content: space-between;
-  border-bottom: 1px solid #292929;
-  background: #0f0f10;
-  padding: 0 20px;
-}
-
-.settings-dialog-bar p {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.settings-dialog-close {
-  display: inline-flex;
-  width: 44px;
-  min-width: 44px;
-  height: 44px;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid #292929;
-  border-radius: 10px;
-  background: #171717;
-  color: #f1f3f2;
-  font-size: 24px;
-  line-height: 1;
-}
-
-.settings-dialog-content {
-  max-height: calc(min(900px, 100dvh - 48px) - 58px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 0 28px 24px;
-}
-
-.settings-dialog-content .settings-page {
-  display: grid;
-  grid-template-columns: 150px minmax(0, 1fr);
-  align-items: start;
-  column-gap: 24px;
-  padding-top: 8px;
-}
-
-.settings-dialog-content .settings-section-nav {
-  grid-column: 1;
-  grid-row: 1 / span 3;
-  position: sticky;
-  top: 12px;
-  flex-direction: column;
-  align-items: stretch;
-  overflow: visible;
-  border-bottom: 0;
-  border-right: 1px solid #292929;
-  padding: 12px 14px 12px 0;
-}
-
-.settings-dialog-content .settings-section-nav a {
-  justify-content: flex-start;
-}
-
-.settings-dialog-content .settings-section {
-  grid-column: 2;
-}
-
-.settings-dialog-content .settings-page-header {
-  display: none;
-}
-
-.settings-dialog-content .settings-section:first-of-type {
-  padding-top: 22px;
-}
-
-@media (max-width: 1023px) {
-  .settings-dialog {
-    width: 100vw;
-    height: 100dvh;
-    max-height: 100dvh;
-    margin: 0;
-    border: 0;
-    border-radius: 0;
-  }
-
-  .settings-dialog-bar {
-    min-height: 60px;
-    padding: 0 16px;
-  }
-
-  .settings-dialog-content {
-    height: calc(100dvh - 60px);
-    max-height: none;
-    padding: 0 18px calc(20px + env(safe-area-inset-bottom));
-  }
-
-  .settings-dialog-content .settings-page {
-    display: block;
-    padding-top: 0;
-  }
-
-  .settings-dialog-content .settings-section-nav {
-    position: static;
-    flex-direction: row;
-    overflow-x: auto;
-    border-right: 0;
-    border-bottom: 1px solid #292929;
-    padding: 0 0 14px;
-  }
-
-  .settings-dialog-content .settings-section {
-    grid-column: auto;
-  }
-
-  .settings-dialog-content .settings-section:first-of-type {
-    padding-top: 18px;
-  }
-}
-
 @media (max-width: 767px) {
-  .settings-page {
-    padding-bottom: calc(24px + env(safe-area-inset-bottom));
-  }
-
-  .settings-page-header h1 {
-    font-size: 30px;
-  }
-
-  .settings-section {
-    gap: 16px;
-    padding: 23px 0;
-  }
-
-  .settings-section-heading {
-    flex-direction: column;
-  }
-
-  .settings-readonly-list {
-    grid-template-columns: 1fr;
-  }
-
   .settings-section-heading > .settings-shortcut {
     width: 100%;
   }
@@ -5609,8 +5448,8 @@ button:disabled {
   line-height: 1.5;
 }
 
-/* Settings page frame, General and Owner account (#164). Scoped to the page (.settings-page-frame); the dialog keeps
-   its own layout until its ticket (#166). Tokens only: no gradients, no decorative cards, one card radius (12px). */
+/* Settings page frame, General and Owner account (#164). Scoped to .settings-page-frame; the dialog uses the same
+   frame with its own overrides (.settings-dialog, #166). Tokens only: no gradients, no decorative cards, one card radius (12px). */
 .settings-page-frame {
   max-width: 1000px;
   margin: 0 auto;
@@ -6103,6 +5942,164 @@ button:disabled {
   .reporting-period-actions .reporting-period-save:disabled {
     min-width: 0;
   }
+}
+
+/* The Settings dialog (#166): the same frame as the page (.settings-page-frame), inside an 880px dialog. The dialog bar
+   names the view, so the page title is hidden. Phone (700px and below) is full screen. Desktop min-height 560px. Tokens only. */
+.settings-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(880px, calc(100vw - 48px));
+  max-width: none;
+  max-height: calc(100dvh - 48px);
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+}
+
+.settings-dialog:not([open]) {
+  display: none;
+}
+
+.settings-dialog::backdrop {
+  background: var(--color-scrim);
+}
+
+@media (min-width: 701px) {
+  .settings-dialog {
+    min-height: 560px;
+  }
+}
+
+.settings-dialog-bar {
+  flex: none;
+  display: flex;
+  min-height: 60px;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-chrome);
+  padding: 0 12px 0 20px;
+}
+
+.settings-dialog-bar p {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.settings-dialog-close {
+  display: inline-flex;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--color-muted);
+}
+
+.settings-dialog-close:hover {
+  background: var(--color-raised);
+  color: var(--color-ink);
+}
+
+.settings-dialog-content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 24px;
+}
+
+.settings-dialog .settings-page-header {
+  display: none;
+}
+
+.settings-dialog .settings-page-frame {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  grid-template-columns: 170px minmax(0, 1fr);
+  grid-template-areas: "nav content";
+  column-gap: 32px;
+  row-gap: 0;
+}
+
+.settings-dialog .settings-section-nav {
+  top: 0;
+}
+
+.settings-dialog .settings-section {
+  scroll-margin-top: 16px;
+}
+
+@media (max-width: 959px) {
+  .settings-dialog .settings-page-frame {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "nav" "content";
+    row-gap: 12px;
+  }
+
+  .settings-dialog .settings-section-nav {
+    position: static;
+    z-index: auto;
+    background: transparent;
+    /* The row reaches 10px into the body padding, so the first label lines up with the 16px content edge. */
+    padding: 0;
+  }
+}
+
+@media (max-width: 700px) {
+  .settings-dialog {
+    width: 100vw;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .settings-dialog-bar {
+    padding: 0 12px 0 16px;
+  }
+
+  .settings-dialog-content {
+    padding: 16px 16px calc(24px + env(safe-area-inset-bottom));
+  }
+}
+
+/* The dialog's Payment methods section stacks the Add button under the link, left-aligned, as the mockup's dialog states
+   draw it (the page keeps the heading-row button, #165). Same order as the phone rules above. */
+.settings-dialog #transactions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  row-gap: 20px;
+}
+
+.settings-dialog #transactions > .settings-section-heading {
+  order: 0;
+}
+
+.settings-dialog #transactions .settings-method-toolbar {
+  order: 1;
+  justify-content: flex-start;
+}
+
+.settings-dialog #transactions > .settings-notice,
+.settings-dialog #transactions > .settings-error {
+  order: 2;
+}
+
+.settings-dialog #transactions .settings-methods > :not(.settings-method-toolbar) {
+  order: 3;
 }
 
 /* Investment values (#107): stale marker, first-value and history actions. */

@@ -263,9 +263,10 @@ test.describe("Settings page frame, General and Owner account (#164)", () => {
     // The link sits in the create inspector for the expense and income kinds.
     await page.goto("/transactions/new?kind=expense");
     const toSettings = page.getByRole("link", { name: "Manage payment methods", exact: true });
-    await expect(toSettings).toHaveAttribute("href", "/settings");
+    // #166: the link opens the dialog on Payment methods, so its address keeps the #transactions hash.
+    await expect(toSettings).toHaveAttribute("href", "/settings#transactions");
     await toSettings.click();
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings#transactions$/);
     await expect(page.getByRole("dialog").getByRole("link", { name: "Payment methods", exact: true })).toBeVisible();
 
     await page.goto("/settings");

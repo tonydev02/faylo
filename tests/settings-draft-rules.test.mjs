@@ -17,3 +17,11 @@ test("the discard message names the form that is dirty", () => {
   assert.equal(discardMessageFor(["rename:abc"]), "Discard your unsaved payment-method changes and continue?");
   assert.equal(discardMessageFor(["reporting-period", "create"]), "Discard your unsaved changes and continue?");
 });
+
+// #166 (B3, F41, F46): the Settings dialog close names the draft it discards, and says "close Settings".
+test("the dialog close message names the draft it discards (B3, F46)", () => {
+  assert.equal(discardMessageFor(["reporting-period"], "close"), "Discard your unsaved reporting period change and close Settings?");
+  assert.equal(discardMessageFor(["create"], "close"), "Discard your unsaved payment-method changes and close Settings?");
+  assert.equal(discardMessageFor(["rename:abc"], "close"), "Discard your unsaved payment-method changes and close Settings?");
+  assert.equal(discardMessageFor(["reporting-period", "create"], "close"), "Discard your unsaved changes and close Settings?");
+});
