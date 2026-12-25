@@ -763,4 +763,419 @@ $$;
 REVOKE ALL ON FUNCTION public.monthly_category_rollup(date) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.monthly_category_rollup(date) TO authenticated;
 
+-- Setup (#198 slice 6, decision 20 of #194). Starting set, one-time, owner-scoped.
+
+-- Transactions are append-only (guard_transaction_mutation). The one change the setup may make to a posted transaction is
+-- its category, and only inside set_up_categories for its owner: the function sets a transaction-local setting that the
+-- guard reads. Nothing else changes: amounts, dates, status and voids keep the existing rules.
+CREATE OR REPLACE FUNCTION private.guard_transaction_mutation()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION 'financial transactions are append-only; void the event instead';
+  END IF;
+
+  IF NEW.category_id IS DISTINCT FROM OLD.category_id
+     AND pg_catalog.current_setting('faylo.category_setup_owner', true) = NEW.user_id::text
+     AND NEW.status = OLD.status
+     AND ROW(NEW.id, NEW.user_id, NEW.idempotency_key, NEW.transaction_kind, NEW.occurred_at, NEW.occurred_on,
+         NEW.amount, NEW.currency_code, NEW.payment_method_id, NEW.source,
+         NEW.merchant, NEW.note, NEW.adjustment_reason, NEW.created_at)
+     IS NOT DISTINCT FROM
+     ROW(OLD.id, OLD.user_id, OLD.idempotency_key, OLD.transaction_kind, OLD.occurred_at, OLD.occurred_on,
+         OLD.amount, OLD.currency_code, OLD.payment_method_id, OLD.source,
+         OLD.merchant, OLD.note, OLD.adjustment_reason, OLD.created_at) THEN
+    NEW.updated_at := pg_catalog.clock_timestamp();
+    RETURN NEW;
+  END IF;
+
+  IF ROW(NEW.id, NEW.user_id, NEW.idempotency_key, NEW.transaction_kind, NEW.occurred_at, NEW.occurred_on,
+         NEW.amount, NEW.currency_code, NEW.category_id, NEW.payment_method_id, NEW.source,
+         NEW.merchant, NEW.note, NEW.adjustment_reason, NEW.created_at)
+     IS DISTINCT FROM
+     ROW(OLD.id, OLD.user_id, OLD.idempotency_key, OLD.transaction_kind, OLD.occurred_at, OLD.occurred_on,
+         OLD.amount, OLD.currency_code, OLD.category_id, OLD.payment_method_id, OLD.source,
+         OLD.merchant, OLD.note, OLD.adjustment_reason, OLD.created_at) THEN
+    RAISE EXCEPTION 'posted financial transaction details are immutable';
+  END IF;
+
+  IF OLD.status <> 'posted' OR NEW.status <> 'voided'
+     OR NEW.voided_at IS NULL OR NEW.voided_by IS DISTINCT FROM NEW.user_id
+     OR NEW.void_reason IS NULL OR pg_catalog.length(pg_catalog.btrim(NEW.void_reason)) = 0 THEN
+    RAISE EXCEPTION 'the only transaction update allowed is a reasoned posted-to-voided transition';
+  END IF;
+
+  NEW.updated_at := pg_catalog.clock_timestamp();
+  RETURN NEW;
+END;
+$$;
+
+-- One row per owner once the setup has run. Its existence is the "set up" state; nothing is inferred from the data.
+CREATE TABLE public.category_setups (
+  user_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE RESTRICT,
+  set_up_at timestamptz NOT NULL DEFAULT pg_catalog.clock_timestamp(),
+  summary jsonb NOT NULL
+);
+ALTER TABLE public.category_setups ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.category_setups FORCE ROW LEVEL SECURITY;
+CREATE POLICY category_setups_owner_only ON public.category_setups
+  FOR SELECT TO authenticated
+  USING (user_id = (SELECT auth.uid()) AND (SELECT private.is_faylo_owner()));
+REVOKE ALL ON TABLE public.category_setups FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON TABLE public.category_setups TO authenticated;
+
+-- The starting set of #194 (decisions 4-7 and the starting-set lists), with the mockup's icons and tints. Parents carry
+-- an icon and a tint; subcategories take their parent's tint (NULL) and their own icon; "Other ..." subcategories use the
+-- parent's icon, as the approved mockup does.
+-- Runs the one-time setup for the signed-in owner. p_mapping is a JSON array with one entry per existing category of the
+-- owner (active or archived): {"category_id": uuid, "action": "move", "parent": "<starting parent>"} moves the category,
+-- keeping its id, name, transactions and budget rows, under that parent; {"category_id": uuid, "action": "merge",
+-- "parent": "<starting parent>", "subcategory": "<starting subcategory>"} re-points its transactions and budget rows to the
+-- subcategory and archives the category (nothing is deleted except a budget row folded into an existing row for the same
+-- period, which is reported). Every category must be mapped once. Security definer, like the other write RPCs; it
+-- checks the owner itself and filters every statement by that owner.
+CREATE FUNCTION public.set_up_categories(p_mapping jsonb)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_user_id uuid := auth.uid();
+  v_existing_count integer;
+  v_mapped_count integer;
+  v_entry record;
+  v_target uuid;
+  v_row_count integer;
+  v_budget record;
+  v_clash record;
+  v_clashes jsonb := '[]'::jsonb;
+  v_moved integer := 0;
+  v_merged integer := 0;
+  v_transactions_refiled integer := 0;
+  v_budget_rows_repointed integer := 0;
+  v_budget_total_before numeric;
+  v_budget_total_after numeric;
+  v_summary jsonb;
+BEGIN
+  IF v_user_id IS NULL OR NOT private.is_faylo_owner() THEN
+    RAISE EXCEPTION 'database owner authorization required' USING ERRCODE = '42501';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.category_setups AS setup WHERE setup.user_id = v_user_id) THEN
+    RAISE EXCEPTION USING ERRCODE = '23505', MESSAGE = 'categories_already_set_up';
+  END IF;
+  IF p_mapping IS NULL OR pg_catalog.jsonb_typeof(p_mapping) <> 'array' THEN
+    RAISE EXCEPTION 'the mapping must be a JSON array' USING ERRCODE = '22023';
+  END IF;
+
+  CREATE TEMP TABLE setup_starting_parents (
+    name text PRIMARY KEY,
+    kind public.category_kind NOT NULL,
+    icon text NOT NULL,
+    tint text NOT NULL,
+    position integer NOT NULL
+  ) ON COMMIT DROP;
+  INSERT INTO setup_starting_parents (name, kind, icon, tint, position) VALUES
+      ('Housing & Utilities', 'expense', 'house', 'blue', 1),
+      ('Lifestyle', 'expense', 'heart', 'violet', 2),
+      ('Shopping', 'expense', 'bag', 'teal', 3),
+      ('Food & Drinks', 'expense', 'fork', 'green', 4),
+      ('Transport', 'expense', 'train', 'blue', 5),
+      ('Entertainment', 'expense', 'gamepad', 'gold', 6),
+      ('Education', 'expense', 'book', 'indigo', 7),
+      ('Healthcare', 'expense', 'pulse', 'green', 8),
+      ('Travel', 'expense', 'plane', 'clay', 9),
+      ('Subscriptions', 'expense', 'card', 'sky', 10),
+      ('Family & Support', 'expense', 'people', 'pink', 11),
+      ('Employment', 'income', 'briefcase', 'green', 12),
+      ('Side Income', 'income', 'laptop', 'blue', 13),
+      ('Investment Income', 'income', 'trend', 'teal', 14),
+      ('Other Income', 'income', 'gift', 'violet', 15);
+
+  CREATE TEMP TABLE setup_starting_subs (
+    parent_name text NOT NULL,
+    name text NOT NULL,
+    icon text NOT NULL,
+    PRIMARY KEY (parent_name, name)
+  ) ON COMMIT DROP;
+  INSERT INTO setup_starting_subs (parent_name, name, icon) VALUES
+      ('Housing & Utilities', 'Rent', 'house'),
+      ('Housing & Utilities', 'Water', 'droplet'),
+      ('Housing & Utilities', 'Gas', 'flame'),
+      ('Housing & Utilities', 'Electricity', 'zap'),
+      ('Housing & Utilities', 'Internet', 'wifi'),
+      ('Housing & Utilities', 'Phone Bill', 'smartphone'),
+      ('Housing & Utilities', 'Other Housing & Utilities', 'house'),
+      ('Lifestyle', 'Hair & Grooming', 'scissors'),
+      ('Lifestyle', 'Dating', 'heart'),
+      ('Lifestyle', 'Fitness', 'dumbbell'),
+      ('Lifestyle', 'Other Lifestyle', 'heart'),
+      ('Shopping', 'Gifts', 'gift'),
+      ('Shopping', 'Daily Essentials', 'package'),
+      ('Shopping', 'Clothing & Accessories', 'shirt'),
+      ('Shopping', 'Electronics', 'monitor'),
+      ('Shopping', 'Personal Care', 'bath'),
+      ('Shopping', 'Household Supplies', 'spray-can'),
+      ('Shopping', 'Other Shopping', 'bag'),
+      ('Food & Drinks', 'Groceries & Cooking', 'shopping-basket'),
+      ('Food & Drinks', 'Breakfast', 'croissant'),
+      ('Food & Drinks', 'Lunch', 'sandwich'),
+      ('Food & Drinks', 'Dinner', 'soup'),
+      ('Food & Drinks', 'Drinks & Cafés', 'coffee'),
+      ('Food & Drinks', 'Snacks & Convenience Food', 'cookie'),
+      ('Food & Drinks', 'Other Food & Drinks', 'fork'),
+      ('Transport', 'Commuting', 'train-front'),
+      ('Transport', 'Private Transport', 'car'),
+      ('Transport', 'Business Transport', 'briefcase'),
+      ('Transport', 'Other Transport', 'train'),
+      ('Entertainment', 'Tickets & Events', 'ticket'),
+      ('Entertainment', 'Games & Top-ups', 'dices'),
+      ('Entertainment', 'Sports & Activities', 'volleyball'),
+      ('Entertainment', 'Nightlife', 'wine'),
+      ('Entertainment', 'Other Entertainment', 'gamepad'),
+      ('Education', 'Books', 'book-open'),
+      ('Education', 'Courses', 'graduation-cap'),
+      ('Education', 'Certifications', 'badge-check'),
+      ('Education', 'Other Education', 'book'),
+      ('Healthcare', 'Medicine', 'pill'),
+      ('Healthcare', 'Health Checkups', 'stethoscope'),
+      ('Healthcare', 'Medical & Dental', 'smile'),
+      ('Healthcare', 'Supplements', 'flask-conical'),
+      ('Healthcare', 'Other Healthcare', 'pulse'),
+      ('Travel', 'Flights', 'plane'),
+      ('Travel', 'Accommodation', 'bed-double'),
+      ('Travel', 'Shopping', 'shopping-cart'),
+      ('Travel', 'Food & Drinks', 'utensils-crossed'),
+      ('Travel', 'Local Transport', 'bus'),
+      ('Travel', 'Tickets & Activities', 'ticket'),
+      ('Travel', 'Other Travel', 'plane'),
+      ('Subscriptions', 'AI Tools', 'bot'),
+      ('Subscriptions', 'Software & Cloud', 'cloud'),
+      ('Subscriptions', 'Streaming', 'tv'),
+      ('Subscriptions', 'Other Subscriptions', 'card'),
+      ('Family & Support', 'Family Allowance', 'hand-coins'),
+      ('Family & Support', 'Family Purchases', 'shopping-cart'),
+      ('Family & Support', 'Other Support', 'people'),
+      ('Employment', 'Salary', 'banknote'),
+      ('Employment', 'Bonus', 'award'),
+      ('Employment', 'Allowances', 'hand-coins'),
+      ('Employment', 'Other Employment', 'briefcase'),
+      ('Side Income', 'Freelancing', 'laptop'),
+      ('Side Income', 'Business Income', 'store'),
+      ('Side Income', 'Other Side Income', 'laptop'),
+      ('Investment Income', 'Dividends', 'trending-up'),
+      ('Investment Income', 'Interest', 'percent'),
+      ('Investment Income', 'Other Investment Income', 'trend'),
+      ('Other Income', 'Gifts Received', 'gift'),
+      ('Other Income', 'Miscellaneous Income', 'ellipsis');
+
+  CREATE TEMP TABLE setup_entries (
+    category_id uuid NOT NULL,
+    action text,
+    parent_name text,
+    subcategory_name text
+  ) ON COMMIT DROP;
+  INSERT INTO setup_entries (category_id, action, parent_name, subcategory_name)
+  SELECT (entry ->> 'category_id')::uuid, entry ->> 'action', entry ->> 'parent', entry ->> 'subcategory'
+  FROM pg_catalog.jsonb_array_elements(p_mapping) AS entry;
+
+  -- The snapshot of the owner's categories before anything changes; the rest of the function reads only this.
+  CREATE TEMP TABLE setup_before ON COMMIT DROP AS
+  SELECT category.id, category.name, category.kind, category.parent_id, category.archived_at,
+         EXISTS (SELECT 1 FROM public.categories AS child
+                 WHERE child.user_id = category.user_id AND child.parent_id = category.id) AS has_children,
+         EXISTS (SELECT 1 FROM public.category_budgets AS budget
+                 WHERE budget.user_id = category.user_id AND budget.category_id = category.id) AS has_budget
+  FROM public.categories AS category
+  WHERE category.user_id = v_user_id;
+  SELECT count(*)::integer INTO v_existing_count FROM setup_before;
+  SELECT count(*)::integer INTO v_mapped_count FROM setup_entries;
+
+  -- Coverage: every existing category exactly once, and nothing else.
+  IF v_mapped_count <> v_existing_count
+     OR (SELECT count(DISTINCT entry.category_id) FROM setup_entries AS entry) <> v_existing_count
+     OR EXISTS (SELECT 1 FROM setup_entries AS entry WHERE NOT EXISTS (
+       SELECT 1 FROM setup_before AS existing WHERE existing.id = entry.category_id)) THEN
+    RAISE EXCEPTION USING ERRCODE = '22023',
+      MESSAGE = 'category_setup_mapping_incomplete',
+      DETAIL = pg_catalog.jsonb_build_object('existing', v_existing_count, 'mapped', v_mapped_count)::text;
+  END IF;
+  IF EXISTS (SELECT 1 FROM setup_entries AS entry WHERE entry.action IS NULL OR entry.action NOT IN ('move', 'merge')) THEN
+    RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'category_setup_action_unknown';
+  END IF;
+  IF EXISTS (SELECT 1 FROM setup_entries AS entry WHERE NOT EXISTS (
+       SELECT 1 FROM setup_starting_parents AS parent WHERE parent.name = entry.parent_name)) THEN
+    RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'category_setup_parent_unknown';
+  END IF;
+  IF EXISTS (SELECT 1 FROM setup_entries AS entry
+             JOIN setup_before AS existing ON existing.id = entry.category_id
+             JOIN setup_starting_parents AS parent ON parent.name = entry.parent_name
+             WHERE parent.kind <> existing.kind) THEN
+    RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'category_setup_refused',
+      DETAIL = '{"reason":"kind_mismatch"}';
+  END IF;
+  IF EXISTS (SELECT 1 FROM setup_entries AS entry WHERE entry.action = 'merge' AND NOT EXISTS (
+       SELECT 1 FROM setup_starting_subs AS sub
+       WHERE sub.parent_name = entry.parent_name AND sub.name = entry.subcategory_name)) THEN
+    RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'category_setup_subcategory_unknown';
+  END IF;
+  -- A moved category keeps its name, so the name must be free under its new parent (among the starting subcategories
+  -- and among the other categories moved there).
+  IF EXISTS (SELECT 1 FROM setup_entries AS entry
+             JOIN setup_before AS existing ON existing.id = entry.category_id
+             JOIN setup_starting_subs AS sub ON sub.parent_name = entry.parent_name
+             WHERE entry.action = 'move' AND pg_catalog.btrim(sub.name) = pg_catalog.btrim(existing.name)) THEN
+    RAISE EXCEPTION USING ERRCODE = '23505',
+      MESSAGE = 'category_name_taken';
+  END IF;
+  IF EXISTS (SELECT 1 FROM setup_entries AS first_entry
+             JOIN setup_before AS first_existing ON first_existing.id = first_entry.category_id
+             JOIN setup_entries AS second_entry ON second_entry.action = 'move' AND second_entry.parent_name = first_entry.parent_name
+                                               AND second_entry.category_id <> first_entry.category_id
+             JOIN setup_before AS second_existing ON second_existing.id = second_entry.category_id
+             WHERE first_entry.action = 'move'
+               AND pg_catalog.btrim(first_existing.name) = pg_catalog.btrim(second_existing.name)) THEN
+    RAISE EXCEPTION USING ERRCODE = '23505',
+      MESSAGE = 'category_name_taken';
+  END IF;
+  IF EXISTS (SELECT 1 FROM setup_entries AS entry
+             JOIN setup_before AS existing ON existing.id = entry.category_id
+             WHERE entry.action = 'move' AND existing.archived_at IS NOT NULL AND existing.has_budget) THEN
+    RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'category_setup_refused',
+      DETAIL = '{"reason":"archived_category_with_budget_must_merge"}';
+  END IF;
+  IF EXISTS (SELECT 1 FROM setup_entries AS parent_entry
+             JOIN setup_before AS parent_existing ON parent_existing.id = parent_entry.category_id AND parent_existing.has_children
+             JOIN setup_before AS child ON child.parent_id = parent_existing.id
+             JOIN setup_entries AS child_entry ON child_entry.category_id = child.id
+             WHERE parent_entry.action = 'move' AND child_entry.action = 'merge') THEN
+    RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'category_setup_refused',
+      DETAIL = '{"reason":"parent_has_merged_children"}';
+  END IF;
+
+  -- From here the transaction re-pointing is allowed for this owner only, and only for this function (transaction-local).
+  PERFORM pg_catalog.set_config('faylo.category_setup_owner', v_user_id::text, true);
+  SELECT COALESCE(pg_catalog.sum(budget.limit_jpy), 0::numeric) INTO v_budget_total_before
+  FROM public.category_budgets AS budget WHERE budget.user_id = v_user_id;
+
+  -- Archive every existing category first, so the starting set can reuse their names (the name rule excludes archived
+  -- rows). Each one is put back below (moved) or stays archived (merged), from the snapshot.
+  UPDATE public.categories AS category
+  SET archived_at = pg_catalog.now()
+  WHERE category.user_id = v_user_id AND category.archived_at IS NULL;
+
+  -- The starting set.
+  CREATE TEMP TABLE setup_targets (
+    parent_name text NOT NULL,
+    subcategory_name text,
+    kind public.category_kind NOT NULL,
+    category_id uuid NOT NULL
+  ) ON COMMIT DROP;
+  WITH inserted AS (
+    INSERT INTO public.categories (user_id, kind, name, icon, tint)
+    SELECT v_user_id, parent.kind, parent.name, parent.icon, parent.tint
+    FROM setup_starting_parents AS parent
+    ORDER BY parent.position
+    RETURNING id, name, kind
+  )
+  INSERT INTO setup_targets (parent_name, subcategory_name, kind, category_id)
+  SELECT inserted.name, NULL, inserted.kind, inserted.id FROM inserted;
+  WITH inserted AS (
+    INSERT INTO public.categories (user_id, parent_id, kind, name, icon)
+    SELECT v_user_id, target.category_id, target.kind, sub.name, sub.icon
+    FROM setup_starting_subs AS sub
+    JOIN setup_targets AS target ON target.subcategory_name IS NULL AND target.parent_name = sub.parent_name
+    RETURNING id, name, parent_id, kind
+  )
+  INSERT INTO setup_targets (parent_name, subcategory_name, kind, category_id)
+  SELECT target.parent_name, inserted.name, inserted.kind, inserted.id
+  FROM inserted
+  JOIN setup_targets AS target ON target.subcategory_name IS NULL AND target.category_id = inserted.parent_id;
+
+  -- Each existing category: children first, then flat categories, then parents, so that a parent has no children left
+  -- when it moves or merges.
+  FOR v_entry IN
+    SELECT entry.category_id, entry.action, entry.parent_name, entry.subcategory_name, existing.archived_at, existing.has_children
+    FROM setup_entries AS entry
+    JOIN setup_before AS existing ON existing.id = entry.category_id
+    ORDER BY (CASE WHEN existing.has_children THEN 2 WHEN existing.parent_id IS NOT NULL THEN 0 ELSE 1 END), existing.name, entry.category_id
+  LOOP
+    IF v_entry.action = 'move' THEN
+      SELECT target.category_id INTO v_target FROM setup_targets AS target
+      WHERE target.subcategory_name IS NULL AND target.parent_name = v_entry.parent_name;
+      UPDATE public.categories
+      SET parent_id = v_target, archived_at = v_entry.archived_at
+      WHERE user_id = v_user_id AND id = v_entry.category_id;
+      v_moved := v_moved + 1;
+    ELSE
+      SELECT target.category_id INTO v_target FROM setup_targets AS target
+      WHERE target.subcategory_name = v_entry.subcategory_name AND target.parent_name = v_entry.parent_name;
+
+      WITH repointed AS (
+        UPDATE public.transactions
+        SET category_id = v_target
+        WHERE user_id = v_user_id AND category_id = v_entry.category_id
+        RETURNING 1
+      )
+      SELECT count(*)::integer INTO v_row_count FROM repointed;
+      v_transactions_refiled := v_transactions_refiled + v_row_count;
+
+      FOR v_budget IN
+        SELECT budget.id, budget.month_start, budget.limit_jpy
+        FROM public.category_budgets AS budget
+        WHERE budget.user_id = v_user_id AND budget.category_id = v_entry.category_id
+        ORDER BY budget.month_start
+      LOOP
+        SELECT budget_row.id, budget_row.limit_jpy INTO v_clash
+        FROM public.category_budgets AS budget_row
+        WHERE budget_row.user_id = v_user_id AND budget_row.category_id = v_target AND budget_row.month_start = v_budget.month_start;
+        IF FOUND THEN
+          -- Same period already budgeted under the target: keep the sum on the target's row and remove the folded row.
+          DELETE FROM public.category_budgets WHERE id = v_budget.id;
+          UPDATE public.category_budgets SET limit_jpy = v_clash.limit_jpy + v_budget.limit_jpy WHERE id = v_clash.id;
+          v_clashes := v_clashes || pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
+            'from_category_id', v_entry.category_id,
+            'to_category_id', v_target,
+            'month_start', v_budget.month_start,
+            'from_limit_jpy', v_budget.limit_jpy::bigint,
+            'to_limit_jpy', v_clash.limit_jpy::bigint,
+            'combined_limit_jpy', (v_clash.limit_jpy + v_budget.limit_jpy)::bigint
+          ));
+        ELSE
+          UPDATE public.category_budgets SET category_id = v_target WHERE id = v_budget.id;
+          v_budget_rows_repointed := v_budget_rows_repointed + 1;
+        END IF;
+      END LOOP;
+      v_merged := v_merged + 1;
+    END IF;
+  END LOOP;
+
+  SELECT COALESCE(pg_catalog.sum(budget.limit_jpy), 0::numeric) INTO v_budget_total_after
+  FROM public.category_budgets AS budget WHERE budget.user_id = v_user_id;
+  IF v_budget_total_after <> v_budget_total_before THEN
+    RAISE EXCEPTION 'the budget total changed during the setup' USING ERRCODE = 'XX000';
+  END IF;
+
+  v_summary := pg_catalog.jsonb_build_object(
+    'created_parents', (SELECT count(*) FROM setup_targets AS target WHERE target.subcategory_name IS NULL),
+    'created_subcategories', (SELECT count(*) FROM setup_targets AS target WHERE target.subcategory_name IS NOT NULL),
+    'moved', v_moved,
+    'merged', v_merged,
+    'transactions_refiled', v_transactions_refiled,
+    'budget_rows_repointed', v_budget_rows_repointed,
+    'budget_rows_combined', pg_catalog.jsonb_array_length(v_clashes),
+    'budget_clashes', v_clashes,
+    'budget_total_before_jpy', v_budget_total_before::bigint,
+    'budget_total_after_jpy', v_budget_total_after::bigint
+  );
+  INSERT INTO public.category_setups (user_id, summary) VALUES (v_user_id, v_summary);
+  RETURN v_summary;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.set_up_categories(jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.set_up_categories(jsonb) TO authenticated;
+
 COMMIT;
