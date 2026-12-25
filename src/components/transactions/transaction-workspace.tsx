@@ -26,7 +26,7 @@ import { isWarningNotice, parseSuccessNotice, successMessage } from "@/lib/trans
 import { transactionListRow, transactionTitle, fundingLabel, type ListCategory, type TransactionListRow } from "@/lib/transactions/list-rows";
 import { getUserTimezone, listCategoryDisplay, listTransactionSetup, listTransactions, type TransactionFilters, type TransactionRecord, type TransactionSetup } from "@/lib/transactions/repository";
 import { isValidTransactionDate, validateTransactionId, type TransactionEventKind, type TransactionStatus } from "@/lib/transactions/validation";
-import { filterCategoryLabel, unknownFilterReference } from "@/lib/transactions/filter-references";
+import { filterCategoryLabel, filterOptionList, unavailableFilterMessage, unknownFilterReferenceKind } from "@/lib/transactions/filter-references";
 import { postAccountTransferAction, postBalanceAdjustmentAction, recordCardSettlementAction, createTransactionAction, correctTransactionAction } from "@/app/transactions/actions";
 
 const EMPTY_FILTERS: TransactionFilters = {
@@ -378,14 +378,13 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
     listAccounts(owner.id),
   ]);
   const categories: Map<string, ListCategory> = categoriesResult.ok ? categoriesResult.value : new Map();
-  // The owner's categories and accounts for the Category and Account filters. Archived ones stay listed, as their history can be filtered.
+  // The owner's categories and accounts for the Category and Account filters. Archived ones stay selectable, listed after the
+  // active ones and marked "(archived)", so older transactions can still be filtered by them.
   const categoryOptions = categoriesResult.ok
-    ? [...categoriesResult.value.entries()]
-      .map(([id, category]) => ({ id, label: filterCategoryLabel(category) }))
-      .sort((a, b) => a.label.localeCompare(b.label))
+    ? filterOptionList([...categoriesResult.value.entries()].map(([id, category]) => ({ id, label: filterCategoryLabel(category), archived: category.archived })))
     : [];
   const accountOptions = accountsResult.ok
-    ? accountsResult.value.map((account) => ({ id: account.id, label: account.name })).sort((a, b) => a.label.localeCompare(b.label))
+    ? filterOptionList(accountsResult.value.map((account) => ({ id: account.id, label: account.name, archived: account.status === "archived" })))
     : [];
   // A category or account the URL names must be one of the owner's. With a failed lookup nothing can be verified.
   const referenceLookupFailed = (parsedFilters.categoryId !== "" && !categoriesResult.ok)
@@ -404,15 +403,16 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
     : parsedFilters;
 
   const page = parsePageParam(scalar(query, "page"));
-  const unknownReference = categoriesResult.ok && accountsResult.ok && unknownFilterReference(filters, {
-    categoryIds: new Set(categoryOptions.map((option) => option.id)),
-    accountIds: new Set(accountOptions.map((option) => option.id)),
-  });
-  const invalidFilters = filters.search.length > 120
+  // A category or account the URL names but the owner does not have: the list is withheld, with its own message.
+  const unavailableReference = categoriesResult.ok && accountsResult.ok ? unknownFilterReferenceKind(filters, {
+    categoryIds: new Set(categories.keys()),
+    accountIds: new Set(accountsResult.ok ? accountsResult.value.map((account) => account.id) : []),
+  }) : null;
+  const invalidDateOrSearch = filters.search.length > 120
     || (filters.occurredFrom !== "" && !isValidTransactionDate(filters.occurredFrom))
     || (filters.occurredThrough !== "" && !isValidTransactionDate(filters.occurredThrough))
-    || Boolean(filters.occurredFrom && filters.occurredThrough && filters.occurredFrom > filters.occurredThrough)
-    || unknownReference;
+    || Boolean(filters.occurredFrom && filters.occurredThrough && filters.occurredFrom > filters.occurredThrough);
+  const invalidFilters = invalidDateOrSearch || unavailableReference !== null;
 
   // Phase two: the history list needs the range the filters resolved to, and the totals need the selected period.
   const narrowed = Boolean(filters.search || filters.kind !== "all" || filters.status !== "all" || filters.categoryId || filters.accountId || filters.missingJpyConversion);
@@ -480,8 +480,9 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
     />
   );
   // The chip names of the applied category and account. A null name is an id the owner does not have (the page is invalid then).
-  const categoryChipName = filters.categoryId ? categoryOptions.find((option) => option.id === filters.categoryId)?.label ?? null : undefined;
-  const accountChipName = filters.accountId ? accountOptions.find((option) => option.id === filters.accountId)?.label ?? null : undefined;
+  // Chips name the category and account without the "(archived)" mark. An id the owner does not have has no name.
+  const categoryChipName = filters.categoryId ? categories.get(filters.categoryId) ? filterCategoryLabel(categories.get(filters.categoryId)!) : null : undefined;
+  const accountChipName = filters.accountId ? accountsResult.ok ? accountsResult.value.find((account) => account.id === filters.accountId)?.name ?? null : null : undefined;
   const filterToolbar = (
     <TransactionFilterToolbar
       accountOptions={accountOptions}
@@ -496,7 +497,8 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
     <TransactionList
       alerts={(
         <>
-          {invalidFilters && <p className="tx-notice" role="alert">Search or date range is invalid. Use real calendar dates and keep the start date on or before the end date.</p>}
+          {invalidDateOrSearch && <p className="tx-notice" role="alert">Search or date range is invalid. Use real calendar dates and keep the start date on or before the end date.</p>}
+          {!invalidDateOrSearch && unavailableReference !== null && <p className="tx-notice" role="alert">{unavailableFilterMessage(unavailableReference)}</p>}
           {!invalidFilters && history === null && <p className="tx-notice" role="alert">Transaction history is unavailable. Try again after the transaction-history migration is deployed.</p>}
         </>
       )}

@@ -22,3 +22,35 @@ test("a category label shows its parent first, so a child category is findable b
   assert.equal(filterCategoryLabel({ name: "Groceries", parentName: null }), "Groceries");
   assert.equal(filterCategoryLabel({ name: "Groceries", parentName: "Food" }), "Food · Groceries");
 });
+
+// #134 review: the alert names which reference is no longer available.
+import { unknownFilterReferenceKind, unavailableFilterMessage } from "../src/lib/transactions/filter-references.ts";
+
+test("the unknown reference names its kind: category, account, or none", () => {
+  assert.equal(unknownFilterReferenceKind({ categoryId: mine, accountId: other }, known), null);
+  assert.equal(unknownFilterReferenceKind({ categoryId: "99999999-9999-4999-8999-999999999999", accountId: other }, known), "category");
+  assert.equal(unknownFilterReferenceKind({ categoryId: mine, accountId: "not-a-uuid" }, known), "account");
+});
+
+test("the message for an unavailable category or account names the cause and the way out", () => {
+  assert.equal(unavailableFilterMessage("category"), "This category filter is no longer available. Remove it to see your transactions.");
+  assert.equal(unavailableFilterMessage("account"), "This account filter is no longer available. Remove it to see your transactions.");
+});
+
+// #134 review: archived categories and accounts stay selectable, listed after the active ones.
+import { filterOptionList } from "../src/lib/transactions/filter-references.ts";
+
+test("the option list puts active items first, each group by name, and marks archived ones", () => {
+  const options = filterOptionList([
+    { id: "c", label: "Zeta", archived: true },
+    { id: "b", label: "Beta", archived: false },
+    { id: "a", label: "Alpha", archived: false },
+    { id: "d", label: "Gamma", archived: true },
+  ]);
+  assert.deepEqual(options, [
+    { id: "a", label: "Alpha" },
+    { id: "b", label: "Beta" },
+    { id: "d", label: "Gamma (archived)" },
+    { id: "c", label: "Zeta (archived)" },
+  ]);
+});
