@@ -46,11 +46,14 @@ export function InvestmentValueForm({
   currencyCode,
   defaultDate,
   firstValue,
+  onCancel,
 }: {
   accountId: string;
   currencyCode: string;
   defaultDate: string;
   firstValue: boolean;
+  // Update value (#136) can be closed without saving; the first value form stays open.
+  onCancel?: () => void;
 }) {
   const [state, formAction, pending] = useActionState(saveInvestmentValueAction, INITIAL_STATE);
   const formRef = useRef<HTMLFormElement>(null);
@@ -124,9 +127,12 @@ export function InvestmentValueForm({
         </div>
       )}
 
-      <button className={SUBMIT_CLASS} disabled={pending} type="submit">
-        {pending ? "Saving value…" : firstValue ? "Save first value" : "Save"}
-      </button>
+      <div className="flex flex-wrap gap-3">
+        <button className={SUBMIT_CLASS} disabled={pending} type="submit">
+          {pending ? "Saving value…" : firstValue ? "Save first value" : "Save"}
+        </button>
+        {onCancel && <button className={ICON_BUTTON_CLASS} onClick={onCancel} type="button">Cancel</button>}
+      </div>
     </form>
   );
 }

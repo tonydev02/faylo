@@ -72,6 +72,11 @@ function drawer(page) {
   return page.getByRole("dialog");
 }
 
+// The value block of the drawer (a labelled region), so a value that also appears in the history is not matched twice.
+function valueBlock(panel) {
+  return panel.getByRole("region", { name: "Current account value", exact: true });
+}
+
 function listRegion(page) {
   return page.getByRole("region", { name: "Accounts", exact: true });
 }
@@ -99,6 +104,9 @@ test("the fixture: a bank account, a second bank account and an investment with 
   state.excludedId = await insertAccount(request, token, { name: "Joint account", account_kind: "bank", currency_code: "JPY", opening_balance: "350000", opening_as_of: opened, include_in_assets: false });
   state.sbiId = await insertAccount(request, token, { name: "SBI Securities", account_kind: "investment", currency_code: "JPY", opening_balance: "1000000", opening_as_of: opened });
   await recordValuation(request, token, state.sbiId, tokyoDate(-10), 1182400);
+  state.staleId = await insertAccount(request, token, { name: "Brokerage 2", account_kind: "investment", currency_code: "JPY", opening_balance: "0", opening_as_of: opened });
+  await recordValuation(request, token, state.staleId, tokyoDate(-40), 500000);
+  state.emptyId = await insertAccount(request, token, { name: "Brokerage 3", account_kind: "investment", currency_code: "JPY", opening_balance: "0", opening_as_of: opened });
   state.token = token;
 });
 
@@ -189,4 +197,50 @@ test("on a phone the drawer is a bottom sheet that fits the viewport and clears 
   }, { timeout: 3000 }).toEqual({ top: true, bottom: true, left: true, right: true });
   await saveShot(page, "drawer-investment", PHONE);
   assert.deepEqual(consoleProblems, []);
+});
+
+// Slice 2 (#136): the value block of an investment and the Update value action.
+test("the investment drawer shows its value, the date it is as of, and no stale note while current", async ({ page }) => {
+  await page.goto(`/accounts?selected=${state.sbiId}`);
+  const panel = drawer(page);
+  await expect(panel.getByRole("heading", { name: "SBI Securities", exact: true })).toBeVisible();
+  await expect(panel.getByText("Current value", { exact: true })).toBeVisible();
+  await expect(panel.getByText(/Value as of /)).toBeVisible();
+  await expect(valueBlock(panel).getByText("¥1,182,400", { exact: true })).toBeVisible();
+  await expect(panel.getByText(/The latest value is more than 30 days old/)).toHaveCount(0);
+  await expect(panel.getByText("Investment ledger · JPY · Included in net worth", { exact: true })).toBeVisible();
+});
+
+test("a stale investment says its value is more than 30 days old", async ({ page }) => {
+  await page.goto(`/accounts?selected=${state.staleId}`);
+  await expect(drawer(page).getByText(/The latest value is more than 30 days old/)).toBeVisible();
+});
+
+test("an investment with no value shows No value yet and the first value form", async ({ page }) => {
+  await page.goto(`/accounts?selected=${state.emptyId}`);
+  const panel = drawer(page);
+  await expect(panel.getByText("No value yet", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Save first value", exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Update value", exact: true })).toHaveCount(0);
+});
+
+test("Update value opens the value form, Cancel closes it, and saving shows the new value (desktop)", async ({ page }) => {
+  await page.goto(`/accounts?selected=${state.sbiId}`);
+  const panel = drawer(page);
+  const update = panel.getByRole("button", { name: "Update value", exact: true });
+  await expect(update).toHaveAttribute("aria-expanded", "false");
+  await expect(panel.getByLabel(/Value in JPY/)).toHaveCount(0);
+  await update.click();
+  await expect(update).toHaveAttribute("aria-expanded", "true");
+  await expect(panel.getByLabel(/Value in JPY/)).toBeVisible();
+  await panel.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(panel.getByLabel(/Value in JPY/)).toHaveCount(0);
+  await expect(update).toHaveAttribute("aria-expanded", "false");
+
+  await update.click();
+  await panel.getByLabel(/Value in JPY/).fill("1200000");
+  await panel.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`selected=${state.sbiId}&notice=value-saved`));
+  await expect(valueBlock(drawer(page)).getByText("¥1,200,000", { exact: true })).toBeVisible();
+  await expect(drawer(page).getByText("Value saved. The balance uses the latest value and later transfers.")).toBeVisible();
 });

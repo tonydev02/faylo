@@ -23,7 +23,8 @@ import { formatSignedAmount, formatTransactionDate } from "@/lib/transactions/pr
 import { AccountsList, KindIcon, NOTICE_TEXT, accountsHref, type AccountNotice } from "@/components/accounts/accounts-list";
 import { Fragment, type ReactNode } from "react";
 import { Amount, AmountVisibilityRoot } from "@/components/dashboard/amount-visibility";
-import type { AccountsListModel } from "@/lib/accounts/list-model";
+import type { AccountRowModel, AccountsListModel } from "@/lib/accounts/list-model";
+import { UpdateValuePanel } from "@/components/accounts/update-value-panel";
 
 type Props = {
   email: string | null;
@@ -56,6 +57,13 @@ type Props = {
 };
 
 const KIND_LABELS = { bank: "Bank", cash: "Cash", investment: "Investment ledger", gold: "Gold" } as const;
+
+type AccountRowModelLike = AccountRowModel;
+
+// The account's row in the Accounts list model: the same conversion and stale flags the list shows.
+function listRowFor(props: Props, accountId: string): AccountRowModel | null {
+  return props.listModel?.groups.flatMap((group) => group.rows).find((row) => row.id === accountId) ?? null;
+}
 
 function StaleChip({ label = "Stale" }: { label?: string }) {
   return <span className="investment-stale-chip">{label}</span>;
@@ -191,9 +199,24 @@ function ActionList({ archived }: { archived: boolean }) {
   );
 }
 
+// The yen line of a foreign-currency balance or value (#136 mockup), from the list's own conversion: ≈ ¥, the stale rate
+// chip, or the rate-missing note. Nothing for yen accounts, archived accounts and excluded accounts (not converted).
+function ForeignConversion({ row }: { row: AccountRowModelLike | null }) {
+  if (!row || row.currencyCode === "JPY") return null;
+  if (row.conversion === "rate-missing") return <p className="account-drawer-note is-amber">Rate missing · not in net worth. No ¥ value is shown.</p>;
+  if (row.conversion !== "converted" || row.jpyValue === null) return null;
+  return (
+    <>
+      <p className="account-drawer-note">≈ <Amount>{formatMoney(row.jpyValue, "JPY")}</Amount></p>
+      {row.rateStale && <p className="account-drawer-note"><span className="account-chip account-chip-stale">Stale rate</span></p>}
+    </>
+  );
+}
+
 // Investment account (#107): current value, update or first value, value history and the movements it shares with the ledger.
 function InvestmentBody({ props, account }: { props: Props; account: TrackedAccount }) {
   const state = props.investments?.find((candidate) => candidate.accountId === account.id);
+  const row = listRowFor(props, account.id);
   const archived = account.status === "archived";
   // Transfers since the value are shown only when there are some; a zero sum is not a transfer.
   const hasTransfersSince = Boolean(state?.transfersSince) && Number(state?.transfersSince) !== 0;
@@ -219,6 +242,7 @@ function InvestmentBody({ props, account }: { props: Props; account: TrackedAcco
             <span>Contributions are not a value. Add a first value to track this account.</span>
           </>
         )}
+        <ForeignConversion row={row} />
         {state.stale && <span className="investment-stale-note"><StaleChip /> The latest value is more than 30 days old.</span>}
         {state.hasValue && gainState !== null && (
           <dl className="investment-facts">
@@ -233,6 +257,9 @@ function InvestmentBody({ props, account }: { props: Props; account: TrackedAcco
             {gainState !== "unavailable" && <InspectorGainRow addHref={investedHref} addLabel="Add invested so far to see gain" archived={archived} gain={gainState} />}
           </dl>
         )}
+        {!archived && state.hasValue && (
+          <UpdateValuePanel accountId={account.id} currencyCode={account.currencyCode} defaultDate={state.localToday} key={`${props.notice ?? ""}:${state.valuedOn ?? ""}:${state.balance ?? ""}`} />
+        )}
       </section>
       {!archived && props.investing && (
         <section aria-labelledby="invested-so-far-title" className="account-inspector-section">
@@ -246,17 +273,12 @@ function InvestmentBody({ props, account }: { props: Props; account: TrackedAcco
           />
         </section>
       )}
-      {!archived && (state.hasValue ? (
-        <section aria-labelledby="investment-update-title" className="account-inspector-section">
-          <h3 id="investment-update-title">Update value</h3>
-          <InvestmentValueForm accountId={account.id} currencyCode={account.currencyCode} defaultDate={state.localToday} firstValue={false} />
-        </section>
-      ) : (
+      {!archived && !state.hasValue && (
         <section aria-labelledby="investment-first-title" className="account-inspector-section">
           <h3 id="investment-first-title">First value</h3>
           <InvestmentValueForm accountId={account.id} currencyCode={account.currencyCode} defaultDate={state.localToday} firstValue />
         </section>
-      ))}
+      )}
       {state.hasValue && (
         <section aria-labelledby="investment-history-title" className="account-inspector-movements">
           <h3 id="investment-history-title">Value history</h3>
