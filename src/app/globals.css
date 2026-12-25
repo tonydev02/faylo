@@ -3807,10 +3807,13 @@ button:disabled {
 
 /* #135: with no account selected the list is the whole page: full width, no frame border and no inner scroll box, so the
    page scrolls as in the mockup. With an account selected the frame and its inspector keep their layout (unchanged). */
+/* The phone frame's negative bottom margin (above) cancels the shell's bottom padding that clears the navigation. The page
+   scrolls here, so that margin is reset and the last element clears the navigation, as the Transactions frame does. */
 .master-detail-frame.accounts-frame:not(.is-inspector-open) {
   grid-template-columns: minmax(0, 1fr);
   height: auto;
   min-height: 0;
+  margin-bottom: 0;
   border: 0;
   border-radius: 0;
   background: transparent;

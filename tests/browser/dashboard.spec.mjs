@@ -556,13 +556,19 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
             );
           }
         } else {
-          const frame = page.locator(".master-detail-frame");
-          if (await frame.isVisible() && await mobileNav.isVisible()) {
-            const [frameBox, navBox] = await Promise.all([frame.boundingBox(), mobileNav.boundingBox()]);
-            assert.ok(frameBox && navBox, `${surface.path} visible frame and navigation must have measurable bounds`);
+          // Accounts with no account open scrolls with the page since #135: at the bottom of the scroll its last
+          // content element must clear the fixed navigation, like the other normal-flow pages above.
+          const measured = page.locator(surface.path === "/accounts" ? ".account-workspace-scroll > :last-child" : ".master-detail-frame");
+          if (surface.path === "/accounts") {
+            await expect(measured).toBeVisible();
+            await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
+          }
+          if (await measured.isVisible() && await mobileNav.isVisible()) {
+            const [measuredBox, navBox] = await Promise.all([measured.boundingBox(), mobileNav.boundingBox()]);
+            assert.ok(measuredBox && navBox, `${surface.path} visible frame and navigation must have measurable bounds`);
             assert.ok(
-              frameBox.y + frameBox.height <= navBox.y + 1,
-              `${surface.path} page frame bottom ${frameBox.y + frameBox.height} overlaps mobile navigation starting at ${navBox.y}`,
+              measuredBox.y + measuredBox.height <= navBox.y + 1,
+              `${surface.path} page bottom ${measuredBox.y + measuredBox.height} overlaps mobile navigation starting at ${navBox.y}`,
             );
           }
         }
