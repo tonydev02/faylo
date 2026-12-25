@@ -3031,6 +3031,22 @@ button:disabled {
     background: var(--color-stone);
   }
 
+  /* The sheet scrolls its fields; the title row and the action row stay in view, so Close and Apply filters are always reachable. */
+  .tx-filter-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--color-raised);
+  }
+
+  .tx-filter-actions {
+    position: sticky;
+    bottom: calc(24px + env(safe-area-inset-bottom));
+    z-index: 1;
+    background: var(--color-raised);
+    padding-top: 8px;
+  }
+
   .tx-filter-fields {
     grid-template-columns: minmax(0, 1fr);
   }

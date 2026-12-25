@@ -15,6 +15,9 @@ const OWNER_ID = process.env.FAYLO_BROWSER_TEST_OWNER_ID ?? "";
 const SHOTS = path.join(os.homedir(), ".cache", "faylo-redesign-notes", "134-shots");
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
+// Short phones: the bottom sheet must still reach Apply filters inside the viewport.
+const SHORT_PHONE = { width: 390, height: 667 };
+const TINY_PHONE = { width: 320, height: 568 };
 const NOTE = "Synthetic Issue 134 browser fixture; not real financial data.";
 
 function tokyoToday() {
@@ -39,6 +42,7 @@ const NAMES = {
   everyday: `Issue 134 everyday ${ACCOUNT_SUFFIX}`,
   card: `Issue 134 card ${ACCOUNT_SUFFIX}`,
   groceries: `Issue 134 groceries ${ACCOUNT_SUFFIX}`,
+  archived: `Issue 134 old pantry ${ACCOUNT_SUFFIX}`,
   salary: `Issue 134 salary ${ACCOUNT_SUFFIX}`,
 };
 
@@ -48,9 +52,9 @@ const TRANSFER_TITLE = `${NAMES.main} → ${NAMES.savings}`;
 // The ids the tests navigate with, read from the fixture once in beforeAll.
 const state = {};
 
-async function apiJson(request, pathName, token, body = undefined) {
+async function apiJson(request, pathName, token, body = undefined, method = undefined) {
   const response = await request.fetch(`${SUPABASE_URL}${pathName}`, {
-    method: body === undefined ? "GET" : "POST",
+    method: method ?? (body === undefined ? "GET" : "POST"),
     headers: {
       apikey: PUBLISHABLE_KEY,
       Authorization: `Bearer ${token}`,
@@ -103,7 +107,11 @@ test.beforeAll(async ({ request }) => {
     await apiJson(request, "/rest/v1/categories", token, [
       { user_id: OWNER_ID, kind: "expense", name: NAMES.groceries },
       { user_id: OWNER_ID, kind: "income", name: NAMES.salary },
+      { user_id: OWNER_ID, kind: "expense", name: NAMES.archived },
     ]);
+    // Archived: it stays selectable (older transactions use it), listed after the active categories.
+    const archivedId = await idOf(request, token, "categories", NAMES.archived);
+    await apiJson(request, `/rest/v1/categories?id=eq.${archivedId}`, token, { archived_at: new Date().toISOString() }, "PATCH");
     const everyday = await idOf(request, token, "payment_methods", NAMES.everyday);
     const card = await idOf(request, token, "payment_methods", NAMES.card);
     const groceries = await idOf(request, token, "categories", NAMES.groceries);
@@ -157,7 +165,8 @@ async function shot(page, name, size) {
 
 test.describe.configure({ mode: "serial" });
 
-for (const size of [DESKTOP, PHONE]) {
+for (const size of [DESKTOP, PHONE, SHORT_PHONE, TINY_PHONE]) {
+  const phone = size.width <= 700;
   const label = `${size.width}x${size.height}`;
 
   test.describe(`at ${label}`, () => {
@@ -202,11 +211,29 @@ for (const size of [DESKTOP, PHONE]) {
 
     test(`an unknown or malformed category follows the invalid-filter state (${label})`, async ({ page }) => {
       await openTransactions(page, "?category=not-a-uuid");
-      await expect(page.getByRole("alert").filter({ hasText: "Search or date range is invalid" })).toBeVisible();
+      await expect(page.getByRole("alert").filter({ hasText: "This category filter is no longer available. Remove it to see your transactions." })).toBeVisible();
       await expect(page.getByText("Issue 134 market", { exact: true })).toHaveCount(0);
       await openTransactions(page, "?category=99999999-9999-4999-8999-999999999999");
-      await expect(page.getByRole("alert").filter({ hasText: "Search or date range is invalid" })).toBeVisible();
+      await expect(page.getByRole("alert").filter({ hasText: "This category filter is no longer available" })).toBeVisible();
       await expect(page.getByRole("button", { name: "Remove Unknown category filter", exact: true })).toBeVisible();
+      await openTransactions(page, "?account=99999999-9999-4999-8999-999999999999");
+      await expect(page.getByRole("alert").filter({ hasText: "This account filter is no longer available. Remove it to see your transactions." })).toBeVisible();
+      // A real date or search error keeps its own message.
+      await openTransactions(page, "?from=2026-12-22&to=2026-12-01");
+      await expect(page.getByRole("alert").filter({ hasText: "Search or date range is invalid" })).toBeVisible();
+      await expect(page.getByRole("alert").filter({ hasText: "no longer available" })).toHaveCount(0);
+    });
+
+    test(`an archived category is listed last, marked, and still selectable (${label})`, async ({ page }) => {
+      await openTransactions(page);
+      await openFilters(page);
+      const options = await page.getByLabel("Category", { exact: true }).locator("option").allTextContents();
+      const archivedLabel = `${NAMES.archived} (archived)`;
+      expect(options.at(-1)).toBe(archivedLabel);
+      expect(options.indexOf(NAMES.groceries)).toBeLessThan(options.indexOf(archivedLabel));
+      await page.getByLabel("Category", { exact: true }).selectOption({ label: archivedLabel });
+      await page.locator("#transaction-filter-pop button.tx-button-primary").click();
+      await expect(page.getByRole("button", { name: `Remove Category: ${NAMES.archived} filter`, exact: true })).toBeVisible();
     });
 
     test(`the popover holds six controls without overflow and sits above the list (${label})`, async ({ page }) => {
@@ -241,7 +268,7 @@ for (const size of [DESKTOP, PHONE]) {
       }
 
       // Every control has the 44px touch height; the date inputs and selects are native but styled to match.
-      if (size === PHONE) {
+      if (phone) {
         for (const name of ["type", "status", "category", "account", "from", "through", "clear", "apply"]) {
           expect(controls[name].height, `${name} height on phone`).toBeGreaterThanOrEqual(44);
         }
@@ -250,6 +277,16 @@ for (const size of [DESKTOP, PHONE]) {
         // Phone is one column: every field starts at the sheet's content edge.
         expect(Math.abs(controls.from.x - controls.type.x)).toBeLessThanOrEqual(1);
         expect(Math.abs(controls.through.x - controls.type.x)).toBeLessThanOrEqual(1);
+        // The sheet fits the viewport, and Apply filters is reachable: scrolled to the end of the sheet, it is inside the viewport.
+        const viewport = page.viewportSize();
+        assert.ok(viewport, "viewport size is known");
+        expect(pop.y, "sheet top is on screen").toBeGreaterThanOrEqual(0);
+        expect(pop.y + pop.height, "sheet bottom is on screen").toBeLessThanOrEqual(viewport.height);
+        await popover.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+        const applyAtEnd = await box(popover.locator("button.tx-button-primary"));
+        expect(applyAtEnd.y + applyAtEnd.height, "Apply filters bottom is on screen").toBeLessThanOrEqual(viewport.height);
+        expect(applyAtEnd.y, "Apply filters top is on screen").toBeGreaterThanOrEqual(0);
+        await expect(popover.locator("button.tx-button-primary")).toBeInViewport();
       } else {
         // Desktop is two columns: From and Through line up with Type and Status, edge for edge.
         expect(Math.abs(controls.from.x - controls.type.x)).toBeLessThanOrEqual(1);
@@ -294,7 +331,7 @@ for (const size of [DESKTOP, PHONE]) {
       await expect(page.getByText("Issue 134 market", { exact: true })).toBeVisible();
       await shot(page, "filtered", size);
       await openTransactions(page, "?category=not-a-uuid");
-      await expect(page.getByRole("alert").filter({ hasText: "Search or date range is invalid" })).toBeVisible();
+      await expect(page.getByRole("alert").filter({ hasText: "This category filter is no longer available" })).toBeVisible();
       await shot(page, "invalid-filters", size);
     });
   });
