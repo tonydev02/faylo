@@ -13,7 +13,6 @@ const WIDE = { width: 1920, height: 1000 };
 const PHONE = { width: 390, height: 844 };
 const UNIQUE = Date.now();
 const CARD_NAME = `Dialog card ${UNIQUE}`;
-const SECOND_CARD_NAME = `Dialog card two ${UNIQUE}`;
 
 const dialogOf = (page) => page.getByRole("dialog", { name: "Settings", exact: true });
 const addDrawer = (page) => page.getByRole("dialog", { name: "Add payment method", exact: true });
@@ -145,9 +144,14 @@ test.describe("Settings dialog at desktop width (#166)", () => {
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole("link", { name: "Payment methods", exact: true })).toHaveAttribute("aria-current", "location");
     const section = await dialog.locator("#transactions").boundingBox();
-    const content = await dialog.locator(".settings-dialog-content").boundingBox();
+    const body = dialog.locator(".settings-dialog-content");
+    const content = await body.boundingBox();
     assert.ok(section && content, "section and dialog body are rendered");
-    assert.ok(Math.abs(section.y - content.y) < 80, `Payment methods is in view at the top of the dialog body (offset ${section.y - content.y})`);
+    const scroll = await body.evaluate((element) => ({ top: element.scrollTop, max: element.scrollHeight - element.clientHeight }));
+    // The body scrolls the section to its top (the 24px body padding), or to its end when the section is near the end.
+    const atTop = Math.abs(section.y - content.y - 24) <= 3;
+    assert.ok(atTop || scroll.top >= scroll.max - 1, `Payment methods is scrolled into the dialog body (offset ${section.y - content.y}, scrolled ${scroll.top} of ${scroll.max})`);
+    assert.ok(scroll.top > 0, "the dialog body moved to the section");
   });
 
   test("F6: the Transactions Manage payment methods link opens the dialog on Payment methods", async ({ page }) => {
@@ -184,7 +188,8 @@ test.describe("Settings dialog at desktop width (#166)", () => {
     await page.keyboard.press("Escape");
     await expect(page).toHaveURL(/\/categories\?month=2026-10$/);
     await expect(dialog).toBeHidden();
-    await expect(page.locator("#main-content").getByRole("link", { name: "Payment methods", exact: true })).toBeFocused();
+    // Opened from the avatar menu: focus returns to the menu trigger (the Settings item has closed with the menu).
+    await expect(page.getByRole("button", { name: "Account menu", exact: true, disabled: false })).toBeFocused();
   });
 
   test("item 3 and F51: the rename drawer returns focus to the method row that opened it, and Escape closes only that layer", async ({ page }) => {
@@ -197,8 +202,11 @@ test.describe("Settings dialog at desktop width (#166)", () => {
     await expect.poll(() => drawerIsOnTop(page)).toBe(true);
     await page.keyboard.press("Escape");
     await expect(rename).toBeHidden();
-    await expect(dialogOf(page)).toBeVisible();
     await expect(row).toBeFocused();
+    // A close of the dialog would navigate back; give it time to land before asserting the dialog stayed open.
+    await page.waitForTimeout(500);
+    await expect(dialogOf(page)).toBeVisible();
+    await expect(page).toHaveURL(/\/settings(\?|#|$)/);
   });
 
   test("F41 dialog variant: an unsaved add draft asks with the payment-method wording; Cancel keeps it, OK discards it and keeps the dialog", async ({ page }) => {
@@ -239,16 +247,18 @@ test.describe("Settings dialog at desktop width (#166)", () => {
     await expect(dialog).toBeVisible();
     await expect(dialog.locator("#period-start-day")).toHaveValue("25");
 
+    // A native prompt holds the key press until it is answered, so the press is started before the prompt is awaited.
     const escapePrompt = page.waitForEvent("dialog");
-    await page.keyboard.press("Escape");
+    const escapePress = page.keyboard.press("Escape");
     const escapeMessage = await escapePrompt;
     assert.equal(escapeMessage.message(), "Discard your unsaved reporting period change and close Settings?");
     await escapeMessage.accept();
+    await escapePress;
     await expect(page).toHaveURL(/\/categories\?month=2026-10$/);
     await expect(dialog).toBeHidden();
   });
 
-  test("B3 and item 4: a payment-method drawer prompt names only the method draft it discards, and the reporting period draft stays", async ({ page }) => {
+  test("F41 with two drafts: the drawer prompt uses the generic wording (mockup discard-generic); the period draft stays until its own close prompt", async ({ page }) => {
     await openFromAccountMenu(page);
     const dialog = dialogOf(page);
     await dialog.getByRole("button", { name: "Edit reporting period", exact: true }).click();
@@ -260,17 +270,18 @@ test.describe("Settings dialog at desktop width (#166)", () => {
     const prompt = page.waitForEvent("dialog");
     const cancel = drawer.getByRole("button", { name: "Cancel", exact: true }).click();
     const message = await prompt;
-    assert.equal(message.message(), "Discard your unsaved payment-method changes and continue?");
+    assert.equal(message.message(), "Discard your unsaved changes and continue?");
     await message.accept();
     await cancel;
     await expect(drawer).toBeHidden();
     await expect(dialog.locator("#period-start-day")).toHaveValue("25");
 
     const closePrompt = page.waitForEvent("dialog");
-    await page.getByRole("button", { name: "Close Settings", exact: true }).click();
+    const closeClick = page.getByRole("button", { name: "Close Settings", exact: true }).click();
     const closeMessage = await closePrompt;
     assert.equal(closeMessage.message(), "Discard your unsaved reporting period change and close Settings?");
     await closeMessage.dismiss();
+    await closeClick;
     await expect(dialog).toBeVisible();
   });
 
