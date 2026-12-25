@@ -11,6 +11,7 @@ import { pathToFileURL } from "node:url";
 // (#129-#164) were spread across the shards by test count when main was merged into redesign-integration; re-time them.
 export const BROWSER_SHARDS = Object.freeze({
   1: Object.freeze([
+    "issue-134-transactions-filters.spec.mjs",
     "issue-135-accounts-list.spec.mjs",
     "issue-144-categories-fidelity.spec.mjs",
     "issue-152-budget-form.spec.mjs",

@@ -26,7 +26,7 @@ import { investmentGainsFor, readAccountCosts } from "@/lib/investments/gain-rea
 
 export const dynamic = "force-dynamic";
 
-const RECENT_ACTIVITY_FILTERS: TransactionFilters = { search: "", kind: "all", status: "posted", occurredFrom: "", occurredThrough: "", missingJpyConversion: false };
+const RECENT_ACTIVITY_FILTERS: TransactionFilters = { search: "", kind: "all", status: "posted", occurredFrom: "", occurredThrough: "", categoryId: "", accountId: "", missingJpyConversion: false };
 
 type DashboardSearchParams = Promise<{ month?: string | string[] }>;
 

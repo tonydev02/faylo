@@ -2143,14 +2143,15 @@ button:disabled {
   font-variant-numeric: tabular-nums;
 }
 
+/* Anchored to the Filters button's left edge: right-aligned, the popover ran under the expanded 204px sidebar. */
 .tx-filter-pop {
   position: absolute;
   top: calc(100% + 8px);
-  right: 0;
+  left: 0;
   z-index: 21;
   width: 360px;
   max-width: calc(100vw - 32px);
-  border: 1px solid var(--color-stone);
+  border: 1px solid var(--color-haze);
   border-radius: 12px;
   background: var(--color-raised);
   padding: 20px;
@@ -2200,8 +2201,10 @@ button:disabled {
   margin-top: 14px;
 }
 
+/* One track per field: an auto track sized to a date input's intrinsic width pushed From and Through past the edge. */
 .tx-field {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   gap: 6px;
 }
@@ -2218,10 +2221,13 @@ button:disabled {
 }
 
 .tx-select select {
+  box-sizing: border-box;
   width: 100%;
   min-width: 0;
+  height: 44px;
   min-height: 44px;
   appearance: none;
+  -webkit-appearance: none;
   border: 1px solid var(--color-stone);
   border-radius: 10px;
   background: var(--color-canvas);
@@ -2241,9 +2247,17 @@ button:disabled {
   pointer-events: none;
 }
 
+/* A real date input, styled to the selects beside it: the same 44px box, border and fill. */
 .tx-input {
+  display: block;
+  box-sizing: border-box;
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  height: 44px;
   min-height: 44px;
+  appearance: none;
+  -webkit-appearance: none;
   border: 1px solid var(--color-stone);
   border-radius: 10px;
   background: var(--color-canvas);
@@ -2252,6 +2266,17 @@ button:disabled {
   color: var(--color-ink);
   color-scheme: dark;
   font-variant-numeric: tabular-nums;
+}
+
+.tx-input::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+.tx-input:focus-visible,
+.tx-select select:focus-visible {
+  outline: 2px solid var(--color-mint);
+  outline-offset: 2px;
 }
 
 .tx-input:hover,
@@ -2333,6 +2358,12 @@ button:disabled {
   justify-content: flex-end;
   gap: 8px;
   margin-top: 16px;
+}
+
+/* Clear and Apply filters are compact: they size to their labels, at the 44px touch height. */
+.tx-filter-actions .tx-button {
+  flex: none;
+  min-width: 0;
 }
 
 .tx-button {
@@ -2998,6 +3029,22 @@ button:disabled {
     margin: 8px auto 4px;
     border-radius: 2px;
     background: var(--color-stone);
+  }
+
+  /* The sheet scrolls its fields; the title row and the action row stay in view, so Close and Apply filters are always reachable. */
+  .tx-filter-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--color-raised);
+  }
+
+  .tx-filter-actions {
+    position: sticky;
+    bottom: calc(24px + env(safe-area-inset-bottom));
+    z-index: 1;
+    background: var(--color-raised);
+    padding-top: 8px;
   }
 
   .tx-filter-fields {

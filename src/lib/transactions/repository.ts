@@ -107,6 +107,9 @@ export type TransactionFilters = {
   status: TransactionStatus | "all";
   occurredFrom: string;
   occurredThrough: string;
+  // Empty string when not applied. A transaction matches an account when it has an entry on that account.
+  categoryId: string;
+  accountId: string;
   missingJpyConversion: boolean;
 };
 
@@ -311,7 +314,7 @@ export async function listTransactionSetup(ownerId: string): Promise<ServiceResu
   }
 }
 
-type RawDisplayCategory = { id: string; name: string; icon: string | null; parent_id: string | null };
+type RawDisplayCategory = { id: string; name: string; icon: string | null; parent_id: string | null; archived_at: string | null };
 
 function isRawDisplayCategory(value: unknown): value is RawDisplayCategory {
   if (typeof value !== "object" || value === null) return false;
@@ -319,16 +322,17 @@ function isRawDisplayCategory(value: unknown): value is RawDisplayCategory {
   return typeof row.id === "string" && UUID_PATTERN.test(row.id)
     && typeof row.name === "string"
     && (row.icon === null || typeof row.icon === "string")
-    && (row.parent_id === null || (typeof row.parent_id === "string" && UUID_PATTERN.test(row.parent_id)));
+    && (row.parent_id === null || (typeof row.parent_id === "string" && UUID_PATTERN.test(row.parent_id)))
+    && (row.archived_at === null || typeof row.archived_at === "string");
 }
 
 // The icon and parent name of each category, for the Transactions list rows (#131). Read on its own so the list does not
 // need the account query of the setup. Callers fall back to the name-based icon when this read fails.
-export async function listCategoryDisplay(ownerId: string): Promise<ServiceResult<Map<string, { name: string; icon: string | null; parentName: string | null }>>> {
+export async function listCategoryDisplay(ownerId: string): Promise<ServiceResult<Map<string, { name: string; icon: string | null; parentName: string | null; archived: boolean }>>> {
   if (!UUID_PATTERN.test(ownerId)) return { ok: false, kind: "unavailable" };
   try {
     const supabase = await createSupabaseServerClient();
-    const { data, error } = await supabase.from("categories").select("id,name,icon,parent_id").eq("user_id", ownerId);
+    const { data, error } = await supabase.from("categories").select("id,name,icon,parent_id,archived_at").eq("user_id", ownerId);
     if (error || !Array.isArray(data) || !data.every(isRawDisplayCategory)) return { ok: false, kind: "unavailable" };
     const names = new Map(data.map((row) => [row.id, row.name]));
     return {
@@ -337,6 +341,7 @@ export async function listCategoryDisplay(ownerId: string): Promise<ServiceResul
         name: row.name,
         icon: row.icon,
         parentName: row.parent_id === null ? null : names.get(row.parent_id) ?? null,
+        archived: row.archived_at !== null,
       }])),
     };
   } catch {
@@ -369,6 +374,8 @@ export async function listTransactions(
       p_occurred_through: filters.occurredThrough || null,
       p_transaction_id: transactionId,
       p_missing_jpy_conversion: filters.missingJpyConversion,
+      p_category_id: filters.categoryId || null,
+      p_account_id: filters.accountId || null,
       p_limit: pageSize + 1,
       p_offset: offset,
     });
