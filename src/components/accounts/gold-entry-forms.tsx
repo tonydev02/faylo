@@ -3,6 +3,7 @@
 import { type RefObject, useActionState, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { deleteGoldEntryAction, saveGoldEntryAction } from "@/app/accounts/actions";
+import { Amount } from "@/components/dashboard/amount-visibility";
 import { formatMoney } from "@/lib/accounts/money";
 import { formatOpeningDate } from "@/lib/accounts/presentation";
 import type { GoldEntryRecord } from "@/lib/gold/repository";
@@ -154,7 +155,7 @@ export function GoldEntryForm({
           </div>
         )}
       </div>
-      {sellPreview && <p className="account-field-help" id={`${idPrefix}-cost`}>{sellPreview}</p>}
+      {sellPreview && <p className="account-field-help" id={`${idPrefix}-cost`}><Amount>{sellPreview}</Amount></p>}
       {showsTotal && (
         <div>
           <label className="account-field-label" htmlFor={`${idPrefix}-paid`}>Total paid (¥), optional</label>
@@ -278,10 +279,16 @@ export function GoldEntryRow({ accountId, entry, entries, currencyCode, archived
           {title}
           {noPrice && <>{" "}<span className="investment-stale-chip gold-no-price-chip">No price</span></>}
         </strong>
-        <span>{[dateLabel, entry.kind === "price" ? null : grams, goldPaidText(entry.kind, entry.totalPaid)].filter(Boolean).join(" · ")}</span>
+        {/* The paid amount goes through Amount, so the amount toggle hides it (#135); "no total paid" is not an amount. */}
+        <span>
+          {[dateLabel, entry.kind === "price" ? null : grams].filter(Boolean).join(" · ")}
+          {entry.totalPaid !== null && (entry.kind === "starting" || entry.kind === "buy")
+            ? <> · paid <Amount>{formatMoney(entry.totalPaid, "JPY")}</Amount></>
+            : goldPaidText(entry.kind, entry.totalPaid) ? <> · {goldPaidText(entry.kind, entry.totalPaid)}</> : null}
+        </span>
       </div>
       <div className="account-movement-value">
-        <strong>{entry.kind === "price" ? `${formatMoney(entry.pricePerGram ?? "0", currencyCode)} per g` : grams}</strong>
+        <strong>{entry.kind === "price" ? <><Amount>{formatMoney(entry.pricePerGram ?? "0", currencyCode)}</Amount> per g</> : grams}</strong>
         {!archived && (
           <span className="investment-history-actions">
             <button aria-label={`Edit ${title.toLowerCase()} of ${dateLabel}`} className={ICON_BUTTON_CLASS} onClick={() => setMode("edit")} type="button">Edit</button>

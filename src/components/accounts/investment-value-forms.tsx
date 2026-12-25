@@ -8,6 +8,7 @@ import {
   saveInvestmentValueAction,
   updateInvestmentValueAction,
 } from "@/app/accounts/actions";
+import { Amount } from "@/components/dashboard/amount-visibility";
 import { formatMoney } from "@/lib/accounts/money";
 import { formatOpeningDate } from "@/lib/accounts/presentation";
 import type { InvestmentValueFormState } from "@/lib/investments/validation";
@@ -223,7 +224,7 @@ export function ValuationHistoryRow({
           {deleteState.message && <p className="account-form-message" role="alert">{deleteState.message}</p>}
           <label className="flex min-h-11 cursor-pointer items-start gap-3 text-[13px] leading-6 text-muted">
             <input className="account-checkbox mt-1" name="confirmDelete" required type="checkbox" value="on" />
-            <span>Delete the value of {dateLabel} ({amountLabel}). The balance will be recalculated from the remaining values.</span>
+            <span>Delete the value of {dateLabel} (<Amount>{amountLabel}</Amount>). The balance will be recalculated from the remaining values.</span>
           </label>
           <div className="flex flex-wrap gap-3">
             <button className={DANGER_CLASS} disabled={deletePending} type="submit">{deletePending ? "Deleting value…" : "Delete value"}</button>
@@ -241,7 +242,7 @@ export function ValuationHistoryRow({
         <span>Value</span>
       </div>
       <div className="account-movement-value">
-        <strong>{amountLabel}</strong>
+        <strong><Amount>{amountLabel}</Amount></strong>
         {!archived && (
           <span className="investment-history-actions">
             <button aria-label={`Edit value of ${dateLabel}`} className={ICON_BUTTON_CLASS} onClick={() => setMode("edit")} type="button">Edit</button>

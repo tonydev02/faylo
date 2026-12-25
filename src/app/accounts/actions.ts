@@ -109,6 +109,29 @@ export async function updateAccountAction(_previousState: AccountFormState, form
   redirect(`/accounts?selected=${accountId}&notice=saved${listScrollQuery(formData)}`);
 }
 
+// "Include in net worth" on an excluded row of the Accounts list (#135). It sets only the existing include flag; the name is
+// read again from the owner's account, so a list row can never rename it. Failures redirect back with a notice.
+export async function includeAccountInNetWorthAction(formData: FormData): Promise<void> {
+  const owner = await requireOwner();
+  const accountId = stringField(formData, "accountId") ?? "";
+  const scroll = listScrollQuery(formData);
+  if (!UUID_PATTERN.test(accountId)) redirect(`/accounts?notice=include-failed${scroll}`);
+
+  const current = await getAccount(owner.id, accountId);
+  if (!current.ok || current.value === null || current.value.status !== "active") redirect(`/accounts?notice=include-failed${scroll}`);
+  const validation = validateAccountUpdate(current.value.name, true);
+  if (!validation.ok) redirect(`/accounts?notice=include-failed${scroll}`);
+
+  const result = await updateActiveAccount(owner.id, accountId, validation.value);
+  if (!result.ok) redirect(`/accounts?notice=include-failed${scroll}`);
+
+  revalidatePath("/");
+  revalidatePath("/accounts");
+  revalidatePath("/transactions/settlement");
+  revalidatePath(`/accounts/${accountId}`);
+  redirect(`/accounts?notice=included${scroll}`);
+}
+
 export async function archiveAccountAction(_previousState: AccountFormState, formData: FormData): Promise<AccountFormState> {
   const owner = await requireOwner();
   const accountId = stringField(formData, "accountId") ?? "";

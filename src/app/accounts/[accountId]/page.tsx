@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { AccountsWorkspace } from "@/components/accounts/accounts-workspace";
 import { dateInTokyo } from "@/lib/accounts/validation";
@@ -9,6 +10,8 @@ import { listInvestmentAccountStates, listInvestmentValuations } from "@/lib/inv
 import { readInspectorGain } from "@/lib/investments/gain-read";
 import { listGoldAccountSummaries, listGoldEntries } from "@/lib/gold/repository";
 import { dateInTimezone } from "@/lib/transactions/presentation";
+import { readAccountsListModel } from "@/lib/accounts/list-read";
+import { AMOUNT_VISIBILITY_COOKIE, amountsHiddenFromCookie } from "@/lib/dashboard/amount-visibility-cookie";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -45,6 +48,13 @@ export default async function AccountDetailPage({
   const investmentGain = selectedState === null ? null : selectedGains?.get(accountId) ?? "unavailable";
   const requestedEntry = query.entry;
   const openGoldEntryId = typeof requestedEntry === "string" && UUID_PATTERN.test(requestedEntry) ? requestedEntry : null;
+  // The Accounts list (#135) renders beside the inspector here too, from the same rules as /accounts.
+  const today = dateInTimezone(new Date(), timezone);
+  const investmentRows = investmentStates.ok ? investmentStates.value : null;
+  const goldRows = goldSummaries.ok ? goldSummaries.value : null;
+  const listModel = result.ok ? await readAccountsListModel({ accounts: result.value, investmentStates: investmentRows, goldSummaries: goldRows, timezone, today }) : null;
+  const cookieStore = await cookies();
+  const amountsHidden = amountsHiddenFromCookie(cookieStore.get(AMOUNT_VISIBILITY_COOKIE)?.value);
   const notice = query.created === "1" ? "created" : query.saved === "1" ? "saved" : null;
 
   return <AccountsWorkspace
@@ -64,5 +74,7 @@ export default async function AccountDetailPage({
     ownerId={owner.id}
     selectedId={accountId}
     valuations={valuations?.ok ? valuations.value : null}
+    amountsHidden={amountsHidden}
+    listModel={listModel}
   />;
 }
