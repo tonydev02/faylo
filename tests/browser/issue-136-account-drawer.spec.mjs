@@ -112,6 +112,7 @@ test("the fixture: a bank account, a second bank account and an investment with 
   await recordValuation(request, token, state.staleId, tokyoDate(-40), 510000);
   state.emptyId = await insertAccount(request, token, { name: "Brokerage 3", account_kind: "investment", currency_code: "JPY", opening_balance: "0", opening_as_of: opened });
   state.archivedId = await insertAccount(request, token, { name: "Old cash", account_kind: "cash", currency_code: "JPY", opening_balance: "4200", opening_as_of: opened, status: "archived" });
+  state.scratchId = await insertAccount(request, token, { name: "Scratch", account_kind: "bank", currency_code: "JPY", opening_balance: "1000", opening_as_of: opened });
   state.token = token;
 });
 
@@ -301,4 +302,80 @@ test("an archived account has no actions, no net worth switch and says it is rea
   await expect(panel.getByRole("link", { name: "Transfer", exact: true })).toHaveCount(0);
   await expect(panel.getByRole("switch", { name: "Include in net worth", exact: true })).toHaveCount(0);
   await expect(panel.getByText("This account is archived and cannot receive new activity.", { exact: true })).toBeVisible();
+});
+
+// Slice 5 (#136): Account settings is collapsed by default and holds rename, archive and delete (typed name, also archived).
+function settingsToggle(panel) {
+  return panel.getByRole("button", { name: /^Account settings\b/ });
+}
+
+test("Account settings is collapsed by default and opens the rename, archive and delete forms", async ({ page }) => {
+  await page.goto(`/accounts?selected=${state.bankId}`);
+  const panel = drawer(page);
+  const toggle = settingsToggle(panel);
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(panel.getByLabel("Account name", { exact: true })).toBeHidden();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(panel.getByLabel("Account name", { exact: true })).toHaveValue("Everyday");
+  await expect(panel.getByRole("button", { name: "Save account changes", exact: true })).toBeVisible();
+  await expect(panel.getByRole("heading", { name: "Archive account", exact: true })).toBeVisible();
+  await expect(panel.getByRole("heading", { name: "Delete unused account", exact: true })).toBeVisible();
+});
+
+test("?edit=1 opens Account settings already expanded", async ({ page }) => {
+  await page.goto(`/accounts?selected=${state.bankId}&edit=1`);
+  await expect(settingsToggle(drawer(page))).toHaveAttribute("aria-expanded", "true");
+});
+
+test("renaming keeps the net worth state of an excluded account", async ({ page }) => {
+  await page.goto(`/accounts?selected=${state.excludedId}`);
+  const panel = drawer(page);
+  await settingsToggle(panel).click();
+  await panel.getByLabel("Account name", { exact: true }).fill("Joint account renamed");
+  await panel.getByRole("button", { name: "Save account changes", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`selected=${state.excludedId}&notice=saved`));
+  await expect(drawer(page).getByRole("heading", { name: "Joint account renamed", exact: true })).toBeVisible();
+  await expect(drawer(page).getByText("Bank · JPY · Not in net worth", { exact: true })).toBeVisible();
+  await expect(drawer(page).getByRole("switch", { name: "Include in net worth", exact: true })).toHaveAttribute("aria-checked", "false");
+});
+
+test("archiving needs its confirmation box, then the account is read-only and keeps Delete", async ({ page }) => {
+  await page.goto(`/accounts?selected=${state.emptyId}`);
+  const panel = drawer(page);
+  await settingsToggle(panel).click();
+  const confirm = panel.getByRole("checkbox", { name: /I understand Brokerage 3 will become read-only/ });
+  await expect(confirm).toHaveAttribute("required", "");
+  await confirm.check();
+  await panel.getByRole("button", { name: "Archive account", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`selected=${state.emptyId}&notice=archived`));
+  await expect(drawer(page).getByText("Investment ledger · JPY · Archived", { exact: true })).toBeVisible();
+  await expect(drawer(page).getByRole("switch", { name: "Include in net worth", exact: true })).toHaveCount(0);
+  // Settings stays open after the save (the owner is still working there), and Delete is still offered.
+  await expect(settingsToggle(drawer(page))).toHaveAttribute("aria-expanded", "true");
+  await expect(drawer(page).getByRole("heading", { name: "Delete unused account", exact: true })).toBeVisible();
+});
+
+test("delete needs the typed account name, for an active and an archived account", async ({ page }) => {
+  await page.goto(`/accounts?selected=${state.scratchId}`);
+  const panel = drawer(page);
+  await settingsToggle(panel).click();
+  const confirmation = panel.getByLabel(/Type “Scratch” to confirm permanent deletion/);
+  await confirmation.fill("scratch");
+  await panel.getByRole("button", { name: "Delete account permanently", exact: true }).click();
+  await expect(panel.getByRole("alert").filter({ hasText: "The account name did not match" })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`selected=${state.scratchId}$`));
+  await confirmation.fill("Scratch");
+  await panel.getByRole("button", { name: "Delete account permanently", exact: true }).click();
+  await expect(page).toHaveURL(/\/accounts\?notice=deleted$/);
+  await expect(drawer(page)).toBeHidden();
+  await expect(rowLink(page, "Scratch")).toHaveCount(0);
+
+  await page.goto(`/accounts?selected=${state.archivedId}`);
+  const archivedPanel = drawer(page);
+  await settingsToggle(archivedPanel).click();
+  await archivedPanel.getByLabel(/Type “Old cash” to confirm permanent deletion/).fill("Old cash");
+  await archivedPanel.getByRole("button", { name: "Delete account permanently", exact: true }).click();
+  await expect(page).toHaveURL(/\/accounts\?notice=deleted$/);
+  await expect(rowLink(page, "Old cash")).toHaveCount(0);
 });

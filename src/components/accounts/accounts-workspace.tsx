@@ -3,7 +3,7 @@ import { AppShell } from "@/components/app-shell";
 import { AccountForm } from "@/components/accounts/account-form";
 import { AccountDrawer } from "@/components/accounts/account-drawer";
 import { AccountIncludeSwitch } from "@/components/accounts/account-include-switch";
-import { AccountSettingsForm, ArchiveAccountForm, DeleteAccountForm } from "@/components/accounts/account-settings-form";
+import { AccountSettingsSection } from "@/components/accounts/account-settings-section";
 import { InvestedSoFarForm, InvestmentValueForm, ValuationHistoryRow } from "@/components/accounts/investment-value-forms";
 import { GoldAddEntry, GoldEntryForm, GoldEntryRow } from "@/components/accounts/gold-entry-forms";
 import type { GoldEntryRecord } from "@/lib/gold/repository";
@@ -290,19 +290,14 @@ function InvestmentBody({ props, account }: { props: Props; account: TrackedAcco
       )}
       <ActualMovements account={account} accounts={props.accounts ?? []} asOf={account.asOf} movementResult={props.movements} />
       <ActionList archived={archived} />
-      <details className="account-inspector-settings">
-        <summary><span>Account settings</span><span>Rename, archive, or delete</span></summary>
-        <Link className="account-settings-edit-link" data-confirm-discard="true" href={accountsHref(account.id, "edit")} scroll={false}>Edit account details</Link>
-        <dl>
-          <div><dt>Opening balance</dt><dd><Amount>{formatMoney(account.openingBalance, account.currencyCode)}</Amount></dd></div>
-          <div><dt>Opening date</dt><dd>{formatOpeningDate(account.openingAsOf)}</dd></div>
-          <div><dt>Account type</dt><dd>{KIND_LABELS[account.accountKind]}</dd></div>
-          {state.investedSoFar !== null && state.investedSoFarOn !== null && (
-            <div><dt>Invested so far</dt><dd><Amount>{formatMoney(state.investedSoFar, account.currencyCode)}</Amount> from {formatOpeningDate(state.investedSoFarOn)}</dd></div>
-          )}
-        </dl>
-        {!archived && <Link className="account-settings-edit-link" href={investedHref} scroll={false}>{state.investedSoFar === null ? "Add invested so far" : "Change invested so far"}</Link>}
-      </details>
+      <AccountSettingsSection
+        account={account}
+        defaultOpen={props.editing}
+        extraAction={!archived && <Link className="account-drawer-see-all" href={investedHref} scroll={false}>{state.investedSoFar === null ? "Add invested so far" : "Change invested so far"}</Link>}
+        extraRows={state.investedSoFar !== null && state.investedSoFarOn !== null && (
+          <div><dt>Invested so far</dt><dd><Amount>{formatMoney(state.investedSoFar, account.currencyCode)}</Amount> from {formatOpeningDate(state.investedSoFarOn)}</dd></div>
+        )}
+      />
     </>
   );
 }
@@ -322,14 +317,7 @@ function GoldBody({ props, account }: { props: Props; account: TrackedAccount })
       {!archived && <AccountIncludeSwitch accountId={account.id} included={account.includeInAssets} />}
       <GoldBodySections account={account} archived={archived} entries={entries} gainState={props.investmentGain} openGoldEntryId={props.openGoldEntryId} state={state} />
       <ActionList archived={archived} />
-      <details className="account-inspector-settings">
-        <summary><span>Account settings</span><span>Rename, archive, or delete</span></summary>
-        <Link className="account-settings-edit-link" data-confirm-discard="true" href={accountsHref(account.id, "edit")} scroll={false}>Edit account details</Link>
-        <dl>
-          <div><dt>Account type</dt><dd>{KIND_LABELS[account.accountKind]}</dd></div>
-          <div><dt>Include in net worth</dt><dd>{account.includeInAssets ? "On" : "Off"}</dd></div>
-        </dl>
-      </details>
+      <AccountSettingsSection account={account} defaultOpen={props.editing} />
     </>
   );
 }
@@ -448,26 +436,7 @@ function BankBody({ props, account }: { props: Props; account: TrackedAccount })
       </section>
       <ActualMovements account={account} accounts={props.accounts ?? []} asOf={account.asOf} movementResult={props.movements} />
       <ActionList archived={archived} />
-      <details className="account-inspector-settings">
-        <summary><span>Account settings</span><span>Rename, archive, or delete</span></summary>
-        <Link className="account-settings-edit-link" data-confirm-discard="true" href={accountsHref(account.id, "edit")} scroll={false}>Edit account details</Link>
-        <dl>
-          <div><dt>Opening balance</dt><dd><Amount>{formatMoney(account.openingBalance, account.currencyCode)}</Amount></dd></div>
-          <div><dt>Opening date</dt><dd>{formatOpeningDate(account.openingAsOf)}</dd></div>
-          <div><dt>Account type</dt><dd>{KIND_LABELS[account.accountKind]}</dd></div>
-        </dl>
-      </details>
-    </>
-  );
-}
-
-// The settings form, archive and delete (the edit view of ?edit=1). Delete stays available for archived accounts (#136).
-function SettingsBody({ account }: { account: TrackedAccount }) {
-  return (
-    <>
-      {account.status === "active" ? <AccountSettingsForm accountId={account.id} includeInAssets={account.includeInAssets} key={account.id} name={account.name} /> : <p className="account-movements-alert" role="note">Archived accounts are read-only. Their name and net worth preference cannot be changed here.</p>}
-      {account.status === "active" && <section className="account-inspector-danger"><h3>Archive account</h3><p>Keep the account and its history, but make it read-only and unavailable for new activity.</p><ArchiveAccountForm accountId={account.id} accountName={account.name} /></section>}
-      <section className="account-inspector-danger"><h3>Delete unused account</h3><p>Deletion is available only when no transactions, payment methods, or other records depend on this account.</p><DeleteAccountForm accountId={account.id} accountName={account.name} /></section>
+      <AccountSettingsSection account={account} defaultOpen={props.editing} />
     </>
   );
 }
@@ -519,16 +488,6 @@ function drawerFor(props: Props, account: TrackedAccount | null): {
   const archived = account.status === "archived";
   const subtitle = accountDrawerSubtitle({ kind: account.accountKind, currencyCode: account.currencyCode, archived, includeInAssets: account.includeInAssets });
   const leading = <KindIcon row={{ kind: account.accountKind, currencyCode: account.currencyCode, archived }} />;
-
-  if (props.editing) return {
-    open: true,
-    title: account.name,
-    subtitle: `${KIND_LABELS[account.accountKind]} · settings`,
-    leading,
-    size: "default",
-    notice,
-    body: <SettingsBody account={account} />,
-  };
 
   const body = account.accountKind === "investment"
     ? <InvestmentBody account={account} props={props} />
