@@ -5,6 +5,8 @@ import { expect, test } from "@playwright/test";
 import { AUTH_STATE_PATH } from "./constants.mjs";
 import { openAddPaymentMethod } from "./payment-method-drawer.mjs";
 
+test.describe.configure({ mode: "serial" });
+
 async function capture(page, filename, fullPage = true) {
   const outputDirectory = (filename.startsWith("issue-6-") || filename.startsWith("issue-7-")) && process.env.SAVE_BROWSER_SCREENSHOTS === "1" ? "docs/screenshots" : "test-results";
   const outputPath = path.resolve(process.cwd(), outputDirectory, filename);
@@ -917,7 +919,11 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   const transactionCloseBox = await mobile.getByRole("button", { name: "Close", exact: true }).boundingBox();
   assert.ok(transactionCloseBox && transactionCloseBox.width >= 44 && transactionCloseBox.height >= 44, "mobile transaction drawer close target must be at least 44×44px");
   await mobileContext.close();
+});
 
+// The pagination history is split from the flow above (CI ran the single test past its 180 s limit). It runs after the flow on
+// the same owner (one worker, serial), so the accounts and the Transit category already exist.
+test("fresh-owner pagination: a seeded history pages, keeps its scroll position and asks before closing a drawer with edits", async ({ page }) => {
   for (let index = 0; index < 40; index += 1) {
     await page.goto("/transactions?create=expense");
     await page.getByLabel("Amount", { exact: true }).fill("1");
