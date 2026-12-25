@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, type MouseEvent } from "react";
-import { CATEGORY_ICON_LABELS, CategoryIcon, isDrawnCategoryIcon } from "@/components/categories/category-icon";
+import { CategoryIcon } from "@/components/categories/category-icon";
+import { CATEGORY_ICON_LABELS } from "@/lib/categories/icon-labels";
 import { CATEGORY_ICON_KEYS, defaultCategoryIcon, type CategoryIconKey } from "@/lib/categories/icons";
 
 // The icon picker of Add category and Category settings (#129). Until the owner picks an icon, the highlighted icon is
@@ -30,9 +31,9 @@ export function CategoryIconPicker({
     <>
       <p className="cat-field-label" id={labelId}>Icon</p>
       <div aria-labelledby={labelId} className="cat-icon-grid" role="group">
-        {CATEGORY_ICON_KEYS.filter(isDrawnCategoryIcon).map((icon) => (
+        {CATEGORY_ICON_KEYS.map((icon) => (
           <button
-            aria-label={CATEGORY_ICON_LABELS[icon] ?? icon}
+            aria-label={CATEGORY_ICON_LABELS[icon]}
             aria-pressed={shown === icon}
             className="cat-icon-choice"
             data-icon-pick={icon}
