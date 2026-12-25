@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { Icon } from "@/components/app-shell";
+import { BrandMark } from "@/components/shell/brand-mark";
 import { signInWithGoogle, signOut } from "@/lib/auth/actions";
 import { safeReturnPath } from "@/lib/auth/access-policy";
 import { getConfiguredOwnerUserId, isOAuthConfigured } from "@/lib/auth/config";
@@ -61,11 +62,9 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   return (
     <main className="grid min-h-screen place-items-center bg-canvas px-5 py-10 sm:px-8">
       <section aria-labelledby="login-title" className="w-full max-w-[440px] rounded-[28px] border border-border bg-surface p-6 shadow-2xl shadow-black/20 sm:p-9">
-        <div className="flex items-center gap-3">
-          <span className="flex size-11 items-center justify-center rounded-2xl bg-forest text-mint">
-            <Icon className="size-6" name="mark" />
-          </span>
-          <span className="text-[22px] font-semibold tracking-[-0.055em] text-ink">faylo</span>
+        <div className="inline-flex items-center gap-[7px]">
+          <BrandMark />
+          <span className="text-[20px] font-semibold tracking-[-0.05em] text-ink">Faylo</span>
         </div>
 
         <p className="mt-10 text-[12px] font-medium uppercase tracking-[0.12em] text-mint">Private workspace</p>

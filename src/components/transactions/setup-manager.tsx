@@ -5,7 +5,7 @@ import { useActionState, useEffect, useId, useRef, useState, type ReactNode } fr
 import { archivePaymentMethodAction, createPaymentMethodAction, renamePaymentMethodAction } from "@/app/transactions/actions";
 import { paymentMethodKindLabel, paymentMethodMetaLine } from "@/components/settings/payment-method-presentation";
 import { discardSettingsDraft, registerSettingsDraft, settingsDraftKeys } from "@/components/settings/settings-draft-guard";
-import { discardMessageFor } from "@/components/settings/settings-draft-rules";
+import { discardMessageFor } from "@/lib/forms/draft-rules";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Drawer } from "@/components/ui/drawer";
 import type { TrackedAccount } from "@/lib/accounts/repository";

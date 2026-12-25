@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { signOut } from "@/lib/auth/actions";
+import { SignOutForm } from "@/components/shell/sign-out-form";
 import { PaymentMethodManager } from "@/components/transactions/setup-manager";
 import { AppShell } from "@/components/app-shell";
 import { SettingsDraftGuard } from "@/components/settings/settings-draft-guard";
@@ -77,9 +77,9 @@ export function SettingsContent({ accounts, email, paymentMethods, notice, perio
                 <p className="settings-value-label">Signed in as</p>
                 <p className="settings-owner-email">{ownerAccountLabel(email)}</p>
               </div>
-              <form action={signOut} data-discard-guard>
+              <SignOutForm>
                 <button className="settings-signout" type="submit">Sign out</button>
-              </form>
+              </SignOutForm>
             </div>
           </div>
         </section>

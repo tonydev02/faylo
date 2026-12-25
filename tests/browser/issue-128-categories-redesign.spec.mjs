@@ -166,11 +166,12 @@ function defineSuite(name, viewport) {
   test.describe(`categories at ${name} ${viewport.width}x${viewport.height}`, () => {
     test.use({ viewport });
 
-    test("Add transaction is in the top bar, and the page header Add category is filled as in the mockup", async ({ page }) => {
+    test("Add transaction is in the top bar as quiet chrome, and the page header Add category is filled as in the mockup", async ({ page }) => {
       await page.goto("/categories");
       const topBarAdd = page.locator(".app-header").getByRole("link", { name: "Add transaction", exact: true });
       await expect(topBarAdd).toBeVisible();
-      await expect(topBarAdd).toHaveCSS("background-color", FOREST_RGB);
+      // #173: the top bar's Add transaction is quiet chrome now (surface fill); the page's own add action is the filled one.
+      await expect(topBarAdd).toHaveCSS("background-color", "rgb(23, 23, 23)");
 
       const pageAdd = page.locator(".cat-header .page-add-button");
       await expect(pageAdd).toHaveCount(1);

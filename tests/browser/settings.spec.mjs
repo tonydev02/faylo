@@ -13,7 +13,9 @@ async function capture(page, filename) {
 
 async function captureHeader(page, filename) {
   await mkdir(screenshots, { recursive: true });
-  await page.locator(".app-header").screenshot({ path: path.join(screenshots, filename) });
+  // #173: a loading route shows a placeholder top bar, so wait for the real one (it alone has the enabled Account menu).
+  const header = page.locator(".app-header").filter({ has: page.getByRole("button", { name: "Account menu", disabled: false }) });
+  await header.screenshot({ path: path.join(screenshots, filename) });
 }
 
 // Issue #165: a Payment methods drawer is modal, so the page behind it cannot be clicked while a method draft is open.
