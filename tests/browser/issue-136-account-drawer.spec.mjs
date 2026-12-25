@@ -232,6 +232,36 @@ test("the investment drawer shows its value, the date it is as of, and no stale 
   await expect(panel.getByText("Investment ledger · JPY · Included in net worth", { exact: true })).toBeVisible();
 });
 
+// Round 3: the value history amount is the mockup's 14px ink (not the shared 12px muted date rule), and an open disclosure
+// title is ink at rest. Checked at both sizes; the mouse moves away first, because hover tints a title mint.
+test("value history amounts are 14px ink and an open disclosure title is ink at rest, at 1440 and 390", async ({ page }) => {
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await page.goto(`/accounts?selected=${state.sbiId}`);
+    const panel = drawer(page);
+    await expect(panel.getByRole("heading", { name: "SBI Securities", exact: true })).toBeVisible();
+    const valueToggle = panel.getByRole("button", { name: /^Value history/ });
+    if ((await valueToggle.getAttribute("aria-expanded")) !== "true") await valueToggle.click();
+    const amount = panel.getByRole("button", { name: /^Edit value of / }).first().locator("xpath=ancestor::li[1]").locator(".account-movement-value strong");
+    await expect(amount).toBeVisible();
+    const ink = await panel.locator(".account-drawer-balance > strong").first().evaluate((node) => getComputedStyle(node).color);
+    const amountStyle = await amount.evaluate((node) => {
+      const target = node.querySelector("span") ?? node;
+      const style = getComputedStyle(target);
+      return { size: style.fontSize, weight: Number(style.fontWeight), color: style.color };
+    });
+    assert.equal(amountStyle.size, "14px", `${viewport.width}px: the value amount is 14px`);
+    assert.ok(amountStyle.weight >= 500, `${viewport.width}px: the value amount is at least weight 500`);
+    assert.equal(amountStyle.color, ink, `${viewport.width}px: the value amount is ink`);
+
+    const movements = panel.getByRole("button", { name: /^Actual movements/ });
+    if ((await movements.getAttribute("aria-expanded")) !== "true") await movements.click();
+    await page.mouse.move(0, 0);
+    const titleColor = await movements.evaluate((node) => getComputedStyle(node).color);
+    assert.equal(titleColor, ink, `${viewport.width}px: the Actual movements title is ink at rest`);
+  }
+});
+
 // Round 2 (mockup): the bank balance is "Current balance" with a day-only date and no extra note.
 test("the bank balance is labelled Current balance, dated by day only, with no extra note (desktop)", async ({ page }) => {
   await page.goto(`/accounts?selected=${state.bankId}`);

@@ -4185,9 +4185,19 @@ button:disabled {
   background: var(--color-raised-hover);
 }
 
-/* Account drawers: a 12px header gap, so the investment subtitle fits on one line at 1440 (mockup .d-head). */
-.app-drawer-head:has(> .account-tile) {
-  gap: 12px;
+/* Account drawers: the mockup's 44px tile (.d-head .tile). The header gap stays at the shared 14px, as the mockup. */
+.app-drawer-head > .account-tile {
+  width: 44px;
+  height: 44px;
+}
+
+/* The amount in a value history row is a <span> inside the strong (Amount). The shared .account-movement-value span rule
+   (12px, muted, 4px top margin) would otherwise style it, so it inherits the row's 14px ink (mockup .mov-val). */
+.account-drawer-section .account-movement-value strong > span {
+  margin-top: 0;
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
 }
 
 /* The update value form (mockup inline-form): date, then value with a currency prefix, both full width and stacked. */
