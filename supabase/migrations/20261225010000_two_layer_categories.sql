@@ -239,4 +239,148 @@ $$;
 REVOKE ALL ON FUNCTION public.move_subcategory(uuid, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.move_subcategory(uuid, uuid) TO authenticated;
 
+-- Budget in effect (#198 slice 4). A parent's budget in effect for a period is its own row, else the sum of its active
+-- subcategories' rows for that period (NULL when neither). Archived subcategories are not counted (decision open in the PR).
+CREATE FUNCTION private.subcategory_budget_total(p_user_id uuid, p_parent_id uuid, p_period_key date)
+RETURNS numeric
+LANGUAGE sql
+VOLATILE
+SET search_path = ''
+AS $$
+  SELECT pg_catalog.sum(budget.limit_jpy)
+  FROM public.categories AS child
+  JOIN public.category_budgets AS budget
+    ON budget.user_id = child.user_id AND budget.category_id = child.id AND budget.month_start = p_period_key
+  WHERE child.user_id = p_user_id AND child.parent_id = p_parent_id AND child.archived_at IS NULL;
+$$;
+REVOKE ALL ON FUNCTION private.subcategory_budget_total(uuid, uuid, date) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION private.subcategory_budget_total(uuid, uuid, date) TO authenticated;
+
+-- The sum, over top-level categories (archived ones too, as today), of the budget in effect for one period.
+CREATE FUNCTION private.top_level_budget_in_effect_total(p_user_id uuid, p_period_key date)
+RETURNS numeric
+LANGUAGE sql
+VOLATILE
+SET search_path = ''
+AS $$
+  SELECT COALESCE(pg_catalog.sum(COALESCE(own.limit_jpy, private.subcategory_budget_total(p_user_id, top.id, p_period_key))), 0)
+  FROM public.categories AS top
+  LEFT JOIN public.category_budgets AS own
+    ON own.user_id = top.user_id AND own.category_id = top.id AND own.month_start = p_period_key
+  WHERE top.user_id = p_user_id AND top.parent_id IS NULL;
+$$;
+REVOKE ALL ON FUNCTION private.top_level_budget_in_effect_total(uuid, date) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION private.top_level_budget_in_effect_total(uuid, date) TO authenticated;
+
+-- Replaces the flat rules of #145 with the two-layer rules. Triggers are AFTER triggers: the rules read the rows as they
+-- will be after the statement, and the upsert on (owner, month, category) needs no special case. Each check takes the
+-- period's advisory lock first, as before. Refusals stay SQLSTATE 23514; the monthly messages and details are unchanged.
+DROP TRIGGER monthly_budgets_enforce_category_floor ON public.monthly_budgets;
+DROP TRIGGER category_budgets_enforce_monthly_ceiling ON public.category_budgets;
+DROP FUNCTION private.enforce_category_budgets_within_monthly();
+
+-- A monthly budget is at least the top-level budgets in effect for its period.
+CREATE OR REPLACE FUNCTION private.enforce_monthly_budget_floor()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+DECLARE
+  v_in_effect_total numeric;
+BEGIN
+  PERFORM private.lock_monthly_budget_period(NEW.user_id, NEW.period_key);
+  v_in_effect_total := private.top_level_budget_in_effect_total(NEW.user_id, NEW.period_key);
+  IF NEW.limit_jpy < v_in_effect_total THEN
+    RAISE EXCEPTION USING
+      ERRCODE = '23514',
+      MESSAGE = 'monthly_budget_below_category_budgets',
+      DETAIL = pg_catalog.jsonb_build_object('minimum_jpy', v_in_effect_total::bigint)::text;
+  END IF;
+  RETURN NULL;
+END;
+$$;
+
+-- A category budget row is checked against its parent (rule A, both directions) and against the monthly budget (rule B).
+CREATE FUNCTION private.enforce_category_budget_rules()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+DECLARE
+  v_parent_id uuid;
+  v_category_archived boolean;
+  v_parent_own_limit numeric;
+  v_subcategory_total numeric;
+  v_monthly_limit numeric;
+  v_in_effect_total numeric;
+BEGIN
+  PERFORM private.lock_monthly_budget_period(NEW.user_id, NEW.month_start);
+
+  SELECT category.parent_id, category.archived_at IS NOT NULL
+  INTO v_parent_id, v_category_archived
+  FROM public.categories AS category
+  WHERE category.user_id = NEW.user_id AND category.id = NEW.category_id;
+
+  -- Rule A, subcategory side: the parent's own row, when there is one, covers its active subcategories.
+  IF v_parent_id IS NOT NULL AND NOT v_category_archived THEN
+    SELECT budget.limit_jpy INTO v_parent_own_limit
+    FROM public.category_budgets AS budget
+    WHERE budget.user_id = NEW.user_id AND budget.category_id = v_parent_id AND budget.month_start = NEW.month_start;
+    v_subcategory_total := private.subcategory_budget_total(NEW.user_id, v_parent_id, NEW.month_start);
+    IF FOUND AND v_subcategory_total > v_parent_own_limit THEN
+      RAISE EXCEPTION USING
+        ERRCODE = '23514',
+        MESSAGE = 'subcategory_budget_exceeds_parent_budget',
+        DETAIL = pg_catalog.jsonb_build_object(
+          'parent_budget_jpy', v_parent_own_limit::bigint,
+          'other_subcategory_budgets_jpy', (v_subcategory_total - NEW.limit_jpy)::bigint,
+          'subcategory_budget_jpy', NEW.limit_jpy::bigint,
+          'over_by_jpy', (v_subcategory_total - v_parent_own_limit)::bigint
+        )::text;
+    END IF;
+  END IF;
+
+  -- Rule A, parent side: when this row is a parent's own budget, it covers the parent's active subcategories.
+  v_subcategory_total := private.subcategory_budget_total(NEW.user_id, NEW.category_id, NEW.month_start);
+  IF v_subcategory_total IS NOT NULL AND v_subcategory_total > NEW.limit_jpy THEN
+    RAISE EXCEPTION USING
+      ERRCODE = '23514',
+      MESSAGE = 'parent_budget_below_subcategory_budgets',
+      DETAIL = pg_catalog.jsonb_build_object(
+        'minimum_jpy', v_subcategory_total::bigint,
+        'subcategory_budgets_jpy', v_subcategory_total::bigint,
+        'parent_budget_jpy', NEW.limit_jpy::bigint
+      )::text;
+  END IF;
+
+  -- Rule B: the top-level total in effect may not exceed the monthly budget, when one is set.
+  SELECT monthly.limit_jpy INTO v_monthly_limit
+  FROM public.monthly_budgets AS monthly
+  WHERE monthly.user_id = NEW.user_id AND monthly.period_key = NEW.month_start;
+  IF FOUND THEN
+    v_in_effect_total := private.top_level_budget_in_effect_total(NEW.user_id, NEW.month_start);
+    IF v_in_effect_total > v_monthly_limit THEN
+      RAISE EXCEPTION USING
+        ERRCODE = '23514',
+        MESSAGE = 'category_budgets_exceed_monthly_budget',
+        DETAIL = pg_catalog.jsonb_build_object(
+          'over_by_jpy', (v_in_effect_total - v_monthly_limit)::bigint,
+          'monthly_budget_jpy', v_monthly_limit::bigint,
+          'category_budgets_jpy', v_in_effect_total::bigint
+        )::text;
+    END IF;
+  END IF;
+  RETURN NULL;
+END;
+$$;
+REVOKE ALL ON FUNCTION private.enforce_category_budget_rules() FROM PUBLIC, anon, authenticated;
+
+CREATE TRIGGER monthly_budgets_enforce_category_floor
+AFTER INSERT OR UPDATE ON public.monthly_budgets
+FOR EACH ROW EXECUTE FUNCTION private.enforce_monthly_budget_floor();
+
+CREATE TRIGGER category_budgets_enforce_rules
+AFTER INSERT OR UPDATE ON public.category_budgets
+FOR EACH ROW EXECUTE FUNCTION private.enforce_category_budget_rules();
+
 COMMIT;

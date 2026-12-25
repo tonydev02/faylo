@@ -425,5 +425,139 @@ SELECT extensions.ok(
   'archive_category and move_subcategory are callable by authenticated only'
 );
 
+-- Slice 4: budget in effect and the two budget rules (decisions 3, 16, 17 of #194; #198 constraint 7).
+-- A parent's budget in effect for a period is its own row, else the sum of its active subcategories' rows.
+-- Rule A: a parent's own row is at least the sum of its active subcategories' rows.
+-- Rule B: a monthly budget is at least the sum, over top-level categories, of the budget in effect.
+-- Both rules are checked at write time for the period written. Past periods follow the same rules; moves are not rechecked.
+-- Fixture rows are written as the superuser (ids), budget writes go through the owner's client grants.
+-- Returns the refusal as jsonb: {"ok": true} when the statement succeeded, else {code, message, detail}.
+CREATE FUNCTION pg_temp.refusal(p_sql text)
+RETURNS jsonb
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  v_message text;
+  v_detail text;
+  v_code text;
+BEGIN
+  EXECUTE p_sql;
+  RETURN pg_catalog.jsonb_build_object('ok', true);
+EXCEPTION WHEN OTHERS THEN
+  GET STACKED DIAGNOSTICS v_message = MESSAGE_TEXT, v_detail = PG_EXCEPTION_DETAIL, v_code = RETURNED_SQLSTATE;
+  RETURN pg_catalog.jsonb_build_object('code', v_code, 'message', v_message, 'detail', coalesce(nullif(v_detail, ''), '{}')::jsonb);
+END;
+$$;
+
+RESET ROLE;
+INSERT INTO public.categories (id, user_id, kind, name) VALUES
+  ('e1981000-0000-4000-8000-0000000000d1', auth.uid(), 'expense', 'Budget Food'),
+  ('e1981000-0000-4000-8000-0000000000d5', auth.uid(), 'expense', 'Budget Flat'),
+  ('e1981000-0000-4000-8000-0000000000d6', auth.uid(), 'expense', 'Budget Travel');
+INSERT INTO public.categories (id, user_id, parent_id, kind, name) VALUES
+  ('e1981000-0000-4000-8000-0000000000d2', auth.uid(), 'e1981000-0000-4000-8000-0000000000d1', 'expense', 'Budget Groceries'),
+  ('e1981000-0000-4000-8000-0000000000d3', auth.uid(), 'e1981000-0000-4000-8000-0000000000d1', 'expense', 'Budget Lunch'),
+  ('e1981000-0000-4000-8000-0000000000d4', auth.uid(), 'e1981000-0000-4000-8000-0000000000d1', 'expense', 'Budget Dinner'),
+  ('e1981000-0000-4000-8000-0000000000d8', auth.uid(), 'e1981000-0000-4000-8000-0000000000d1', 'expense', 'Budget Archived'),
+  ('e1981000-0000-4000-8000-0000000000d7', auth.uid(), 'e1981000-0000-4000-8000-0000000000d6', 'expense', 'Budget Flights');
+SET LOCAL ROLE authenticated;
+
+-- Stage 1: rule A (no monthly budget yet). Subcategory budgets with no parent row: the parent's budget in effect is their sum.
+SELECT extensions.is(pg_temp.refusal($$INSERT INTO public.category_budgets (user_id, category_id, month_start, limit_jpy)
+  VALUES (auth.uid(), 'e1981000-0000-4000-8000-0000000000d2', '2026-12-01', 5000)$$)->>'ok', 'true',
+  'a subcategory budget is allowed when its parent has no budget of its own');
+SELECT extensions.is(pg_temp.refusal($$INSERT INTO public.category_budgets (user_id, category_id, month_start, limit_jpy)
+  VALUES (auth.uid(), 'e1981000-0000-4000-8000-0000000000d3', '2026-12-01', 4000)$$)->>'ok', 'true',
+  'a second subcategory budget is allowed');
+SELECT extensions.is(pg_temp.refusal($$INSERT INTO public.category_budgets (user_id, category_id, month_start, limit_jpy)
+  VALUES (auth.uid(), 'e1981000-0000-4000-8000-0000000000d1', '2026-12-01', 9000)$$)->>'ok', 'true',
+  'a parent own budget equal to its subcategories'' sum is allowed');
+SELECT extensions.is(pg_temp.refusal($$UPDATE public.category_budgets SET limit_jpy = 8000
+  WHERE category_id = 'e1981000-0000-4000-8000-0000000000d1' AND month_start = '2026-12-01'$$)->>'message',
+  'parent_budget_below_subcategory_budgets',
+  'a parent own budget below its subcategories'' sum is refused');
+SELECT extensions.is(pg_temp.refusal($$UPDATE public.category_budgets SET limit_jpy = 8000
+  WHERE category_id = 'e1981000-0000-4000-8000-0000000000d1' AND month_start = '2026-12-01'$$)->'detail'->>'minimum_jpy',
+  '9000', 'the parent refusal names the subcategory total as the minimum');
+SELECT extensions.is(pg_temp.refusal($$INSERT INTO public.category_budgets (user_id, category_id, month_start, limit_jpy)
+  VALUES (auth.uid(), 'e1981000-0000-4000-8000-0000000000d4', '2026-12-01', 1000)$$)->>'message',
+  'subcategory_budget_exceeds_parent_budget',
+  'a subcategory budget that pushes the subcategories above the parent own budget is refused');
+SELECT extensions.is(pg_temp.refusal($$INSERT INTO public.category_budgets (user_id, category_id, month_start, limit_jpy)
+  VALUES (auth.uid(), 'e1981000-0000-4000-8000-0000000000d4', '2026-12-01', 1000)$$)->'detail'->>'other_subcategory_budgets_jpy',
+  '9000', 'that refusal names the parent budget and the other subcategories'' sum');
+SELECT extensions.is(pg_temp.refusal($$INSERT INTO public.category_budgets (user_id, category_id, month_start, limit_jpy)
+  VALUES (auth.uid(), 'e1981000-0000-4000-8000-0000000000d4', '2026-12-01', 1000)$$)->'detail'->>'parent_budget_jpy',
+  '9000', 'the subcategory refusal exposes the parent budget');
+SELECT extensions.is(pg_temp.refusal($$UPDATE public.category_budgets SET limit_jpy = 6000
+  WHERE category_id = 'e1981000-0000-4000-8000-0000000000d2' AND month_start = '2026-12-01'$$)->'detail'->>'over_by_jpy',
+  '1000', 'an existing subcategory raised past the parent budget is refused, over by the excess');
+SELECT extensions.is(pg_temp.refusal($$UPDATE public.category_budgets SET limit_jpy = 4000
+  WHERE category_id = 'e1981000-0000-4000-8000-0000000000d2' AND month_start = '2026-12-01'$$)->>'ok',
+  'true', 'lowering a subcategory budget is allowed');
+SELECT extensions.is(pg_temp.refusal($$INSERT INTO public.category_budgets (user_id, category_id, month_start, limit_jpy)
+  VALUES (auth.uid(), 'e1981000-0000-4000-8000-0000000000d4', '2026-12-01', 1000)$$)->>'ok',
+  'true', 'with Groceries at 4,000 there is room: Dinner at 1,000 is allowed (4,000 + 4,000 + 1,000 = 9,000)');
+
+-- An archived subcategory does not count toward its parent's total (active subcategories only, #198 constraint 7).
+UPDATE public.categories SET archived_at = now() WHERE id = 'e1981000-0000-4000-8000-0000000000d8';
+SELECT extensions.is(pg_temp.refusal($$INSERT INTO public.category_budgets (user_id, category_id, month_start, limit_jpy)
+  VALUES (auth.uid(), 'e1981000-0000-4000-8000-0000000000d8', '2026-12-01', 2000)$$)->>'ok',
+  'true', 'a budget row of an archived subcategory is not counted in the parent total');
+
+-- Removing the parent's own row: the parent falls back to its subcategories, which is never above the own row.
+SELECT extensions.is(pg_temp.refusal($$DELETE FROM public.category_budgets
+  WHERE category_id = 'e1981000-0000-4000-8000-0000000000d1' AND month_start = '2026-12-01'$$)->>'ok',
+  'true', 'the parent own budget can be removed; the parent then shows its subcategories'' sum');
+
+-- Stage 2: rule B. Top-level budgets in effect for December: Food 9,000 (from subcategories), Flat 12,000, Travel 3,000.
+INSERT INTO public.category_budgets (user_id, category_id, month_start, limit_jpy)
+VALUES (auth.uid(), 'e1981000-0000-4000-8000-0000000000d5', '2026-12-01', 12000);
+INSERT INTO public.category_budgets (user_id, category_id, month_start, limit_jpy)
+VALUES (auth.uid(), 'e1981000-0000-4000-8000-0000000000d7', '2026-12-01', 3000);
+SELECT extensions.is(pg_temp.refusal($$INSERT INTO public.monthly_budgets (user_id, period_key, limit_jpy)
+  VALUES (auth.uid(), '2026-12-01', 20000)$$)->>'message',
+  'monthly_budget_below_category_budgets', 'a monthly budget below the top-level budgets in effect is refused');
+SELECT extensions.is(pg_temp.refusal($$INSERT INTO public.monthly_budgets (user_id, period_key, limit_jpy)
+  VALUES (auth.uid(), '2026-12-01', 20000)$$)->'detail'->>'minimum_jpy',
+  '24000', 'the monthly refusal names the top-level total in effect (Food 9,000 + Flat 12,000 + Travel 3,000)');
+SELECT extensions.is(pg_temp.refusal($$INSERT INTO public.monthly_budgets (user_id, period_key, limit_jpy)
+  VALUES (auth.uid(), '2026-12-01', 24000)$$)->>'ok', 'true', 'a monthly budget equal to the total is allowed');
+SELECT extensions.is(pg_temp.refusal($$UPDATE public.category_budgets SET limit_jpy = 4000
+  WHERE category_id = 'e1981000-0000-4000-8000-0000000000d7' AND month_start = '2026-12-01'$$)->>'message',
+  'category_budgets_exceed_monthly_budget', 'a subcategory raise that lifts its top-level category over the monthly budget is refused');
+SELECT extensions.is(pg_temp.refusal($$UPDATE public.category_budgets SET limit_jpy = 4000
+  WHERE category_id = 'e1981000-0000-4000-8000-0000000000d7' AND month_start = '2026-12-01'$$)->'detail'->>'category_budgets_jpy',
+  '25000', 'that refusal names the category total with the new value, and the monthly budget');
+SELECT extensions.is(pg_temp.refusal($$UPDATE public.category_budgets SET limit_jpy = 4000
+  WHERE category_id = 'e1981000-0000-4000-8000-0000000000d7' AND month_start = '2026-12-01'$$)->'detail'->>'over_by_jpy',
+  '1000', 'and the over-by amount');
+SELECT extensions.is(pg_temp.refusal($$INSERT INTO public.category_budgets (user_id, category_id, month_start, limit_jpy)
+  VALUES (auth.uid(), 'e1981000-0000-4000-8000-0000000000d6', '2026-12-01', 500)$$)->>'message',
+  'parent_budget_below_subcategory_budgets', 'a parent own budget below its subcategories is refused, even where the monthly total would allow it');
+SELECT extensions.is(pg_temp.refusal($$UPDATE public.category_budgets SET limit_jpy = 9000
+  WHERE category_id = 'e1981000-0000-4000-8000-0000000000d2' AND month_start = '2026-12-01'$$)->>'message',
+  'category_budgets_exceed_monthly_budget', 'a subcategory raise under a parent with no own row counts toward the monthly rule');
+SELECT extensions.is(pg_temp.refusal($$UPDATE public.category_budgets SET limit_jpy = 9000
+  WHERE category_id = 'e1981000-0000-4000-8000-0000000000d2' AND month_start = '2026-12-01'$$)->'detail'->>'category_budgets_jpy',
+  '29000', 'Food becomes 14,000 (+5,000), so the top-level total is 29,000 (Food 14,000 + Flat 12,000 + Travel 3,000)');
+SELECT extensions.is(pg_temp.refusal($$INSERT INTO public.category_budgets (user_id, category_id, month_start, limit_jpy)
+  VALUES (auth.uid(), 'e1981000-0000-4000-8000-0000000000d1', '2026-12-01', 9000)$$)->>'ok',
+  'true', 'a parent own budget equal to its subcategories is allowed when it does not raise the monthly total');
+
+-- A parent own budget counts toward the monthly rule: raising Food to 10,000 takes the total from 24,000 to 25,000.
+SELECT extensions.is(pg_temp.refusal($$UPDATE public.category_budgets SET limit_jpy = 10000
+  WHERE category_id = 'e1981000-0000-4000-8000-0000000000d1' AND month_start = '2026-12-01'$$)->>'message',
+  'category_budgets_exceed_monthly_budget', 'a parent own budget raised past the monthly budget is refused');
+
+-- Monthly can be removed; then no overall rule applies. The rule also holds for an earlier period.
+SELECT extensions.is(pg_temp.refusal($$DELETE FROM public.monthly_budgets WHERE period_key = '2026-12-01'$$)->>'ok',
+  'true', 'the monthly budget can be removed');
+INSERT INTO public.category_budgets (user_id, category_id, month_start, limit_jpy)
+VALUES (auth.uid(), 'e1981000-0000-4000-8000-0000000000d5', '2026-11-01', 500);
+SELECT extensions.is(pg_temp.refusal($$INSERT INTO public.monthly_budgets (user_id, period_key, limit_jpy)
+  VALUES (auth.uid(), '2026-11-01', 400)$$)->>'message',
+  'monthly_budget_below_category_budgets', 'an earlier period follows the same monthly rule');
+
 SELECT * FROM extensions.finish();
 ROLLBACK;
