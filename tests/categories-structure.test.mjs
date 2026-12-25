@@ -147,6 +147,24 @@ test("a rollup row reads its names, native totals, JPY totals and budget source"
   });
 });
 
+test("an archived subcategory row reads as archived with its own budget, which its parent's total includes", () => {
+  const row = parseMonthlyCategoryRollupRow({
+    ...ROLLUP_ROW,
+    category_id: "e1991000-0000-4000-8000-0000000000b2",
+    parent_category_id: "e1991000-0000-4000-8000-0000000000a1",
+    category_name: "Old snacks",
+    parent_category_name: "Food & Drinks",
+    is_archived: true,
+    own_budget_jpy: "2000",
+    budget_in_effect_jpy: "2000",
+    budget_source: "own",
+  });
+  assert.equal(row?.isArchived, true);
+  assert.equal(row?.parentCategoryId, "e1991000-0000-4000-8000-0000000000a1");
+  assert.equal(row?.ownBudgetJpy, "2000");
+  assert.equal(row?.budgetSource, "own");
+});
+
 test("a rollup row keeps unresolved spend apart and accepts a null JPY total with a parent", () => {
   const row = parseMonthlyCategoryRollupRow({
     ...ROLLUP_ROW,
