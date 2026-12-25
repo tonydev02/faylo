@@ -111,6 +111,7 @@ test("the fixture: a bank account, a second bank account and an investment with 
   await recordValuation(request, token, state.staleId, tokyoDate(-45), 500000);
   await recordValuation(request, token, state.staleId, tokyoDate(-40), 510000);
   state.emptyId = await insertAccount(request, token, { name: "Brokerage 3", account_kind: "investment", currency_code: "JPY", opening_balance: "0", opening_as_of: opened });
+  state.archivedId = await insertAccount(request, token, { name: "Old cash", account_kind: "cash", currency_code: "JPY", opening_balance: "4200", opening_as_of: opened, status: "archived" });
   state.token = token;
 });
 
@@ -279,4 +280,25 @@ test("Actual movements is collapsed by default and ends with See all in Transact
   await expect(panel.getByText("No recorded movements", { exact: true }).first()).toBeVisible();
   await expect(panel.getByRole("link", { name: "See all in Transactions", exact: true })).toHaveAttribute("href", `/transactions?account=${state.bankId}`);
   await expect(panel.getByRole("link", { name: "All transactions", exact: true })).toHaveCount(0);
+});
+
+// Slice 4 (#136): the actions are a vertical list, one per row; an archived account has none.
+test("the account actions are a vertical list: Transfer, then Adjust balance (desktop)", async ({ page }) => {
+  await page.goto(`/accounts?selected=${state.bankId}`);
+  const actions = drawer(page).getByRole("region", { name: "Account actions", exact: true });
+  const items = actions.getByRole("listitem");
+  await expect(items).toHaveCount(2);
+  await expect(items.nth(0).getByRole("link", { name: "Transfer", exact: true })).toHaveAttribute("href", "/transactions?create=transfer");
+  await expect(items.nth(1).getByRole("link", { name: "Adjust balance", exact: true })).toHaveAttribute("href", "/transactions?create=adjustment");
+  await expect(drawer(page).getByRole("link", { name: "All transactions", exact: true })).toHaveCount(0);
+});
+
+test("an archived account has no actions, no net worth switch and says it is read-only", async ({ page }) => {
+  await page.goto(`/accounts?selected=${state.archivedId}`);
+  const panel = drawer(page);
+  await expect(panel.getByText("Cash · JPY · Archived", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("region", { name: "Account actions", exact: true })).toHaveCount(0);
+  await expect(panel.getByRole("link", { name: "Transfer", exact: true })).toHaveCount(0);
+  await expect(panel.getByRole("switch", { name: "Include in net worth", exact: true })).toHaveCount(0);
+  await expect(panel.getByText("This account is archived and cannot receive new activity.", { exact: true })).toBeVisible();
 });
