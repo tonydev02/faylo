@@ -218,19 +218,12 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
     return month === currentMonth ? `${name} · so far` : `${name} ${month.slice(0, 4)}`;
   };
   await page.goto(`/categories?month=${categoryMonth}`);
-  // The period picker sits behind the drawer while it is open (the drawer is modal), so each change closes the drawer first.
-  const monthPicker = page.locator(".cat-period");
+  // Each month change happens with the drawer closed (the drawer is modal).
   const visitMonth = async (month) => {
-    if (month === previousCategoryMonth) {
-      // The picker cannot choose a month before the owner's first transaction (#196 bounds), and this owner's budgets for the
-      // previous month are set on a month with no transactions, so that month is reached by its URL. The picker is covered by
-      // the period-control spec.
-      await page.goto(`/categories?month=${month}`);
-    } else {
-      // The period control (#196): open the panel from its name button, then pick the month tile.
-      await monthPicker.getByRole("group", { name: "Reporting period" }).locator('button[aria-haspopup="dialog"]').click();
-      await page.getByRole("dialog", { name: "Choose a period" }).locator(`button[data-key="${month}-01"]`).click();
-    }
+    // The month is reached by its URL, not by the period control: the control's own navigation is covered by
+    // issue-196-period-control.spec.mjs, and this flow is close to its time budget. The previous-month budget
+    // step is set on a month with no transactions, which the control cannot choose (#196 bounds).
+    await page.goto(`/categories?month=${month}`);
     await expect.poll(() => new URL(page.url()).searchParams.get("month")).toBe(month);
   };
   // Expenses and Income are tabs (#144); one panel shows at a time.
@@ -877,7 +870,14 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await mobile.getByRole("region", { name: "Transaction list" }).scrollIntoViewIfNeeded();
   await capture(mobile, "issue-5-transactions-mobile.png", false);
 
-  await mobile.getByRole("button", { name: "Search transactions" }).click();
+  // The toggle opens the search field. It is retried until the field shows: a click that lands before the page has hydrated
+  // does nothing, and the field then never opens. The field is clicked open only while it is hidden, so the toggle never closes it.
+  await expect(async () => {
+    if (!(await mobile.locator("#header-search-input").isVisible())) {
+      await mobile.getByRole("button", { name: "Search transactions" }).click();
+    }
+    await expect(mobile.locator("#header-search-input")).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
 
   await mobile.locator("#header-search-input").fill("no matching synthetic transaction");
 
