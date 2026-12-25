@@ -1,0 +1,192 @@
+import assert from "node:assert/strict";
+import { mkdir, readFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { expect, test } from "@playwright/test";
+import { AUTH_STATE_PATH } from "./constants.mjs";
+
+// #136: the account drawer over the Accounts list (mockup artifacts/accounts/Accounts.html) at 1440×900 and 390×844.
+// One serial flow over one synthetic fixture, seeded through the REST API and the owner RPCs (local Supabase only).
+// Expected amounts are computed here from the fixture numbers, never copied from the screen.
+const SUPABASE_URL = process.env.LOCAL_SUPABASE_URL ?? "";
+const PUBLISHABLE_KEY = process.env.LOCAL_SUPABASE_PUBLISHABLE_KEY ?? "";
+const OWNER_ID = process.env.FAYLO_BROWSER_TEST_OWNER_ID ?? "";
+const SHOTS = path.join(os.homedir(), ".cache", "faylo-redesign-notes", "136-shots");
+const DESKTOP = { width: 1440, height: 900 };
+const PHONE = { width: 390, height: 844 };
+
+test.describe.configure({ mode: "serial" });
+test.use({ viewport: DESKTOP });
+
+const state = {};
+const consoleProblems = [];
+
+test.beforeEach(({ page }) => {
+  page.on("console", (message) => {
+    if (message.type() === "error" || message.type() === "warning") consoleProblems.push(`${message.type()}: ${message.text()}`);
+  });
+  page.on("pageerror", (error) => consoleProblems.push(`pageerror: ${error.message}`));
+});
+
+function tokyoDate(offsetDays = 0) {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+  const get = (type) => parts.find((part) => part.type === type)?.value ?? "";
+  const date = new Date(`${get("year")}-${get("month")}-${get("day")}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + offsetDays);
+  return date.toISOString().slice(0, 10);
+}
+
+async function authorised() {
+  assert.ok(new URL(SUPABASE_URL).hostname === "127.0.0.1" || new URL(SUPABASE_URL).hostname === "localhost", "browser fixtures must use local Supabase only");
+  assert.ok(PUBLISHABLE_KEY.length > 0 && OWNER_ID.length > 0);
+  const authState = JSON.parse(await readFile(path.resolve(process.cwd(), AUTH_STATE_PATH), "utf8"));
+  const cookie = authState.cookies.find((item) => item.value.startsWith("base64-"));
+  assert.ok(cookie, "the local synthetic owner session must exist");
+  const session = JSON.parse(Buffer.from(cookie.value.slice("base64-".length), "base64url").toString("utf8"));
+  assert.equal(session.user.id, OWNER_ID);
+  return session.access_token;
+}
+
+async function api(request, method, pathName, token, body) {
+  const response = await request.fetch(`${SUPABASE_URL}${pathName}`, {
+    method,
+    headers: { apikey: PUBLISHABLE_KEY, Authorization: `Bearer ${token}`, "Content-Type": "application/json", Prefer: "return=representation" },
+    data: body,
+  });
+  const text = await response.text();
+  assert.ok(response.ok(), `${method} ${pathName} failed: ${response.status()} ${text.slice(0, 300)}`);
+  return text.length > 0 ? JSON.parse(text) : null;
+}
+
+async function insertAccount(request, token, { status, ...row }) {
+  const [created] = await api(request, "POST", "/rest/v1/accounts", token, [{ user_id: OWNER_ID, include_in_assets: true, ...row }]);
+  if (status) await api(request, "PATCH", `/rest/v1/accounts?id=eq.${created.id}`, token, { status });
+  return created.id;
+}
+
+function recordValuation(request, token, accountId, valuedOn, value) {
+  return api(request, "POST", "/rest/v1/rpc/record_investment_valuation", token, { p_account_id: accountId, p_valued_on: valuedOn, p_value: String(value) });
+}
+
+function drawer(page) {
+  return page.getByRole("dialog");
+}
+
+function listRegion(page) {
+  return page.getByRole("region", { name: "Accounts", exact: true });
+}
+
+function rowLink(page, name) {
+  return listRegion(page).getByRole("link", { name: new RegExp(`^${name}\\b`) });
+}
+
+async function openList(page, viewport = DESKTOP) {
+  await page.setViewportSize(viewport);
+  await page.goto("/accounts");
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByRole("heading", { name: "Accounts", exact: true, level: 1 })).toBeVisible();
+}
+
+async function saveShot(page, name, viewport = DESKTOP) {
+  await mkdir(SHOTS, { recursive: true });
+  await page.screenshot({ path: path.join(SHOTS, `${name}-${viewport.width}x${viewport.height}.png`) });
+}
+
+test("the fixture: a bank account, a second bank account and an investment with a value", async ({ request }) => {
+  const token = await authorised();
+  const opened = tokyoDate(-60);
+  state.bankId = await insertAccount(request, token, { name: "Everyday", account_kind: "bank", currency_code: "JPY", opening_balance: "842310", opening_as_of: opened });
+  state.excludedId = await insertAccount(request, token, { name: "Joint account", account_kind: "bank", currency_code: "JPY", opening_balance: "350000", opening_as_of: opened, include_in_assets: false });
+  state.sbiId = await insertAccount(request, token, { name: "SBI Securities", account_kind: "investment", currency_code: "JPY", opening_balance: "1000000", opening_as_of: opened });
+  await recordValuation(request, token, state.sbiId, tokyoDate(-10), 1182400);
+  state.token = token;
+});
+
+test("an old account link opens the drawer over the Accounts list (desktop)", async ({ page }) => {
+  await page.goto(`/accounts/${state.bankId}`);
+  await expect(page).toHaveURL(new RegExp(`/accounts\\?selected=${state.bankId}$`));
+  await expect(drawer(page)).toBeVisible();
+  await expect(drawer(page).getByRole("heading", { name: "Everyday", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Accounts", exact: true, level: 1 })).toBeVisible();
+  await expect(rowLink(page, "Everyday")).toHaveAttribute("aria-current", "true");
+  await expect(drawer(page).getByText("Bank · JPY · Included in net worth", { exact: true })).toBeVisible();
+  assert.deepEqual(consoleProblems, []);
+});
+
+test("a deep link survives a refresh and the old account page keeps its URL params (#136)", async ({ page }) => {
+  await page.goto(`/accounts?selected=${state.sbiId}`);
+  await expect(drawer(page).getByRole("heading", { name: "SBI Securities", exact: true })).toBeVisible();
+  await page.reload();
+  await expect(drawer(page).getByRole("heading", { name: "SBI Securities", exact: true })).toBeVisible();
+  await page.goto(`/accounts/${state.excludedId}?created=1`);
+  await expect(page).toHaveURL(new RegExp(`/accounts\\?selected=${state.excludedId}&notice=created$`));
+  await expect(drawer(page).getByRole("heading", { name: "Joint account", exact: true })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Account created." })).toBeVisible();
+});
+
+test("opening a row overlays the drawer and the list does not move (desktop)", async ({ page }) => {
+  await openList(page);
+  const link = rowLink(page, "Everyday");
+  await expect(link).toBeVisible();
+  const before = await link.boundingBox();
+  const networthBefore = await page.getByRole("region", { name: "Estimated net worth", exact: true }).boundingBox();
+  await link.click();
+  await expect(drawer(page)).toBeVisible();
+  const after = await link.boundingBox();
+  const networthAfter = await page.getByRole("region", { name: "Estimated net worth", exact: true }).boundingBox();
+  assert.ok(before && after && networthBefore && networthAfter, "the list and the summary are measured");
+  assert.equal(after.x, before.x, "the row does not move sideways when the drawer opens");
+  assert.equal(after.y, before.y, "the row does not move down when the drawer opens");
+  assert.equal(after.width, before.width, "the row keeps its width when the drawer opens");
+  assert.equal(networthAfter.width, networthBefore.width, "the summary keeps its width when the drawer opens");
+  await saveShot(page, "drawer-bank");
+});
+
+test("close, Escape and browser Back all return to the list, and focus goes back to the row (desktop)", async ({ page }) => {
+  await openList(page);
+  await rowLink(page, "Everyday").click();
+  await expect(drawer(page)).toBeVisible();
+  await drawer(page).getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page).toHaveURL(/\/accounts$/);
+  await expect(drawer(page)).toBeHidden();
+  await expect(rowLink(page, "Everyday")).toBeFocused();
+
+  await rowLink(page, "SBI Securities").click();
+  await expect(drawer(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/\/accounts$/);
+  await expect(drawer(page)).toBeHidden();
+
+  await rowLink(page, "Everyday").click();
+  await expect(drawer(page)).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/accounts$/);
+  await expect(drawer(page)).toBeHidden();
+});
+
+test("the include switch changes net worth membership and keeps the drawer open (desktop)", async ({ page }) => {
+  await openList(page);
+  await rowLink(page, "Everyday").click();
+  const switchControl = drawer(page).getByRole("switch", { name: "Include in net worth", exact: true });
+  await expect(switchControl).toHaveAttribute("aria-checked", "true");
+  await switchControl.click();
+  await expect(page).toHaveURL(new RegExp(`selected=${state.bankId}`));
+  await expect(drawer(page).getByRole("switch", { name: "Include in net worth", exact: true })).toHaveAttribute("aria-checked", "false");
+  await expect(drawer(page).getByText("Bank · JPY · Not in net worth", { exact: true })).toBeVisible();
+  await drawer(page).getByRole("switch", { name: "Include in net worth", exact: true }).click();
+  await expect(drawer(page).getByRole("switch", { name: "Include in net worth", exact: true })).toHaveAttribute("aria-checked", "true");
+  await expect(drawer(page).getByText("Bank · JPY · Included in net worth", { exact: true })).toBeVisible();
+});
+
+test("on a phone the drawer is a bottom sheet that fits the viewport and clears the bottom", async ({ page }) => {
+  await openList(page, PHONE);
+  await rowLink(page, "SBI Securities").click();
+  await expect(drawer(page)).toBeVisible();
+  // The sheet slides in from below, so it is measured once the slide has finished, not while it moves.
+  await expect.poll(async () => {
+    const box = await drawer(page).boundingBox();
+    return box ? { top: box.y >= 0, bottom: box.y + box.height <= PHONE.height + 0.5, left: box.x >= 0, right: box.x + box.width <= PHONE.width + 0.5 } : null;
+  }, { timeout: 3000 }).toEqual({ top: true, bottom: true, left: true, right: true });
+  await saveShot(page, "drawer-investment", PHONE);
+  assert.deepEqual(consoleProblems, []);
+});

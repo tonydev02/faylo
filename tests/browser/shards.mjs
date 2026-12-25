@@ -31,6 +31,7 @@ export const BROWSER_SHARDS = Object.freeze({
     "issue-130-income-per-category.spec.mjs",
     "issue-131-unavailable.spec.mjs",
     "issue-132-transaction-drawer.spec.mjs",
+    "issue-136-account-drawer.spec.mjs",
     "issue-155-remaining-card.spec.mjs",
     "dashboard.spec.mjs",
     "issue-110-gold-accounts.spec.mjs",
