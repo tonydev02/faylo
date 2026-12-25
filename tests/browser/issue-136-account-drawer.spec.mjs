@@ -171,6 +171,49 @@ test("opening a row overlays the drawer and the list does not move (desktop)", a
   await saveShot(page, "drawer-bank");
 });
 
+// Owner decision (#136 round 3): Accounts fills the width beside the sidebar like Transactions (AppShell wide). The drawer
+// overlays the list, so the list box is the same with the drawer closed and open.
+test("Accounts fills the width beside the sidebar like Transactions at 1920, and the list does not move with the drawer (1920)", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  const edges = async (path, frame) => {
+    await page.goto(path);
+    await expect(page.locator("header.app-header")).toHaveCount(1);
+    await expect(page.locator(frame).first()).toBeVisible();
+    const f = await page.locator(frame).first().boundingBox();
+    const h = await page.locator("header.app-header > div").first().boundingBox();
+    assert.ok(f && h, `${path} is measured`);
+    return { frameLeft: f.x, frameRight: f.x + f.width, headerLeft: h.x, headerRight: h.x + h.width };
+  };
+  const transactions = await edges("/transactions", ".transactions-frame");
+  const accounts = await edges("/accounts", ".accounts-frame");
+  assert.ok(Math.abs(accounts.frameLeft - transactions.frameLeft) <= 1, `Accounts content starts where Transactions does (${accounts.frameLeft} vs ${transactions.frameLeft})`);
+  assert.ok(Math.abs(accounts.frameRight - transactions.frameRight) <= 1, `Accounts content ends where Transactions does (${accounts.frameRight} vs ${transactions.frameRight})`);
+  assert.ok(Math.abs(accounts.headerLeft - transactions.headerLeft) <= 1 && Math.abs(accounts.headerRight - transactions.headerRight) <= 1, `the top bar sits the same on Accounts and Transactions (${JSON.stringify(accounts)} vs ${JSON.stringify(transactions)})`);
+
+  const closed = await listRegion(page).boundingBox();
+  assert.ok(closed, "the list is measured with the drawer closed");
+  const shotDir = path.join(os.homedir(), ".cache", "faylo-redesign-notes", "136-shots");
+  const shots = process.env.FAYLO_136_SHOTS === "1";
+  if (shots) {
+    await mkdir(shotDir, { recursive: true });
+    await page.screenshot({ path: path.join(shotDir, "width-accounts-1920x1000.png") });
+  }
+  await rowLink(page, "Everyday").click();
+  await expect(drawer(page)).toBeVisible();
+  if (shots) await page.screenshot({ path: path.join(shotDir, "width-accounts-drawer-1920x1000.png") });
+  const open = await listRegion(page).boundingBox();
+  assert.ok(open, "the list is measured with the drawer open");
+  assert.ok(Math.abs(open.x - closed.x) <= 0.5 && Math.abs(open.width - closed.width) <= 0.5 && Math.abs(open.height - closed.height) <= 0.5, `the list box is the same with the drawer open (${JSON.stringify(closed)} vs ${JSON.stringify(open)})`);
+  if (shots) {
+    await page.keyboard.press("Escape");
+    await expect(drawer(page)).toBeHidden();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.screenshot({ path: path.join(shotDir, "width-accounts-1440x900.png") });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: path.join(shotDir, "width-accounts-390x844.png") });
+  }
+});
+
 test("close, Escape and browser Back all return to the list, and focus goes back to the row (desktop)", async ({ page }) => {
   await openList(page);
   await rowLink(page, "Everyday").click();

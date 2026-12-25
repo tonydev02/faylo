@@ -507,7 +507,7 @@ export function AccountsWorkspace(props: Props) {
   const list = <AccountsList accounts={props.accounts} creating={props.creating} model={props.listModel} notice={props.notice} selectedId={props.selectedId} />;
   return (
     <AmountVisibilityRoot initialHidden={props.amountsHidden}>
-      <AppShell activeSection="accounts">
+      <AppShell activeSection="accounts" wide>
         {/* #136: the drawer lays over the list, so the list keeps its width and position whether or not an account is open. */}
         <MasterDetailFrame
           className="accounts-frame"
