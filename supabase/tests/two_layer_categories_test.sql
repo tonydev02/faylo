@@ -185,5 +185,60 @@ SELECT extensions.lives_ok(
   'a posted expense can be filed under a subcategory'
 );
 
+
+-- Slice 2: tint (ten keys, NULL = derive) and the icon key set (the Lucide-based list from the approved mockup). Owner
+-- writes through the client grants; the fixture names are synthetic.
+RESET ROLE;
+SET LOCAL ROLE authenticated;
+
+SELECT extensions.ok(
+  EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'categories' AND column_name = 'tint' AND is_nullable = 'YES'
+  ),
+  'categories has a nullable tint column'
+);
+SELECT extensions.lives_ok(
+  $$INSERT INTO public.categories (user_id, kind, name, tint)
+    SELECT auth.uid(), 'expense', 'Tint ' || tint, tint
+    FROM unnest(ARRAY['green', 'blue', 'violet', 'teal', 'neutral', 'clay', 'gold', 'sky', 'indigo', 'pink']::text[]) AS tint$$,
+  'the owner can create a category with each of the ten tints'
+);
+SELECT extensions.lives_ok(
+  $$INSERT INTO public.categories (user_id, kind, name) VALUES (auth.uid(), 'expense', 'No tint yet')$$,
+  'a category with no tint is valid (the tint is derived from its icon at the top level)'
+);
+SELECT extensions.throws_ok(
+  $$INSERT INTO public.categories (user_id, kind, name, tint) VALUES (auth.uid(), 'expense', 'Red tint', 'red')$$,
+  '23514', NULL,
+  'a tint outside the ten keys is refused'
+);
+SELECT extensions.throws_ok(
+  $$INSERT INTO public.categories (user_id, kind, name, tint) VALUES (auth.uid(), 'expense', 'Empty tint', '')$$,
+  '23514', NULL,
+  'an empty tint is refused; no tint is stored as NULL'
+);
+SELECT extensions.lives_ok(
+  $$UPDATE public.categories SET tint = 'indigo' WHERE user_id = auth.uid() AND name = 'No tint yet'$$,
+  'the owner can change a tint'
+);
+SELECT extensions.lives_ok(
+  $$INSERT INTO public.categories (user_id, parent_id, kind, name, tint)
+    SELECT auth.uid(), parent.id, 'expense', 'Tinted sub', NULL FROM public.categories AS parent
+    WHERE parent.user_id = auth.uid() AND parent.name = 'Tint clay'$$,
+  'a subcategory with no tint of its own (same as its parent) is valid'
+);
+SELECT extensions.lives_ok(
+  $$INSERT INTO public.categories (user_id, kind, name, icon)
+    SELECT auth.uid(), 'expense', 'Icon ' || icon, icon
+    FROM unnest(ARRAY['fork', 'cup', 'basket', 'gamepad', 'heart', 'train', 'bolt', 'bag', 'card', 'house', 'pulse', 'gift', 'dumbbell', 'wallet', 'laptop', 'percent', 'refund', 'briefcase', 'tag', 'activity', 'apple', 'award', 'baby', 'backpack', 'badge-check', 'bandage', 'banknote', 'bath', 'bed', 'bed-double', 'beef', 'beer', 'bell', 'bike', 'bone', 'book', 'book-open', 'bookmark', 'bot', 'brain', 'bus', 'calculator', 'calendar', 'camera', 'car', 'carrot', 'cat', 'chart-pie', 'circle-dollar-sign', 'clock', 'cloud', 'code', 'coffee', 'coins', 'compass', 'contact', 'cookie', 'credit-card', 'croissant', 'cross', 'cup-soda', 'dices', 'dog', 'droplet', 'drum', 'egg-fried', 'ellipsis', 'eye', 'film', 'flag', 'flame', 'flask-conical', 'flower-2', 'footprints', 'fuel', 'gem', 'glasses', 'globe', 'graduation-cap', 'guitar', 'hammer', 'hand-coins', 'hand-heart', 'handshake', 'headphones', 'heart-handshake', 'heart-pulse', 'hospital', 'hotel', 'ice-cream-cone', 'key', 'landmark', 'leaf', 'library', 'lightbulb', 'luggage', 'map', 'map-pin', 'monitor', 'moon', 'mountain', 'music', 'notebook', 'package', 'paintbrush', 'palette', 'palmtree', 'party-popper', 'paw-print', 'pen-tool', 'pencil', 'people', 'piggy-bank', 'pill', 'pizza', 'plane', 'plug', 'popcorn', 'presentation', 'printer', 'receipt', 'route', 'salad', 'sandwich', 'scissors', 'server', 'ship', 'shirt', 'shopping-basket', 'shopping-cart', 'smartphone', 'smile', 'sofa', 'soup', 'sparkles', 'spray-can', 'star', 'stethoscope', 'store', 'sun', 'syringe', 'tent', 'thermometer', 'ticket', 'train-front', 'tram-front', 'trash-2', 'trend', 'trending-up', 'trophy', 'truck', 'tv', 'umbrella', 'user', 'user-round', 'utensils-crossed', 'volleyball', 'washing-machine', 'watch', 'wifi', 'wine', 'zap']::text[]) AS icon$$,
+  'every icon key in the mockup set (the 19 existing keys and the new ones) is accepted'
+);
+SELECT extensions.throws_ok(
+  $$INSERT INTO public.categories (user_id, kind, name, icon) VALUES (auth.uid(), 'expense', 'Unknown icon', 'shopping-bag-x')$$,
+  '23514', NULL,
+  'an icon key outside the set is refused'
+);
+
 SELECT * FROM extensions.finish();
 ROLLBACK;
