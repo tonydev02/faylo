@@ -6676,3 +6676,39 @@ button:disabled {
 .page-add-button.page-add-button--filled svg {
   color: inherit;
 }
+
+/* Add account drawer (#137): the amount field carries the currency's symbol as a prefix, from the currency code. */
+.account-amount-field {
+  position: relative;
+}
+
+.account-amount-prefix {
+  position: absolute;
+  top: 50%;
+  left: 14px;
+  z-index: 1;
+  color: var(--color-muted);
+  font-size: 15px;
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.app-drawer .transaction-drawer-form .account-field-control.account-amount-input {
+  padding-left: 30px;
+}
+
+.account-field-fixed {
+  display: flex;
+  align-items: center;
+  color: var(--color-ink);
+}
+
+/* The Include in net worth checkbox row: a 44px target, label text in ink (the mockup's check row). */
+.account-drawer-check {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 10px;
+  color: var(--color-ink);
+  font-size: 14px;
+}

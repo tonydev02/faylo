@@ -78,10 +78,10 @@ export function validateOpeningBalance(value: unknown, currencyCode: string): st
   if (!match) return "Use a decimal amount without commas, spaces, or exponent notation.";
 
   const fractionDigits = currencyFractionDigits(currencyCode);
-  if (fractionDigits === null) return "Choose a supported ISO currency code.";
+  if (fractionDigits === null) return "Choose a currency from the list.";
   const wholeDigits = match[2] ?? "0";
   const fraction = match[3] ?? match[4] ?? "";
-  if (wholeDigits.length > MAX_NUMERIC_INTEGER_DIGITS) return "This amount is too large for the database.";
+  if (wholeDigits.length > MAX_NUMERIC_INTEGER_DIGITS) return "This amount is too large to record.";
   if (fraction.length > fractionDigits) {
     return fractionDigits === 0
       ? `${currencyCode} amounts must be whole numbers.`
@@ -103,7 +103,7 @@ export function validateAccountInput(fields: AccountInputFields): AccountValidat
   const openingBalance = typeof fields.openingBalance === "string" ? fields.openingBalance : "";
   const balanceError = validateOpeningBalance(openingBalance, currencyCode);
   if (balanceError) errors.openingBalance = balanceError;
-  if (currencyFractionDigits(currencyCode) === null) errors.currencyCode = "Choose a supported ISO currency code.";
+  if (currencyFractionDigits(currencyCode) === null) errors.currencyCode = "Choose a currency from the list.";
   // Gold is JPY only (#110). Its opening balance is always zero: the holding starts with a starting holding entry.
   if (accountKind === "gold" && currencyCode !== "JPY") errors.currencyCode = "Gold accounts use JPY only.";
   if (accountKind === "gold" && openingBalance !== "0") errors.openingBalance = "A gold account starts with its holding, not an opening balance.";

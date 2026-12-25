@@ -40,3 +40,15 @@ export function formatDrawerAsOfDate(value: string): string {
     year: "numeric",
   }).format(new Date(value));
 }
+
+// The line under the opening balance (#137): the balance can be negative, with an example that is true for that type. Gold
+// has no opening balance (it starts with its holding), so it has no line.
+export const OPENING_BALANCE_NOTES: Record<Exclude<DrawerAccountKind, "gold">, string> = {
+  bank: "The balance can be negative, for example an overdraft.",
+  cash: "The balance can be negative, for example if more cash has gone out than you hold.",
+  investment: "The balance can be negative, for example when withdrawals are larger than the money put in.",
+};
+
+export function openingBalanceNote(kind: DrawerAccountKind): string | null {
+  return kind === "gold" ? null : OPENING_BALANCE_NOTES[kind];
+}

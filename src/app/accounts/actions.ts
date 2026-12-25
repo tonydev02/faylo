@@ -74,7 +74,7 @@ export async function createAccountAction(_previousState: AccountFormState, form
   if (!validation.ok) return { message: "Review the highlighted account details.", errors: validation.errors };
 
   const result = await createAccount(owner.id, validation.value);
-  if (!result.ok) return { message: "The account could not be saved. The Faylo account database may not be deployed yet." };
+  if (!result.ok) return { message: "The account could not be saved. Try again." };
 
   revalidatePath("/");
   revalidatePath("/accounts");

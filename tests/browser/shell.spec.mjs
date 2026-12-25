@@ -79,15 +79,17 @@ test.describe("desktop shell", () => {
   });
 
   test("Sign out from the avatar menu asks before discarding a dirty draft", async ({ page }) => {
-    // The full-page Add account form (/accounts/new, unchanged by #136) needs no seeded setup, so a fresh test owner can
-    // dirty it. The account drawer is a modal dialog that covers the header, so it cannot host the avatar menu.
-    await page.goto("/accounts/new");
-    const accountName = page.getByLabel("Account name");
-    await expect(accountName).toBeVisible();
-    await accountName.fill("Draft account");
+    // #137: the Add account drawer is modal and covers the header, so its draft cannot be left through the avatar menu. The
+    // dirty draft here is the reporting period on Settings, whose Edit form is not modal. The sign-out asks once and stays.
+    await page.goto("/settings");
+    const editPeriod = page.getByRole("button", { name: "Edit reporting period", exact: true });
+    await expect(editPeriod).toBeVisible();
+    const startDay = page.locator("#period-start-day");
+    // The Edit button does nothing until React hydrates, so the test waits for it before clicking (test readiness only).
+    await expect.poll(() => editPeriod.evaluate((element) => Object.keys(element).some((key) => key.startsWith("__reactProps"))), { timeout: 90_000 }).toBe(true);
+    await editPeriod.click();
+    await startDay.selectOption("17");
 
-    // The avatar trigger does nothing until React hydrates, so the test waits for it before clicking. This is test
-    // readiness, not a guard case: the menu renders only when open, and its Sign out submit is checked by SignOutForm (#154).
     const accountMenu = page.getByRole("button", { name: "Account menu" });
     await expect.poll(() => accountMenu.evaluate((element) => Object.keys(element).some((key) => key.startsWith("__reactProps"))), { timeout: 90_000 }).toBe(true);
     await accountMenu.click();
@@ -95,12 +97,12 @@ test.describe("desktop shell", () => {
     // The confirm blocks the page, so the click is not awaited until the prompt is answered.
     const signOutClick = page.locator("#account-menu").getByRole("button", { name: "Sign out" }).click();
     const dialog = await dialogPromise;
-    expect(dialog.message()).toBe("Discard your unsaved changes and continue?");
+    expect(dialog.message()).toBe("Discard your unsaved reporting period change and continue?");
     await dialog.dismiss();
     await signOutClick;
 
-    await expect(page).toHaveURL(/\/accounts\/new/);
-    await expect(accountName).toHaveValue("Draft account");
+    await expect(page).toHaveURL(/\/settings$/);
+    await expect(startDay).toHaveValue("17");
   });
 });
 

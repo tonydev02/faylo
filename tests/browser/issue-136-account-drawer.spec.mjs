@@ -370,8 +370,9 @@ test("a value history row has Value as its title, the date under it, the amount 
   assert.ok(deleteBox && editBox.x < deleteBox.x, "Edit sits left of Delete");
 });
 
-// Round 2 (mockup settings state): Account type is a fact, and the rename form has one mint Save and no Cancel.
-test("Account settings lists the account type after the opening date, and its only button is the mint Save (desktop)", async ({ page }) => {
+// Round 2 (mockup settings state): Account type is a fact. #137 rewrote the rename form to the drawer's action row, so it now
+// reads Cancel (44px, left) then the mint Save (44px); the old "Save alone, no Cancel" assertion no longer describes it.
+test("Account settings lists the account type after the opening date, and its action row is Cancel then the mint Save (desktop)", async ({ page }) => {
   await page.goto(`/accounts?selected=${state.sbiId}&edit=1`);
   const panel = drawer(page);
   const facts = panel.locator(".account-drawer-facts");
@@ -384,7 +385,10 @@ test("Account settings lists the account type after the opening date, and its on
   const saveBox = await save.boundingBox();
   assert.ok(saveBox, "Save has a box");
   assert.equal(Math.round(saveBox.height), 44, "Save is 44px tall");
-  await expect(panel.getByRole("button", { name: "Cancel", exact: true })).toHaveCount(0);
+  const cancel = panel.getByRole("button", { name: "Cancel", exact: true });
+  await expect(cancel).toHaveCount(1);
+  const cancelBox = await cancel.boundingBox();
+  assert.ok(cancelBox && Math.round(cancelBox.height) === 44 && cancelBox.x < saveBox.x, "Cancel is 44px and left of Save");
 });
 
 test("a stale investment says its value is more than 30 days old", async ({ page }) => {

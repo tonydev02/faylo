@@ -54,3 +54,15 @@ test("the balance date is the Tokyo calendar day, with no time or zone (#136 rou
   assert.equal(formatDrawerAsOfDate("2026-12-24T16:30:00Z"), "Dec 25, 2026");
   assert.equal(formatDrawerAsOfDate("2026-12-20T03:00:00Z"), "Dec 20, 2026");
 });
+
+// #137: the opening balance's negative note is plain wording for each account type; gold has no opening balance.
+test("the opening balance note says in plain words that the balance can be negative, per account type (#137)", async () => {
+  const { openingBalanceNote } = await import("../src/lib/accounts/drawer-view.ts");
+  assert.equal(openingBalanceNote("bank"), "The balance can be negative, for example an overdraft.");
+  assert.match(openingBalanceNote("cash"), /^The balance can be negative, for example/);
+  assert.match(openingBalanceNote("investment"), /^The balance can be negative, for example/);
+  assert.equal(openingBalanceNote("gold"), null);
+  for (const kind of ["bank", "cash", "investment"]) {
+    assert.doesNotMatch(openingBalanceNote(kind), /schema|ledger|row|database/i);
+  }
+});
