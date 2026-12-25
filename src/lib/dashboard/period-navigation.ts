@@ -1,0 +1,104 @@
+// Pure rules of the period control (#196): which periods the arrows and the month grid can reach, how each month tile
+// looks, and the short names the control and the comparison labels use. Period keys are the first day of the named
+// month ("2027-01-01" for January 2027). Bounds come from the database (earliest transaction period, current period);
+// nothing here derives a period's dates.
+import { MONTH_START_PATTERN } from "../validation-patterns.ts";
+
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"] as const;
+
+function assertPeriodKey(key: string): void {
+  if (!MONTH_START_PATTERN.test(key)) throw new Error("Period key must be the first day of a calendar month.");
+}
+
+function yearOf(key: string): number {
+  return Number(key.slice(0, 4));
+}
+
+function monthIndexOf(key: string): number {
+  return Number(key.slice(5, 7)) - 1;
+}
+
+function keyFor(year: number, monthIndex: number): string {
+  const normalizedYear = year + Math.floor(monthIndex / 12);
+  const normalizedMonth = ((monthIndex % 12) + 12) % 12;
+  return `${String(normalizedYear).padStart(4, "0")}-${String(normalizedMonth + 1).padStart(2, "0")}-01`;
+}
+
+export function previousPeriodKey(key: string): string {
+  assertPeriodKey(key);
+  return keyFor(yearOf(key), monthIndexOf(key) - 1);
+}
+
+export function nextPeriodKey(key: string): string {
+  assertPeriodKey(key);
+  return keyFor(yearOf(key), monthIndexOf(key) + 1);
+}
+
+// The twelve month keys of a year, January first.
+export function monthsOfYear(year: number): string[] {
+  return Array.from({ length: 12 }, (_, index) => keyFor(year, index));
+}
+
+// The previous arrow is disabled on the earliest period, and the next arrow on the current one.
+export function canGoPrevious(key: string, earliestKey: string): boolean {
+  assertPeriodKey(key);
+  assertPeriodKey(earliestKey);
+  return key > earliestKey;
+}
+
+export function canGoNext(key: string, currentKey: string): boolean {
+  assertPeriodKey(key);
+  assertPeriodKey(currentKey);
+  return key < currentKey;
+}
+
+export function canGoPreviousYear(year: number, earliestYear: number): boolean {
+  return year > earliestYear;
+}
+
+export function canGoNextYear(year: number, currentYear: number): boolean {
+  return year < currentYear;
+}
+
+// The control's name: "January 2027 · so far" for the current period, "October 2023" for any other.
+export function controlName(key: string, currentKey: string): string {
+  assertPeriodKey(key);
+  assertPeriodKey(currentKey);
+  const name = `${MONTH_NAMES[monthIndexOf(key)]} ${yearOf(key)}`;
+  return key === currentKey ? `${name} · so far` : name;
+}
+
+// The short month name used in comparison labels ("Income vs December").
+export function comparisonMonthName(key: string): string {
+  assertPeriodKey(key);
+  return MONTH_NAMES[monthIndexOf(key)];
+}
+
+export type MonthTile = {
+  key: string;
+  // Outside the bounds: before the earliest transaction period or after the current period. Cannot be chosen.
+  disabled: boolean;
+  // Inside the bounds with no transactions: shown dimmed, still selectable.
+  dimmed: boolean;
+  current: boolean;
+  selected: boolean;
+};
+
+export function monthTile(input: {
+  key: string;
+  earliestKey: string;
+  currentKey: string;
+  withTransactions: ReadonlySet<string>;
+  selectedKey: string | null;
+}): MonthTile {
+  const { key, earliestKey, currentKey, withTransactions, selectedKey } = input;
+  assertPeriodKey(key);
+  const disabled = key < earliestKey || key > currentKey;
+  return {
+    key,
+    disabled,
+    dimmed: !disabled && !withTransactions.has(key),
+    current: key === currentKey,
+    selected: key === selectedKey,
+  };
+}
