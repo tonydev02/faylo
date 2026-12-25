@@ -3,8 +3,9 @@ CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 SELECT extensions.no_plan();
 
 -- Issue #198 (slice 1): two-layer categories. A subcategory has no children and its parent is top-level; a category
--- that has transactions cannot be given children; a transaction cannot be filed under a category with children; sibling
--- names are unique (trimmed, archived rows excluded). Flat categories keep working. Synthetic identities and names only,
+-- that has transactions cannot be given children; sibling names are unique (trimmed, ignoring capitals; archived rows
+-- excluded). Flat categories keep working. A transaction under a category with subcategories is refused only once the
+-- owner has run the setup: that is asserted in two_layer_rules_test.sql, not here. Synthetic identities and names only,
 -- inside a rolled-back transaction.
 INSERT INTO auth.users (id, aud, role, email, created_at, updated_at)
 VALUES
@@ -429,7 +430,8 @@ SELECT extensions.ok(
 -- A parent's budget in effect for a period is its own row, else the sum of its active subcategories' rows.
 -- Rule A: a parent's own row is at least the sum of its active subcategories' rows.
 -- Rule B: a monthly budget is at least the sum, over top-level categories, of the budget in effect.
--- Both rules are checked at write time for the period written. Past periods follow the same rules; moves are not rechecked.
+-- Both rules are checked at write time for the period written. Past periods follow the same rules. A move is checked
+-- against the current period only (two_layer_rules_test.sql).
 -- Fixture rows are written as the superuser (ids), budget writes go through the owner's client grants.
 -- Returns the refusal as jsonb: {"ok": true} when the statement succeeded, else {code, message, detail}.
 CREATE FUNCTION pg_temp.refusal(p_sql text)

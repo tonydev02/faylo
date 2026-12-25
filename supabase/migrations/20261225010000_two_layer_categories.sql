@@ -6,19 +6,55 @@ BEGIN;
 -- Structure rules, enforced here so that no client path can break them:
 --   * exactly two layers: a category with a parent cannot have children;
 --   * a parent with transactions cannot be given children (a transaction-bearing category may become a subcategory);
---   * a transaction cannot be filed under a category that has children: NOT in this slice, see the open question in the
---     pull request (the existing #9 dashboard fixture files transactions under a parent with children);
+--   * a transaction cannot be filed under a category with active subcategories, once the owner has run the setup (a
+--     category_setups row exists). Owners who have not run it are unaffected: the #9 dashboard fixture files transactions
+--     under a parent with children;
 --   * parent and child share the owner and the kind (the composite foreign key, existing);
 --   * names are unique among active siblings: top level = same owner and kind with parent NULL; below a parent = same
---     parent. Names compare after trimming surrounding spaces (the app trims before saving). Archived rows are excluded.
---     Case is significant, as it is today (no case folding exists for categories).
+--     parent. Names compare ignoring capitals and surrounding spaces (decision 27 of #194); the stored name keeps the case
+--     typed. Archived rows are excluded.
+--   * a subcategory's budget counts toward its parent and the monthly budget; an archived category's budget row is handled
+--     as the rules in the budget section say (see the open question in the pull request).
+--   * locking: the parent row is locked FOR UPDATE by a subcategory insert, a move and the archive cascade; a transaction
+--     filed under a category locks it FOR KEY SHARE. The two conflict, so the checks cannot race each other.
 
--- Sibling name uniqueness (active rows only). Two partial indexes because a NULL parent_id never equals another NULL.
+-- Refuses to apply over existing data that the name rule below would reject: an owner with two active siblings whose names
+-- match ignoring capitals and surrounding spaces. Nothing is renamed. The message carries only the number of clashing
+-- groups; the check query is in the pull request, so it can be run on the live database before applying.
+DO $$
+DECLARE
+  v_clashes bigint;
+BEGIN
+  SELECT (
+    SELECT count(*) FROM (
+      SELECT 1 FROM public.categories
+      WHERE archived_at IS NULL AND parent_id IS NULL
+      GROUP BY user_id, kind, pg_catalog.lower(pg_catalog.btrim(name))
+      HAVING count(*) > 1
+    ) AS top_clash
+  ) + (
+    SELECT count(*) FROM (
+      SELECT 1 FROM public.categories
+      WHERE archived_at IS NULL AND parent_id IS NOT NULL
+      GROUP BY user_id, parent_id, pg_catalog.lower(pg_catalog.btrim(name))
+      HAVING count(*) > 1
+    ) AS sub_clash
+  ) INTO v_clashes;
+  IF v_clashes > 0 THEN
+    RAISE EXCEPTION USING
+      ERRCODE = '23505',
+      MESSAGE = format('%s groups of active sibling categories share a name ignoring capitals and spaces; rename them and apply again. No name was changed.', v_clashes);
+  END IF;
+END;
+$$;
+
+-- Sibling name uniqueness (active rows only), ignoring capitals and surrounding spaces. Two partial indexes because a NULL
+-- parent_id never equals another NULL.
 CREATE UNIQUE INDEX categories_top_level_active_name_key
-  ON public.categories (user_id, kind, pg_catalog.btrim(name))
+  ON public.categories (user_id, kind, pg_catalog.lower(pg_catalog.btrim(name)))
   WHERE parent_id IS NULL AND archived_at IS NULL;
 CREATE UNIQUE INDEX categories_subcategory_active_name_key
-  ON public.categories (user_id, parent_id, pg_catalog.btrim(name))
+  ON public.categories (user_id, parent_id, pg_catalog.lower(pg_catalog.btrim(name)))
   WHERE parent_id IS NOT NULL AND archived_at IS NULL;
 
 -- Depth and the transaction-bearing rule, checked on the row being written. Refusals are SQLSTATE 23514 with the
@@ -30,19 +66,30 @@ SET search_path = ''
 AS $$
 DECLARE
   v_parent_has_parent boolean;
+  v_parent_archived boolean;
 BEGIN
   IF NEW.parent_id IS NULL THEN
     RETURN NEW;
   END IF;
 
-  SELECT parent.parent_id IS NOT NULL INTO v_parent_has_parent
+  -- The parent is locked FOR UPDATE: this serialises with an archive of the parent (a row update, which the archive
+  -- cascade makes), with a move under it, and with a transaction filed under it (which takes FOR KEY SHARE).
+  SELECT parent.parent_id IS NOT NULL, parent.archived_at IS NOT NULL
+  INTO v_parent_has_parent, v_parent_archived
   FROM public.categories AS parent
-  WHERE parent.user_id = NEW.user_id AND parent.id = NEW.parent_id;
+  WHERE parent.user_id = NEW.user_id AND parent.id = NEW.parent_id
+  FOR UPDATE;
   IF COALESCE(v_parent_has_parent, false) THEN
     RAISE EXCEPTION USING
       ERRCODE = '23514',
       MESSAGE = 'category_hierarchy_refused',
       DETAIL = '{"reason":"parent_is_a_subcategory"}';
+  END IF;
+  IF COALESCE(v_parent_archived, false) THEN
+    RAISE EXCEPTION USING
+      ERRCODE = '23514',
+      MESSAGE = 'category_hierarchy_refused',
+      DETAIL = '{"reason":"parent_archived"}';
   END IF;
 
   IF EXISTS (
@@ -74,6 +121,40 @@ GRANT EXECUTE ON FUNCTION private.enforce_category_hierarchy() TO authenticated;
 CREATE TRIGGER categories_enforce_hierarchy
 BEFORE INSERT OR UPDATE OF parent_id ON public.categories
 FOR EACH ROW EXECUTE FUNCTION private.enforce_category_hierarchy();
+
+-- A transaction may not be filed under a category that has active subcategories, once the owner has run the setup
+-- (a category_setups row exists). Owners who have not run it are unaffected. The category row is locked FOR KEY SHARE on
+-- every write, which conflicts with the FOR UPDATE of a subcategory insert, so the two checks cannot race each other.
+CREATE FUNCTION private.enforce_transaction_category_rules()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+  IF NEW.category_id IS NULL THEN
+    RETURN NEW;
+  END IF;
+  PERFORM 1 FROM public.categories AS category
+  WHERE category.user_id = NEW.user_id AND category.id = NEW.category_id
+  FOR KEY SHARE;
+  IF EXISTS (SELECT 1 FROM public.category_setups AS setup WHERE setup.user_id = NEW.user_id)
+     AND EXISTS (
+       SELECT 1 FROM public.categories AS child
+       WHERE child.user_id = NEW.user_id AND child.parent_id = NEW.category_id AND child.archived_at IS NULL
+     ) THEN
+    RAISE EXCEPTION USING
+      ERRCODE = '23514',
+      MESSAGE = 'transaction_category_refused',
+      DETAIL = '{"reason":"category_has_subcategories"}';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION private.enforce_transaction_category_rules() FROM PUBLIC, anon, authenticated;
+
+CREATE TRIGGER transactions_enforce_category_rules
+BEFORE INSERT OR UPDATE OF category_id ON public.transactions
+FOR EACH ROW EXECUTE FUNCTION private.enforce_transaction_category_rules();
 
 -- Icon keys (#198 slice 2): the known set grows to the Lucide-based set of the approved Categories mockup (decision 25 of #194).
 -- The 19 keys of #129 keep their names and stay valid; the set is the same list as src/lib/categories/icons.ts, which a
@@ -136,6 +217,33 @@ CREATE TRIGGER categories_archive_subcategories
 AFTER UPDATE OF archived_at ON public.categories
 FOR EACH ROW EXECUTE FUNCTION private.archive_subcategories_with_parent();
 
+-- Restoring a category (archived_at back to NULL, by the client grant) re-checks the budget rules for the current period,
+-- under that period's lock, and is refused if it breaks one. Skipped during the setup, which checks its own totals.
+CREATE FUNCTION private.enforce_restored_category_budget_rules()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_period date;
+BEGIN
+  IF pg_catalog.current_setting('faylo.category_setup_owner', true) = NEW.user_id::text THEN
+    RETURN NULL;
+  END IF;
+  v_period := private.current_budget_period(NEW.user_id);
+  PERFORM private.lock_monthly_budget_period(NEW.user_id, v_period);
+  PERFORM private.assert_category_budget_rules(NEW.user_id, v_period);
+  RETURN NULL;
+END;
+$$;
+REVOKE ALL ON FUNCTION private.enforce_restored_category_budget_rules() FROM PUBLIC, anon, authenticated;
+
+CREATE TRIGGER categories_enforce_restored_budget_rules
+AFTER UPDATE OF archived_at ON public.categories
+FOR EACH ROW WHEN (OLD.archived_at IS NOT NULL AND NEW.archived_at IS NULL)
+EXECUTE FUNCTION private.enforce_restored_category_budget_rules();
+
 -- Archives a category (the owner's only) and returns how many active subcategories went with it. Runs as the caller:
 -- the client already has UPDATE on archived_at, and RLS limits the rows to the owner.
 CREATE FUNCTION public.archive_category(p_category_id uuid)
@@ -168,10 +276,11 @@ REVOKE ALL ON FUNCTION public.archive_category(uuid) FROM PUBLIC, anon, authenti
 GRANT EXECUTE ON FUNCTION public.archive_category(uuid) TO authenticated;
 
 -- Moves an active subcategory to another active top-level category of the same owner and kind. Security definer, like
--- the other write RPCs, because the parent column is not granted to the client. Budgets are not rechecked by a move
--- (decision 18: past budgets are not rechecked; the current period's rule question is open in the pull request).
--- Refusals are SQLSTATE 23514 with message category_move_refused and a reason in the detail; a name clash is 23505;
--- a category that is not the owner's, is missing or is archived is P0002.
+-- the other write RPCs, because the parent column is not granted to the client. A move that would break a budget rule in
+-- the current period is refused with the budget refusal (decision 26): parent_budget_below_subcategory_budgets or
+-- category_budgets_exceed_monthly_budget, with the amounts in the detail. Refusals are SQLSTATE 23514 with message
+-- category_move_refused and a reason in the detail; a name clash is 23505; a category that is not the owner's, is missing
+-- or is archived is P0002.
 CREATE FUNCTION public.move_subcategory(p_category_id uuid, p_new_parent_id uuid)
 RETURNS uuid
 LANGUAGE plpgsql
@@ -182,6 +291,7 @@ DECLARE
   v_user_id uuid := auth.uid();
   v_category public.categories%ROWTYPE;
   v_target public.categories%ROWTYPE;
+  v_period date;
 BEGIN
   IF v_user_id IS NULL OR NOT private.is_faylo_owner() THEN
     RAISE EXCEPTION 'database owner authorization required' USING ERRCODE = '42501';
@@ -200,7 +310,8 @@ BEGIN
   END IF;
 
   SELECT * INTO v_target FROM public.categories AS target
-  WHERE target.user_id = v_user_id AND target.id = p_new_parent_id;
+  WHERE target.user_id = v_user_id AND target.id = p_new_parent_id
+  FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'category not found' USING ERRCODE = 'P0002';
   END IF;
@@ -225,14 +336,19 @@ BEGIN
   IF EXISTS (
     SELECT 1 FROM public.categories AS sibling
     WHERE sibling.user_id = v_user_id AND sibling.parent_id = v_target.id AND sibling.archived_at IS NULL
-      AND pg_catalog.btrim(sibling.name) = pg_catalog.btrim(v_category.name)
+      AND pg_catalog.lower(pg_catalog.btrim(sibling.name)) = pg_catalog.lower(pg_catalog.btrim(v_category.name))
   ) THEN
     RAISE EXCEPTION USING ERRCODE = '23505', MESSAGE = 'category_name_taken';
   END IF;
 
+  -- Decision 26: the current period must still satisfy the budget rules after the move; a past period is not checked
+  -- (decision 18). The lock is the one the budget triggers take, taken before the check.
+  v_period := private.current_budget_period(v_user_id);
+  PERFORM private.lock_monthly_budget_period(v_user_id, v_period);
   UPDATE public.categories
   SET parent_id = v_target.id
   WHERE user_id = v_user_id AND id = p_category_id;
+  PERFORM private.assert_category_budget_rules(v_user_id, v_period);
   RETURN p_category_id;
 END;
 $$;
@@ -240,7 +356,8 @@ REVOKE ALL ON FUNCTION public.move_subcategory(uuid, uuid) FROM PUBLIC, anon, au
 GRANT EXECUTE ON FUNCTION public.move_subcategory(uuid, uuid) TO authenticated;
 
 -- Budget in effect (#198 slice 4). A parent's budget in effect for a period is its own row, else the sum of its active
--- subcategories' rows for that period (NULL when neither). Archived subcategories are not counted (decision open in the PR).
+-- subcategories' rows for that period (NULL when neither). Archived subcategories are not counted (coordinator decision,
+-- round 2 of the PR review; the archived-row rule is an open question in the pull request).
 CREATE FUNCTION private.subcategory_budget_total(p_user_id uuid, p_parent_id uuid, p_period_key date)
 RETURNS numeric
 LANGUAGE sql
@@ -254,7 +371,6 @@ AS $$
   WHERE child.user_id = p_user_id AND child.parent_id = p_parent_id AND child.archived_at IS NULL;
 $$;
 REVOKE ALL ON FUNCTION private.subcategory_budget_total(uuid, uuid, date) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION private.subcategory_budget_total(uuid, uuid, date) TO authenticated;
 
 -- The sum, over top-level categories (archived ones too, as today), of the budget in effect for one period.
 CREATE FUNCTION private.top_level_budget_in_effect_total(p_user_id uuid, p_period_key date)
@@ -270,7 +386,77 @@ AS $$
   WHERE top.user_id = p_user_id AND top.parent_id IS NULL;
 $$;
 REVOKE ALL ON FUNCTION private.top_level_budget_in_effect_total(uuid, date) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION private.top_level_budget_in_effect_total(uuid, date) TO authenticated;
+
+-- The owner's current budget period: the calendar month of the period the owner is in (the period resolver's key), in
+-- the owner's timezone. Used by the move and restore checks; not callable by clients.
+CREATE FUNCTION private.current_budget_period(p_user_id uuid)
+RETURNS date
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT private.reporting_period_key_for_date(
+    p_user_id,
+    (pg_catalog.statement_timestamp() AT TIME ZONE COALESCE(
+      (SELECT preference.timezone FROM public.user_preferences AS preference WHERE preference.user_id = p_user_id),
+      'Asia/Tokyo'
+    ))::date
+  );
+$$;
+REVOKE ALL ON FUNCTION private.current_budget_period(uuid) FROM PUBLIC, anon, authenticated;
+
+-- All the budget rules for one period, checked over the whole period (used by the move and the restore). It raises the
+-- same refusals as the row triggers: the first parent whose own row is below its active subcategories, then the monthly
+-- budget against the top-level total in effect. Archived subcategories are not counted (as in subcategory_budget_total).
+CREATE FUNCTION private.assert_category_budget_rules(p_user_id uuid, p_period_key date)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_parent record;
+  v_monthly_limit numeric;
+  v_in_effect_total numeric;
+BEGIN
+  SELECT budget.limit_jpy AS parent_budget_jpy,
+         private.subcategory_budget_total(p_user_id, budget.category_id, p_period_key) AS subcategory_total_jpy
+  INTO v_parent
+  FROM public.category_budgets AS budget
+  WHERE budget.user_id = p_user_id AND budget.month_start = p_period_key
+    AND private.subcategory_budget_total(p_user_id, budget.category_id, p_period_key) > budget.limit_jpy
+  LIMIT 1;
+  IF FOUND THEN
+    RAISE EXCEPTION USING
+      ERRCODE = '23514',
+      MESSAGE = 'parent_budget_below_subcategory_budgets',
+      DETAIL = pg_catalog.jsonb_build_object(
+        'minimum_jpy', v_parent.subcategory_total_jpy::bigint,
+        'subcategory_budgets_jpy', v_parent.subcategory_total_jpy::bigint,
+        'parent_budget_jpy', v_parent.parent_budget_jpy::bigint
+      )::text;
+  END IF;
+
+  SELECT monthly.limit_jpy INTO v_monthly_limit
+  FROM public.monthly_budgets AS monthly
+  WHERE monthly.user_id = p_user_id AND monthly.period_key = p_period_key;
+  IF FOUND THEN
+    v_in_effect_total := private.top_level_budget_in_effect_total(p_user_id, p_period_key);
+    IF v_in_effect_total > v_monthly_limit THEN
+      RAISE EXCEPTION USING
+        ERRCODE = '23514',
+        MESSAGE = 'category_budgets_exceed_monthly_budget',
+        DETAIL = pg_catalog.jsonb_build_object(
+          'over_by_jpy', (v_in_effect_total - v_monthly_limit)::bigint,
+          'monthly_budget_jpy', v_monthly_limit::bigint,
+          'category_budgets_jpy', v_in_effect_total::bigint
+        )::text;
+    END IF;
+  END IF;
+END;
+$$;
+REVOKE ALL ON FUNCTION private.assert_category_budget_rules(uuid, date) FROM PUBLIC, anon, authenticated;
 
 -- Replaces the flat rules of #145 with the two-layer rules. Triggers are AFTER triggers: the rules read the rows as they
 -- will be after the statement, and the upsert on (owner, month, category) needs no special case. Each check takes the
@@ -283,6 +469,7 @@ DROP FUNCTION private.enforce_category_budgets_within_monthly();
 CREATE OR REPLACE FUNCTION private.enforce_monthly_budget_floor()
 RETURNS trigger
 LANGUAGE plpgsql
+SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
@@ -304,6 +491,7 @@ $$;
 CREATE FUNCTION private.enforce_category_budget_rules()
 RETURNS trigger
 LANGUAGE plpgsql
+SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
@@ -689,7 +877,7 @@ BEGIN
       ON node.user_id = v_user_id AND node.id = included.category_id AND node.parent_id IS NOT NULL
   ),
   native AS (
-    SELECT rolled.node_id,
+    SELECT grouped.node_id,
            pg_catalog.jsonb_agg(
              pg_catalog.jsonb_build_object(
                'currency_code', grouped.currency_code,
@@ -704,8 +892,16 @@ BEGIN
       FROM rolled
       GROUP BY rolled.node_id, rolled.currency_code
     ) AS grouped
-    JOIN rolled ON rolled.node_id = grouped.node_id
-    GROUP BY rolled.node_id
+    GROUP BY grouped.node_id
+  ),
+  sub_budgets AS (
+    SELECT child.parent_id AS parent_id,
+           pg_catalog.sum(budget.limit_jpy) AS total
+    FROM public.categories AS child
+    JOIN public.category_budgets AS budget
+      ON budget.user_id = child.user_id AND budget.category_id = child.id AND budget.month_start = p_month_start
+    WHERE child.user_id = v_user_id AND child.parent_id IS NOT NULL AND child.archived_at IS NULL
+    GROUP BY child.parent_id
   ),
   reporting AS (
     SELECT rolled.node_id,
@@ -743,11 +939,11 @@ BEGIN
          CASE
            WHEN category.parent_id IS NOT NULL THEN own.limit_jpy::text
            WHEN own.limit_jpy IS NOT NULL THEN own.limit_jpy::text
-           ELSE private.subcategory_budget_total(v_user_id, category.id, p_month_start)::text
+           ELSE sub_budget.total::text
          END,
          CASE
            WHEN own.limit_jpy IS NOT NULL THEN 'own'
-           WHEN category.parent_id IS NULL AND private.subcategory_budget_total(v_user_id, category.id, p_month_start) IS NOT NULL THEN 'subcategories'
+           WHEN category.parent_id IS NULL AND sub_budget.total IS NOT NULL THEN 'subcategories'
          END,
          v_as_of
   FROM qualifying
@@ -755,6 +951,7 @@ BEGIN
   LEFT JOIN public.categories AS parent ON parent.user_id = v_user_id AND parent.id = category.parent_id
   LEFT JOIN native ON native.node_id = category.id
   LEFT JOIN reporting ON reporting.node_id = category.id
+  LEFT JOIN sub_budgets AS sub_budget ON sub_budget.parent_id = category.id
   LEFT JOIN public.category_budgets AS own
     ON own.user_id = v_user_id AND own.category_id = category.id AND own.month_start = p_month_start
   ORDER BY COALESCE(parent.name, category.name), category.parent_id NULLS FIRST, category.name;
@@ -778,16 +975,12 @@ BEGIN
     RAISE EXCEPTION 'financial transactions are append-only; void the event instead';
   END IF;
 
+  -- The setup's one exception (decision 28): the category alone changes, for the owner who is running the setup (the
+  -- transaction-local setting set_up_categories makes), and the caller is that owner. Every other column is compared.
   IF NEW.category_id IS DISTINCT FROM OLD.category_id
      AND pg_catalog.current_setting('faylo.category_setup_owner', true) = NEW.user_id::text
-     AND NEW.status = OLD.status
-     AND ROW(NEW.id, NEW.user_id, NEW.idempotency_key, NEW.transaction_kind, NEW.occurred_at, NEW.occurred_on,
-         NEW.amount, NEW.currency_code, NEW.payment_method_id, NEW.source,
-         NEW.merchant, NEW.note, NEW.adjustment_reason, NEW.created_at)
-     IS NOT DISTINCT FROM
-     ROW(OLD.id, OLD.user_id, OLD.idempotency_key, OLD.transaction_kind, OLD.occurred_at, OLD.occurred_on,
-         OLD.amount, OLD.currency_code, OLD.payment_method_id, OLD.source,
-         OLD.merchant, OLD.note, OLD.adjustment_reason, OLD.created_at) THEN
+     AND (SELECT auth.uid()) = NEW.user_id
+     AND (pg_catalog.to_jsonb(NEW) - 'category_id' - 'updated_at') = (pg_catalog.to_jsonb(OLD) - 'category_id' - 'updated_at') THEN
     NEW.updated_at := pg_catalog.clock_timestamp();
     RETURN NEW;
   END IF;
@@ -864,6 +1057,8 @@ BEGIN
   IF v_user_id IS NULL OR NOT private.is_faylo_owner() THEN
     RAISE EXCEPTION 'database owner authorization required' USING ERRCODE = '42501';
   END IF;
+  -- One setup per owner: the lock makes a concurrent second call wait, then see the row and be refused as already set up.
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('faylo.category_setup:' || v_user_id::text, 0));
   IF EXISTS (SELECT 1 FROM public.category_setups AS setup WHERE setup.user_id = v_user_id) THEN
     RAISE EXCEPTION USING ERRCODE = '23505', MESSAGE = 'categories_already_set_up';
   END IF;
@@ -1027,7 +1222,7 @@ BEGIN
   IF EXISTS (SELECT 1 FROM setup_entries AS entry
              JOIN setup_before AS existing ON existing.id = entry.category_id
              JOIN setup_starting_subs AS sub ON sub.parent_name = entry.parent_name
-             WHERE entry.action = 'move' AND pg_catalog.btrim(sub.name) = pg_catalog.btrim(existing.name)) THEN
+             WHERE entry.action = 'move' AND pg_catalog.lower(pg_catalog.btrim(sub.name)) = pg_catalog.lower(pg_catalog.btrim(existing.name))) THEN
     RAISE EXCEPTION USING ERRCODE = '23505',
       MESSAGE = 'category_name_taken';
   END IF;
@@ -1037,7 +1232,7 @@ BEGIN
                                                AND second_entry.category_id <> first_entry.category_id
              JOIN setup_before AS second_existing ON second_existing.id = second_entry.category_id
              WHERE first_entry.action = 'move'
-               AND pg_catalog.btrim(first_existing.name) = pg_catalog.btrim(second_existing.name)) THEN
+               AND pg_catalog.lower(pg_catalog.btrim(first_existing.name)) = pg_catalog.lower(pg_catalog.btrim(second_existing.name))) THEN
     RAISE EXCEPTION USING ERRCODE = '23505',
       MESSAGE = 'category_name_taken';
   END IF;
