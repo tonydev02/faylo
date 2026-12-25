@@ -51,11 +51,6 @@ function yen(value) {
 function buildFixture(today) {
   const currentMonth = `${today.slice(0, 7)}-01`;
   const earliest = `${Number(today.slice(0, 4)) - 3}-12-01`;
-  const offset = (key) => {
-    const a = new Date(`${key.slice(0, 7)}-01T00:00:00.000Z`);
-    const b = new Date(`${earliest.slice(0, 7)}-01T00:00:00.000Z`);
-    return (a.getUTCFullYear() - b.getUTCFullYear()) * 12 + a.getUTCMonth() - b.getUTCMonth();
-  };
   const months = {};
   // Income and expense per month, in yen. Months not listed have no transactions (dimmed in the grid).
   const plan = [
@@ -80,7 +75,7 @@ function buildFixture(today) {
       rows.push({ kind: "expense", amount, day: dayIn(entry.at, day), category: "groceries" });
     }
   }
-  return { currentMonth, earliest, months, rows, offset };
+  return { currentMonth, earliest, months, rows };
 }
 
 function authSession() {
@@ -184,46 +179,191 @@ function periodPanel(page) {
   return page.getByRole("dialog", { name: "Choose a period" });
 }
 
-function periodName(page) {
-  return page.getByRole("group", { name: "Reporting period" }).getByRole("button", { name: /^(?!Previous|Next)/ }).first();
+// The control's name button (aria-haspopup="dialog"), inside the reporting period group of the current card or toolbar.
+function nameButton(scope) {
+  return scope.getByRole("group", { name: "Reporting period" }).locator('button[aria-haspopup="dialog"]');
 }
 
-async function openPeriodPanel(page) {
-  await page.getByRole("group", { name: "Reporting period" }).getByRole("button", { name: /·|^[A-Z][a-z]+ \d{4}$/ }).first().click();
+async function openPanel(page, scope = page) {
+  await nameButton(scope).click();
   await expect(periodPanel(page)).toBeVisible();
 }
+
+// Year and month keys as the panel names them: "December 2023" for a tile, "December 2023, no transactions" when dimmed.
+function tileLabel(key, suffix = "") {
+  return `${monthName(key)}${suffix}`;
+}
+
+let fixture;
 
 test.describe("Dashboard period control and Monthly summary (#196)", () => {
   test.describe.configure({ mode: "serial" });
 
-  test("seeded history: the control, the bounds and the card figures", async ({ page, request }) => {
-    await page.setViewportSize(DESKTOP);
+  test.beforeAll(async ({ browser }) => {
+    const context = await browser.newContext({ storageState: path.resolve(process.cwd(), AUTH_STATE_PATH), viewport: DESKTOP });
+    const page = await context.newPage();
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
-    const fixture = await seedHistory(page, request);
-    const earliestKey = fixture.earliest;
-    const currentKey = fixture.currentMonth;
+    fixture = await seedHistory(page, context.request);
+    await context.close();
+  });
 
+  test("the seeded history: arrows walk one month, the URL carries it, and the figures match", async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    const currentKey = fixture.currentMonth;
     await page.goto(`/?month=${currentKey.slice(0, 7)}`);
     const card = page.getByRole("region", { name: "Monthly summary" });
-    await expect(card.getByRole("group", { name: "Reporting period" })).toBeVisible();
-    await expect(card.getByRole("button", { name: `${monthName(currentKey)} · so far` })).toBeVisible();
+    await expect(nameButton(card)).toHaveText(`${monthName(currentKey)} · so far`);
 
-    // Previous arrow walks back one month and the URL carries the month parameter.
     await card.getByRole("link", { name: "Previous period" }).click();
-    const previousKey = monthKey(currentKey, -1).slice(0, 7);
-    await expect(page).toHaveURL(new RegExp(`month=${previousKey}`));
-    await expect(card.getByRole("button", { name: monthName(monthKey(currentKey, -1)) })).toBeVisible();
+    const previousKey = monthKey(currentKey, -1);
+    await expect(page).toHaveURL(new RegExp(`month=${previousKey.slice(0, 7)}$`));
+    await expect(nameButton(card)).toHaveText(monthName(previousKey));
 
-    // The Monthly summary shows the seeded income and expenses of the period.
-    const lastMonth = fixture.months[previousKey];
-    await expect(card.getByText(yen(lastMonth.income), { exact: true })).toBeVisible();
-    await expect(card.getByText(yen(lastMonth.expense), { exact: true })).toBeVisible();
+    const figures = fixture.months[previousKey.slice(0, 7)];
+    await expect(card.getByText(yen(figures.income), { exact: true })).toBeVisible();
+    await expect(card.getByText(yen(figures.expense), { exact: true })).toBeVisible();
+    // Income spent: expenses over income, two decimals truncated.
+    const spent = Math.floor((figures.expense * 10000) / figures.income) / 100;
+    await expect(card.getByText(`${spent.toFixed(2)}%`, { exact: true })).toBeVisible();
+    // Comparison with the period before: the signed JPY difference of each kind.
+    const before = fixture.months[monthKey(previousKey, -1).slice(0, 7)];
+    await expect(card.getByText(`Income vs ${MONTH_NAMES[Number(monthKey(previousKey, -1).slice(5, 7)) - 1]}`, { exact: true })).toBeVisible();
+    await expect(card.getByText(`+${yen(figures.income - before.income)}`, { exact: true })).toBeVisible();
+    await expect(card.getByText(`−${yen(before.expense - figures.expense)}`, { exact: true })).toBeVisible();
+    // The current period is compared only when it ends.
+    await page.goto(`/?month=${currentKey.slice(0, 7)}`);
+    await expect(card.getByText("Compared when this period ends", { exact: true })).toBeVisible();
+    await expect(card.getByRole("link", { name: "Next period" })).toHaveCount(0);
+    await expect(card.getByRole("button", { name: "Next period" })).toBeDisabled();
+  });
 
-    // The earliest transaction's period has no earlier period to compare.
+  test("the earliest transaction's period has no earlier period to compare, and a month without income reads dash", async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    const card = page.getByRole("region", { name: "Monthly summary" });
+    const earliestKey = fixture.earliest;
     await page.goto(`/?month=${earliestKey.slice(0, 7)}`);
+    await expect(nameButton(card)).toHaveText(monthName(earliestKey));
     await expect(card.getByText("No earlier period to compare", { exact: true })).toBeVisible();
-    await expect(card.getByRole("link", { name: "Previous period" })).toHaveCount(0);
     await expect(card.getByRole("button", { name: "Previous period" })).toBeDisabled();
+
+    // April of the earliest year has expenses only: income reads a dash with the no-income note.
+    const expenseOnly = monthKey(earliestKey, 4);
+    await page.goto(`/?month=${expenseOnly.slice(0, 7)}`);
+    await expect(card.getByText("No income in this period", { exact: true })).toBeVisible();
+    await expect(card.getByText("—", { exact: true }).first()).toBeVisible();
+  });
+
+  test("mouse: December of the earliest year is reachable and months before it are disabled", async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    const currentKey = fixture.currentMonth;
+    await page.goto(`/?month=${currentKey.slice(0, 7)}`);
+    const card = page.getByRole("region", { name: "Monthly summary" });
+    await openPanel(page, card);
+    const earliestYear = Number(fixture.earliest.slice(0, 4));
+    const currentYear = Number(currentKey.slice(0, 4));
+    for (let year = currentYear; year > earliestYear; year -= 1) {
+      await periodPanel(page).getByRole("button", { name: "Previous year" }).click();
+    }
+    await expect(periodPanel(page).getByText(String(earliestYear), { exact: true })).toBeVisible();
+    await expect(periodPanel(page).getByRole("button", { name: "Previous year" })).toBeDisabled();
+    for (const month of MONTH_NAMES.slice(0, 11)) {
+      await expect(periodPanel(page).getByRole("button", { name: new RegExp(`^${month} ${earliestYear}`) })).toBeDisabled();
+    }
+    // Dimmed but selectable: March of the earliest year has no transactions.
+    const march = periodPanel(page).getByRole("button", { name: tileLabel(`${earliestYear}-03-01`, ", before first transaction") });
+    await expect(march).toBeDisabled();
+    await periodPanel(page).getByRole("button", { name: "Next year" }).click();
+    const dimmed = periodPanel(page).getByRole("button", { name: tileLabel(`${earliestYear + 1}-03-01`, ", no transactions") });
+    await expect(dimmed).toBeEnabled();
+    await periodPanel(page).getByRole("button", { name: "Previous year" }).click();
+    await periodPanel(page).getByRole("button", { name: tileLabel(fixture.earliest, "") }).click();
+    await expect(page).toHaveURL(new RegExp(`month=${fixture.earliest.slice(0, 7)}$`));
+    await expect(nameButton(card)).toHaveText(monthName(fixture.earliest));
+  });
+
+  test("keyboard only: the name opens the panel, years step back, and December is chosen with Enter", async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    const currentKey = fixture.currentMonth;
+    await page.goto(`/?month=${currentKey.slice(0, 7)}`);
+    const card = page.getByRole("region", { name: "Monthly summary" });
+    await nameButton(card).focus();
+    await page.keyboard.press("Enter");
+    await expect(periodPanel(page)).toBeVisible();
+    // Focus moves into the grid on open: the selected month.
+    await expect(periodPanel(page).getByRole("button", { name: tileLabel(currentKey, ", so far") })).toBeFocused();
+    // Shift+Tab from the grid reaches Next year, which is disabled in the current year, so it lands on Previous year.
+    await page.keyboard.press("Shift+Tab");
+    await expect(periodPanel(page).getByRole("button", { name: "Previous year" })).toBeFocused();
+    const earliestYear = Number(fixture.earliest.slice(0, 4));
+    for (let year = Number(currentKey.slice(0, 4)); year > earliestYear; year -= 1) await page.keyboard.press("Enter");
+    // At the earliest year the Previous year button is disabled, so focus moves to Next year.
+    await expect(periodPanel(page).getByRole("button", { name: "Next year" })).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(periodPanel(page).getByRole("button", { name: tileLabel(fixture.earliest) })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(new RegExp(`month=${fixture.earliest.slice(0, 7)}$`));
+    await expect(nameButton(card)).toHaveText(monthName(fixture.earliest));
+  });
+
+  test("the panel closes with Escape and returns focus to the name", async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    const card = page.getByRole("region", { name: "Monthly summary" });
+    await page.goto(`/?month=${fixture.currentMonth.slice(0, 7)}`);
+    await openPanel(page, card);
+    await page.keyboard.press("Escape");
+    await expect(periodPanel(page)).toHaveCount(0);
+    await expect(nameButton(card)).toBeFocused();
+    await expect(nameButton(card)).toHaveAttribute("aria-expanded", "false");
+  });
+
+  test("the control width is the same for every period name", async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    const card = page.getByRole("region", { name: "Monthly summary" });
+    const widths = [];
+    for (const key of [fixture.earliest, monthKey(fixture.earliest, 4), fixture.currentMonth]) {
+      await page.goto(`/?month=${key.slice(0, 7)}`);
+      const box = await nameButton(card).boundingBox();
+      widths.push(Math.round(box.width));
+    }
+    assert.equal(new Set(widths).size, 1, `control widths ${widths.join(", ")}`);
+  });
+
+  test("a deep link to an older month and other URL parameters survive", async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    const card = page.getByRole("region", { name: "Monthly summary" });
+    const key = monthKey(fixture.earliest, 1);
+    await page.goto(`/?month=${key.slice(0, 7)}&probe=kept`);
+    await expect(nameButton(card)).toHaveText(monthName(key));
+    await card.getByRole("link", { name: "Next period" }).click();
+    await expect(page).toHaveURL(/month=\d{4}-\d{2}&probe=kept$/);
+  });
+
+  for (const [label, viewport] of [["1440", DESKTOP], ["390", PHONE], ["320", NARROW]]) {
+    test(`the open panel stays inside the ${label} viewport and the page does not scroll sideways`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      const card = page.getByRole("region", { name: "Monthly summary" });
+      await page.goto(`/?month=${fixture.currentMonth.slice(0, 7)}`);
+      await openPanel(page, card);
+      const box = await periodPanel(page).boundingBox();
+      assert.ok(box.x >= 0 && box.x + box.width <= viewport.width, `panel x ${box.x} width ${box.width} at ${label}`);
+      assert.ok(box.y >= 0 && box.y + box.height <= viewport.height, `panel y ${box.y} height ${box.height} at ${label}`);
+      const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+      assert.ok(scrollWidth <= viewport.width, `scrollWidth ${scrollWidth} at ${label}`);
+    });
+  }
+
+  test("on a phone the panel is a bottom sheet and Tab stays inside it", async ({ page }) => {
+    await page.setViewportSize(PHONE);
+    const card = page.getByRole("region", { name: "Monthly summary" });
+    await page.goto(`/?month=${fixture.currentMonth.slice(0, 7)}`);
+    await openPanel(page, card);
+    const box = await periodPanel(page).boundingBox();
+    assert.ok(box.y + box.height >= PHONE.height - 1, "the sheet sits on the bottom edge");
+    for (let press = 0; press < 25; press += 1) {
+      await page.keyboard.press("Tab");
+      const inside = await page.evaluate(() => Boolean(document.activeElement?.closest('[role="dialog"]')));
+      assert.ok(inside, `focus left the sheet after ${press + 1} Tab presses`);
+    }
   });
 });
