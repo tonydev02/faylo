@@ -13,7 +13,7 @@ import { goldGramsLabel } from "@/lib/gold/summary";
 // the amount toggle and the ⚠ notes box, both shared with the Dashboard. Every amount renders through <Amount>, so the eye
 // toggle hides it, and the two stay in one setting.
 
-export type AccountNotice = "created" | "saved" | "archived" | "deleted" | "value-saved" | "value-deleted" | "invested-saved" | "gold-saved" | "gold-deleted" | "included" | "include-failed" | null;
+export type AccountNotice = "created" | "saved" | "archived" | "deleted" | "value-saved" | "value-deleted" | "invested-saved" | "gold-saved" | "gold-deleted" | "included" | "include-failed" | "excluded" | "exclude-failed" | null;
 
 export const NOTICE_TEXT = {
   created: "Account created. The opening balance is a starting snapshot, not income or an expense.",
@@ -27,6 +27,8 @@ export const NOTICE_TEXT = {
   "gold-deleted": "Gold entry deleted. Grams held and the value are recalculated from the remaining entries.",
   included: "Account included in net worth. Estimated net worth now counts it.",
   "include-failed": "The account could not be included in net worth. Try again.",
+  excluded: "Account excluded from net worth. Estimated net worth no longer counts it.",
+  "exclude-failed": "The account could not be excluded from net worth. Try again.",
 } as const;
 
 export function accountsHref(selectedId?: string | null, state?: "create" | "edit" | "invested"): string {
@@ -74,7 +76,7 @@ function ChevronRight() {
 }
 
 // Account icons by kind. Accounts have no icon of their own in the data, so the kind chooses it.
-function KindIcon({ row }: { row: Pick<AccountRowModel, "kind" | "currencyCode" | "archived"> }) {
+export function KindIcon({ row }: { row: Pick<AccountRowModel, "kind" | "currencyCode" | "archived"> }) {
   const key = tileKeyFor(row);
   const paths: Record<TileKey, ReactNode> = {
     bank: <><path d="M3 10l9-6 9 6" /><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18" /></>,

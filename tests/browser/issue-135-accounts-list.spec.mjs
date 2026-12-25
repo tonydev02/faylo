@@ -276,8 +276,8 @@ test("the default fixture: total, groups, subtotals, rows, tiles, the gold row, 
   await expect(rowLink(page, "Old savings").locator(".account-tile")).toHaveAttribute("data-tint", "neutral");
   await archived.locator("summary").click();
 
-  // No account is selected: the list is the page. The inspector pane is not rendered and the page, not a box, scrolls.
-  await expect(page.getByRole("complementary", { name: "Account inspector" })).toBeHidden();
+  // No account is selected: the list is the page. No account drawer is open and the page, not a box, scrolls.
+  await expect(page.getByRole("dialog")).toBeHidden();
   const listWidth = (await listRegion(page).boundingBox()).width;
   assert.ok(listWidth > 1000, `the list takes the content width at 1440 (was ${listWidth})`);
   const scroll = await page.evaluate(() => {
@@ -380,13 +380,13 @@ test("the eye toggle hides every amount on the page, including the inspector, an
   await openList(page, PHONE);
   assert.deepEqual(await moneyStringsOnPage(page), [], "no money string on the phone list while hidden");
   await saveShot(page, "hidden", PHONE);
-  // The inspector shows the balance and gain of a selected investment: hidden too.
+  // The drawer shows the balance and gain of a selected investment: hidden too.
   await page.setViewportSize(DESKTOP);
   await page.goto(`/accounts?selected=${state.sbi}`);
-  await expect(page.getByRole("complementary", { name: "Account inspector" })).toBeVisible();
-  // The inspector has no toggle of its own: the setting is shared, so its amounts render as the hidden marker.
-  await expect(page.getByRole("complementary", { name: "Account inspector" }).getByText("Amount hidden").first()).toBeAttached();
-  assert.deepEqual(await moneyStringsOnPage(page), [], "no money string in the inspector while hidden");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  // The drawer has no toggle of its own: the setting is shared, so its amounts render as the hidden marker.
+  await expect(page.getByRole("dialog").getByText("Amount hidden").first()).toBeAttached();
+  assert.deepEqual(await moneyStringsOnPage(page), [], "no money string in the drawer while hidden");
   // Shared with the Dashboard: hidden here, hidden there; shown there, shown here.
   await page.goto("/");
   await expect(page.getByRole("region", { name: "Estimated net worth" }).getByRole("button", { name: "Show amounts" })).toBeVisible();
