@@ -2,8 +2,9 @@ import type { ReactNode } from "react";
 import type { CategoryIconKey } from "@/lib/categories/icons";
 
 // The icon set of the approved Categories mockup (its SVG symbols). The label is what a screen reader hears on a picker
-// button; the glyph itself is decorative and always aria-hidden.
-export const CATEGORY_ICON_LABELS: Record<CategoryIconKey, string> = {
+// button; the glyph itself is decorative and always aria-hidden. #198 added 143 mockup keys to CATEGORY_ICON_KEYS whose
+// glyphs are not drawn here yet: they show the generic tag glyph, and the picker offers only the drawn keys.
+export const CATEGORY_ICON_LABELS: Partial<Record<CategoryIconKey, string>> = {
   fork: "Dining",
   cup: "Coffee",
   basket: "Groceries",
@@ -25,7 +26,7 @@ export const CATEGORY_ICON_LABELS: Record<CategoryIconKey, string> = {
   tag: "General",
 };
 
-const GLYPHS: Record<CategoryIconKey, ReactNode> = {
+const GLYPHS: Partial<Record<CategoryIconKey, ReactNode>> = {
   fork: <path d="M6 3v6a3 3 0 0 0 3 3v9M6 3v5M9 3v5M16 21V3c-2 1.5-3 4-3 7.5 0 1.4 1 2.5 3 2.5" />,
   cup: <><path d="M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z" /><path d="M16 11h2a2 2 0 0 1 0 4h-2M8 3v2M11 3v2" /></>,
   basket: <><path d="M3 10h18l-2 9H5z" /><path d="M8 10l4-6 4 6M9 14v2M12 14v2M15 14v2" /></>,
@@ -47,10 +48,14 @@ const GLYPHS: Record<CategoryIconKey, ReactNode> = {
   tag: <><path d="M3 12V4h8l10 10-8 8z" /><circle cx="7.5" cy="8.5" r="1.2" /></>,
 };
 
+export function isDrawnCategoryIcon(icon: CategoryIconKey): boolean {
+  return Object.hasOwn(GLYPHS, icon);
+}
+
 export function CategoryIcon({ icon, className = "cat-tile-icon" }: { icon: CategoryIconKey; className?: string }) {
   return (
     <svg aria-hidden="true" className={className} data-icon={icon} fill="none" focusable="false" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24">
-      {GLYPHS[icon]}
+      {GLYPHS[icon] ?? GLYPHS.tag}
     </svg>
   );
 }
