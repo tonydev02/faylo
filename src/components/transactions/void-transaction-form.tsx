@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useActionState, type MouseEvent } from "react";
+import { useId, useRef, useState, useActionState, type MouseEvent } from "react";
 import { voidTransactionAction } from "@/app/transactions/actions";
 import type { TransactionFormState } from "@/lib/transactions/validation";
 import { drawerFormSubmit, useRefusalFocus } from "@/components/ui/refusal-focus";
@@ -15,6 +15,9 @@ export function VoidTransactionForm({ transactionId, returnTo = "/transactions" 
   const submit = drawerFormSubmit(formAction);
   const [reason, setReason] = useState("");
   const [confirmed, setConfirmed] = useState(false);
+  // The action row sits beside the form, not inside it, so its containing block is the disclosure: the phone's sticky
+  // row can then reach the sheet's bottom edge. The submit button names the form by id.
+  const formId = useId();
 
   function closeDisclosure(event: MouseEvent<HTMLButtonElement>) {
     const details = event.currentTarget.closest("details");
@@ -22,7 +25,8 @@ export function VoidTransactionForm({ transactionId, returnTo = "/transactions" 
   }
 
   return (
-    <form className="transaction-drawer-form" data-draft-guard="true" data-draft-submit="true" onSubmit={submit} ref={formRef}>
+    <>
+    <form className="transaction-drawer-form" data-draft-guard="true" data-draft-submit="true" id={formId} onSubmit={submit} ref={formRef}>
       {state.message && <p className="account-form-message" data-refusal-message role="alert" tabIndex={-1}>{state.message}</p>}
       <input name="returnTo" type="hidden" value={returnTo} />
       <input name="returnScrollTop" type="hidden" value="0" />
@@ -35,10 +39,11 @@ export function VoidTransactionForm({ transactionId, returnTo = "/transactions" 
         <input checked={confirmed} className="account-checkbox" name="confirmVoid" onChange={(event) => setConfirmed(event.currentTarget.checked)} required type="checkbox" value="on" />
         <span>I understand this keeps the original event in history but removes it from current balance and income/spending calculations.</span>
       </label>
-      <DrawerActionRow>
-        <button className="cat-secondary-button" onClick={closeDisclosure} type="button">Cancel</button>
-        <button className="transaction-danger-button" disabled={pending} type="submit">{pending ? "Voiding transaction…" : "Void transaction"}</button>
-      </DrawerActionRow>
     </form>
+    <DrawerActionRow>
+      <button className="cat-secondary-button" onClick={closeDisclosure} type="button">Cancel</button>
+      <button className="transaction-danger-button" disabled={pending} form={formId} type="submit">{pending ? "Voiding transaction…" : "Void transaction"}</button>
+    </DrawerActionRow>
+    </>
   );
 }

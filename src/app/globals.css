@@ -3623,6 +3623,10 @@ button:disabled {
   flex-basis: 100%;
 }
 
+.transaction-void-details > .transaction-drawer-actions {
+  margin-top: 20px;
+}
+
 .transaction-void-details summary {
   display: inline-flex;
   min-height: 44px;
@@ -3660,14 +3664,17 @@ button:disabled {
   padding-top: 4px;
 }
 
+/* The first label sits 20px below the drawer header, as in the mockup (16px inspector + 4px form). */
 .transaction-create-inspector {
   display: grid;
   gap: 20px;
+  padding-top: 16px;
 }
 
-.transaction-type-field {
-  display: block;
-  padding-top: 0;
+/* The type label sits 8px above its select, as in the mockup; the form's 20px grid gap would separate them. */
+.transaction-drawer-form.transaction-type-field {
+  display: grid;
+  gap: 8px;
 }
 
 .transaction-create-inspector .transaction-inline-notice {
@@ -3679,9 +3686,13 @@ button:disabled {
   gap: 16px;
 }
 
+/* The Categories drawer's label: muted, 13px, regular weight (cat-field-label). */
 .transaction-drawer-form .account-field-label {
   margin-bottom: 6px;
+  color: var(--color-muted);
   font-size: 13px;
+  font-weight: 400;
+  line-height: 1.3;
 }
 
 .app-drawer .transaction-drawer-form .account-field-control {
@@ -3808,6 +3819,12 @@ button:disabled {
 @media (max-width: 700px) {
   .app-drawer .transaction-drawer-form .account-field-control {
     font-size: 16px;
+  }
+
+  /* The row is the sheet's last element: the body has no padding under it, so the row's bottom is the sheet's bottom
+     and nothing scrolls below it. Content above the row ends at the row's top when the body is scrolled to its end. */
+  .app-drawer-body:has(.transaction-drawer-actions) {
+    padding-bottom: 0;
   }
 
   .transaction-drawer-actions {

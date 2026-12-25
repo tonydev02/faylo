@@ -494,6 +494,215 @@ test.describe("Add transaction drawer on the phone (390x844 and 390x667)", () =>
   });
 });
 
+// Round 2 (#133 review): the sheet's action row is its last element, pinned to the bottom edge; the scrolling body
+// ends above it; nothing shows below or behind it. Checked for every state of the sheet at both phone heights.
+async function rowGeometry(page) {
+  return page.evaluate(() => {
+    const sheet = document.querySelector("dialog.app-drawer[open]");
+    const body = sheet.querySelector(".app-drawer-body");
+    const row = [...sheet.querySelectorAll(".transaction-drawer-actions")].find((element) => element.getClientRects().length > 0);
+    const rowBox = row.getBoundingClientRect();
+    const sheetBox = sheet.getBoundingClientRect();
+    const point = document.elementFromPoint(rowBox.left + rowBox.width / 2, rowBox.top + rowBox.height / 2);
+    let lowestAbove = 0;
+    for (const element of body.querySelectorAll("*")) {
+      if (element.contains(row) || row.contains(element)) continue;
+      if (element.getClientRects().length === 0) continue;
+      const box = element.getBoundingClientRect();
+      if (box.height > 0) lowestAbove = Math.max(lowestAbove, box.bottom);
+    }
+    const clipping = [];
+    for (let node = row.parentElement; node && node !== sheet; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.overflowY !== "visible" || style.overflowX !== "visible") clipping.push(`${node.tagName.toLowerCase()}.${node.className}:${style.overflowY}`);
+    }
+    return {
+      clipping,
+      debug: { position: getComputedStyle(row).position, bottom: getComputedStyle(row).bottom, parent: row.parentElement.tagName + "." + row.parentElement.className, parentBox: row.parentElement.getBoundingClientRect().bottom, grand: row.parentElement.parentElement.tagName + "." + row.parentElement.parentElement.className, grandBox: row.parentElement.parentElement.getBoundingClientRect().bottom, bodyBox: sheet.querySelector(".app-drawer-body").getBoundingClientRect().bottom, scrollTop: sheet.querySelector(".app-drawer-body").scrollTop, scrollH: sheet.querySelector(".app-drawer-body").scrollHeight, clientH: sheet.querySelector(".app-drawer-body").clientHeight },
+      rowBottom: rowBox.bottom, rowTop: rowBox.top, sheetBottom: sheetBox.bottom,
+      pointInRow: row.contains(point), lowestAbove, rows: sheet.querySelectorAll(".transaction-drawer-actions:not([hidden])").length,
+    };
+  });
+}
+
+async function expectActionRowAtSheetBottom(page, label) {
+  const body = drawer(page).locator(".app-drawer-body");
+  const atStart = await rowGeometry(page);
+  expect(atStart.rows, `${label}: one action row`).toBeGreaterThan(0);
+  expect(Math.abs(atStart.rowBottom - atStart.sheetBottom), `${label}: row bottom at start (${JSON.stringify(atStart)})`).toBeLessThanOrEqual(1);
+  expect(atStart.pointInRow, `${label}: the point at the row's centre is the row at start`).toBe(true);
+  await body.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+  const atEnd = await rowGeometry(page);
+  expect(Math.abs(atEnd.rowBottom - atEnd.sheetBottom), `${label}: row bottom at end (${JSON.stringify(atEnd)})`).toBeLessThanOrEqual(1);
+  expect(atEnd.pointInRow, `${label}: the point at the row's centre is the row at end`).toBe(true);
+  expect(atEnd.lowestAbove, `${label}: content ends above the row (${JSON.stringify(atEnd)})`).toBeLessThanOrEqual(atEnd.rowTop + 1);
+}
+
+for (const viewport of [PHONE, PHONE_SHORT]) {
+  test.describe(`Phone action row (${viewport.width}x${viewport.height})`, () => {
+    test.use({ viewport });
+
+    test("every state: the row is pinned to the sheet's bottom edge, the body ends above it, and nothing shows below it", async ({ page }) => {
+      for (const query of ["create=expense", "create=income", "create=settlement", "create=transfer", "create=adjustment"]) {
+        await openAdd(page, query);
+        await expectActionRowAtSheetBottom(page, query);
+      }
+      await page.goto(`/transactions?selected=${state.expenseId}&edit=1`);
+      await expect(drawer(page).getByRole("heading", { name: "Correct transaction", exact: true })).toBeVisible();
+      await settled(page);
+      await expectActionRowAtSheetBottom(page, "correct");
+      await page.goto(`/transactions?selected=${state.expenseId}`);
+      await expect(drawer(page)).toBeVisible();
+      await settled(page);
+      await drawer(page).locator("summary", { hasText: "Void transaction" }).click();
+      await expect(drawer(page).getByRole("button", { name: "Void transaction", exact: true })).toBeVisible();
+      await expectActionRowAtSheetBottom(page, "void");
+    });
+
+    test("each of the five types saves end to end on the phone, with the same notice as on desktop", async ({ page }) => {
+      const { main, usd, card, expenseCategories, suffix } = state;
+      await openAdd(page);
+      await drawer(page).getByLabel("Amount", { exact: true }).fill("4403");
+      await drawer(page).getByLabel("Category", { exact: true }).selectOption(categoryId(expenseCategories, `Groceries 133 ${suffix}`));
+      await drawer(page).getByLabel("Merchant or source", { exact: false }).fill(`Phone expense 133 ${suffix}`);
+      await drawer(page).getByRole("button", { name: "Save transaction", exact: true }).click();
+      await expect(page).toHaveURL(/notice=created$/);
+
+      await openAdd(page, "create=income");
+      await drawer(page).getByLabel("Amount", { exact: true }).fill("5000");
+      await drawer(page).getByLabel("Category", { exact: true }).selectOption({ index: 1 });
+      await drawer(page).getByLabel("Merchant or source", { exact: false }).fill(`Phone income 133 ${suffix}`);
+      await drawer(page).getByRole("button", { name: "Save transaction", exact: true }).click();
+      await expect(page).toHaveURL(/notice=created$/);
+
+      await openAdd(page, "create=settlement");
+      await drawer(page).getByLabel("Credit card", { exact: true }).selectOption({ value: card.id });
+      await drawer(page).getByLabel("Pay from funded account", { exact: true }).selectOption({ value: main.id });
+      await drawer(page).getByLabel("Settlement amount", { exact: true }).fill("25000");
+      await drawer(page).getByRole("button", { name: "Record card settlement", exact: true }).click();
+      await expect(page).toHaveURL(/notice=settled$/);
+
+      await openAdd(page, "create=transfer");
+      await drawer(page).getByLabel("From account", { exact: true }).selectOption({ value: main.id });
+      await drawer(page).getByLabel("To account", { exact: true }).selectOption({ value: usd.id });
+      await drawer(page).getByLabel(/Amount sent/).fill("10000");
+      await drawer(page).getByLabel(/Amount received/).fill("66.40");
+      await drawer(page).getByRole("button", { name: "Review transfer", exact: true }).click();
+      await drawer(page).getByRole("button", { name: "Confirm and post transfer", exact: true }).click();
+      await expect(page).toHaveURL(/notice=transferred$/);
+
+      await openAdd(page, "create=adjustment");
+      await drawer(page).getByLabel("Account", { exact: true }).selectOption({ value: usd.id });
+      await drawer(page).getByLabel(/Signed amount/).fill("-5");
+      await drawer(page).getByLabel("Why is the balance changing?", { exact: true }).fill(`Phone adjustment 133 ${suffix}`);
+      await drawer(page).getByRole("button", { name: "Review adjustment", exact: true }).click();
+      await drawer(page).getByRole("button", { name: "Confirm and post adjustment", exact: true }).click();
+      await expect(page).toHaveURL(/notice=adjusted$/);
+    });
+  });
+}
+
+test.describe("Refused transfer, settlement and adjustment keep their values (1440x900)", () => {
+  test.use({ viewport: DESKTOP });
+
+  test("each refused save keeps every typed value, the date included, and marks the field", async ({ page }) => {
+    const { main, usd, card, suffix } = state;
+    const threeDaysAgo = shiftDate(state.today, -3);
+
+    // Transfer: the same account on both sides is refused at the review step.
+    await openAdd(page, "create=transfer");
+    let dialog = drawer(page);
+    await dialog.getByLabel("From account", { exact: true }).selectOption({ value: main.id });
+    await dialog.getByLabel("To account", { exact: true }).selectOption({ value: main.id });
+    await dialog.getByLabel(/Amount sent/).fill("1000");
+    await dialog.getByLabel(/Amount received/).fill("1000");
+    await dialog.getByLabel("Economic date", { exact: true }).fill(threeDaysAgo);
+    await dialog.getByLabel(/^Note/).fill(`Transfer refused 133 ${suffix}`);
+    await dialog.getByRole("button", { name: "Review transfer", exact: true }).click();
+    await expect(dialog.locator('[aria-invalid="true"]').first()).toBeVisible();
+    await expect(dialog.getByLabel("From account", { exact: true })).toHaveValue(main.id);
+    await expect(dialog.getByLabel("To account", { exact: true })).toHaveValue(main.id);
+    await expect(dialog.getByLabel(/Amount sent/)).toHaveValue("1000");
+    await expect(dialog.getByLabel(/Amount received/)).toHaveValue("1000");
+    await expect(dialog.getByLabel("Economic date", { exact: true })).toHaveValue(threeDaysAgo);
+    await expect(dialog.getByLabel(/^Note/)).toHaveValue(`Transfer refused 133 ${suffix}`);
+
+    // Card payment: a JPY amount with decimals is refused by the server.
+    await openAdd(page, "create=settlement");
+    dialog = drawer(page);
+    await dialog.getByLabel("Credit card", { exact: true }).selectOption({ value: card.id });
+    await dialog.getByLabel("Pay from funded account", { exact: true }).selectOption({ value: main.id });
+    await dialog.getByLabel("Settlement amount", { exact: true }).fill("1.5");
+    await dialog.getByLabel("Payment date", { exact: true }).fill(threeDaysAgo);
+    await dialog.getByLabel(/^Note/).fill(`Settlement refused 133 ${suffix}`);
+    await dialog.getByRole("button", { name: "Record card settlement", exact: true }).click();
+    await expect(dialog.locator('[aria-invalid="true"], [data-refusal-message]').first()).toBeVisible();
+    await expect(page).not.toHaveURL(/notice=/);
+    await expect(dialog.getByLabel("Credit card", { exact: true })).toHaveValue(card.id);
+    await expect(dialog.getByLabel("Pay from funded account", { exact: true })).toHaveValue(main.id);
+    await expect(dialog.getByLabel("Settlement amount", { exact: true })).toHaveValue("1.5");
+    await expect(dialog.getByLabel("Payment date", { exact: true })).toHaveValue(threeDaysAgo);
+    await expect(dialog.getByLabel(/^Note/)).toHaveValue(`Settlement refused 133 ${suffix}`);
+
+    // Adjustment: a zero signed amount is refused at the review step.
+    await openAdd(page, "create=adjustment");
+    dialog = drawer(page);
+    await dialog.getByLabel("Account", { exact: true }).selectOption({ value: usd.id });
+    await dialog.getByLabel(/Signed amount/).fill("0");
+    await dialog.getByLabel("Economic date", { exact: true }).fill(threeDaysAgo);
+    await dialog.getByLabel("Why is the balance changing?", { exact: true }).fill(`Adjustment refused 133 ${suffix}`);
+    await dialog.getByRole("button", { name: "Review adjustment", exact: true }).click();
+    await expect(dialog.locator('[aria-invalid="true"], [data-refusal-message]').first()).toBeVisible();
+    await expect(dialog.getByLabel("Account", { exact: true })).toHaveValue(usd.id);
+    await expect(dialog.getByLabel(/Signed amount/)).toHaveValue("0");
+    await expect(dialog.getByLabel("Economic date", { exact: true })).toHaveValue(threeDaysAgo);
+    await expect(dialog.getByLabel("Why is the balance changing?", { exact: true })).toHaveValue(`Adjustment refused 133 ${suffix}`);
+  });
+});
+
+test("the field labels and the header spacing match the Categories drawer (1440x900)", async ({ page }) => {
+  test.setTimeout(120000);
+  await page.setViewportSize(DESKTOP);
+  await openAdd(page);
+  const dialog = drawer(page);
+  const label = dialog.locator("label.account-field-label").first();
+  const measure = async (element) => element.evaluate((node) => {
+    const style = getComputedStyle(node);
+    const head = node.closest("dialog").querySelector(".app-drawer-head").getBoundingClientRect();
+    return { color: style.color, weight: style.fontWeight, size: style.fontSize, lineHeight: style.lineHeight, gapFromHead: node.getBoundingClientRect().top - head.bottom };
+  });
+  await expect(label, `the Transaction type label is shown at ${page.url()}`).toBeVisible();
+  const transaction = { label: await measure(label) };
+
+  // The mockup's first label sits 20px below the header's bottom edge; the drawer header is shared, so this is the
+  // header-to-body spacing the sheet keeps. (The Categories drawer starts with a button group, not a label.)
+  const labelBox = await dialog.locator("label.account-field-label").first().evaluate((node) => {
+    const head = node.closest("dialog").querySelector(".app-drawer-head").getBoundingClientRect();
+    return node.getBoundingClientRect().top - head.bottom;
+  });
+  expect(Math.round(labelBox)).toBe(20);
+
+  await page.goto("/categories?create=category");
+  await expect(page.locator("header.app-header")).toHaveCount(1);
+  const categoryDrawer = drawer(page);
+  await expect(categoryDrawer).toBeVisible();
+  await settled(page);
+  const categoryLabel = categoryDrawer.locator("label.cat-field-label").first();
+  const categories = { label: await measure(categoryLabel) };
+
+  // One comparison, so a failure prints every measured value side by side.
+  expect({
+    labelColor: transaction.label.color,
+    labelWeight: transaction.label.weight,
+    labelSize: transaction.label.size,
+  }).toEqual({
+    labelColor: categories.label.color,
+    labelWeight: categories.label.weight,
+    labelSize: categories.label.size,
+  });
+
+});
+
 // Design captures (not assertions): every state of the drawer at both sizes, for the side-by-side review with the mockup.
 const CAPTURE_STATES = [
   ["add-expense", "/transactions?create=expense"],
