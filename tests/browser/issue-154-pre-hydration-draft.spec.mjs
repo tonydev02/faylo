@@ -36,27 +36,20 @@ function recordDialogs(page) {
   return { messages, stop: () => page.off("dialog", listener) };
 }
 
-test("a draft typed before the settings form hydrates still asks before leaving", async ({ page }) => {
+// #165 moved the payment-method forms into drawers and #164 closed the reporting period form until its Edit button, so
+// Settings no longer shows an editable form before React hydrates: the draft #154 lost there can no longer be typed.
+// This holds that precondition. The pre-hydration baseline itself stays covered by the unit tests of draft-snapshot.
+test("settings shows no editable form before it hydrates", async ({ page }) => {
   const releaseScripts = holdAppScripts(page);
   await page.goto("/settings", { waitUntil: "commit" });
-  const methodName = page.getByLabel("Method name");
-  await expect(methodName).toBeVisible();
-  // The precondition of the test: the server-rendered form is not interactive yet when the draft is typed.
-  expect(await isHydrated(methodName), "the settings form is still server-rendered").toBe(false);
-  await methodName.fill("Draft method");
+  const editPeriod = page.getByRole("button", { name: "Edit reporting period", exact: true });
+  await expect(editPeriod).toBeVisible();
+  expect(await isHydrated(editPeriod), "the settings page is still server-rendered").toBe(false);
+  await expect(page.locator("form[data-draft-key]:visible")).toHaveCount(0);
+  await expect(page.getByLabel("Method name")).toHaveCount(0);
 
   releaseScripts();
-  await waitForHydration(methodName);
-  // The confirm blocks the page, so the click is not awaited until the prompt is answered.
-  const dialogPromise = page.waitForEvent("dialog", { timeout: 20_000 });
-  const navigationClick = page.getByRole("link", { name: "Manage categories" }).click();
-  const dialog = await dialogPromise;
-  expect(dialog.message()).toMatch(/unsaved payment-method changes/);
-  await dialog.dismiss();
-  await navigationClick;
-
-  await expect(page).toHaveURL(/settings$/);
-  await expect(methodName).toHaveValue("Draft method");
+  await waitForHydration(editPeriod);
 });
 
 // The frame's guards must see an edit that bypassed the change events (#154). Before the decision-time check, this
@@ -145,18 +138,22 @@ test("a sign-out with an unsaved account draft asks once and stays when refused"
   await expect(page).toHaveURL(/create=account/);
 });
 
-test("a sign-out on settings with an unsaved payment-method draft asks once and stays when refused", async ({ page }) => {
+// #165: the payment-method forms are in modal drawers, where Sign out cannot be reached, so the page's own draft is the
+// reporting period. The sign-out still asks exactly once (#154).
+test("a sign-out on settings with an unsaved reporting period draft asks once and stays when refused", async ({ page }) => {
   await page.goto("/settings");
-  const methodName = page.getByLabel("Method name");
-  await waitForHydration(methodName);
-  await methodName.fill("Draft method");
+  const editPeriod = page.getByRole("button", { name: "Edit reporting period", exact: true });
+  const startDay = page.locator("#period-start-day");
+  await waitForHydration(editPeriod);
+  await editPeriod.click();
+  await startDay.selectOption("17");
 
   const dialogs = recordDialogs(page);
   await page.locator(".settings-signout").click();
   dialogs.stop();
-  expect(dialogs.messages).toEqual(["Discard your unsaved payment-method changes and continue?"]);
+  expect(dialogs.messages).toEqual(["Discard your unsaved reporting period change and continue?"]);
   await expect(page).toHaveURL(/settings$/);
-  await expect(methodName).toHaveValue("Draft method");
+  await expect(startDay).toHaveValue("17");
 });
 
 // Keep this test last in the file: a sign-out that goes through ends the owner session that later tests need.
