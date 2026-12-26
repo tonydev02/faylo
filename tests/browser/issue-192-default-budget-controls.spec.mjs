@@ -112,6 +112,15 @@ function setSetUp(ownerId, isSetUp) {
   }
 }
 
+// Makes the setup state unreadable for this run's owner only: a restrictive policy that fails when that owner reads it.
+// Other owners are unaffected, so a run that is killed part way breaks nothing for later specs.
+function setSetupReadable(ownerId, readable) {
+  psql("DROP POLICY IF EXISTS test_192_unreadable ON public.category_setups");
+  if (!readable) {
+    psql(`CREATE POLICY test_192_unreadable ON public.category_setups AS RESTRICTIVE FOR SELECT TO authenticated USING (1 / (CASE WHEN auth.uid() = '${ownerId}'::uuid THEN 0 ELSE 1 END) = 1)`);
+  }
+}
+
 // Console errors, warnings and page errors fail the test.
 function guardConsole(page) {
   const problems = [];
@@ -382,8 +391,8 @@ test.describe("Default budgets on the Categories page (#192)", () => {
   });
 
   test.afterAll(() => {
-    // F1 revokes SELECT on category_setups for one test; this restores it if that test was stopped part way.
-    psql("GRANT SELECT ON TABLE public.category_setups TO authenticated");
+    // Drops the policy of the unreadable-setup test if that test was stopped part way.
+    if (ownerId) setSetupReadable(ownerId, true);
     if (ownerId) clearBudgets(ownerId);
   });
 
@@ -499,6 +508,10 @@ test.describe("Default budgets on the Categories page (#192)", () => {
         await openCategories(page, `?month=${thisMonth()}&selected=monthly`);
         const monthlyDrawer = drawerOf(page, "Monthly budget");
         await expect(monthlyDrawer.locator(".cat-custom-tag")).toHaveText("Custom for this month");
+        await settled(page);
+        const editBox = await boxOf(budgetButton(monthlyDrawer, "Edit budget"));
+        const metaBox = await boxOf(monthlyDrawer.locator(".cat-budget-meta"));
+        expect(Math.abs(metaBox.y - (editBox.y + editBox.height) - 10)).toBeLessThanOrEqual(1);
         await budgetButton(monthlyDrawer, "Reset to default: Monthly budget").click();
         await expect(monthlyDrawer.locator(".cat-budget-message")).toHaveText("This month now uses the default.");
         await expect(monthlyDrawer.locator(".cat-drawer-row-value").first()).toHaveText("¥60,000");
@@ -1130,27 +1143,37 @@ test.describe("Default budgets on the Categories page (#192)", () => {
         });
       });
 
-      // F1 (#192, fails closed): when the setup state cannot be read, a category default is refused, not saved. The read is
-      // made to fail for real: SELECT on category_setups is revoked from the owner's role for this test only, then restored.
+      // The server's own guard (#192, #202): the form is opened while the setup is readable and done, so it offers later
+      // months; the state changes before Save, so only the action can refuse.
       if (label === "desktop") {
-        test("F1 a category default is refused when the setup state cannot be read (fails closed)", async ({ page }) => {
-          const assertNoProblems = guardConsole(page);
-          setSetUp(ownerId, true);
-          psql("REVOKE SELECT ON TABLE public.category_setups FROM authenticated");
-          try {
+        for (const [state, message] of [
+          ["unreadable", "Budgets are unavailable right now."],
+          ["not run", "Defaults for categories are available once your categories are set up."],
+        ]) {
+          test(`F1 the server refuses a category default when the setup is ${state}`, async ({ page }) => {
+            const assertNoProblems = guardConsole(page);
+            setSetUp(ownerId, true);
             await openCategories(page, `?month=${thisMonth()}&selected=${ids.Books}`);
             const books = drawerOf(page, "Books");
             await openForm(books, "Set budget");
-            await books.getByRole("radio", { name: "This month and later months (changes the default)", exact: true }).check();
+            await books.getByRole("radio", { name: LATER, exact: true }).check();
             await amountIn(books, "Books").fill("7000");
-            await save(books);
-            await expect(books.locator(".cat-budget-message")).toHaveText("Budgets are unavailable right now.");
-          } finally {
-            psql("GRANT SELECT ON TABLE public.category_setups TO authenticated");
-          }
-          assert.equal(countWhere(`SELECT count(*) FROM public.category_budget_defaults WHERE user_id = '${ownerId}' AND category_id = '${ids.Books}'`), 0, "no default was written");
-          assertNoProblems();
-        });
+            const before = budgetRows(ownerId);
+            try {
+              if (state === "unreadable") setSetupReadable(ownerId, false);
+              else setSetUp(ownerId, false);
+              await save(books);
+              await expect(books.locator(".cat-budget-message")).toHaveText(message);
+              assert.deepEqual(budgetRows(ownerId), before, "nothing was written");
+            } finally {
+              // The setup row cannot be written while a category default exists, so the budgets go first.
+              clearBudgets(ownerId);
+              setSetupReadable(ownerId, true);
+              setSetUp(ownerId, true);
+            }
+            assertNoProblems();
+          });
+        }
       }
 
       // B21: with no defaults the page shows no new marker, tag, meta line, Reset or Custom word, and reads as before.
