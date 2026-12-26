@@ -655,6 +655,72 @@ SELECT extensions.is((SELECT parent_id = 'e1901000-0000-4000-8000-000000000001' 
 SELECT pg_temp.ok_call(format($$SELECT public.move_subcategory(%L, %L)$$,
   'e1901000-0000-4000-8000-000000000005', 'e1901000-0000-4000-8000-000000000001'), '95 moving Flights back under Food is OK');
 
+-- K2. Restoring in the archive month brings the default back into later months too
+RESET ROLE;
+SELECT pg_temp.clear_budgets();
+SET LOCAL ROLE authenticated;
+SELECT public.set_default_budget('e1901000-0000-4000-8000-000000000006', 4000);
+SELECT public.archive_category('e1901000-0000-4000-8000-000000000006');
+SELECT pg_temp.ok_call($$SELECT public.set_budget_override(NULL, pg_temp.k(1), 1000)$$, '105 next month may go below the default of an archived category');
+SELECT * FROM pg_temp.refuses($$UPDATE public.categories SET archived_at = NULL WHERE id = 'e1901000-0000-4000-8000-000000000006'$$,
+  'default_budget_blocked_by_period',
+  jsonb_build_object('period_key', pg_temp.k(1)::text, 'rule', 'category_budgets_exceed_monthly_budget', 'over_by_jpy', 3000,
+    'monthly_budget_jpy', 1000, 'category_budgets_jpy', 4000), '106');
+SELECT extensions.ok((SELECT archived_at IS NOT NULL FROM public.categories WHERE id = 'e1901000-0000-4000-8000-000000000006'), '107 the refused restore leaves Shopping archived');
+SELECT pg_temp.ok_call($$SELECT public.set_budget_override(NULL, pg_temp.k(1), 4000)$$, '108a next month is raised to the default');
+SELECT pg_temp.ok_call($$UPDATE public.categories SET archived_at = NULL WHERE id = 'e1901000-0000-4000-8000-000000000006'$$, '108b the restore is then OK');
+
+-- A restored category without a default does not look at later months (as before this migration).
+RESET ROLE;
+SELECT pg_temp.clear_budgets();
+SET LOCAL ROLE authenticated;
+SELECT public.archive_category('e1901000-0000-4000-8000-000000000006');
+RESET ROLE;
+SET LOCAL session_replication_role = replica;
+INSERT INTO public.monthly_budgets (user_id, period_key, limit_jpy)
+VALUES ('e1900000-0000-4000-8000-000000000001', pg_temp.k(1), 100);
+INSERT INTO public.category_budgets (user_id, category_id, month_start, limit_jpy)
+VALUES ('e1900000-0000-4000-8000-000000000001', 'e1901000-0000-4000-8000-000000000006', pg_temp.k(1), 500);
+SET LOCAL session_replication_role = origin;
+SET LOCAL ROLE authenticated;
+SELECT pg_temp.ok_call($$UPDATE public.categories SET archived_at = NULL WHERE id = 'e1901000-0000-4000-8000-000000000006'$$, '109 without a default a later month that is already short does not block a restore');
+
+-- K3. The current period follows the owner's period start day, not the calendar month. Start day 16 (from the 16th on) or 15
+-- (before the 15th) puts today in another period than the calendar month; on the 15th itself they are the same.
+RESET ROLE;
+SELECT pg_temp.clear_budgets();
+UPDATE public.user_preferences
+SET period_start_day = CASE WHEN extract(day FROM now() AT TIME ZONE 'Asia/Tokyo') >= 16 THEN 16 ELSE 15 END
+WHERE user_id = 'e1900000-0000-4000-8000-000000000001';
+CREATE FUNCTION pg_temp.payday_key(p_offset integer)
+RETURNS date
+LANGUAGE sql
+STABLE
+AS $$
+  SELECT pg_temp.k(p_offset + CASE
+    WHEN extract(day FROM now() AT TIME ZONE 'Asia/Tokyo') >= 16 THEN 1
+    WHEN extract(day FROM now() AT TIME ZONE 'Asia/Tokyo') < 15 THEN -1
+    ELSE 0 END)
+$$;
+SET LOCAL ROLE authenticated;
+SELECT public.set_default_budget('e1901000-0000-4000-8000-000000000006', 4000);
+SELECT extensions.is((SELECT effective_from_period_key FROM public.category_budget_defaults WHERE category_id = 'e1901000-0000-4000-8000-000000000006'),
+  pg_temp.payday_key(0), '110 a default takes effect from the payday-based current period');
+SELECT extensions.is(pg_temp.effect('e1901000-0000-4000-8000-000000000006', pg_temp.payday_key(-1)), '-|-|-|-', '111 the period before it has no default');
+SELECT public.archive_category('e1901000-0000-4000-8000-000000000006');
+SELECT extensions.is(pg_temp.effect('e1901000-0000-4000-8000-000000000006', pg_temp.payday_key(0)), '-|4000|4000|own', '112 the payday-based archive period keeps the default');
+SELECT extensions.ok(pg_temp.effect('e1901000-0000-4000-8000-000000000006', pg_temp.payday_key(1)) IS NULL, '113 the period after it has none');
+SELECT pg_temp.ok_call($$UPDATE public.categories SET archived_at = NULL WHERE id = 'e1901000-0000-4000-8000-000000000006'$$, '114 a restore in the same payday-based period is OK');
+SELECT extensions.is(pg_temp.effect('e1901000-0000-4000-8000-000000000006', pg_temp.payday_key(1)), '-|4000|4000|own', '115 and keeps the default');
+RESET ROLE;
+SELECT pg_temp.clear_budgets();
+UPDATE public.user_preferences SET period_start_day = 1 WHERE user_id = 'e1900000-0000-4000-8000-000000000001';
+SET LOCAL ROLE authenticated;
+
+-- K4. Another user's category id through the remaining write functions
+SELECT pg_temp.refused_with($$SELECT public.set_budget_override('e1901000-0000-4000-8000-00000000000a', pg_temp.k(0), 100)$$, 'P0002', '116 a custom value for another user category is refused');
+SELECT pg_temp.refused_with($$SELECT public.set_budget_this_and_later('e1901000-0000-4000-8000-00000000000a', 100)$$, 'P0002', '117 this month and later for another user category is refused');
+
 -- L. Setup guard
 RESET ROLE;
 SELECT pg_temp.clear_budgets();

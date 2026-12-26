@@ -589,6 +589,14 @@ BEGIN
   END IF;
   PERFORM private.lock_monthly_budget_period(NEW.user_id, v_period);
   PERFORM private.assert_category_budget_rules(NEW.user_id, v_period);
+  -- A default that comes back applies to later periods again, so their custom rows are checked as after a default change.
+  IF EXISTS (
+    SELECT 1
+    FROM private.category_budgets_in_effect(NEW.user_id, (v_period + INTERVAL '1 month')::date) AS budget
+    WHERE budget.category_id = NEW.id AND budget.default_jpy IS NOT NULL
+  ) THEN
+    PERFORM private.assert_default_budget_change(NEW.user_id, v_period);
+  END IF;
   RETURN NULL;
 END;
 $$;
