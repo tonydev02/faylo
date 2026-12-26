@@ -8,6 +8,19 @@ import { DISCARD_MESSAGE } from "@/lib/forms/draft-rules";
 import { formDiffersFromServerValues } from "@/lib/forms/draft-snapshot";
 
 
+// The guarded forms of the drawer's frame that are not inside an ignored region (#154).
+function draftGuardedForms(frame: HTMLElement | null): HTMLFormElement[] {
+  return Array.from(frame?.querySelectorAll<HTMLFormElement>("form[data-draft-guard='true']") ?? [])
+    .filter((form) => !form.closest("[data-draft-ignore='true']"));
+}
+
+// The owner accepted the discard: the drafts are dropped and the forms are not asked about again.
+function acceptDiscard(dirty: Set<HTMLFormElement>, frame: HTMLElement | null, discarded: WeakSet<HTMLFormElement>) {
+  for (const form of dirty) delete form.dataset.draftDirty;
+  dirty.clear();
+  for (const form of draftGuardedForms(frame)) discarded.add(form);
+}
+
 // The Categories drawer (#128). Its open state comes from the URL (?selected or ?create), so a category or the
 // add form can be linked and reloaded. Closing navigates back to the list URL. The draft guard keeps the rules the
 // old inspector had: a form that has changed and not been saved is confirmed before the drawer closes, before a
@@ -40,11 +53,6 @@ export function CategoryDrawer({
   // Forms whose discard the owner accepted: their values still differ from the server's, so they do not ask again.
   const discardedFormsRef = useRef(new WeakSet<HTMLFormElement>());
 
-  function guardedForms(): HTMLFormElement[] {
-    return Array.from(frameRef.current?.querySelectorAll<HTMLFormElement>("form[data-draft-guard='true']") ?? [])
-      .filter((form) => !form.closest("[data-draft-ignore='true']"));
-  }
-
   function pruneDirty(): boolean {
     for (const form of dirtyFormsRef.current) {
       if (!form.isConnected) dirtyFormsRef.current.delete(form);
@@ -52,7 +60,7 @@ export function CategoryDrawer({
     if (dirtyFormsRef.current.size > 0) return true;
     // An edit typed before hydration never reached the change handlers, so a form that already differs from its
     // server-rendered values is a draft (#154, as the account drawer and the master-detail frame compare).
-    return guardedForms().some((form) => !discardedFormsRef.current.has(form) && formDiffersFromServerValues(form));
+    return draftGuardedForms(frameRef.current).some((form) => !discardedFormsRef.current.has(form) && formDiffersFromServerValues(form));
   }
 
   function clearDirty() {
@@ -60,10 +68,8 @@ export function CategoryDrawer({
     dirtyFormsRef.current.clear();
   }
 
-  // The owner accepted the discard: the drafts are dropped and the forms are not asked about again.
   function discardAccepted() {
-    clearDirty();
-    for (const form of guardedForms()) discardedFormsRef.current.add(form);
+    acceptDiscard(dirtyFormsRef.current, frameRef.current, discardedFormsRef.current);
   }
 
   // After the drawer closes, focus moves to the element a link named (W14). React has run the drawer's own cleanup by then.
@@ -101,7 +107,7 @@ export function CategoryDrawer({
       }
       if (!pruneDirty()) return;
       if (window.confirm(DISCARD_MESSAGE)) {
-        discardAccepted();
+        acceptDiscard(dirtyFormsRef.current, frameRef.current, discardedFormsRef.current);
         return;
       }
       event.stopImmediatePropagation();
