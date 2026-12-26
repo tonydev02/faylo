@@ -67,6 +67,12 @@ function psql(sql) {
   return result.stdout.trim();
 }
 
+// For statements the database checks against the signed-in owner (an unarchive runs that check): the owner's session claim is
+// set in the same call.
+function psqlAsOwner(ownerId, sql) {
+  return psql(`SELECT set_config('request.jwt.claim.sub', '${ownerId}', false), set_config('request.jwt.claims', '{"sub":"${ownerId}","role":"authenticated"}', false); ${sql}`);
+}
+
 function tokyoToday() {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
   const get = (type) => parts.find((part) => part.type === type)?.value ?? "";
@@ -345,6 +351,12 @@ test.describe("Categories setup, seeded owner", () => {
       await expect(confirm).toBeFocused();
       assert.equal(posts.length, 0);
       assert.equal(setupCount(ownerId), setUpBefore);
+      // The server checks the tick too: without the browser's own check, the post is refused.
+      await confirm.evaluate((node) => node.removeAttribute("required"));
+      await page.getByRole("button", { name: "Set up categories", exact: true }).click();
+      await expect(page.locator("[data-refusal-message]")).toContainText("Tick the box to confirm, then set up. Nothing was changed.");
+      assert.equal(posts.length, 1);
+      assert.equal(setupCount(ownerId), setUpBefore);
       await confirm.check();
       await page.getByRole("combobox", { name: "Where Dining out goes" }).selectOption("merge|Food & Drinks|Lunch");
       await expect(confirm).not.toBeChecked();
@@ -367,6 +379,29 @@ test.describe("Categories setup, seeded owner", () => {
         assert.equal(setupCount(ownerId), 0);
       } finally {
         psql(`DELETE FROM public.categories WHERE user_id = '${ownerId}' AND name = '${extra}'`);
+      }
+      assertNoProblems();
+    });
+
+    test("a category renamed or archived after the page opened is refused, and nothing changes", async ({ page }) => {
+      const assertNoProblems = guardConsole(page);
+      const changes = [
+        ["name = 'Renamed pets'", "name = 'Pets'"],
+        ["archived_at = now()", "archived_at = NULL"],
+      ];
+      for (const [change, undo] of changes) {
+        await page.goto("/categories/setup");
+        await page.getByRole("checkbox", { name: CONFIRM }).check();
+        psqlAsOwner(ownerId, `UPDATE public.categories SET ${change} WHERE id = '${ids.Pets}'`);
+        try {
+          const before = categorySnapshot(ownerId);
+          await page.getByRole("button", { name: "Set up categories", exact: true }).click();
+          await expect(page.locator("[data-refusal-message]")).toContainText("Your categories changed after this page opened. Nothing was changed.");
+          assert.equal(setupCount(ownerId), 0);
+          assert.equal(categorySnapshot(ownerId), before);
+        } finally {
+          psqlAsOwner(ownerId, `UPDATE public.categories SET ${undo} WHERE id = '${ids.Pets}'`);
+        }
       }
       assertNoProblems();
     });
