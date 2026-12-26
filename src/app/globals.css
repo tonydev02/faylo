@@ -3528,7 +3528,7 @@ button:disabled {
 }
 
 /* The page scrolls as in the mockup: the frame grows with its rows, so the list card is at its natural height and the
-   pager follows it. The page's scroll position is the listScroll contract (MasterDetailFrame pageScroll). */
+   pager follows it. The page's scroll position is the listScroll contract (MasterDetailFrame). */
 .master-detail-frame.transactions-frame {
   height: auto;
   min-height: 0;
