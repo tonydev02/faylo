@@ -1,6 +1,7 @@
 // #195: the polish round. Each lettered item is checked at 1440x900 and 390x844 against synthetic owner data created
-// through the API. Items: H (thousands separators), C (missing-rate wording), G (empty search, failed load, login line),
-// F (loading screens), B (category icons in Recent activity), I (small fixes), A (one form look), E (category link).
+// through the API. Items: H (thousands separators, B3 and B4 amounts), B2 (budget fields typed key by key), C (missing-rate
+// wording), B5 (form field standard), B7 (amber Rate missing on the period card), G (empty search, login line), B (category icons
+// in Recent activity), I (small fixes), A (one form look).
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -128,6 +129,19 @@ async function createCategories(request, token, rows) {
   return apiJson(request, "/rest/v1/categories", token, rows.map(([kind, name, icon]) => ({ user_id: OWNER_ID, kind, name, icon })));
 }
 
+// B2 cleanup: remove the category budgets this spec set on its own "B2 groceries" categories (synthetic test data), so the
+// monthly budget test is not refused by a sum left by an earlier run.
+async function clearB2CategoryBudgets(request, token) {
+  const categories = await apiJson(request, "/rest/v1/categories?select=id&name=like.B2%20groceries*", token);
+  for (const category of categories) {
+    const response = await request.fetch(`${SUPABASE_URL}/rest/v1/category_budgets?category_id=eq.${category.id}`, {
+      method: "DELETE",
+      headers: { apikey: PUBLISHABLE_KEY, Authorization: `Bearer ${token}` },
+    });
+    if (!response.ok()) throw new Error(`category_budgets delete failed (${response.status()})`);
+  }
+}
+
 // H (P-003): the amount field takes correctly grouped thousands separators. The stored value has none.
 for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
   test.describe(`H: thousands separators in the Add transaction amount (${label})`, () => {
@@ -144,7 +158,8 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
       await dialog.getByLabel("Amount", { exact: true }).fill("1,2,3");
       await dialog.getByLabel("Category", { exact: true }).selectOption(groceries.id);
       await dialog.getByRole("button", { name: "Save transaction", exact: true }).click();
-      await expect(page.locator("#transaction-amount-error")).toBeVisible();
+      // T14: the refusal says what to type, word for word.
+      await expect(page.locator("#transaction-amount-error")).toHaveText("Enter a positive amount with digits, such as 1,200 or 1,200.50.");
 
       const merchant = `H195 merchant ${suffix}`;
       await dialog.getByLabel("Currency", { exact: true }).selectOption("USD");
@@ -225,6 +240,317 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
       const entries = await movementEntries(request, token, [account.id]);
       assert.deepEqual(entries.map((entry) => Number(entry.amount)), [-1200]);
       await voidSyntheticRows(request, token, entries.map((entry) => entry.transaction_id));
+    });
+  });
+}
+
+// B2 (#195, P-003): the budget fields take keys as typed. The form regroups as the owner types, so this types key by key
+// (fill() would hide the fault: it sets the whole text at once). The stored limit is the whole yen.
+for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
+  test.describe(`B2: budget fields accept keys as typed (${label})`, () => {
+    test.use({ viewport });
+
+    test("a category budget typed as 12000 saves 12000; deleting inside it regroups; a typed wrong comma is refused and stores nothing", async ({ page, request }) => {
+      const token = await authToken();
+      const suffix = randomUUID().slice(0, 6);
+      const name = `B2 groceries ${suffix}`;
+      const [category] = await createCategories(request, token, [["expense", name, "basket"]]);
+      await page.goto("/categories");
+      await page.locator(".cat-row").filter({ has: page.locator(".cat-row-name", { hasText: name }) }).click();
+      const dialog = page.getByRole("dialog", { name, exact: true });
+      await expect(dialog).toBeVisible();
+      await dialog.getByRole("button", { name: "Set budget", exact: true }).click();
+      const input = dialog.locator(".cat-budget-yen input");
+      await expect(input).toBeVisible();
+      await input.click();
+      await input.pressSequentially("12000");
+      await expect(input).toHaveValue("12,000");
+      await dialog.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(dialog.getByRole("status").filter({ hasText: "Budget saved." })).toBeVisible();
+      const saved = await apiJson(request, `/rest/v1/category_budgets?select=limit_jpy&category_id=eq.${category.id}`, token);
+      assert.equal(Number(saved[0].limit_jpy), 12000);
+
+      // Delete the last digit with the caret at the end: "12,000" becomes "12,00" and regroups to 1,200.
+      await input.click();
+      await input.press("End");
+      await input.press("Backspace");
+      await expect(input).toHaveValue("1,200");
+
+      // A comma typed in the wrong place is refused and does not change the stored limit.
+      await input.fill("1,5");
+      await dialog.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(dialog.locator(".cat-budget-message")).toBeVisible();
+      const after = await apiJson(request, `/rest/v1/category_budgets?select=limit_jpy&category_id=eq.${category.id}`, token);
+      assert.equal(Number(after[0].limit_jpy), 12000);
+      await clearB2CategoryBudgets(request, token);
+    });
+
+    test("a budget edited in the middle keeps the caret where the owner is; a pasted 1,200 is kept and saved as 1200", async ({ page, request }) => {
+      const token = await authToken();
+      const suffix = randomUUID().slice(0, 6);
+      const name = `B2 groceries caret ${suffix}`;
+      const [category] = await createCategories(request, token, [["expense", name, "basket"]]);
+      await page.goto("/categories");
+      await page.locator(".cat-row").filter({ has: page.locator(".cat-row-name", { hasText: name }) }).click();
+      const dialog = page.getByRole("dialog", { name, exact: true });
+      await expect(dialog).toBeVisible();
+      await dialog.getByRole("button", { name: "Set budget", exact: true }).click();
+      const input = dialog.locator(".cat-budget-yen input");
+      await expect(input).toBeVisible();
+      try {
+        await input.click();
+        await input.pressSequentially("12000");
+        await expect(input).toHaveValue("12,000");
+        // Caret after "12," (three keys left of the end), then type 5: the number is 125,000 and the caret stays after the 5.
+        await input.press("ArrowLeft");
+        await input.press("ArrowLeft");
+        await input.press("ArrowLeft");
+        await input.pressSequentially("5");
+        await expect(input).toHaveValue("125,000");
+        expect(await input.evaluate((element) => element.selectionStart)).toBe(3);
+        // Backspace after "12" deletes the 2 next to the caret: 1,000, and the caret stays after the 1.
+        await input.fill("12,000");
+        await input.evaluate((element) => element.setSelectionRange(2, 2));
+        await input.press("Backspace");
+        await expect(input).toHaveValue("1,000");
+        expect(await input.evaluate((element) => element.selectionStart)).toBe(1);
+        // A pasted 1,200 is kept as the grouped number and saved as 1200.
+        await input.fill("1,200");
+        await expect(input).toHaveValue("1,200");
+        await dialog.getByRole("button", { name: "Save", exact: true }).click();
+        await expect(dialog.getByRole("status").filter({ hasText: "Budget saved." })).toBeVisible();
+        const saved = await apiJson(request, `/rest/v1/category_budgets?select=limit_jpy&category_id=eq.${category.id}`, token);
+        assert.equal(Number(saved[0].limit_jpy), 1200);
+      } finally {
+        await clearB2CategoryBudgets(request, token);
+      }
+    });
+
+    test("the monthly budget typed as 12000 saves 12000 and is removed again", async ({ page, request }) => {
+      const token = await authToken();
+      const periodStart = `${tokyoToday().slice(0, 7)}-01`;
+      const monthlyRows = () => apiJson(request, `/rest/v1/monthly_budgets?select=limit_jpy&period_key=eq.${periodStart}`, token);
+      await clearB2CategoryBudgets(request, token);
+      await page.goto("/categories?selected=monthly");
+      const dialog = page.getByRole("dialog", { name: "Monthly budget", exact: true });
+      await expect(dialog).toBeVisible();
+      try {
+        await dialog.getByRole("button", { name: /^(Set|Edit) budget$/ }).click();
+        const input = dialog.getByLabel("Monthly limit · JPY");
+        await expect(input).toBeVisible();
+        await input.fill("");
+        await input.pressSequentially("12000");
+        await expect(input).toHaveValue("12,000");
+        await dialog.getByRole("button", { name: "Save", exact: true }).click();
+        await expect(dialog.getByRole("status")).toHaveText("Monthly budget saved.");
+        const saved = await monthlyRows();
+        assert.equal(Number(saved[0].limit_jpy), 12000);
+      } finally {
+        // Leave the month as it was: remove the budget the test set (the category test needs no monthly budget).
+        if (await dialog.getByRole("button", { name: "Remove budget", exact: true }).isVisible()) {
+          await dialog.getByRole("button", { name: "Remove budget", exact: true }).click();
+          await expect.poll(async () => (await monthlyRows()).length).toBe(0);
+        }
+      }
+    });
+  });
+}
+
+// B5 (#195, A/P-006, review 2): every form field the owner types into follows the field standard. The label sits 6px
+// above its field and is 400; the fields are 44px with a 14px inset and 15px text (16px on phone). The note is a textarea,
+// so only its label is checked.
+const fieldMetrics = (field) => field.evaluate((node) => {
+  const label = node.id ? document.querySelector(`label[for="${CSS.escape(node.id)}"]`) : null;
+  const box = node.getBoundingClientRect();
+  const style = getComputedStyle(node);
+  const labelBox = label ? label.getBoundingClientRect() : null;
+  return {
+    hasLabel: label !== null,
+    labelWeight: label ? getComputedStyle(label).fontWeight : null,
+    gap: labelBox ? box.top - labelBox.bottom : null,
+    height: box.height,
+    paddingLeft: Number.parseFloat(style.paddingLeft),
+    fontSize: Number.parseFloat(style.fontSize),
+  };
+});
+
+for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
+  test.describe(`B5: the form field standard (${label})`, () => {
+    test.use({ viewport });
+
+    test("labels sit 6px above their fields; fields are 44px with a 14px inset and 15px text (16px on phone)", async ({ page, request }) => {
+      const token = await authToken();
+      const suffix = randomUUID().slice(0, 6);
+      // An account opened before the posting date: an unassigned expense needs one (the database refuses it otherwise).
+      await createAccount(request, token, { name: `B5 account ${suffix}` });
+      const [groceries] = await createCategories(request, token, [["expense", `B5 groceries ${suffix}`, "basket"]]);
+      const merchant = `B5 usd ${suffix}`;
+      const ids = [await apiJson(request, "/rest/v1/rpc/post_transaction", token, TRANSACTION_POST({ occurredOn: tokyoToday(), amount: "4.20", categoryId: groceries.id, merchant }))];
+      const fontSize = viewport === PHONE ? 16 : 15;
+      const problems = [];
+      const check = (metrics, name, { control = true } = {}) => {
+        if (!metrics.hasLabel) problems.push(`${name}: has a label`);
+        if (metrics.labelWeight !== "400") problems.push(`${name}: label weight ${metrics.labelWeight} is 400`);
+        if (metrics.gap === null || Math.abs(metrics.gap - 6) > 1) problems.push(`${name}: label gap ${metrics.gap}px is 6 ±1`);
+        if (!control) return;
+        if (Math.abs(metrics.height - 44) > 0.5) problems.push(`${name}: height ${metrics.height}px is 44 ±0.5`);
+        if (metrics.paddingLeft !== 14) problems.push(`${name}: padding-left ${metrics.paddingLeft}px is 14px`);
+        if (metrics.fontSize !== fontSize) problems.push(`${name}: font-size ${metrics.fontSize}px is ${fontSize}px`);
+      };
+
+      await page.goto("/transactions?create=expense");
+      await expect(drawer(page)).toBeVisible();
+      check(await fieldMetrics(page.locator("#transaction-type")), "Transaction type");
+      check(await fieldMetrics(page.locator("#transaction-note")), "Note", { control: false });
+
+      await page.goto("/accounts?create=account");
+      await expect(drawer(page)).toBeVisible();
+      check(await fieldMetrics(drawer(page).getByLabel("Account name", { exact: true })), "Add account, name field");
+
+      await page.goto("/settings");
+      await page.waitForLoadState("networkidle");
+      await page.getByRole("button", { name: "Add payment method", exact: true }).first().click();
+      await expect(drawer(page)).toBeVisible();
+      await drawer(page).getByLabel("Method type").selectOption("debit_card");
+      check(await fieldMetrics(drawer(page).getByLabel("Method name")), "Add payment method, name field");
+
+      await page.goto(`/transactions?q=${suffix}`);
+      await page.locator(".tx-row").filter({ hasText: merchant }).click();
+      await expect(drawer(page)).toBeVisible();
+      // The sandbox has no rate provider, so the lookup fails and the drawer offers the manual rate ("Enter my own").
+      await drawer(page).getByRole("button", { name: "Enter my own", exact: true }).click();
+      await expect(page.locator('[id^="fx-rate-"]')).toBeVisible();
+      check(await fieldMetrics(page.locator('[id^="fx-rate-"]')), "Reporting rate");
+
+      await voidSyntheticRows(request, token, ids);
+      assert.deepEqual(problems, [], "every field follows the standard");
+    });
+  });
+}
+
+// B7 (#195, C/P-029, review 2): a period whose only expense is a foreign amount with no rate reads Rate missing in amber
+// on the Transactions period card, as on the other pages.
+for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
+  test.describe(`B7: Rate missing on the Transactions period card is amber (${label})`, () => {
+    test.use({ viewport });
+
+    test("the Expenses figure reads Rate missing in amber when nothing is resolved", async ({ page, request }) => {
+      const token = await authToken();
+      const suffix = randomUUID().slice(0, 6);
+      await createAccount(request, token, { name: `B7 account ${suffix}` });
+      const [groceries] = await createCategories(request, token, [["expense", `B7 groceries ${suffix}`, "basket"]]);
+      // A past date after the synthetic accounts' opening (90 days back), in the month that date falls in.
+      const occurredOn = shiftDate(tokyoToday(), -75);
+      const monthStart = occurredOn.slice(0, 7);
+      const merchant = `B7 usd ${suffix}`;
+      const ids = [await apiJson(request, "/rest/v1/rpc/post_transaction", token, TRANSACTION_POST({ occurredOn, amount: "9.99", categoryId: groceries.id, merchant }))];
+      try {
+        await page.goto(`/transactions?period=${monthStart}`);
+        await expect(page.locator("#v-expense")).toHaveText("Rate missing");
+        await expect(page.locator("#v-expense")).toHaveCSS("color", AMBER);
+      } finally {
+        await voidSyntheticRows(request, token, ids);
+      }
+    });
+  });
+}
+
+// B3 (#195, H, review 2): a card settlement and an opening balance take "1,200" and store 1200; "1,5" is refused.
+for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
+  test.describe(`B3: settlement and opening balance amounts (${label})`, () => {
+    test.use({ viewport });
+
+    test("a settlement of 1,200 stores -1200 and 1,5 is refused; an opening balance of 1,200 is stored and 1,5 creates no account", async ({ page, request }) => {
+      const token = await authToken();
+      const suffix = randomUUID().slice(0, 6);
+      const main = await createAccount(request, token, { name: `B3 funded ${suffix}` });
+      const [card] = await apiJson(request, "/rest/v1/payment_methods", token, [{ user_id: OWNER_ID, name: `B3 card ${suffix}`, method_kind: "credit_card", linked_account_id: null }]);
+
+      await page.goto("/transactions?create=settlement");
+      await drawer(page).getByLabel("Credit card", { exact: true }).selectOption({ value: card.id });
+      await drawer(page).getByLabel("Pay from funded account", { exact: true }).selectOption({ value: main.id });
+      await drawer(page).getByLabel("Settlement amount", { exact: true }).fill("1,5");
+      await drawer(page).getByRole("button", { name: "Record card settlement", exact: true }).click();
+      await expect(drawer(page).getByText("Enter a positive amount with digits, such as 1,200 or 1,200.50.")).toBeVisible();
+      assert.deepEqual((await movementEntries(request, token, [main.id])), [], "a refused settlement stores nothing");
+
+      await page.goto("/transactions?create=settlement");
+      await drawer(page).getByLabel("Credit card", { exact: true }).selectOption({ value: card.id });
+      await drawer(page).getByLabel("Pay from funded account", { exact: true }).selectOption({ value: main.id });
+      await drawer(page).getByLabel("Settlement amount", { exact: true }).fill("1,200");
+      await drawer(page).getByRole("button", { name: "Record card settlement", exact: true }).click();
+      await expect(page).toHaveURL(/notice=settled$/);
+      const entries = await movementEntries(request, token, [main.id]);
+      assert.deepEqual(entries.map((entry) => Number(entry.amount)), [-1200]);
+      await voidSyntheticRows(request, token, entries.map((entry) => entry.transaction_id));
+
+      // An opening balance of 1,200 is stored as 1200.
+      const openingName = `B3 opening ${suffix}`;
+      await page.goto("/accounts?create=account");
+      await page.getByLabel("Account name").fill(openingName);
+      await page.getByLabel("Account type").selectOption("bank");
+      await page.getByLabel("Currency code").selectOption("JPY");
+      await page.getByLabel("Opening balance").fill("1,200");
+      await page.getByLabel("Opening effective date").fill(shiftDate(tokyoToday(), -90));
+      await page.getByRole("button", { name: "Create account" }).click();
+      await expect(page).toHaveURL(/notice=created/);
+      const stored = await apiJson(request, `/rest/v1/accounts?select=opening_balance&name=eq.${encodeURIComponent(openingName)}`, token);
+      assert.equal(Number(stored[0].opening_balance), 1200);
+
+      // "1,5" is refused with the field's message and creates no account.
+      const refusedName = `B3 refused ${suffix}`;
+      await page.goto("/accounts?create=account");
+      await page.getByLabel("Account name").fill(refusedName);
+      await page.getByLabel("Account type").selectOption("bank");
+      await page.getByLabel("Currency code").selectOption("JPY");
+      await page.getByLabel("Opening balance").fill("1,5");
+      await page.getByLabel("Opening effective date").fill(shiftDate(tokyoToday(), -90));
+      await page.getByRole("button", { name: "Create account" }).click();
+      await expect(page.getByText("Use a decimal amount such as 1,200 or 1,200.50, without spaces or exponent notation.")).toBeVisible();
+      const none = await apiJson(request, `/rest/v1/accounts?select=id&name=eq.${encodeURIComponent(refusedName)}`, token);
+      assert.equal(none.length, 0, "the refused account is not created");
+    });
+  });
+}
+
+// B4 (#195, H/P-003, review 2): investment amounts take grouped thousands; "1,5" is refused and stores nothing.
+for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
+  test.describe(`B4: investment amounts (${label})`, () => {
+    test.use({ viewport });
+
+    test("the first value and the update accept grouped amounts; \"1,5\" in Update value is refused and the value stays", async ({ page }) => {
+      const suffix = randomUUID().slice(0, 6);
+      await page.goto("/accounts?create=account");
+      await page.getByLabel("Account name").fill(`B4 invest ${suffix}`);
+      await page.getByLabel("Account type").selectOption("investment");
+      await page.getByLabel("Currency code").selectOption("JPY");
+      await page.getByLabel("Opening balance").fill("0");
+      await page.getByLabel("Opening effective date").fill(shiftDate(tokyoToday(), -90));
+      await page.getByRole("button", { name: "Create account" }).click();
+      await expect(page).toHaveURL(/notice=created/);
+      const accountId = new URL(page.url()).searchParams.get("selected");
+
+      await page.goto(`/accounts?selected=${accountId}`);
+      await page.getByLabel("Date", { exact: true }).fill(shiftDate(tokyoToday(), -30));
+      await page.getByLabel("Value in JPY", { exact: true }).fill("1,182,400");
+      await page.getByLabel("Invested so far (JPY)").fill("1,000,000");
+      await page.getByRole("button", { name: "Save first value" }).click();
+      await expect(page).toHaveURL(/notice=value-saved/);
+      await expect(page.getByRole("region", { name: "Current account value" })).toContainText("¥1,182,400");
+
+      await page.goto(`/accounts?selected=${accountId}`);
+      await page.getByRole("button", { name: "Update value", exact: true }).click();
+      await page.getByLabel("Date", { exact: true }).fill(shiftDate(tokyoToday(), -10));
+      await page.getByLabel("Value in JPY", { exact: true }).fill("1,200,000");
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(page.getByRole("region", { name: "Current account value" })).toContainText("¥1,200,000");
+
+      await page.getByRole("button", { name: "Update value", exact: true }).click();
+      await page.getByLabel("Date", { exact: true }).fill(shiftDate(tokyoToday(), -5));
+      await page.getByLabel("Value in JPY", { exact: true }).fill("1,5");
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(page.getByText("Use digits only, for example 1182400.")).toBeVisible();
+      await expect(page.getByRole("region", { name: "Current account value" })).toContainText("¥1,200,000");
     });
   });
 }
@@ -576,6 +902,8 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
 
       // Each select shows its longest option (the one most likely to reach the chevron), is blurred so no focus ring is
       // in the picture, and is measured from its own screenshot: the drawn arrow's pixels, not its style.
+      // Every select's failures are collected, so one run lists each select that breaks, not only the first.
+      const problems = [];
       const checkSelects = async (selects, surface) => {
         const count = await selects.count();
         assert.ok(count >= 1, `${surface} has a select`);
@@ -594,17 +922,20 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
             const style = getComputedStyle(node);
             return { tag: node.tagName, appearance: style.appearance, image: style.backgroundImage, paddingLeft: Number.parseFloat(style.paddingLeft), textOverflow: style.textOverflow };
           });
-          assert.equal(info.tag, "SELECT", `${label}: a select element`);
-          assert.equal(info.appearance, "none", `${label}: the native arrow is off`);
-          assert.notEqual(info.image, "none", `${label}: a drawn chevron is present`);
-          assert.equal(info.textOverflow, "ellipsis", `${label}: long text ends in an ellipsis`);
+          if (info.tag !== "SELECT") problems.push(`${label}: a select element`);
+          if (info.appearance !== "none") problems.push(`${label}: the native arrow is off`);
+          if (info.image === "none") problems.push(`${label}: a drawn chevron is present`);
+          if (info.textOverflow !== "ellipsis") problems.push(`${label}: long text ends in an ellipsis`);
           const box = await chevronBox(page, select);
-          assert.ok(box.count > 0, `${label}: the drawn chevron has pixels in the right 40px`);
+          if (box.count === 0) {
+            problems.push(`${label}: the drawn chevron has pixels in the right 40px`);
+            continue;
+          }
           const inset = box.width - 2 - box.right;
-          assert.ok(Math.abs(inset - info.paddingLeft) <= 1.5, `${label}: chevron inset ${inset}px equals the text inset ${info.paddingLeft}px (±1.5)`);
+          if (!(Math.abs(inset - info.paddingLeft) <= 1.5)) problems.push(`${label}: chevron inset ${inset}px equals the text inset ${info.paddingLeft}px (±1.5)`);
           const span = box.right - box.left + 1;
-          assert.ok(span >= 8 && span <= 12, `${label}: chevron is ${span}px wide (one arrow, 8 to 12px)`);
-          assert.ok(Math.abs((box.top + box.bottom + 1) / 2 - box.height / 2) <= 1.5, `${label}: chevron is vertically centred`);
+          if (!(span >= 8 && span <= 12)) problems.push(`${label}: chevron is ${span}px wide (one arrow, 8 to 12px)`);
+          if (!(Math.abs((box.top + box.bottom + 1) / 2 - box.height / 2) <= 1.5)) problems.push(`${label}: chevron is vertically centred`);
         }
         return count;
       };
@@ -627,9 +958,10 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
       await page.waitForLoadState("networkidle");
       await page.getByRole("button", { name: "Edit reporting period", exact: true }).click();
       await checkSelects(page.locator("select.reporting-period-select"), "Settings reporting period");
-      await page.getByRole("button", { name: "Add payment method", exact: true }).click();
+      await page.getByRole("button", { name: "Add payment method", exact: true }).first().click();
       await expect(drawer(page)).toBeVisible();
       await checkSelects(drawer(page).locator("select"), "Add payment method");
+      assert.deepEqual(problems, [], "every select draws its chevron as specified");
     });
 
     test("P-011: the Settings drawer title is 20px, and its close button is centred on the first title line", async ({ page, request }) => {

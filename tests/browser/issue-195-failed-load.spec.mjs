@@ -29,13 +29,26 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
         assert.ok(link.y >= message.y + message.height - 1, `Try again (top ${link.y}px) starts below the message (bottom ${message.y + message.height}px)`);
         await expect(retry).toHaveCSS("color", "rgb(128, 199, 162)");
         await expect(retry).toHaveCSS("text-decoration-line", "underline");
+        // The notice has the 1px danger edge (#195, card 8).
+        await expect(alert).toHaveCSS("border-top-width", "1px");
+        await expect(alert).toHaveCSS("border-top-color", "rgb(99, 63, 63)");
         await expect(page.getByText("Transaction history is unavailable", { exact: false })).toHaveCount(0);
 
-        // The failure stops, and Try again loads the list: the alert is gone.
-        // The proxy lets list_transactions through again (its default is to fail every call), then Try again reloads the list.
-        await request.post(`${proxy}/__control`, { data: { fail: [], listTransactions: "ok" } });
+        // While the failure continues, Try again really asks again: its request reaches the server and the alert comes back.
+        const isRetry = (req) => req.url().includes("/transactions") && req.headers()["rsc"] === "1";
+        const retryRequest = page.waitForRequest(isRetry);
+        const retryResponse = page.waitForResponse((res) => isRetry(res.request()));
+        await retry.click();
+        await retryRequest;
+        await retryResponse;
+        await expect(alert).toBeVisible();
+
+        // The failure stops: Try again loads the list (its rows or its empty state are visible), and the alert is gone.
+        const release = await request.post(`${proxy}/__control`, { data: { fail: [], listTransactions: "ok" } });
+        assert.equal(release.status(), 200, "the proxy stops the failure");
         await retry.click();
         await expect(alert).toHaveCount(0);
+        await expect(page.locator(".tx-list-card .tx-empty h2, .tx-row").first()).toBeVisible();
       } finally {
         await request.post(`${proxy}/__control`, { data: { fail: [] } });
       }
