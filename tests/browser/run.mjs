@@ -1,15 +1,34 @@
 import { randomUUID } from "node:crypto";
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { cpSync, existsSync } from "node:fs";
 import path from "node:path";
 import { requireDisposableTarget, resolveWorkdir } from "../target-guard.mjs";
 import { APP_ORIGIN } from "./constants.mjs";
 import { checkShardCoverage, filesForShard, listSpecNames } from "./shards.mjs";
 
-function run(command, args, options = {}) {
-  const result = spawnSync(command, args, { cwd: process.cwd(), encoding: "utf8", ...options });
-  if (result.error) throw result.error;
-  return result;
+// Set when the runner receives a stop signal while Playwright runs (#216).
+let interrupted = false;
+
+// Playwright stops its web server and runs its teardown only on SIGINT, so every stop signal the runner receives is
+// passed on to Playwright as SIGINT. Playwright is started directly, not through npx, because npx does not forward it.
+function runPlaywright(args, env) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, ["node_modules/@playwright/test/cli.js", "test", ...args], {
+      cwd: process.cwd(),
+      env,
+      stdio: "inherit",
+    });
+    const stop = () => {
+      if (interrupted) return;
+      interrupted = true;
+      child.kill("SIGINT");
+    };
+    const signals = ["SIGINT", "SIGTERM", "SIGHUP"];
+    for (const signal of signals) process.on(signal, stop);
+    const release = () => { for (const signal of signals) process.off(signal, stop); };
+    child.once("error", (error) => { release(); reject(error); });
+    child.once("exit", (status) => { release(); resolve({ status: status ?? 1 }); });
+  });
 }
 
 // FAYLO_BROWSER_SHARD selects one CI shard (1-6, see tests/browser/shards.mjs). Unset runs every spec file.
@@ -63,7 +82,7 @@ for (const testArguments of testRuns) {
   } else {
     delete env.FAYLO_BROWSER_MISSING_FILTER_ERROR;
   }
-  const result = run("npx", ["playwright", "test", ...testArguments], { env, stdio: "inherit" });
+  const result = await runPlaywright(testArguments, env);
   // Playwright clears test-results/ when the next file starts, so CI keeps a failed file's traces and screenshots
   // in a per-shard folder for the failure artifact (#154). Local runs do not copy anything.
   if (result.status !== 0 && process.env.CI && existsSync("test-results")) {
@@ -72,4 +91,9 @@ for (const testArguments of testRuns) {
     cpSync("test-results", evidenceDir, { recursive: true });
   }
   if (result.status !== 0) process.exitCode = result.status ?? 1;
+  // A stopped run starts no further file and exits 130 (#216).
+  if (interrupted) {
+    process.exitCode = 130;
+    break;
+  }
 }
