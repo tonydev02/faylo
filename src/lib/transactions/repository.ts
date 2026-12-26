@@ -7,6 +7,7 @@ import { parseReportingFxHistory, parseReportingFxSnapshot, type ReportingFxSnap
 import { resolveTransactionReportingFx } from "./fx-service";
 import { isCategoryIconKey, type CategoryIconKey } from "../categories/icons.ts";
 import { isCategoryTint, type CategoryTint } from "../categories/tints.ts";
+import { hierarchyRefusalMessage, parseStructureRefusal } from "../categories/structure.ts";
 import type {
   AccountTransferInput,
   BalanceAdjustmentInput,
@@ -342,6 +343,14 @@ async function readStoredTints(supabase: SupabaseForCategories, ownerId: string)
 // owner is told what to wait for, not that the save failed in general.
 const UPDATE_REQUIRED_MESSAGE = "Icons and colours from the latest update are not available yet. Try again after the database update is applied.";
 
+// The unique index refuses a name already used under the same parent, ignoring capitals (#200, decision 27).
+function isNameTaken(error: { code?: string; message?: string }): boolean {
+  if (error.code !== "23505" || typeof error.message !== "string") return false;
+  return error.message.includes("category_name_taken")
+    || error.message.includes("categories_top_level_active_name_key")
+    || error.message.includes("categories_subcategory_active_name_key");
+}
+
 function isUpdateRequired(error: { code?: string; message?: string }): boolean {
   return error.code === "42703" || (error.message ?? "").includes("categories_icon_known") || (error.message ?? "").includes("categories_tint_known");
 }
@@ -658,6 +667,27 @@ export async function voidTransaction(ownerId: string, transactionId: string, re
   }
 }
 
+// A top-level category and its "Other <Name>" subcategory in one transaction (create_parent_category, #200 decision 1).
+export async function createParentCategory(ownerId: string, input: { kind: TransactionKind; name: string; icon: CategoryIconKey | null; tint?: CategoryTint | null }): Promise<ServiceResult<string>> {
+  if (!UUID_PATTERN.test(ownerId)) return { ok: false, kind: "unavailable" };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc("create_parent_category", {
+      p_name: input.name,
+      p_kind: input.kind,
+      p_icon: input.icon,
+      p_tint: input.tint ?? null,
+    });
+    if (error && isUpdateRequired(error)) return { ok: false, kind: "rejected", message: UPDATE_REQUIRED_MESSAGE };
+    if (error && isNameTaken(error)) return { ok: false, kind: "rejected", field: "name" };
+    const row = Array.isArray(data) ? data[0] : data;
+    if (error || typeof row?.parent_id !== "string" || !UUID_PATTERN.test(row.parent_id)) return { ok: false, kind: "unavailable" };
+    return { ok: true, value: row.parent_id };
+  } catch {
+    return { ok: false, kind: "unavailable" };
+  }
+}
+
 // tint: omitted (undefined) when the owner did not touch the colour, so that request does not name the tint column at all.
 export async function createCategory(ownerId: string, input: { kind: TransactionKind; name: string; parentId: string | null; icon: CategoryIconKey | null; tint?: CategoryTint | null }): Promise<ServiceResult<string>> {
   if (!UUID_PATTERN.test(ownerId)) return { ok: false, kind: "unavailable" };
@@ -670,6 +700,12 @@ export async function createCategory(ownerId: string, input: { kind: Transaction
     const row = { user_id: ownerId, kind: input.kind, name: input.name, parent_id: input.parentId, icon: input.icon, ...(input.tint === undefined ? {} : { tint: input.tint }) };
     const { data, error } = await supabase.from("categories").insert(row).select("id").single();
     if (error && isUpdateRequired(error)) return { ok: false, kind: "rejected", message: UPDATE_REQUIRED_MESSAGE };
+    if (error && isNameTaken(error)) return { ok: false, kind: "rejected", field: "name" };
+    const refusal = error ? parseStructureRefusal(error) : null;
+    if (refusal?.kind === "hierarchy") {
+      const message = hierarchyRefusalMessage(refusal.reason);
+      if (message) return { ok: false, kind: "rejected", message };
+    }
     if (error || typeof data?.id !== "string" || !UUID_PATTERN.test(data.id)) return { ok: false, kind: "unavailable" };
     return { ok: true, value: data.id };
   } catch {
@@ -685,6 +721,7 @@ export async function renameCategory(ownerId: string, categoryId: string, name: 
     const values = tint === undefined ? { name, icon } : { name, icon, tint };
     const { data, error } = await supabase.from("categories").update(values).eq("user_id", ownerId).eq("id", categoryId).is("archived_at", null).select("id").maybeSingle();
     if (error && isUpdateRequired(error)) return { ok: false, kind: "rejected", message: UPDATE_REQUIRED_MESSAGE };
+    if (error && isNameTaken(error)) return { ok: false, kind: "rejected", field: "name" };
     if (error) return { ok: false, kind: "unavailable" };
     if (!data) return { ok: false, kind: "not-found" };
     return { ok: true, value: data.id };

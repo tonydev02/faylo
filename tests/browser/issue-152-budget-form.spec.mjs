@@ -70,10 +70,10 @@ async function createPaymentMethod(page, { name, accountName, currency }) {
 }
 
 async function createCategory(page, name) {
+    // The type comes from the active tab (#200): an income category is added from the Income tab.
   await page.goto("/categories?create=category");
-  await page.getByRole("radiogroup", { name: "Type", exact: true }).getByRole("radio", { name: "Expense", exact: true }).click();
-  await page.getByLabel("Category name").fill(name);
-  await page.getByRole("button", { name: "Add category" }).click();
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page).toHaveURL(/categoryCreated=1/);
 }
 
@@ -231,12 +231,13 @@ test.describe("Budget form states", () => {
     let dialog = await openCategoryDrawer(page, "Gifts");
     const categoryToggle = dialog.getByRole("button", { name: "Set budget", exact: true });
     await categoryToggle.click();
-    await expect(categoryToggle).toHaveAttribute("aria-expanded", "true");
-    await expect(categoryToggle).toHaveText("Set budget");
+    // #200 B4: the category's button is hidden while its form is open, as in the mockup; Cancel brings it back.
+    await expect(categoryToggle).toBeHidden();
     await expect(dialog.locator(".cat-budget-yen input")).toHaveValue("");
     await expect(dialog.getByLabel("Expense category")).toHaveCount(0);
     await atEverySize(page, "category-first-time", () => expectBudgetForm(dialog, { remove: false }));
     await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(categoryToggle).toBeVisible();
     await expect(categoryToggle).toHaveAttribute("aria-expanded", "false");
     await expect(dialog.locator(".cat-budget-yen input")).toHaveCount(0);
     await page.keyboard.press("Escape");
@@ -289,7 +290,8 @@ test.describe("Budget form states", () => {
     dialog = await openCategoryDrawer(page, "Dining out");
     const categoryEditToggle = dialog.getByRole("button", { name: "Edit budget", exact: true });
     await categoryEditToggle.click();
-    await expect(categoryEditToggle).toHaveAttribute("aria-expanded", "true");
+    // #200 B4: the category's button is hidden while its form is open, as in the mockup.
+    await expect(categoryEditToggle).toBeHidden();
     await expect(dialog.locator(".cat-budget-yen input")).toHaveValue("25,000");
     await expect(dialog.locator('input[name="limitJpy"]')).toHaveValue("25000");
     await atEverySize(page, "category-edit", () => expectBudgetForm(dialog, { remove: true }));
@@ -298,7 +300,9 @@ test.describe("Budget form states", () => {
     await dialog.locator(".cat-budget-yen input").fill("40000");
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
     await expect(dialog.getByRole("alert")).toContainText("This puts category budgets ¥920 over your ¥250,000 monthly budget.");
-    await expect(dialog.getByRole("alert").getByRole("link", { name: "Raise the monthly budget first.", exact: true })).toBeVisible();
+    // The refusal is checked with the form open (Cancel closes the form, #200 B4). The follow-up link sits below the
+    // refusal box (#200 round 4), so it is outside the alert.
+    await expect(dialog.getByRole("link", { name: "Raise the monthly budget first.", exact: true })).toBeVisible();
     await atEverySize(page, "refusal-category-over", () => expectBudgetForm(dialog, {
       remove: true,
       message: "This puts category budgets ¥920 over your",

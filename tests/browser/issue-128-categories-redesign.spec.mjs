@@ -71,10 +71,10 @@ async function createAccount(page, { name, kind, currency = "JPY", balance, open
 }
 
 async function createCategory(page, { name, kind = "expense" }) {
-  await page.goto("/categories?create=category");
-  await page.getByRole("radiogroup", { name: "Type", exact: true }).getByRole("radio", { name: kind === "income" ? "Income" : "Expense", exact: true }).click();
-  await page.getByLabel("Category name").fill(name);
-  await page.getByRole("button", { name: "Add category" }).click();
+  // The type comes from the active tab (#200): the income category is added from the Income tab.
+  await page.goto(kind === "income" ? "/categories?tab=income&create=category" : "/categories?create=category");
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page).toHaveURL(/categoryCreated=1/);
 }
 
@@ -152,7 +152,7 @@ test.describe("Categories fixtures", () => {
     const dialog = await openDrawer(page, "Gym membership");
     await dialog.getByRole("button", { name: "Category settings", exact: true }).click();
     await dialog.getByLabel("Archive this category", { exact: true }).check();
-    await dialog.getByRole("button", { name: "Archive", exact: true }).click();
+    await dialog.getByRole("button", { name: "Archive category", exact: true }).click();
     await expect(page).toHaveURL(/categoryArchived=1$/);
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
@@ -235,20 +235,26 @@ function defineSuite(name, viewport) {
       await expect(dialog.getByRole("heading", { name: "Groceries", exact: true })).toBeFocused();
       assert.equal(await overflowOf(page), "hidden", "the page behind the drawer does not scroll");
 
-      // The order is Close, Edit budget, Category settings (collapsed), then Close again. Shift+Tab walks it back.
+      // The order is Close, Edit budget, Category transactions (#200 added this link), Category settings (collapsed), then
+      // Close again. Shift+Tab walks it back.
       const close = dialog.getByRole("button", { name: "Close", exact: true });
       const editBudget = dialog.getByRole("button", { name: "Edit budget", exact: true });
+      const transactions = dialog.getByRole("link", { name: /Category transactions/ });
       const settings = dialog.getByRole("button", { name: "Category settings", exact: true });
       await page.keyboard.press("Tab");
       await expect(close).toBeFocused();
       await page.keyboard.press("Tab");
       await expect(editBudget).toBeFocused();
       await page.keyboard.press("Tab");
+      await expect(transactions).toBeFocused();
+      await page.keyboard.press("Tab");
       await expect(settings).toBeFocused();
       await page.keyboard.press("Tab");
       await expect(close).toBeFocused();
       await page.keyboard.press("Shift+Tab");
       await expect(settings).toBeFocused();
+      await page.keyboard.press("Shift+Tab");
+      await expect(transactions).toBeFocused();
       await page.keyboard.press("Shift+Tab");
       await expect(editBudget).toBeFocused();
       await page.keyboard.press("Shift+Tab");
@@ -256,7 +262,8 @@ function defineSuite(name, viewport) {
 
       await page.keyboard.press("Escape");
       await expect(dialog).toBeHidden();
-      await expect(row).toBeFocused();
+      // Focus returns to the opener, which is the row's link (the row itself is a container, #200).
+      await expect(row.locator(".cat-row-open")).toBeFocused();
       // The parent resyncs one task after the dialog hides, so the lock is read with a poll.
       await expect.poll(() => overflowOf(page)).not.toBe("hidden");
     });
@@ -264,13 +271,13 @@ function defineSuite(name, viewport) {
     test("Enter on a row opens the drawer from the keyboard, and Escape returns focus to the row", async ({ page }) => {
       await page.goto("/categories");
       const row = rowFor(page, "Dining out");
-      await row.focus();
+      await row.locator(".cat-row-open").focus();
       await page.keyboard.press("Enter");
       const dialog = drawerFor(page, "Dining out");
       await expect(dialog).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(dialog).toBeHidden();
-      await expect(row).toBeFocused();
+      await expect(row.locator(".cat-row-open")).toBeFocused();
     });
 
     test("a click on the scrim or the close button closes the drawer, and focus returns to the row", async ({ page }) => {
@@ -281,13 +288,13 @@ function defineSuite(name, viewport) {
       await expect(dialog).toBeVisible();
       await page.mouse.click(scrimPoint.x, scrimPoint.y);
       await expect(dialog).toBeHidden();
-      await expect(row).toBeFocused();
+      await expect(row.locator(".cat-row-open")).toBeFocused();
 
       await row.click();
       await expect(dialog).toBeVisible();
       await dialog.getByRole("button", { name: "Close", exact: true }).click();
       await expect(dialog).toBeHidden();
-      await expect(row).toBeFocused();
+      await expect(row.locator(".cat-row-open")).toBeFocused();
     });
 
     test("after a declined discard, a second Escape keeps the drawer, the draft and the page lock, and a confirmed close releases them", async ({ page }) => {
@@ -323,7 +330,7 @@ function defineSuite(name, viewport) {
       await page.goto("/categories");
       const dialog = await openDrawer(page, "Dining out");
       await dialog.getByRole("button", { name: "Category settings", exact: true }).click();
-      const field = dialog.getByLabel("Category name", { exact: true });
+      const field = dialog.getByLabel("Name", { exact: true });
       await field.scrollIntoViewIfNeeded();
       await field.fill("Dining draft");
       const fieldBox = await field.boundingBox();
@@ -349,7 +356,7 @@ function defineSuite(name, viewport) {
       await dialog.evaluate((element) => element.close());
       await expect(dialog).toBeHidden();
       await expect(page).not.toHaveURL(/selected=/);
-      await expect(row).toBeFocused();
+      await expect(row.locator(".cat-row-open")).toBeFocused();
       await expect.poll(() => overflowOf(page), { message: "the scroll lock is released after a native close" }).not.toBe("hidden");
     });
 
@@ -472,10 +479,10 @@ function defineSuite(name, viewport) {
       await page.goto("/categories");
       const dialog = await openDrawer(page, "Shopping");
       await dialog.getByRole("button", { name: "Category settings", exact: true }).click();
-      await expect(dialog.getByLabel("Category name", { exact: true })).toHaveValue("Shopping");
+      await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue("Shopping");
       await expect(dialog.getByRole("group", { name: "Icon", exact: true })).toBeVisible();
       await expect(dialog.getByLabel("Archive this category", { exact: true })).not.toBeChecked();
-      await expect(dialog.getByRole("button", { name: "Archive", exact: true })).toBeVisible();
+      await expect(dialog.getByRole("button", { name: "Archive category", exact: true })).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(dialog).toBeHidden();
     });
@@ -486,8 +493,8 @@ function defineSuite(name, viewport) {
       await page.locator(".page-add-button").click();
       const dialog = page.getByRole("dialog", { name: "Add category", exact: true });
       await expect(dialog).toBeVisible();
-      await dialog.getByLabel("Category name").fill(name);
-      await dialog.getByRole("button", { name: "Add category", exact: true }).click();
+      await dialog.getByLabel("Name", { exact: true }).fill(name);
+      await dialog.getByRole("button", { name: "Save", exact: true }).click();
       await expect(page).toHaveURL(/categoryCreated=1$/);
       await expect(page.getByRole("status").filter({ hasText: "Category added." })).toBeVisible();
       await expect(rowFor(page, name)).toBeVisible();

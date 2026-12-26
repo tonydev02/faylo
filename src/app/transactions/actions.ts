@@ -5,6 +5,10 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireOwner } from "@/lib/auth/server";
 import { parseCategoryIconField } from "@/lib/categories/icons";
+import { parseOpenParents } from "@/lib/categories/open-parents";
+import { moveRefusalMessage } from "@/lib/categories/move-refusal";
+import { getCategoryWithParent, hasSubcategories, isCategorySetUp, moveSubcategory } from "@/lib/categories/structure-repository";
+import { topLevelCreateMode } from "@/lib/categories/structure";
 import { parseCategoryTintField } from "@/lib/categories/tints";
 import { transactionActionHref } from "@/lib/transactions/workspace-url";
 import {
@@ -12,6 +16,7 @@ import {
   archivePaymentMethod,
   correctTransaction,
   createCategory,
+  createParentCategory,
   createPaymentMethod,
   postAccountTransfer,
   postBalanceAdjustment,
@@ -273,10 +278,10 @@ export async function confirmReportingFxSuggestionAction(formData: FormData): Pr
 const CATEGORY_RETURN_MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 const CATEGORY_RETURN_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function categoryActionReturnTo(formData: FormData, notice: "categoryCreated" | "categorySaved" | "categoryArchived"): string {
+function categoryActionReturnTo(formData: FormData, notice: "categoryCreated" | "categorySaved" | "categoryArchived" | "categoryMoved", openParentId?: string): string {
   const fallback = `/categories?${notice}=1`;
   const candidate = formData.get("returnTo");
-  if (typeof candidate !== "string" || candidate.length > 500 || !candidate.startsWith("/")
+  if (typeof candidate !== "string" || candidate.length > 8_000 || !candidate.startsWith("/")
     || candidate.startsWith("//") || candidate.includes("\\") || /[\u0000-\u001f\u007f]/.test(candidate)) return fallback;
 
   let parsed: URL;
@@ -291,12 +296,30 @@ function categoryActionReturnTo(formData: FormData, notice: "categoryCreated" | 
   const query = new URLSearchParams();
   const month = parsed.searchParams.get("month");
   if (month && CATEGORY_RETURN_MONTH_PATTERN.test(month)) query.set("month", month);
+  // The tab and the expanded parents (#200) come back too, so a save leaves the list as the owner had it.
+  if (parsed.searchParams.get("tab") === "income") query.set("tab", "income");
+  const open = parseOpenParents(parsed.searchParams.get("open") ?? "");
+  // A moved subcategory's new parent opens, so the owner sees the row it went to (#200 B2).
+  if (openParentId && CATEGORY_RETURN_ID_PATTERN.test(openParentId) && !open.includes(openParentId)) open.push(openParentId);
+  if (open.length > 0) query.set("open", open.join(","));
   const selected = parsed.searchParams.get("selected");
   if (selected && CATEGORY_RETURN_ID_PATTERN.test(selected)) query.set("selected", selected);
   const listScroll = formData.get("returnScrollTop");
   if (typeof listScroll === "string" && /^\d{1,7}$/.test(listScroll) && Number(listScroll) <= 1_000_000) query.set("listScroll", listScroll);
   query.set(notice, "1");
   return `/categories?${query.toString()}`;
+}
+
+// A top-level category gets its "Other <Name>" subcategory in the same transaction (#200 decision 1) once the owner has
+// completed setup or has a subcategory. The legacy flat state (not set up, no subcategories) keeps the plain insert.
+async function createTopLevelCategory(ownerId: string, input: Parameters<typeof createCategory>[1]) {
+  const setUp = await isCategorySetUp(ownerId);
+  const withSubcategories = setUp === true ? null : await hasSubcategories(ownerId);
+  // A failed read is never "no": a plain insert would leave a parent without its "Other" subcategory (decision 1).
+  const mode = topLevelCreateMode(setUp, withSubcategories);
+  if (mode === "with-other") return createParentCategory(ownerId, input);
+  if (mode === "unavailable") return { ok: false as const, kind: "unavailable" as const };
+  return createCategory(ownerId, input);
 }
 
 export async function createCategoryAction(_previous: CategoryFormState, formData: FormData): Promise<CategoryFormState> {
@@ -309,7 +332,8 @@ export async function createCategoryAction(_previous: CategoryFormState, formDat
     tint: formData.has("tint") ? (stringField(formData, "tint") ?? "") : undefined,
   });
   if (!validation.ok) return { message: "Review the category details.", errors: validation.errors };
-  const result = await createCategory(owner.id, validation.value);
+  const result = validation.value.parentId ? await createCategory(owner.id, validation.value) : await createTopLevelCategory(owner.id, validation.value);
+  if (!result.ok && result.kind === "rejected" && result.field === "name") return { message: "Choose another name.", errors: { name: "This name is already used here. Names ignore capitals." } };
   if (!result.ok) return { message: result.kind === "rejected" ? result.message ?? "Choose an active parent category of the same kind." : "The category could not be saved. Try again." };
   revalidatePath("/");
   revalidatePath("/transactions");
@@ -331,12 +355,37 @@ export async function renameCategoryAction(_previous: CategoryFormState, formDat
   const tint = parseCategoryTintField(formData.has("tint") ? (stringField(formData, "tint") ?? "") : undefined);
   if (!tint.ok) return { message: "Choose a colour from the list." };
   const result = await renameCategory(owner.id, categoryId, name, icon.value, tint.value);
+  if (!result.ok && result.kind === "rejected" && result.field === "name") return { message: "Choose another name.", errors: { name: "This name is already used here. Names ignore capitals." } };
   if (!result.ok) return { message: result.kind === "not-found" ? "This category is archived or unavailable." : "The category name could not be saved." };
   revalidatePath("/");
   revalidatePath("/transactions");
   revalidatePath("/transactions/new");
   revalidatePath("/categories");
   redirect(categoryActionReturnTo(formData, "categorySaved"));
+}
+
+// Moves a subcategory under another active parent of the same kind (#200, decision 18 and 26). The whole history moves with it;
+// the database checks the current period's budget rules and refuses with the amounts it needs.
+export async function moveSubcategoryAction(_previous: CategoryFormState, formData: FormData): Promise<CategoryFormState> {
+  const owner = await requireOwner();
+  const categoryId = stringField(formData, "categoryId");
+  const newParentId = stringField(formData, "newParentId");
+  if (!validateTransactionId(categoryId) || !validateTransactionId(newParentId)) return { message: "Choose a category to move into." };
+  const subcategory = await getCategoryWithParent(owner.id, categoryId as string);
+  const target = await getCategoryWithParent(owner.id, newParentId as string);
+  const result = await moveSubcategory(owner.id, categoryId as string, newParentId as string);
+  if (!result.ok) {
+    if (result.kind === "refused") {
+      const message = moveRefusalMessage(result.refusal, { subcategory: subcategory?.name ?? "This subcategory", target: target?.name ?? "that category" });
+      if (message) return { message };
+    }
+    return { message: result.kind === "not-found" ? "This subcategory is archived or unavailable." : "The subcategory could not be moved. Try again." };
+  }
+  revalidatePath("/");
+  revalidatePath("/transactions");
+  revalidatePath("/transactions/new");
+  revalidatePath("/categories");
+  redirect(categoryActionReturnTo(formData, "categoryMoved", newParentId as string));
 }
 
 export async function archiveCategoryAction(_previous: CategoryFormState, formData: FormData): Promise<CategoryFormState> {

@@ -50,10 +50,13 @@ async function createAccount(page, { name, kind, currency = "JPY", balance, open
 }
 
 async function createCategory(page, { name, kind = "expense" }) {
-  await page.goto("/categories?create=category");
-  await page.getByRole("radiogroup", { name: "Type", exact: true }).getByRole("radio", { name: kind === "income" ? "Income" : "Expense", exact: true }).click();
-  await page.getByLabel("Category name").fill(name);
-  await page.getByRole("button", { name: "Add category" }).click();
+  // The type comes from the active tab (#200): the income category is added from the Income tab.
+  await page.goto(kind === "income" ? "/categories?tab=income&create=category" : "/categories?create=category");
+  // Add category opens on Subcategory once the owner has set up (#200); before the setup only a top-level category is offered.
+  const categoryChoice = page.getByRole("radio", { name: "Category", exact: true });
+  if (await categoryChoice.count()) await categoryChoice.click();
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page).toHaveURL(/categoryCreated=1/);
 }
 
@@ -116,7 +119,7 @@ test.describe("Categories fidelity fixtures", () => {
     const dialog = await openDrawer(page, "Gym membership");
     await dialog.getByRole("button", { name: "Category settings", exact: true }).click();
     await dialog.getByLabel("Archive this category", { exact: true }).check();
-    await dialog.getByRole("button", { name: "Archive", exact: true }).click();
+    await dialog.getByRole("button", { name: "Archive category", exact: true }).click();
     await expect(page).toHaveURL(/categoryArchived=1$/);
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
@@ -209,7 +212,11 @@ function defineSuite(name, viewport) {
         const groceries = rowFor(page, "Groceries");
         const amount = await groceries.locator(".cat-row-amount").boundingBox();
         const budget = await groceries.locator(".cat-row-budget").boundingBox();
-        assert.ok(Math.abs(amount.x - columns[0].x) < 4 && Math.abs(budget.x - columns[1].x) < 4, "the row cells line up under their headers");
+        // Spent and Budget are right-aligned under right-aligned headers (#200), so their right edges are compared.
+        const right = (box) => box.x + box.width;
+        assert.ok(Math.abs(right(amount) - right(columns[0])) < 4 && Math.abs(right(budget) - right(columns[1])) < 4, "the row cells line up under their headers");
+        const bar = await groceries.locator(".cat-bar").first().boundingBox();
+        assert.ok(Math.abs(bar.x - columns[2].x) < 4, "the usage bar starts under its header");
       } else {
         await expect(head).toBeHidden();
       }
@@ -232,7 +239,7 @@ function defineSuite(name, viewport) {
       await page.goto("/categories");
       const groceries = rowFor(page, "Groceries");
       await expect(groceries.locator(".cat-row-context")).toHaveCount(0);
-      await expect(groceries.locator(".cat-row-chevron")).toBeVisible();
+      await expect(groceries.locator(".cat-row-chevron")).toHaveCount(0);
       const bar = await groceries.locator(".cat-bar").first().boundingBox();
       const percent = await groceries.locator(".cat-percent").boundingBox();
       assert.ok(bar && percent, "the bar and the percentage have boxes");
@@ -269,7 +276,7 @@ function defineSuite(name, viewport) {
       const dialog = await openDrawer(page, "Groceries");
       const amount = dialog.locator(".cat-drawer-amount");
       await expect(amount).toContainText("¥21,000");
-      await expect(amount).toHaveCSS("font-size", "28px");
+      await expect(amount).toHaveCSS("font-size", isDesktop ? "28px" : "26px");
       const budget = dialog.locator(".cat-drawer-of");
       await expect(budget).toHaveText("/ ¥25,000");
       await expect(budget).toHaveCSS("font-size", "15px");

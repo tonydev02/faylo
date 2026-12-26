@@ -35,8 +35,8 @@ test("fresh-owner categories, corrections, voids, filters, transfers and adjustm
   await expect(createDialog).toBeVisible();
   await expect(createDialog.getByRole("heading", { name: "Add category", exact: true })).toBeVisible();
   await captureIssue36(page, "categories-create-desktop.png");
-  await createDialog.getByLabel("Category name").fill("Synthetic Home");
-  await createDialog.getByRole("button", { name: "Add category", exact: true }).click();
+  await createDialog.getByLabel("Name", { exact: true }).fill("Synthetic Home");
+  await createDialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect.poll(() => {
     const url = new URL(page.url());
     return url.pathname === "/categories" && url.searchParams.get("month") === categoryMonth && url.searchParams.get("categoryCreated") === "1";
@@ -45,9 +45,9 @@ test("fresh-owner categories, corrections, voids, filters, transfers and adjustm
 
   await page.getByRole("link", { name: "Add category", exact: true }).click();
   await expect(createDialog).toBeVisible();
-  await createDialog.getByLabel("Category name").fill("Synthetic Redirect Guard");
+  await createDialog.getByLabel("Name", { exact: true }).fill("Synthetic Redirect Guard");
   await createDialog.locator('input[name="returnTo"]').evaluate((input) => { input.value = "https://external.invalid/"; });
-  await createDialog.getByRole("button", { name: "Add category", exact: true }).click();
+  await createDialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page).toHaveURL(/\/categories\?categoryCreated=1$/);
   await expect(page.getByRole("heading", { name: "Categories", exact: true })).toBeVisible();
 
@@ -95,7 +95,7 @@ test("fresh-owner categories, corrections, voids, filters, transfers and adjustm
   await expect(foodDrawer).toBeVisible();
   await foodDrawer.getByRole("button", { name: "Category settings", exact: true }).click();
   await foodDrawer.getByLabel("Archive this category", { exact: true }).check();
-  await foodDrawer.getByRole("button", { name: "Archive", exact: true }).click();
+  await foodDrawer.getByRole("button", { name: "Archive category", exact: true }).click();
   await expect(page).toHaveURL(/categoryArchived=1$/);
   await expect(foodDrawer.getByRole("status")).toContainText("Category archived. Existing transactions keep their history.");
   await expect(foodDrawer.locator(".cat-drawer-meta")).toContainText("Archived");

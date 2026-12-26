@@ -68,10 +68,10 @@ async function createPaymentMethod(page, { name, accountName, currency }) {
 }
 
 async function createCategory(page, name) {
+    // The type comes from the active tab (#200): an income category is added from the Income tab.
   await page.goto("/categories?create=category");
-  await page.getByRole("radiogroup", { name: "Type", exact: true }).getByRole("radio", { name: "Expense", exact: true }).click();
-  await page.getByLabel("Category name").fill(name);
-  await page.getByRole("button", { name: "Add category" }).click();
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page).toHaveURL(/categoryCreated=1/);
 }
 
@@ -227,12 +227,13 @@ test.describe("Monthly budget", () => {
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
     const alert = dialog.getByRole("alert");
     await expect(alert).toContainText("This puts category budgets ¥7,920 over your ¥240,000 monthly budget.");
-    await expect(alert).toContainText("Raise the monthly budget first.");
+    // The follow-up link sits on its own line below the refusal box (#200 round 4), so it is outside the alert.
+    await expect(dialog.getByRole("link", { name: "Raise the monthly budget first.", exact: true })).toBeVisible();
     await captureAll(page, "refusal-category-over");
 
     // The category form still holds the typed amount, so the drawer guard may ask before it leaves.
     page.once("dialog", (confirmation) => confirmation.accept());
-    await alert.getByRole("link", { name: "Raise the monthly budget first.", exact: true }).click();
+    await dialog.getByRole("link", { name: "Raise the monthly budget first.", exact: true }).click();
     await expect(page).toHaveURL(/selected=monthly/);
     await expect(drawerFor(page, "Monthly budget")).toBeVisible();
     await expect(summaryCard(page, "Monthly budget")).toContainText("¥240,000");

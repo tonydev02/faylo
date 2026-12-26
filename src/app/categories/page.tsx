@@ -1,13 +1,15 @@
 import { notFound } from "next/navigation";
 import { CategoriesWorkspace } from "@/components/categories/categories-workspace";
 import { parseMonthParameter } from "@/lib/dashboard/presentation";
-import { getMonthlyBudget, getReportingPeriod, getReportingPeriodSettings, listEarliestPeriodKey, listMonthlyCategoryIncome, listMonthlyCategorySpending, listMonthlyDashboardTotals, listReportingPeriods } from "@/lib/dashboard/repository";
+import { getMonthlyBudget, getReportingPeriod, getReportingPeriodSettings, listEarliestPeriodKey, listMonthlyCategoryIncome, listMonthlyDashboardTotals, listReportingPeriods } from "@/lib/dashboard/repository";
 import type { ReportingPeriod } from "@/lib/dashboard/reporting-period";
 import { requireOwner } from "@/lib/auth/server";
 import { listTransactionSetup } from "@/lib/transactions/repository";
 import { validateTransactionId } from "@/lib/transactions/validation";
 import { parseCategoryTab } from "@/lib/categories/tabs";
 import { MONTHLY_SELECTION } from "@/lib/categories/figures";
+import { isCategorySetUp, listMonthlyCategoryRollup } from "@/lib/categories/structure-repository";
+import { parseOpenParents } from "@/lib/categories/open-parents";
 
 export const dynamic = "force-dynamic";
 
@@ -17,20 +19,22 @@ function scalar(query: Record<string, string | string[] | undefined>, key: strin
   return typeof query[key] === "string" ? query[key] : "";
 }
 
-const NOTICE_PARAMS = ["categoryCreated", "categorySaved", "categoryArchived"];
+const NOTICE_PARAMS = ["categoryCreated", "categorySaved", "categoryArchived", "categoryMoved"];
 
-function categoryNotice(query: Record<string, string | string[] | undefined>): "categoryCreated" | "categorySaved" | "categoryArchived" | null {
+function categoryNotice(query: Record<string, string | string[] | undefined>): "categoryCreated" | "categorySaved" | "categoryArchived" | "categoryMoved" | null {
   const notice = scalar(query, "categoryCreated") === "1" ? "categoryCreated"
     : scalar(query, "categorySaved") === "1" ? "categorySaved"
-      : scalar(query, "categoryArchived") === "1" ? "categoryArchived" : null;
+      : scalar(query, "categoryArchived") === "1" ? "categoryArchived"
+        : scalar(query, "categoryMoved") === "1" ? "categoryMoved" : null;
   return notice;
 }
 
 export default async function CategoriesPage({ searchParams }: { searchParams: SearchParams }) {
   const [owner, query] = await Promise.all([requireOwner(), searchParams]);
-  const [setupResult, periodsResult] = await Promise.all([
+  const [setupResult, periodsResult, setUp] = await Promise.all([
     listTransactionSetup(owner.id),
     listReportingPeriods(owner.id, 12),
+    isCategorySetUp(owner.id),
   ]);
   const periods = periodsResult.ok ? periodsResult.value : [];
   const currentPeriod = periods[0] ?? null;
@@ -63,7 +67,7 @@ export default async function CategoriesPage({ searchParams }: { searchParams: S
   const [categoryRowsResult, monthlyTotalsResult, monthlyBudgetResult, categoryIncomeResult] = period === null
     ? [null, null, null, null]
     : await Promise.all([
-      listMonthlyCategorySpending(owner.id, period.periodKey),
+      listMonthlyCategoryRollup(owner.id, period.periodKey),
       listMonthlyDashboardTotals(owner.id, period.periodKey, 1),
       getMonthlyBudget(owner.id, period.periodKey),
       listMonthlyCategoryIncome(owner.id, period.periodKey),
@@ -74,6 +78,8 @@ export default async function CategoriesPage({ searchParams }: { searchParams: S
     categories={setupResult.ok ? setupResult.value.categories : null}
     categoryIncome={categoryIncomeResult !== null && categoryIncomeResult.ok ? categoryIncomeResult.value : null}
     categoryRows={categoryRowsResult !== null && categoryRowsResult.ok ? categoryRowsResult.value : null}
+    open={parseOpenParents(scalar(query, "open"))}
+    setUp={setUp !== false}
     creating={creating}
     currentPeriodKey={currentPeriod?.periodKey ?? null}
     email={owner.email}

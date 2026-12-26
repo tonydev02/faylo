@@ -151,7 +151,7 @@ test("fresh-owner expense: the Lunch entry, the dashboard budget preview and the
   await expect(transitDrawer.getByText("Budget saved.", { exact: true })).toHaveCount(0);
 
   await transitDrawer.getByRole("button", { name: "Category settings", exact: true }).click();
-  await transitDrawer.getByLabel("Category name", { exact: true }).fill("Transit draft");
+  await transitDrawer.getByLabel("Name", { exact: true }).fill("Transit draft");
   const acceptRenameSwitch = page.waitForEvent("dialog");
   const acceptRenameSwitchEscape = page.keyboard.press("Escape");
   (await acceptRenameSwitch).accept();
@@ -163,7 +163,7 @@ test("fresh-owner expense: the Lunch entry, the dashboard budget preview and the
   await expect(foodDrawer.getByRole("alert")).toHaveCount(0);
   await expect(foodSettingsToggle).toHaveAttribute("aria-expanded", "false");
   await foodSettingsToggle.click();
-  const foodRename = foodDrawer.getByLabel("Category name", { exact: true });
+  const foodRename = foodDrawer.getByLabel("Name", { exact: true });
   await expect(foodRename).toHaveValue("Food");
 
   // The period picker cannot be reached while the drawer is open, so the unsaved rename is guarded on Escape instead.
@@ -190,7 +190,7 @@ test("fresh-owner expense: the Lunch entry, the dashboard budget preview and the
   await expect(foodDrawer.locator(".cat-drawer-meta")).toContainText(`Expense · ${reportingMonthLabel(previousCategoryMonth)}`);
   await expect(foodDrawer.getByRole("alert")).toHaveCount(0);
   await foodDrawer.getByRole("button", { name: "Category settings", exact: true }).click();
-  await expect(foodDrawer.getByLabel("Category name", { exact: true })).toHaveValue("Food");
+  await expect(foodDrawer.getByLabel("Name", { exact: true })).toHaveValue("Food");
 
   await closeDrawer(page, foodDrawer);
   await visitMonth(categoryMonth);

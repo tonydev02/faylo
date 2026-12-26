@@ -30,10 +30,10 @@ async function openDrawer(page, name) {
 }
 
 async function createCategory(page, { name, kind = "expense" }) {
-  await page.goto("/categories?create=category");
-  await page.getByRole("radiogroup", { name: "Type", exact: true }).getByRole("radio", { name: kind === "income" ? "Income" : "Expense", exact: true }).click();
-  await page.getByLabel("Category name").fill(name);
-  await page.getByRole("button", { name: "Add category" }).click();
+    // The type comes from the active tab (#200): an income category is added from the Income tab.
+  await page.goto(kind === "income" ? "/categories?tab=income&create=category" : "/categories?create=category");
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page).toHaveURL(/categoryCreated=1/);
 }
 
@@ -241,11 +241,11 @@ function defineSuite(label, viewport) {
       const name = `Pink add ${label}`;
       await page.goto("/categories?create=category");
       const dialog = page.getByRole("dialog", { name: "Add category", exact: true });
-      await dialog.getByLabel("Category name").fill(name);
+      await dialog.getByLabel("Name", { exact: true }).fill(name);
       await dialog.getByRole("radio", { name: "Pink", exact: true }).click();
       await groupHeader(dialog, "Money").click();
       await picker(dialog).locator('button[data-icon-pick="piggy-bank"]').click();
-      await dialog.getByRole("button", { name: "Add category", exact: true }).click();
+      await dialog.getByRole("button", { name: "Save", exact: true }).click();
       await expect(page).toHaveURL(/categoryCreated=1/);
       await expect(rowFor(page, name).locator(".cat-tile svg")).toHaveAttribute("data-icon", "piggy-bank");
       await expect(rowFor(page, name).locator(".cat-tile")).toHaveAttribute("data-tint", "pink");
@@ -261,7 +261,8 @@ function defineSuite(label, viewport) {
       await expect(dialog.getByRole("radio", { name: "Grey", exact: true })).toHaveAttribute("aria-checked", "true");
       await dialog.getByRole("radio", { name: "Sky", exact: true }).click();
       await expect(dialog.getByRole("radio", { name: "Sky", exact: true })).toHaveAttribute("aria-checked", "true");
-      await expect(dialog.locator('[aria-checked="true"][role="radio"]')).toHaveCount(2);
+      // One colour is selected at a time. The count is scoped to the swatches: the kind group above them is there only once the owner has categories set up.
+      await expect(dialog.locator('.colour-swatches [aria-checked="true"]')).toHaveCount(1);
       const skyDot = await dialog.getByRole("radio", { name: "Sky", exact: true }).locator(".colour-dot").evaluate((element) => getComputedStyle(element).backgroundColor);
       expect(skyDot).toBe("rgb(143, 208, 225)");
     });
@@ -272,6 +273,8 @@ function defineSuite(label, viewport) {
         const dialog = page.getByRole("dialog", { name: "Add category", exact: true });
         const cells = picker(dialog).locator("#ip-group-most button[data-icon-pick]");
         await expect(cells).toHaveCount(16);
+        // Measure after the drawer's 180ms slide-in has finished; a box taken mid-slide is scaled (#200 round 4).
+        await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
         const boxes = await cells.evaluateAll((items) => items.map((item) => {
           const box = item.getBoundingClientRect();
           return { top: Math.round(box.top), width: box.width, height: box.height, left: box.left, right: box.right };

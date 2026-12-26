@@ -6,15 +6,17 @@ import { CATEGORY_TINT_SWATCHES, type CategoryTint } from "@/lib/categories/tint
 
 // The colour of a category (#199, mockup colour-picker). The swatches are the ten tints, one selected at a time: the
 // selected swatch carries a check mark and a ring, not only its colour. A subcategory also has "Same as <parent>" (the
-// default) or "Choose a colour"; that option is built here but no screen shows it until two-layer forms (#200) pass a
-// parent. The hidden field follows colourDisplay: absent until the owner touches the colour or one is stored.
+// default) or "Choose a colour". The hidden field follows colourDisplay: absent until the owner touches the colour or one is stored.
 export function CategoryColourPicker({
   labelId,
   fixedTint,
   storedTint,
   parent = null,
+  onPick,
 }: {
   labelId: string;
+  // Tells the drawer's header tile which colour the owner picked (#200 B3).
+  onPick?: (tint: CategoryTint) => void;
   // The colour the icon has when no colour is chosen (categoryIconTint of the shown icon).
   fixedTint: CategoryTint;
   storedTint: CategoryTint | null;
@@ -30,6 +32,7 @@ export function CategoryColourPicker({
 
   function pick(tint: CategoryTint, event: MouseEvent<HTMLButtonElement>) {
     setChoice({ mode: "tint", tint });
+    onPick?.(tint);
     announce(event);
   }
 
@@ -41,6 +44,7 @@ export function CategoryColourPicker({
     const at = CATEGORY_TINT_SWATCHES.findIndex((swatch) => swatch.tint === display.selected);
     const next = CATEGORY_TINT_SWATCHES[(at + step + CATEGORY_TINT_SWATCHES.length) % CATEGORY_TINT_SWATCHES.length];
     setChoice({ mode: "tint", tint: next.tint });
+    onPick?.(next.tint);
     event.currentTarget.querySelector<HTMLButtonElement>(`[data-swatch="${next.tint}"]`)?.focus();
   }
 
@@ -52,7 +56,7 @@ export function CategoryColourPicker({
           <button
             aria-checked={display.mode === "same"}
             className="colour-mode-option"
-            onClick={(event) => { setChoice({ mode: "same" }); announce(event); }}
+            onClick={(event) => { setChoice({ mode: "same" }); onPick?.(parent.tint); announce(event); }}
             role="radio"
             type="button"
           >
@@ -61,7 +65,7 @@ export function CategoryColourPicker({
           <button
             aria-checked={display.mode === "choose"}
             className="colour-mode-option"
-            onClick={(event) => { setChoice({ mode: "tint", tint: parent.tint }); announce(event); }}
+            onClick={(event) => { setChoice({ mode: "tint", tint: parent.tint }); onPick?.(parent.tint); announce(event); }}
             role="radio"
             type="button"
           >

@@ -1,6 +1,7 @@
 import { MONTH_START_PATTERN } from "../validation-patterns.ts";
 // A refusal can carry one follow-up link, for example to the monthly budget that must be raised first (#145).
-export type BudgetActionState = { kind?: "success" | "error"; message?: string; action?: { href: string; label: string } };
+// field: a refusal of the amount names the limit field, which the form focuses (#200).
+export type BudgetActionState = { kind?: "success" | "error"; message?: string; action?: { href: string; label: string }; field?: "limitJpy" };
 
 const WHOLE_YEN_PATTERN = /^(0|[1-9][0-9]*)$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

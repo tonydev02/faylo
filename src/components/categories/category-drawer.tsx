@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, type ReactNode, type SyntheticEvent } from "react";
+import { useEffect, useRef, type MouseEvent as ReactMouseEvent, type ReactNode, type SyntheticEvent } from "react";
+import { DrawerPreviewProvider } from "@/components/categories/drawer-preview";
 import { Drawer } from "@/components/ui/drawer";
 
 const DISCARD_MESSAGE = "Discard your unsaved changes and continue?";
@@ -33,6 +34,8 @@ export function CategoryDrawer({
   const frameRef = useRef<HTMLDivElement>(null);
   const dirtyFormsRef = useRef(new Set<HTMLFormElement>());
   const restoringHistoryRef = useRef(false);
+  // The element to focus once the drawer closes (#200 W14): a refusal's link names the expander of the parent it opens.
+  const focusAfterCloseRef = useRef<string | null>(null);
 
   function pruneDirty(): boolean {
     for (const form of dirtyFormsRef.current) {
@@ -45,6 +48,15 @@ export function CategoryDrawer({
     for (const form of dirtyFormsRef.current) delete form.dataset.draftDirty;
     dirtyFormsRef.current.clear();
   }
+
+  // After the drawer closes, focus moves to the element a link named (W14). React has run the drawer's own cleanup by then.
+  useEffect(() => {
+    if (open) return;
+    const id = focusAfterCloseRef.current;
+    if (!id) return;
+    focusAfterCloseRef.current = null;
+    document.getElementById(id)?.focus();
+  }, [open]);
 
   // A navigation to a different URL (a save, a close) leaves the old draft behind.
   useEffect(() => {
@@ -101,6 +113,21 @@ export function CategoryDrawer({
     router.push(closeHref, { scroll: false });
   }
 
+  // "Category transactions" leaves the page: an unsaved draft asks first (#200 W13). Other links here keep their behaviour.
+  function handleClickCapture(event: ReactMouseEvent<HTMLDivElement>) {
+    if (event.target instanceof Element) {
+      focusAfterCloseRef.current = event.target.closest("[data-focus-after-close]")?.getAttribute("data-focus-after-close") ?? null;
+    }
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (!(event.target instanceof Element) || !event.target.closest("a.cat-drawer-link") || !pruneDirty()) return;
+    if (window.confirm(DISCARD_MESSAGE)) {
+      clearDirty();
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
   function handleChangeCapture(event: SyntheticEvent<HTMLDivElement>) {
     const target = event.target;
     if (!(target instanceof HTMLElement) || target.closest("[data-draft-ignore=\"true\"]")) return;
@@ -125,8 +152,10 @@ export function CategoryDrawer({
   }
 
   return (
-    <div onChangeCapture={handleChangeCapture} onInputCapture={handleChangeCapture} onSubmitCapture={handleSubmitCapture} ref={frameRef}>
-      <Drawer leading={leading} onClose={requestClose} open={open} size={size} subtitle={subtitle} title={title}>{children}</Drawer>
+    <div className="cat-form-scope" onChangeCapture={handleChangeCapture} onClickCapture={handleClickCapture} onInputCapture={handleChangeCapture} onSubmitCapture={handleSubmitCapture} ref={frameRef}>
+      <DrawerPreviewProvider queryKey={queryKey}>
+        <Drawer leading={leading} onClose={requestClose} open={open} size={size} subtitle={subtitle} title={title}>{children}</Drawer>
+      </DrawerPreviewProvider>
     </div>
   );
 }
