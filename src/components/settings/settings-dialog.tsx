@@ -16,6 +16,8 @@ export function SettingsDialog({ children, resetDraftKey }: { children: ReactNod
   const dialogRef = useRef<HTMLDialogElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const pressedOnBackdropRef = useRef(false);
+  // The URL Settings was asked to leave from, so a native close during that navigation does not go back twice.
+  const leavingFromRef = useRef<string | null>(null);
 
   useEffect(() => {
     openerRef.current = getSettingsOpener() ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
@@ -58,13 +60,15 @@ export function SettingsDialog({ children, resetDraftKey }: { children: ReactNod
 
   // Closing discards every unsaved draft, so the prompt names them (B3): the reporting period, a payment-method draft,
   // or the generic wording when both are dirty.
-  function close() {
+  function close(): boolean {
     const keys = settingsDraftKeys();
     if (keys.length > 0) {
-      if (!window.confirm(discardMessageFor(keys, "close"))) return;
+      if (!window.confirm(discardMessageFor(keys, "close"))) return false;
       discardSettingsDrafts();
     }
+    leavingFromRef.current = window.location.href;
     router.back();
+    return true;
   }
 
   // Escape. A cancel from the add, rename or archive drawer (a dialog nested in this one) bubbles here; the drawer has
@@ -73,6 +77,18 @@ export function SettingsDialog({ children, resetDraftKey }: { children: ReactNod
     event.preventDefault();
     if (event.target !== event.currentTarget) return;
     close();
+  }
+
+  // The browser closed the dialog itself (a second Escape it does not let us cancel). Ask as any other close does; if the
+  // owner keeps the draft, show the dialog again, so Settings never disappears with the page scroll still locked.
+  function handleNativeClose(event: SyntheticEvent<HTMLDialogElement>) {
+    if (event.target !== event.currentTarget) return;
+    const dialog = event.currentTarget;
+    if (dialog.open || leavingFromRef.current === window.location.href) return;
+    if (close()) return;
+    window.setTimeout(() => {
+      if (dialog.isConnected && !dialog.open) dialog.showModal();
+    }, 0);
   }
 
   // A click on the scrim closes Settings only when the press and the release both landed on it: a drag that starts in a
@@ -101,7 +117,7 @@ export function SettingsDialog({ children, resetDraftKey }: { children: ReactNod
 
   return (
     <SettingsDraftGuard resetDraftKey={resetDraftKey}>
-      <dialog aria-labelledby="settings-dialog-title" className="settings-dialog" onCancel={handleCancel} onChange={handleChange} onClick={handleBackdropClick} onPointerDown={handlePointerDown} ref={dialogRef}>
+      <dialog aria-labelledby="settings-dialog-title" className="settings-dialog" onCancel={handleCancel} onChange={handleChange} onClick={handleBackdropClick} onClose={handleNativeClose} onPointerDown={handlePointerDown} ref={dialogRef}>
         <div className="settings-dialog-bar">
           <p id="settings-dialog-title">Settings</p>
           <button aria-label="Close Settings" className="settings-dialog-close" onClick={close} type="button">
