@@ -41,7 +41,7 @@ test("a monthly budget refusal shows the database's amounts", () => {
 
 test("each setup refusal reason has its own text", () => {
   assert.deepEqual(setupFailureView(refused({ kind: "setup_refused", reason: "default_budgets_exist" })), {
-    message: "Categories cannot be set up while you have default budgets. Nothing was changed.",
+    message: "Categories cannot be set up after default budgets have been used. Nothing was changed.",
     next: "categories",
   });
   assert.deepEqual(setupFailureView(refused({ kind: "setup_refused", reason: "archived_category_with_budget_must_merge" })), {

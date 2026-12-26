@@ -21,7 +21,8 @@ export type SetupDestination =
   | { action: "keep"; parent: string };
 
 export type SetupMatch = "parent" | "exact" | "keyword" | "none";
-export type SetupProposal = { categoryId: string; destination: SetupDestination; match: SetupMatch };
+// mixed: the parents a joined name ("Travel & gifts") could belong to, when its parts match more than one. Empty otherwise.
+export type SetupProposal = { categoryId: string; destination: SetupDestination; match: SetupMatch; mixed: string[] };
 
 type Kind = SetupCategory["kind"];
 type Rule = readonly [parent: string, subcategory: string, keywords: readonly string[]];
@@ -29,6 +30,8 @@ type Rule = readonly [parent: string, subcategory: string, keywords: readonly st
 // Rules are read from the top and the first rule with a matching keyword wins, so the order is part of the rules. A keyword
 // is one or more words that must follow each other in the name. A word ending in * matches any word that starts with it.
 const EXPENSE_RULES: readonly Rule[] = [
+  ["Entertainment", "Sports & Activities", ["water sport*"]],
+  ["Food & Drinks", "Lunch", ["school lunch*"]],
   ["Transport", "Business Transport", ["business trip*", "business transport*", "business travel", "work travel"]],
   ["Food & Drinks", "Other Food & Drinks", ["food delivery", "uber eats", "takeaway*", "takeout*", "food drink*"]],
   ["Travel", "Food & Drinks", ["travel food", "travel meal*"]],
@@ -134,6 +137,9 @@ function restOf(parent: { subcategories: readonly string[] }): string {
   return parent.subcategories[parent.subcategories.length - 1];
 }
 
+// No starting subcategory fits these. "Pet food" must not be read as food, so the category keeps its own name.
+const PET_WORDS = new Set(["pet", "pets", "dog", "dogs", "cat", "cats", "vet"]);
+
 // 1. a parent's name, 2. a subcategory's name, 3. the keyword rules. Null when nothing matches.
 function matchName(name: string, kind: Kind): { parent: string; subcategory: string; match: SetupMatch } | null {
   const words = nameWords(name);
@@ -147,10 +153,20 @@ function matchName(name: string, kind: Kind): { parent: string; subcategory: str
       if (sameWords(nameWords(subcategory), words)) return { parent: parent.name, subcategory, match: "exact" };
     }
   }
+  if (kind === "expense" && words.some((word) => PET_WORDS.has(word))) return null;
   for (const [parent, subcategory, keywords] of RULES[kind]) {
     if (keywords.some((keyword) => hasKeyword(words, keyword))) return { parent, subcategory, match: "keyword" };
   }
   return null;
+}
+
+const NAME_JOINERS = /[&+\/,]|\band\b/i;
+
+// The parents that the parts of a joined name match, when they differ ("Travel & gifts": Travel and Shopping). Empty otherwise.
+function mixedParents(name: string, kind: Kind): string[] {
+  const parents = name.split(NAME_JOINERS).flatMap((part) => matchName(part, kind)?.parent ?? []);
+  const unique = [...new Set(parents)];
+  return unique.length > 1 ? unique : [];
 }
 
 // The database compares names this way (capitals and outer spaces do not count), so the check here is the same.
@@ -178,16 +194,16 @@ export function proposeCategorySetup(categories: readonly SetupCategory[]): Setu
   const kept = new Set<string>();
   return orderSetupCategories(categories).map((category): SetupProposal => {
     const found = matchName(category.name, category.kind);
-    if (found) return { categoryId: category.id, destination: { action: "merge", parent: found.parent, subcategory: found.subcategory }, match: found.match };
+    if (found) return { categoryId: category.id, destination: { action: "merge", parent: found.parent, subcategory: found.subcategory }, match: found.match, mixed: found.match === "keyword" ? mixedParents(category.name, category.kind) : [] };
     const fallback = FALLBACK[category.kind];
     const key = `${category.kind}:${nameKey(category.name)}`;
     // Nothing matches: the category keeps its name, so its transactions stay together. A second category of the same name, or
     // one the database will not keep, goes to the "Other" subcategory instead.
     if (canKeepUnder(category, fallback.parent) && !kept.has(key)) {
       kept.add(key);
-      return { categoryId: category.id, destination: { action: "keep", parent: fallback.parent }, match: "none" };
+      return { categoryId: category.id, destination: { action: "keep", parent: fallback.parent }, match: "none", mixed: [] };
     }
-    return { categoryId: category.id, destination: { action: "merge", ...fallback }, match: "none" };
+    return { categoryId: category.id, destination: { action: "merge", ...fallback }, match: "none", mixed: [] };
   });
 }
 

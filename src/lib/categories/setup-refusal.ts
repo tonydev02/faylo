@@ -26,7 +26,7 @@ export function setupFailureView(failure: StructureFailure): SetupFailureView {
     case "setup_refused":
       switch (refusal.reason) {
         case "default_budgets_exist":
-          return { message: "Categories cannot be set up while you have default budgets. Nothing was changed.", next: "categories" };
+          return { message: "Categories cannot be set up after default budgets have been used. Nothing was changed.", next: "categories" };
         case "archived_category_with_budget_must_merge":
           return { message: "An archived category with budgets cannot keep its own name. Nothing was changed. Reload the page and choose a subcategory for it.", next: "reload" };
         case "parent_has_merged_children":

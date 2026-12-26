@@ -69,10 +69,15 @@ const TABLE = [
   ["Stock dividends", "income", merge("Investment Income", "Dividends"), "keyword"],
   ["Side job", "income", merge("Side Income", "Other Side Income"), "keyword"],
   ["Pension", "income", keep("Other Income"), "none"],
+  ["Travel & gifts", "expense", merge("Shopping", "Gifts"), "keyword"],
+  ["Food & transport", "expense", merge("Transport", "Other Transport"), "keyword"],
+  ["Water sports", "expense", merge("Entertainment", "Sports & Activities"), "keyword"],
+  ["School lunch", "expense", merge("Food & Drinks", "Lunch"), "keyword"],
+  ["Pet food", "expense", keep("Shopping"), "none"],
 ];
 
 test("the mapping gives every example of the table its target and match", () => {
-  assert.equal(TABLE.length, 38);
+  assert.equal(TABLE.length, 43);
   for (const [name, kind, destination, match] of TABLE) {
     const proposal = proposalFor(name, kind);
     assert.deepEqual(proposal.destination, destination, `${JSON.stringify(name)} destination`);
@@ -111,8 +116,18 @@ test("an archived category with a budget, or with subcategories, merges into Oth
   for (const extra of [{ archived: true, archivedWithBudget: true }, { hasChildren: true }]) {
     assert.deepEqual(
       proposalFor("Pets", "expense", extra),
-      { categoryId: id(1), destination: merge("Shopping", "Other Shopping"), match: "none" },
+      { categoryId: id(1), destination: merge("Shopping", "Other Shopping"), match: "none", mixed: [] },
     );
+  }
+});
+
+test("a joined name that could belong to two parents is flagged with both, and nothing else is", () => {
+  const mixedOf = (name) => proposalFor(name).mixed;
+  assert.deepEqual(mixedOf("Travel & gifts"), ["Travel", "Shopping"]);
+  assert.deepEqual(mixedOf("Health & fitness"), ["Healthcare", "Lifestyle"]);
+  assert.deepEqual(mixedOf("Food & transport"), ["Food & Drinks", "Transport"]);
+  for (const name of ["Food & Drink", "Rent and utilities", "Family & Hometown", "Tickets & Activities", "Coffee shop", "Pets"]) {
+    assert.deepEqual(mixedOf(name), [], name);
   }
 });
 
