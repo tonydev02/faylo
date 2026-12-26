@@ -132,6 +132,8 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await createDialog.getByRole("radio", { name: "Income", exact: true }).click();
   await createDialog.getByLabel("Category name").fill("Salary");
   await createDialog.getByRole("button", { name: "Add category", exact: true }).click();
+  // The save must finish (the drawer closes on its redirect) before the next navigation, or the request is cut off mid-write.
+  await expect(createDialog).toBeHidden();
   // Income categories live under the Income tab (#144 tabs), not the default Expenses tab.
   await page.goto("/categories?tab=income");
   await expect(categoryRow(page, "Salary")).toBeVisible();
