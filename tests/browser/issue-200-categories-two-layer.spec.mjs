@@ -172,7 +172,7 @@ for (const [label, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
       await expect(drawer).toBeVisible();
       await expect(drawer.getByText("3 subcategories · ¥23,000 budgeted across them")).toBeVisible();
       const link = drawer.getByRole("link", { name: /Category transactions/ });
-      await expect(link).toHaveAttribute("href", new RegExp(`/transactions\\?category=${ids.food}&from=`));
+      await expect(link).toHaveAttribute("href", new RegExp(`/transactions\\?category=${ids.food}&period=\\d{4}-\\d{2}$`));
       assertNoProblems();
     });
 
