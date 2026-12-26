@@ -34,7 +34,7 @@ fs.writeFileSync(path.join(state, "stub-pid-" + invocation), String(process.pid)
 function teardown() {
   try { process.kill(-server.pid, "SIGKILL"); } catch {}
 }
-process.on("SIGINT", () => { teardown(); process.exit(130); });
+process.on("SIGINT", () => { if (mode === "hang") return; teardown(); process.exit(130); });
 if (mode === "pass") setTimeout(() => { teardown(); process.exit(0); }, 300);
 else if (mode === "fail") setTimeout(() => { teardown(); process.exit(1); }, 300);
 else setInterval(() => {}, 1000);
@@ -89,7 +89,7 @@ function startFakeSupabase() {
 }
 
 // The runner is a process-group leader, as it is under `timeout`, which signals the whole group (not only the runner).
-function startRunner(fixture, apiPort, { args, mode = "hold" }) {
+function startRunner(fixture, apiPort, { args, mode = "hold", graceMs }) {
   const env = {
     ...process.env,
     PATH: `${path.join(fixture, "bin")}${path.delimiter}${process.env.PATH}`,
@@ -99,9 +99,11 @@ function startRunner(fixture, apiPort, { args, mode = "hold" }) {
     STUB_MODE: mode,
   };
   for (const key of ["CI", "FAYLO_SUPABASE_WORKDIR", "FAYLO_BROWSER_SHARD", "FAYLO_BROWSER_PROXY_URL",
-    "FAYLO_BROWSER_MISSING_FILTER_ERROR", "FAYLO_BROWSER_TEST_OWNER_ID", "FAYLO_BROWSER_TEST_EMAIL"]) {
+    "FAYLO_BROWSER_MISSING_FILTER_ERROR", "FAYLO_BROWSER_TEST_OWNER_ID", "FAYLO_BROWSER_TEST_EMAIL",
+    "FAYLO_BROWSER_STOP_GRACE_MS"]) {
     delete env[key];
   }
+  if (graceMs) env.FAYLO_BROWSER_STOP_GRACE_MS = String(graceMs);
   const child = spawn(process.execPath, [RUNNER, ...args], { cwd: fixture, env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
   let output = "";
   child.stdout.on("data", (data) => { output += data; });
@@ -180,6 +182,26 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
     await waitFor(async () => !(await accepts(port)), EXIT_LIMIT_MS, "the web server to stop");
   });
 }
+
+// The stub ignores SIGINT here, as a Playwright stuck in its teardown would. Its web server is in a group of its own, so
+// this fails if the runner waits forever, and also if it kills only Playwright's group.
+test("a Playwright that does not stop is killed with its web server", { timeout: 60_000 }, async (t) => {
+  const fixture = makeFixture();
+  const fakeSupabase = await startFakeSupabase();
+  let run;
+  t.after(() => cleanUp(fixture, fakeSupabase, run));
+  run = startRunner(fixture, fakeSupabase.address().port, { args: [SPEC], mode: "hang", graceMs: 1_000 });
+
+  const port = await waitFor(() => listenerPort(fixture, 1), 30_000, "the web server to listen");
+  await waitFor(() => accepts(port), 10_000, "the web server to accept connections");
+
+  process.kill(-run.child.pid, "SIGTERM");
+  const result = await Promise.race([run.exited, sleep(EXIT_LIMIT_MS).then(() => "timeout")]);
+  assert.notEqual(result, "timeout", run.output());
+  assert.equal(result.code, 130, run.output());
+  assert.match(run.output(), /did not stop within 1000 ms/);
+  await waitFor(async () => !(await accepts(port)), EXIT_LIMIT_MS, "the web server to stop");
+});
 
 test("a stopped run does not start the next spec file", { timeout: 60_000 }, async (t) => {
   const fixture = makeFixture();
