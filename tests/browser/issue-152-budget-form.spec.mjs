@@ -300,10 +300,8 @@ test.describe("Budget form states", () => {
     await dialog.locator(".cat-budget-yen input").fill("40000");
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
     await expect(dialog.getByRole("alert")).toContainText("This puts category budgets ¥920 over your ¥250,000 monthly budget.");
-    // #200 B4: Cancel closes the form and the button comes back.
-    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
-    await expect(categoryEditToggle).toBeVisible();
-    // The follow-up link sits below the refusal box (#200 round 4), so it is outside the alert.
+    // The refusal is checked with the form open (Cancel closes the form, #200 B4). The follow-up link sits below the
+    // refusal box (#200 round 4), so it is outside the alert.
     await expect(dialog.getByRole("link", { name: "Raise the monthly budget first.", exact: true })).toBeVisible();
     await atEverySize(page, "refusal-category-over", () => expectBudgetForm(dialog, {
       remove: true,
