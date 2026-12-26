@@ -66,6 +66,14 @@ test("a category row carries its path, its icon and tint, and the account as its
   assert.equal(coffee.tile.tint, "teal");
 });
 
+// #199: a colour the owner chose shows on the row's tile; without one the icon's fixed colour does.
+test("a row's tile takes the category's stored colour, else the colour of its icon", () => {
+  const stored = row({}, { name: "Coffee", icon: "cup", tint: "pink", parentName: "Dining out" });
+  assert.equal(stored.tile.tint, "pink");
+  const fixed = row({}, { name: "Coffee", icon: "cup", tint: null, parentName: "Dining out" });
+  assert.equal(fixed.tile.tint, "teal");
+});
+
 test("a missing conversion reads Rate missing with no second line; a future date reads Rate pending (#195, P-029)", () => {
   const missing = row({ currencyCode: "USD", amount: "48.00", reportingFx: null, occurredOn: "2026-12-20" });
   assert.equal(missing.secondary, null);

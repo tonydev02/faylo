@@ -9,7 +9,7 @@ import { formatSignedAmount, formatTransactionAmount, formatTransactionDate } fr
 import type { TransactionRecord } from "./repository.ts";
 
 // The category as the list shows it: the name and saved icon from the categories table, and the parent when nested.
-export type ListCategory = { name: string; icon: string | null; parentName: string | null };
+export type ListCategory = { name: string; icon: string | null; tint?: CategoryTint | null; parentName: string | null };
 
 export type RowTile =
   | { kind: "category"; icon: CategoryIconKey; tint: CategoryTint }
@@ -90,7 +90,8 @@ export function tileFor(record: TransactionRecord, category: ListCategory | null
   if (record.kind === "card_settlement") return { kind: "event", name: "cardcheck" };
   if (record.kind === "balance_adjustment") return { kind: "event", name: "sliders" };
   const icon = category ? categoryIconFor({ name: category.name, icon: category.icon }) : categoryIconFor({ name: record.categoryName, icon: null });
-  return { kind: "category", icon, tint: categoryIconTint(icon) };
+  // A colour the owner chose wins; otherwise the icon's fixed colour (#199).
+  return { kind: "category", icon, tint: category?.tint ?? categoryIconTint(icon) };
 }
 
 function primaryAmount(record: TransactionRecord): string {

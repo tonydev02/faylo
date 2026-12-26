@@ -7,7 +7,7 @@ import { Icon } from "@/components/app-shell";
 import { Disclosure } from "@/components/ui/disclosure";
 import { CategoryIcon } from "@/components/categories/category-icon";
 import { CATEGORY_TABS, nextCategoryTab, type CategoryTab } from "@/lib/categories/tabs";
-import { categoryIconTint } from "@/lib/categories/tints";
+import type { CategoryTint } from "@/lib/categories/tints";
 import type { CategoryIconKey } from "@/lib/categories/icons";
 import type { UsageBand } from "@/lib/categories/usage";
 
@@ -17,6 +17,7 @@ export type CategoryRowView = {
   id: string;
   name: string;
   icon: CategoryIconKey;
+  tint: CategoryTint;
   parentName: string | null;
   kind: "expense" | "income";
   archived: boolean;
@@ -80,7 +81,7 @@ function CategoryRowItem({ row }: { row: CategoryRowView }) {
         href={row.href}
         scroll={false}
       >
-        <span aria-hidden="true" className="cat-tile" data-kind={row.kind} data-tint={categoryIconTint(row.icon)}><CategoryIcon icon={row.icon} /></span>
+        <span aria-hidden="true" className="cat-tile" data-kind={row.kind} data-tint={row.tint}><CategoryIcon icon={row.icon} /></span>
         <span className="cat-row-main">
           <span className="cat-row-name" title={row.name}>{row.name}</span>
           {context && <span className="cat-row-context">{context}</span>}

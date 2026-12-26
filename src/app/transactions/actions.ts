@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireOwner } from "@/lib/auth/server";
 import { parseCategoryIconField } from "@/lib/categories/icons";
+import { parseCategoryTintField } from "@/lib/categories/tints";
 import { transactionActionHref } from "@/lib/transactions/workspace-url";
 import {
   archiveCategory,
@@ -305,6 +306,7 @@ export async function createCategoryAction(_previous: CategoryFormState, formDat
     name: stringField(formData, "name"),
     parentId: stringField(formData, "parentId") ?? "",
     icon: stringField(formData, "icon") ?? "",
+    tint: formData.has("tint") ? (stringField(formData, "tint") ?? "") : undefined,
   });
   if (!validation.ok) return { message: "Review the category details.", errors: validation.errors };
   const result = await createCategory(owner.id, validation.value);
@@ -325,7 +327,10 @@ export async function renameCategoryAction(_previous: CategoryFormState, formDat
   // The settings form always submits the icon field: empty clears the saved icon back to the name default (#129).
   const icon = parseCategoryIconField(stringField(formData, "icon"));
   if (!icon.ok) return { message: "Choose an icon from the list." };
-  const result = await renameCategory(owner.id, categoryId, name, icon.value);
+  // The colour field is sent only once the owner has touched the colour or the category stores one (see colour-choice.ts).
+  const tint = parseCategoryTintField(formData.has("tint") ? (stringField(formData, "tint") ?? "") : undefined);
+  if (!tint.ok) return { message: "Choose a colour from the list." };
+  const result = await renameCategory(owner.id, categoryId, name, icon.value, tint.value);
   if (!result.ok) return { message: result.kind === "not-found" ? "This category is archived or unavailable." : "The category name could not be saved." };
   revalidatePath("/");
   revalidatePath("/transactions");
