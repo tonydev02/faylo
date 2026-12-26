@@ -10,6 +10,7 @@ import {
 } from "@/lib/transactions/filter-chips";
 import { transactionFilterHref } from "@/lib/transactions/workspace-url";
 import { nextTrappedFocusIndex } from "@/lib/ui/focus-trap";
+import { lockDocumentScroll, unlockDocumentScroll } from "@/components/ui/drawer";
 
 // The same phone breakpoint as the period control: below it the popover is a bottom sheet and holds focus.
 const PHONE_QUERY = "(max-width: 700px)";
@@ -100,6 +101,13 @@ export function TransactionFilterToolbar({
   useEffect(() => {
     if (open) document.getElementById("transaction-kind-filter")?.focus();
   }, [open]);
+
+  // On a phone the sheet is modal: the page does not scroll behind it (the same lock as the drawers).
+  useEffect(() => {
+    if (!open || !phone) return;
+    lockDocumentScroll();
+    return unlockDocumentScroll;
+  }, [open, phone]);
 
   // Every way out of the panel (Escape, Close, the scrim, Apply, Clear) returns focus to the Filters button.
   function closePanel() {

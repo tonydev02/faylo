@@ -1,10 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, type MouseEvent, type ReactNode, type SyntheticEvent } from "react";
+import { useEffect, useRef, type MouseEvent, type PointerEvent, type ReactNode, type SyntheticEvent } from "react";
 import { discardSettingsDrafts, markSettingsDraft, SettingsDraftGuard, settingsDraftKeys } from "@/components/settings/settings-draft-guard";
 import { getSettingsOpener } from "@/components/settings/settings-opener-tracker";
 import { discardMessageFor } from "@/lib/forms/draft-rules";
+import { lockDocumentScroll, unlockDocumentScroll } from "@/components/ui/drawer";
+import { isPointOutsideRect, nextTrappedFocusIndex } from "@/lib/ui/focus-trap";
 
 // The space kept above a section that a hash (#transactions) scrolls the dialog body to (the body padding).
 const SECTION_TOP_GAP_PX = 24;
@@ -13,6 +15,7 @@ export function SettingsDialog({ children, resetDraftKey }: { children: ReactNod
   const router = useRouter();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
+  const pressedOnBackdropRef = useRef(false);
 
   useEffect(() => {
     openerRef.current = getSettingsOpener() ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
@@ -20,6 +23,7 @@ export function SettingsDialog({ children, resetDraftKey }: { children: ReactNod
     if (!dialog) return;
     const activeDialog = dialog;
     if (!activeDialog.open) activeDialog.showModal();
+    lockDocumentScroll();
     // A jump from the Categories or Transactions link opens the dialog at its section (#transactions is kept, #166).
     const hash = window.location.hash.slice(1);
     const section = hash ? activeDialog.querySelector<HTMLElement>(`section.settings-section#${CSS.escape(hash)}`) : null;
@@ -38,25 +42,16 @@ export function SettingsDialog({ children, resetDraftKey }: { children: ReactNod
         && getComputedStyle(element).visibility !== "hidden"
         && element.getClientRects().length > 0
       ));
-      const first = focusable[0];
-      const last = focusable.at(-1);
-      if (!first || !last) return;
-      const active = document.activeElement;
-      if (!activeDialog.contains(active)) {
-        event.preventDefault();
-        (event.shiftKey ? last : first).focus();
-      } else if (event.shiftKey && active === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && active === last) {
-        event.preventDefault();
-        first.focus();
-      }
+      const target = nextTrappedFocusIndex(focusable.length, focusable.indexOf(document.activeElement as HTMLElement), event.shiftKey);
+      if (target === null) return;
+      event.preventDefault();
+      focusable[target].focus();
     }
 
     document.addEventListener("keydown", keepTabInside, true);
     return () => {
       document.removeEventListener("keydown", keepTabInside, true);
+      unlockDocumentScroll();
       openerRef.current?.focus({ preventScroll: true });
     };
   }, []);
@@ -80,8 +75,21 @@ export function SettingsDialog({ children, resetDraftKey }: { children: ReactNod
     close();
   }
 
+  // A click on the scrim closes Settings only when the press and the release both landed on it: a drag that starts in a
+  // field and ends outside keeps it open.
+  function isBackdropPoint(event: MouseEvent<HTMLDialogElement> | PointerEvent<HTMLDialogElement>) {
+    return event.target === event.currentTarget
+      && isPointOutsideRect(event.currentTarget.getBoundingClientRect(), event.clientX, event.clientY);
+  }
+
+  function handlePointerDown(event: PointerEvent<HTMLDialogElement>) {
+    pressedOnBackdropRef.current = isBackdropPoint(event);
+  }
+
   function handleBackdropClick(event: MouseEvent<HTMLDialogElement>) {
-    if (event.target === event.currentTarget) close();
+    const pressedOnBackdrop = pressedOnBackdropRef.current;
+    pressedOnBackdropRef.current = false;
+    if (pressedOnBackdrop && isBackdropPoint(event)) close();
   }
 
   function handleChange(event: SyntheticEvent<HTMLDialogElement>) {
@@ -93,7 +101,7 @@ export function SettingsDialog({ children, resetDraftKey }: { children: ReactNod
 
   return (
     <SettingsDraftGuard resetDraftKey={resetDraftKey}>
-      <dialog aria-labelledby="settings-dialog-title" className="settings-dialog" onCancel={handleCancel} onChange={handleChange} onClick={handleBackdropClick} ref={dialogRef}>
+      <dialog aria-labelledby="settings-dialog-title" className="settings-dialog" onCancel={handleCancel} onChange={handleChange} onClick={handleBackdropClick} onPointerDown={handlePointerDown} ref={dialogRef}>
         <div className="settings-dialog-bar">
           <p id="settings-dialog-title">Settings</p>
           <button aria-label="Close Settings" className="settings-dialog-close" onClick={close} type="button">
