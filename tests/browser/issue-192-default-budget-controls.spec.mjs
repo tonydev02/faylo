@@ -98,10 +98,10 @@ async function settled(page) {
   await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
 }
 
-async function snap(page, name) {
+async function snap(page, name, { full = false } = {}) {
   await settled(page);
   const viewport = page.viewportSize();
-  await page.screenshot({ path: path.join(SHOT_DIR, `${name}-${viewport.width}x${viewport.height}.png`), fullPage: false });
+  await page.screenshot({ path: path.join(SHOT_DIR, `${name}-${viewport.width}x${viewport.height}.png`), fullPage: full });
 }
 
 function setSetUp(ownerId, isSetUp) {
@@ -1202,18 +1202,23 @@ test.describe("Default budgets on the Categories page (#192)", () => {
           const month = thisMonth();
           await openCategories(page, `?month=${month}&open=${ids["Food & Drinks"]}`);
           await page.locator(".cat-archived .app-disclosure-toggle").click();
+          await page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); });
           await settled(page);
           await page.screenshot({ path: path.join(SHOT_DIR, `no-defaults-page-${viewport.width}x${viewport.height}.png`), fullPage: true });
 
           await openCategories(page, `?month=${month}&selected=${ids.Gym}&open=${ids["Food & Drinks"]}`);
+          await expect(page.getByRole("dialog").first()).toBeVisible();
           await snap(page, "no-defaults-drawer-category");
           await budgetButton(drawerOf(page, "Gym"), "Edit budget").click();
+          await expect(drawerOf(page, "Gym").locator(".cat-budget-form")).toBeVisible();
           await snap(page, "no-defaults-form-category");
 
           await openCategories(page, `?month=${month}&selected=monthly`);
+          await expect(page.getByRole("dialog").first()).toBeVisible();
           await snap(page, "no-defaults-drawer-overall");
 
           await openCategories(page, `?month=${month}&selected=${ids["Old gym"]}&open=${ids["Food & Drinks"]}`);
+          await expect(page.getByRole("dialog").first()).toBeVisible();
           await snap(page, "no-defaults-drawer-archived");
           assertNoProblems();
         });
@@ -1383,15 +1388,142 @@ if (SHOT_DIR) {
           await snap(page, "reset-done");
         });
 
+        // S1: the custom card, full page, and the Gifts row's tag (the row is below the fold at 1440).
+        test("categories-custom-full", async ({ page }) => {
+          await mockBudgets(ownerId, { custom: CUSTOM_STATE });
+          await openCategories(page, monthUrl());
+          await snap(page, "categories-custom-full", { full: true });
+        });
+
+        if (label === "desktop") {
+          test("categories-custom-row-tag", async ({ page }) => {
+            await mockBudgets(ownerId, { custom: CUSTOM_STATE });
+            await openCategories(page, monthUrl());
+            await row(page, "Gifts").scrollIntoViewIfNeeded();
+            await expect(row(page, "Gifts").locator(".cat-custom-mini")).toBeVisible();
+            await snap(page, "categories-custom-row-tag");
+          });
+        }
+
+        // S3 and S4: a parent with a default of 45,000, its own custom value of 50,000 and subcategories of 49,000 in all.
+        const withFoodTree = async (body) => {
+          psql(`INSERT INTO public.categories (user_id, kind, name) VALUES ('${ownerId}', 'expense', 'Food & Drinks')`);
+          psql(`INSERT INTO public.categories (user_id, kind, name, parent_id) SELECT '${ownerId}', 'expense', sub.name, parent.id FROM (VALUES ('Lunch'), ('Dinner')) AS sub(name) CROSS JOIN public.categories AS parent WHERE parent.user_id = '${ownerId}' AND parent.name = 'Food & Drinks'`);
+          ids = idsByName(ownerId);
+          try {
+            await mockBudgets(ownerId, { overall: 300000 });
+            await setDefault("Food & Drinks", 45000);
+            await setCustom("Food & Drinks", 50000);
+            await setCustom("Lunch", 25000);
+            await setCustom("Dinner", 24000);
+            await body();
+          } finally {
+            clearBudgets(ownerId);
+            psql(`DELETE FROM public.categories WHERE user_id = '${ownerId}' AND name IN ('Lunch', 'Dinner')`);
+            psql(`DELETE FROM public.categories WHERE user_id = '${ownerId}' AND name = 'Food & Drinks'`);
+            ids = idsByName(ownerId);
+          }
+        };
+
+        test("drawer-parent-custom", async ({ page }) => {
+          await withFoodTree(async () => {
+            await openCategories(page, monthUrl(`&selected=${ids["Food & Drinks"]}&open=${ids["Food & Drinks"]}`));
+            await expect(drawerOf(page, "Food & Drinks")).toBeVisible();
+            await snap(page, "drawer-parent-custom");
+          });
+        });
+
+        test("reset-refused", async ({ page }) => {
+          await withFoodTree(async () => {
+            await openCategories(page, monthUrl(`&selected=${ids["Food & Drinks"]}&open=${ids["Food & Drinks"]}`));
+            const food = drawerOf(page, "Food & Drinks");
+            await budgetButton(food, "Reset to default: Food & Drinks").click();
+            await expect(food.locator(".cat-budget-message-refusal")).toHaveText("Food & Drinks’ default is ¥45,000, less than its ¥49,000 in subcategory budgets. Lower a subcategory first, or keep the custom value.");
+            await expect(budgetButton(food, "Reset to default: Food & Drinks")).toBeVisible();
+            await snap(page, "reset-refused");
+          });
+        });
+
+        // S5: a blocked month (K5, no link). Next month's overall budget is 10,000; Gifts is saved for this month and later at 12,000.
+        test("blocked-month", async ({ page }) => {
+          clearBudgets(ownerId);
+          setSetUp(ownerId, true);
+          psql(`INSERT INTO public.monthly_budgets (user_id, period_key, limit_jpy) VALUES ('${ownerId}', '${nextMonth()}-01', 10000)`);
+          await openCategories(page, monthUrl(`&selected=${ids.Gifts}`));
+          const gifts = drawerOf(page, "Gifts");
+          await openFormAny(gifts);
+          await gifts.getByRole("radio", { name: LATER, exact: true }).check();
+          await amountIn(gifts, "Gifts").fill("12000");
+          await save(gifts);
+          await expect(gifts.locator(".cat-budget-message-refusal")).toContainText("Choose “This month only”, or enter another amount.");
+          await snap(page, "blocked-month");
+        });
+
+        // S5: a blocked month with its link (K1): Subscriptions has 4,000 this month, Gifts gets a default of 7,000 from this month.
+        test("blocked-month-link", async ({ page }) => {
+          clearBudgets(ownerId);
+          setSetUp(ownerId, true);
+          await setCustom(null, 10000);
+          await setCustom("Subscriptions", 4000);
+          await openCategories(page, monthUrl(`&selected=${ids.Gifts}`));
+          const gifts = drawerOf(page, "Gifts");
+          await openFormAny(gifts);
+          await gifts.getByRole("radio", { name: LATER, exact: true }).check();
+          await amountIn(gifts, "Gifts").fill("7000");
+          await save(gifts);
+          await expect(gifts.getByRole("link", { name: `Open ${monthYear(`${thisMonth()}-01`)}`, exact: true })).toBeVisible();
+          await snap(page, "blocked-month-link");
+        });
+
+        // S6: an archived category. Old gym is added for the shot and removed after it.
+        const withOldGym = async (body) => {
+          psql(`INSERT INTO public.categories (user_id, kind, name, archived_at) VALUES ('${ownerId}', 'expense', 'Old gym', now())`);
+          ids = idsByName(ownerId);
+          try {
+            await body();
+          } finally {
+            clearBudgets(ownerId);
+            psql(`DELETE FROM public.categories WHERE user_id = '${ownerId}' AND name = 'Old gym'`);
+            ids = idsByName(ownerId);
+          }
+        };
+
+        test("archived-default", async ({ page }) => {
+          await withOldGym(async () => {
+            clearBudgets(ownerId);
+            psql(`INSERT INTO public.category_budget_defaults (user_id, category_id, effective_from_period_key, limit_jpy) VALUES ('${ownerId}', '${ids["Old gym"]}', '${lastMonth()}-01', 800)`);
+            await openCategories(page, monthUrl(`&selected=${ids["Old gym"]}`));
+            await expect(drawerOf(page, "Old gym")).toBeVisible();
+            await snap(page, "archived-default");
+          });
+        });
+
+        test("archived-custom-default", async ({ page }) => {
+          await withOldGym(async () => {
+            clearBudgets(ownerId);
+            psql(`INSERT INTO public.category_budget_defaults (user_id, category_id, effective_from_period_key, limit_jpy) VALUES ('${ownerId}', '${ids["Old gym"]}', '${lastMonth()}-01', 800)`);
+            psql(`INSERT INTO public.category_budgets (user_id, category_id, month_start, limit_jpy) VALUES ('${ownerId}', '${ids["Old gym"]}', '${thisMonth()}-01', 1000)`);
+            await openCategories(page, monthUrl(`&selected=${ids["Old gym"]}`));
+            await expect(drawerOf(page, "Old gym")).toBeVisible();
+            await snap(page, "archived-custom-default");
+          });
+        });
+
         test("not-set-up", async ({ page }) => {
           await mockBudgets(ownerId, { overall: 300000 });
           setSetUp(ownerId, false);
-          await openCategories(page, monthUrl(`&selected=${ids.Gifts}`));
-          await openForm(drawerOf(page, "Gifts"));
-          // Not set up: the form shows the one-line note and no choice (N2), so the month is the only option.
-          await expect(drawerOf(page, "Gifts").getByText("Defaults for categories are available once your categories are set up.")).toBeVisible();
-          await expect(drawerOf(page, "Gifts").getByRole("radio")).toHaveCount(0);
-          await snap(page, "not-set-up");
+          try {
+            await openCategories(page, monthUrl(`&selected=${ids.Gifts}`));
+            await openForm(drawerOf(page, "Gifts"));
+            // Not set up: the form shows the one-line note and no choice (N2), so the month is the only option.
+            await expect(drawerOf(page, "Gifts").getByText("Defaults for categories are available once your categories are set up.")).toBeVisible();
+            await expect(drawerOf(page, "Gifts").getByRole("radio")).toHaveCount(0);
+            await snap(page, "not-set-up");
+          } finally {
+            // The setup row cannot be written while category defaults exist (the database refuses it), so they go first.
+            clearBudgets(ownerId);
+            setSetUp(ownerId, true);
+          }
         });
       });
     }
