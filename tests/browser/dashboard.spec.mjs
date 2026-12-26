@@ -468,7 +468,8 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
     if (surface.name === "categories") {
       const longCategory = categoryRow(mobile, longCategoryName);
       await expect(longCategory).toBeVisible();
-      await expect(longCategory).toHaveAccessibleName(new RegExp(longCategoryName));
+      // The row's name lives on its link (the expander is a separate control, #200), so the name is checked there.
+      await expect(longCategory.locator(".cat-row-open")).toHaveAccessibleName(new RegExp(longCategoryName));
     }
     if (surface.name === "accounts") {
       const investmentRow = mobile.locator(".account-workspace-row").filter({ hasText: longInvestmentAccountName });

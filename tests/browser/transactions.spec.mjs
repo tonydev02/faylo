@@ -554,7 +554,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(foodDrawer).toBeVisible();
   await foodDrawer.getByRole("button", { name: "Category settings", exact: true }).click();
   await foodDrawer.getByLabel("Archive this category", { exact: true }).check();
-  await foodDrawer.getByRole("button", { name: "Archive", exact: true }).click();
+  await foodDrawer.getByRole("button", { name: "Archive category", exact: true }).click();
   await expect(page).toHaveURL(/categoryArchived=1$/);
   await expect(foodDrawer.getByRole("status")).toContainText("Category archived. Existing transactions keep their history.");
   await expect(foodDrawer.locator(".cat-drawer-meta")).toContainText("Archived");

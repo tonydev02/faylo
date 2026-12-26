@@ -52,6 +52,9 @@ async function createAccount(page, { name, kind, currency = "JPY", balance, open
 async function createCategory(page, { name, kind = "expense" }) {
   await page.goto("/categories?create=category");
   await page.getByRole("radiogroup", { name: "Type", exact: true }).getByRole("radio", { name: kind === "income" ? "Income" : "Expense", exact: true }).click();
+  // Add category opens on Subcategory once the owner has set up (#200); before the setup only a top-level category is offered.
+  const categoryChoice = page.getByRole("radio", { name: "Category", exact: true });
+  if (await categoryChoice.count()) await categoryChoice.click();
   await page.getByLabel("Category name").fill(name);
   await page.getByRole("button", { name: "Add category" }).click();
   await expect(page).toHaveURL(/categoryCreated=1/);
@@ -116,7 +119,7 @@ test.describe("Categories fidelity fixtures", () => {
     const dialog = await openDrawer(page, "Gym membership");
     await dialog.getByRole("button", { name: "Category settings", exact: true }).click();
     await dialog.getByLabel("Archive this category", { exact: true }).check();
-    await dialog.getByRole("button", { name: "Archive", exact: true }).click();
+    await dialog.getByRole("button", { name: "Archive category", exact: true }).click();
     await expect(page).toHaveURL(/categoryArchived=1$/);
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
