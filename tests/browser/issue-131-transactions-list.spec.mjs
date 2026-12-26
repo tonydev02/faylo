@@ -78,7 +78,7 @@ test("the synthetic Transactions fixture is created through the API", async ({ r
     const value = shiftDate(today, -offset);
     return value < monthStart ? monthStart : value;
   };
-  const october = `${today.slice(0, 4)}-10`;
+  const october = shiftMonthStart(monthStart, -2).slice(0, 7);
   const openingAsOf = shiftMonthStart(monthStart, -6);
   state.today = today;
   state.monthKey = today.slice(0, 7);
@@ -109,7 +109,7 @@ test("the synthetic Transactions fixture is created through the API", async ({ r
     { user_id: OWNER_ID, kind: "expense", name: "Dining out", icon: "fork" },
     { user_id: OWNER_ID, kind: "expense", name: "Groceries", icon: "basket" },
     { user_id: OWNER_ID, kind: "expense", name: "Entertainment", icon: "gamepad" },
-    { user_id: OWNER_ID, kind: "expense", name: "Family & Vietnam", icon: "heart" },
+    { user_id: OWNER_ID, kind: "expense", name: "Family & Hometown", icon: "heart" },
     { user_id: OWNER_ID, kind: "expense", name: "Transport", icon: "train" },
     { user_id: OWNER_ID, kind: "expense", name: "Utilities", icon: "bolt" },
     { user_id: OWNER_ID, kind: "expense", name: "Shopping", icon: "bag" },
@@ -183,7 +183,7 @@ test("the synthetic Transactions fixture is created through the API", async ({ r
     { account_id: main.id, amount: "-30000", currency_code: "JPY" },
     { account_id: usd.id, amount: "200.00", currency_code: "USD" },
   ], merchant: null });
-  const hanoi = await expense({ date: day(0), amount: "200800", currency: "VND", category: category("Family & Vietnam"), account: vnd, method: travel, merchant: "Hanoi street food" });
+  const hanoi = await expense({ date: day(0), amount: "200800", currency: "VND", category: category("Family & Hometown"), account: vnd, method: travel, merchant: "Hanoi street food" });
   await override(hanoi, "0.0062", day(0), "Synthetic fixture rate.");
   await expense({ date: day(1), amount: "2400", currency: "JPY", category: category("Entertainment"), account: main, method: everyday, merchant: "Cinema" });
   const pharmacy = await expense({ date: day(1), amount: "3200", currency: "JPY", category: category("Health & fitness"), account: main, method: everyday, merchant: "Pharmacy" });
@@ -310,7 +310,7 @@ test.describe("Transactions list at 1440x900", () => {
 
   test("an empty range shows its message in the list card with no count line, and an invalid range is a full-width notice", async ({ page }) => {
     const year = state.monthKey.slice(0, 4);
-    await page.goto(`/transactions?from=${year}-11-01&to=${year}-11-30`);
+    await page.goto("/transactions?from=2000-11-01&to=2000-11-30");
     const card = page.locator(".tx-list-card");
     await expect(card.getByRole("heading", { name: "No matching transactions" })).toBeVisible();
     await expect(card.locator("svg")).toHaveCount(0);

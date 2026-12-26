@@ -1108,6 +1108,24 @@ test.describe("Default budgets page (#193)", () => {
       assertNoProblems();
     });
 
+    test("G-copy-next-period: a copy is refused while a default starts next month, and that default is kept", async ({ page }) => {
+      const assertNoProblems = guardConsole(page);
+      await setCustom(null, 60000);
+      await setCustom("Gym", 8000);
+      // A default that starts next month (as after the period start day was moved back): this month has none.
+      psql(`INSERT INTO public.category_budget_defaults (user_id, category_id, category_kind, effective_from_period_key, limit_jpy) VALUES ('${ownerId}', '${ids.Books}', 'expense', '${nextMonth()}-01', 1000)`);
+      await openDefaults(page);
+      const month = monthOnly(`${thisMonth()}-01`);
+      const copy = page.getByRole("button", { name: `Use ${possessive(month)} budgets as the default`, exact: true });
+      await expect(copy).toBeVisible();
+      await copy.click();
+      await expect(page.locator(".cat-default-copy .cat-budget-message")).toHaveText("Defaults already start next month. Set a value below to start it this month.");
+      expect(countWhere(`SELECT count(*) FROM public.category_budget_defaults WHERE user_id = '${ownerId}' AND effective_from_period_key = '${nextMonth()}-01' AND limit_jpy = 1000`)).toBe(1);
+      expect(countWhere(`SELECT count(*) FROM public.category_budget_defaults WHERE user_id = '${ownerId}' AND effective_from_period_key = '${thisMonth()}-01'`)).toBe(0);
+      expect(countWhere(`SELECT count(*) FROM public.monthly_budget_defaults WHERE user_id = '${ownerId}' AND effective_from_period_key = '${thisMonth()}-01'`)).toBe(0);
+      assertNoProblems();
+    });
+
     test("R5 a general error keeps the focus on Save: the setup not run (C11), Save focused", async ({ page }) => {
       const assertNoProblems = guardConsole(page);
       await openDefaults(page, `?selected=${ids.Gym}`);

@@ -258,6 +258,11 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   const token = session.access_token;
   const today = tokyoToday();
   const currentMonth = `${today.slice(0, 7)}-01`;
+  // Rows of the current month are never dated after today, so the totals hold on every day of the month.
+  const soFar = (day) => {
+    const date = dayInMonth(currentMonth, day);
+    return date > today ? today : date;
+  };
   const openingDate = shiftMonthStart(currentMonth, -8);
 
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -299,12 +304,12 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
     { kind: "expense", amount: "132000", category: "Housing", method: "Everyday debit", merchant: "Apartment rent", date: dayInMonth(october, 2) },
     { kind: "income", amount: "420000", category: "Salary", method: "Everyday debit", merchant: "Monthly salary", date: dayInMonth(november, 5) },
     { kind: "expense", amount: "18400", category: "Food", method: "Everyday debit", merchant: "Neighbourhood grocer", date: dayInMonth(november, 8) },
-    { kind: "expense", amount: "132000", category: "Housing", method: "Everyday debit", merchant: "Apartment rent", date: dayInMonth(currentMonth, 2) },
-    { kind: "income", amount: "425000", category: "Salary", method: "Everyday debit", merchant: "Monthly salary", date: dayInMonth(currentMonth, 3) },
-    { kind: "expense", amount: "22460", category: "Food", method: "Everyday debit", merchant: "Market and groceries", date: dayInMonth(currentMonth, 5) },
-    { kind: "expense", amount: "9800", category: "Transport", method: "Everyday debit", merchant: "Rail pass", date: dayInMonth(currentMonth, 7) },
-    { kind: "expense", amount: "14200", category: "Health", method: "Everyday debit", merchant: "Clinic visit", date: dayInMonth(currentMonth, 9) },
-    { kind: "expense", amount: "385000", category: longCategoryName, method: "Everyday debit", merchant: "Large appliance and apartment maintenance payment", date: dayInMonth(currentMonth, 10) },
+    { kind: "expense", amount: "132000", category: "Housing", method: "Everyday debit", merchant: "Apartment rent", date: soFar(2) },
+    { kind: "income", amount: "425000", category: "Salary", method: "Everyday debit", merchant: "Monthly salary", date: soFar(3) },
+    { kind: "expense", amount: "22460", category: "Food", method: "Everyday debit", merchant: "Market and groceries", date: soFar(5) },
+    { kind: "expense", amount: "9800", category: "Transport", method: "Everyday debit", merchant: "Rail pass", date: soFar(7) },
+    { kind: "expense", amount: "14200", category: "Health", method: "Everyday debit", merchant: "Clinic visit", date: soFar(9) },
+    { kind: "expense", amount: "385000", category: longCategoryName, method: "Everyday debit", merchant: "Large appliance and apartment maintenance payment", date: soFar(10) },
   ];
   for (const transaction of transactions) await createTransaction(page, transaction);
 

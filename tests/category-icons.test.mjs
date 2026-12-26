@@ -45,7 +45,7 @@ test("the mockup's category names get the mockup's icons", () => {
     "Coffee": "cup",
     "Groceries": "basket",
     "Entertainment": "gamepad",
-    "Family & Vietnam": "heart",
+    "Family & Hometown": "heart",
     "Transport": "train",
     "Utilities": "bolt",
     "Shopping": "bag",

@@ -152,7 +152,7 @@ test("the choices offered are the starting subcategories, plus a keep choice whe
 });
 
 test("a joined name with a part that matches nothing is flagged as partly matched", () => {
-  for (const name of ["Family & Hometown", "Family & Vietnam"]) {
+  for (const name of ["Family & Hometown", "Family & Relatives"]) {
     const proposal = proposalFor(name);
     assert.deepEqual(proposal.destination, merge("Family & Support", "Other Support"), name);
     assert.equal(proposal.partial, true, name);
