@@ -141,6 +141,28 @@ function defineSuite(label, viewport) {
       await shot(page, `add-${label}-search-empty`);
     });
 
+    // Wrap-up B3: the icon search sits inside the category form, so Enter there must not submit it.
+    test(`Enter in Search icons does not submit the Add category form (${label})`, async ({ page }) => {
+      await page.goto("/categories?create=category");
+      const dialog = page.getByRole("dialog", { name: "Add category", exact: true });
+      const name = `Enter guard ${label}`;
+      await dialog.getByLabel("Name", { exact: true }).fill(name);
+      const search = dialog.getByRole("searchbox", { name: "Search icons", exact: true });
+      await search.fill("food");
+      // A server action is a POST: none may be sent, whether the save would succeed or be refused.
+      const posts = [];
+      page.on("request", (request) => {
+        if (request.method() === "POST") posts.push(request.url());
+      });
+      await search.press("Enter");
+      await page.waitForLoadState("networkidle");
+      expect(posts, "Enter in the icon search must not submit the form").toEqual([]);
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue(name);
+      await expect(page).toHaveURL(/create=category/);
+      await expect(page).not.toHaveURL(/categoryCreated=1/);
+    });
+
     test("a pick keeps the drawer's scroll position and leaves focus on the picked icon", async ({ page }) => {
       const name = `Scroll keep ${label}`;
       await createCategory(page, { name });
