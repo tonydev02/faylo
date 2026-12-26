@@ -10,6 +10,7 @@ import { formatRecordingTime, formatReportingRate, formatTransactionDate, rateSo
 import { confirmReportingFxSuggestionAction, retryReportingFxSuggestionAction, saveReportingFxOverrideAction } from "@/app/transactions/actions";
 import type { ReportingFxFormState } from "@/lib/transactions/fx-validation";
 import type { ReportingFxSuggestion } from "@/lib/transactions/fx-suggestion";
+import { NO_RATE_AVAILABLE, RATE_MISSING, RATE_PENDING } from "@/lib/missing-rate-labels";
 
 type Props = {
   transactionId: string;
@@ -44,11 +45,12 @@ function currentStatus(snapshot: ReportingFxSnapshot | null, currencyCode: strin
   return snapshot?.status ?? (currencyCode !== "JPY" && occurredOn > today ? "pending_future" : "unresolved");
 }
 
+// The same three labels as the Dashboard and Accounts (#195, P-029).
 function statusLabel(status: ReportingFxStatus): string {
   if (status === "resolved") return "Resolved reference conversion";
-  if (status === "pending_future") return "Pending · future-effective";
-  if (status === "unavailable") return "Unavailable · no eligible historical rate";
-  return "Unresolved · lookup needs attention";
+  if (status === "pending_future") return `${RATE_PENDING} · future-effective`;
+  if (status === "unavailable") return `${NO_RATE_AVAILABLE} · no eligible historical rate`;
+  return `${RATE_MISSING} · lookup needs attention`;
 }
 
 // "Rate · JPY per $1": the unit uses the currency's own symbol (falls back to the code).

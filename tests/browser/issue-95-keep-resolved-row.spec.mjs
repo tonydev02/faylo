@@ -225,7 +225,8 @@ test("Issue 95 Use this rate keeps the only match in the list as Resolved until 
   // A reload is a fresh load: the row leaves the list and the empty state shows.
   await page.reload();
   await expect(keptRow(page, merchant)).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "No matching transactions" })).toBeVisible();
+  // #195 (P-039): the list is searched by this scenario's token, so the empty state names the search.
+  await expect(page.getByRole("heading", { name: /^No transactions match “/ })).toBeVisible();
   // An empty list shows no count line (#131 mockup); the message in the list card is the empty state.
   await expect(listCount(page)).toHaveCount(0);
 });
@@ -287,7 +288,7 @@ test("Issue 95 resolving one of several matches keeps the others and the resolve
   await expect(keptRow(page, first).locator(".transaction-row-resolved")).toHaveText("Resolved");
   await expect(keptRow(page, middle).locator(".transaction-row-resolved")).toHaveCount(0);
   // The open match keeps its current row line (issue 88/94 wording), not the Resolved marker.
-  await expect(keptRow(page, middle)).toContainText("JPY conversion unresolved");
+  await expect(keptRow(page, middle)).toContainText("Rate missing"); // #195 (P-029)
   await expect(listCount(page)).toHaveText(transactionCount(3));
   assert.deepEqual(await titles(), orderBefore, "the resolved row keeps its place in the list");
 
@@ -319,7 +320,7 @@ test("Issue 95 a row resolved in another tab is not kept: Use this rate on the s
   await expect(page).toHaveURL(/fx=already/, { timeout: 30_000 });
   await expect(keptRow(page, merchant)).toHaveCount(0);
   await expect(page.locator(".transaction-row-resolved")).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "No matching transactions" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^No transactions match “/ })).toBeVisible(); // #195 (P-039): named search
 
   // A row resolved before the list loads never appears as kept.
   await page.goto(missingListUrl(token95));

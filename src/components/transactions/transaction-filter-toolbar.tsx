@@ -27,14 +27,13 @@ export type TransactionFilterOption = { id: string; label: string };
 
 const CHIP_KEYS: readonly TransactionFilterChipKey[] = ["occurredRange", "kind", "status", "category", "account", "missingJpyConversion"];
 
-// A native select restyled for the popover: the chevron is ours, and the control has the same 44px height as the fields.
+// A native select restyled for the popover: its chevron is drawn by the shared select rule, and the control has the same 44px height as the fields.
 function FilterSelect({ id, label, name, defaultValue, children }: { id: string; label: string; name: string; defaultValue: string; children: ReactNode }) {
   return (
     <div className="tx-field">
       <label htmlFor={id}>{label}</label>
       <span className="tx-select">
         <select defaultValue={defaultValue} id={id} name={name}>{children}</select>
-        <svg aria-hidden="true" className="tx-chevron" fill="none" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" /></svg>
       </span>
     </div>
   );

@@ -5,6 +5,7 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { focusRefusal, useRefusalFocus } from "@/components/ui/refusal-focus";
 import { DrawerActionRow } from "@/components/ui/drawer-action-row";
 import { currencyFractionDigits, formatMoney } from "@/lib/accounts/money";
+import { removeGroupingSeparators } from "@/lib/amount-input";
 import { formatSignedAmount } from "@/lib/transactions/presentation";
 import type { TrackedAccount } from "@/lib/accounts/repository";
 import type { AccountMovementFormState } from "@/lib/transactions/validation";
@@ -63,6 +64,10 @@ export function AccountMovementForm({ mode, action, accounts, defaultDate, idemp
   const [occurredOn, setOccurredOn] = useState(defaultDate);
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
+  // The typed text stays in the fields; the checks, the review and the request use it without separators (#195, P-003).
+  const sent = removeGroupingSeparators(sentAmount);
+  const received = removeGroupingSeparators(receivedAmount);
+  const adjustment = removeGroupingSeparators(adjustmentAmount, { signed: true });
   const formRef = useRef<HTMLFormElement>(null);
   const reviewRef = useRef<HTMLFormElement>(null);
   useRefusalFocus(reviewRef, state);
@@ -85,16 +90,16 @@ export function AccountMovementForm({ mode, action, accounts, defaultDate, idemp
       } else if (sourceAccount.id === destinationAccount.id) {
         nextErrors.destinationAccountId = "Choose a different destination account.";
       } else {
-        if (!amountIsValid(sentAmount, sourceAccount.currencyCode, false)) {
+        if (!amountIsValid(sent, sourceAccount.currencyCode, false)) {
           nextErrors.sentAmount = `Enter a positive amount with up to ${currencyFractionDigits(sourceAccount.currencyCode) ?? 0} ${sourceAccount.currencyCode} decimal places.`;
         }
-        if (!amountIsValid(receivedAmount, destinationAccount.currencyCode, false)) {
+        if (!amountIsValid(received, destinationAccount.currencyCode, false)) {
           nextErrors.receivedAmount = `Enter a positive amount with up to ${currencyFractionDigits(destinationAccount.currencyCode) ?? 0} ${destinationAccount.currencyCode} decimal places.`;
         }
         if (sourceAccount.currencyCode === destinationAccount.currencyCode
-          && amountIsValid(sentAmount, sourceAccount.currencyCode, false)
-          && amountIsValid(receivedAmount, destinationAccount.currencyCode, false)
-          && normalizedAmount(sentAmount) !== normalizedAmount(receivedAmount)) {
+          && amountIsValid(sent, sourceAccount.currencyCode, false)
+          && amountIsValid(received, destinationAccount.currencyCode, false)
+          && normalizedAmount(sent) !== normalizedAmount(received)) {
           nextErrors.receivedAmount = "Same-currency transfers must send and receive the same amount.";
         }
         if (occurredOn < sourceAccount.openingAsOf || occurredOn < destinationAccount.openingAsOf) {
@@ -104,7 +109,7 @@ export function AccountMovementForm({ mode, action, accounts, defaultDate, idemp
     } else if (!selectedAccount) {
       nextErrors.accountId = "Choose an active account.";
     } else {
-      if (!amountIsValid(adjustmentAmount, selectedAccount.currencyCode, true)) {
+      if (!amountIsValid(adjustment, selectedAccount.currencyCode, true)) {
         nextErrors.amount = `Enter a non-zero signed amount with up to ${currencyFractionDigits(selectedAccount.currencyCode) ?? 0} ${selectedAccount.currencyCode} decimal places.`;
       }
       if (occurredOn < selectedAccount.openingAsOf) {
@@ -222,15 +227,15 @@ export function AccountMovementForm({ mode, action, accounts, defaultDate, idemp
             <>
               <input name="sourceAccountId" type="hidden" value={sourceAccountId} />
               <input name="destinationAccountId" type="hidden" value={destinationAccountId} />
-              <input name="sentAmount" type="hidden" value={sentAmount} />
-              <input name="receivedAmount" type="hidden" value={receivedAmount} />
+              <input name="sentAmount" type="hidden" value={sent} />
+              <input name="receivedAmount" type="hidden" value={received} />
               <input name="occurredOn" type="hidden" value={occurredOn} />
               <input name="note" type="hidden" value={note} />
               <section aria-labelledby="transfer-review-title" className="rounded-2xl border border-border bg-canvas/60 p-5 sm:p-6">
                 <h2 className="text-[17px] font-medium text-ink" id="transfer-review-title">Review transfer</h2>
                 <dl className="mt-5 space-y-4 text-[13px]">
-                  <div className="flex flex-col gap-1 border-b border-border pb-4 sm:flex-row sm:items-start sm:justify-between"><dt className="text-muted">From · {sourceAccount.name}</dt><dd className="font-semibold tabular-nums text-ink">−{formatMoney(sentAmount, sourceAccount.currencyCode)}</dd></div>
-                  <div className="flex flex-col gap-1 border-b border-border pb-4 sm:flex-row sm:items-start sm:justify-between"><dt className="text-muted">To · {destinationAccount.name}</dt><dd className="font-semibold tabular-nums text-mint">+{formatMoney(receivedAmount, destinationAccount.currencyCode)}</dd></div>
+                  <div className="flex flex-col gap-1 border-b border-border pb-4 sm:flex-row sm:items-start sm:justify-between"><dt className="text-muted">From · {sourceAccount.name}</dt><dd className="font-semibold tabular-nums text-ink">−{formatMoney(sent, sourceAccount.currencyCode)}</dd></div>
+                  <div className="flex flex-col gap-1 border-b border-border pb-4 sm:flex-row sm:items-start sm:justify-between"><dt className="text-muted">To · {destinationAccount.name}</dt><dd className="font-semibold tabular-nums text-mint">+{formatMoney(received, destinationAccount.currencyCode)}</dd></div>
                   <div className="flex items-start justify-between gap-4"><dt className="text-muted">Economic date</dt><dd className="font-medium text-ink">{occurredOn}</dd></div>
                 </dl>
                 {sourceAccount.currencyCode !== destinationAccount.currencyCode && <p className="mt-5 rounded-xl border border-border bg-surface p-4 text-[13px] leading-5 text-muted">Actual amounts in {sourceAccount.currencyCode} and {destinationAccount.currencyCode}. No exchange rate is inferred or recorded.</p>}
@@ -240,13 +245,13 @@ export function AccountMovementForm({ mode, action, accounts, defaultDate, idemp
           ) : !isTransfer && selectedAccount ? (
             <>
               <input name="accountId" type="hidden" value={accountId} />
-              <input name="amount" type="hidden" value={adjustmentAmount} />
+              <input name="amount" type="hidden" value={adjustment} />
               <input name="occurredOn" type="hidden" value={occurredOn} />
               <input name="reason" type="hidden" value={reason} />
               <section aria-labelledby="adjustment-review-title" className="rounded-2xl border border-border bg-canvas/60 p-5 sm:p-6">
                 <h2 className="text-[17px] font-medium text-ink" id="adjustment-review-title">Review balance adjustment</h2>
                 <dl className="mt-5 space-y-4 text-[13px]">
-                  <div className="flex flex-col gap-1 border-b border-border pb-4 sm:flex-row sm:items-start sm:justify-between"><dt className="text-muted">Account · {selectedAccount.name}</dt><dd className="font-semibold tabular-nums text-ink">{formatSignedAmount(adjustmentAmount, selectedAccount.currencyCode)}</dd></div>
+                  <div className="flex flex-col gap-1 border-b border-border pb-4 sm:flex-row sm:items-start sm:justify-between"><dt className="text-muted">Account · {selectedAccount.name}</dt><dd className="font-semibold tabular-nums text-ink">{formatSignedAmount(adjustment, selectedAccount.currencyCode)}</dd></div>
                   <div className="flex items-start justify-between gap-4 border-b border-border pb-4"><dt className="text-muted">Economic date</dt><dd className="font-medium text-ink">{occurredOn}</dd></div>
                   <div><dt className="text-muted">Explanation</dt><dd className="mt-1 whitespace-pre-wrap font-medium text-ink">{reason}</dd></div>
                 </dl>

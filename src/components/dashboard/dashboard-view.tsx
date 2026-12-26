@@ -21,6 +21,7 @@ import type { MonthlyCategorySpending, MonthlyDashboardTotal } from "@/lib/dashb
 import { CashFlowCard } from "@/components/dashboard/cash-flow-card";
 import type { DailyCashFlowRow } from "@/lib/dashboard/cash-flow";
 import { formatRecordingTime, formatSignedAmount, formatTransactionDate } from "@/lib/transactions/presentation";
+import type { ListCategory } from "@/lib/transactions/list-rows";
 import type { TransactionRecord } from "@/lib/transactions/repository";
 import type { TrackedAssetsView } from "@/lib/tracked-assets/conversion.ts";
 import type { TrackedAssetLine } from "@/lib/tracked-assets/balance-line.ts";
@@ -60,6 +61,8 @@ export type DashboardViewProps = {
   // Tracked Assets line for 7D, 30D and 90D (#70); null when the daily history is unavailable.
   trackedLines: TrackedAssetLine[] | null;
   recentTransactions: TransactionRecord[] | null;
+  // The owner's categories for the Recent activity tiles (#195, P-016); empty when the read failed.
+  recentCategories: Map<string, ListCategory>;
   recentFxToday: string;
 };
 
@@ -190,13 +193,8 @@ function MonthlySummaryCard({
             </dl>
             <div className="border-t border-border pt-2">
               <dl>
-                <PlainRow label="Income spent" value={percent ?? "—"} />
+                <SpentRow value={percent ?? "—"} fillPercent={percent === null ? null : Math.min(100, Number.parseFloat(percent))} />
               </dl>
-              {percent !== null && (
-                <div aria-hidden="true" className="mt-1 h-[7px] overflow-hidden rounded-full bg-meter">
-                  <div className="h-full rounded-full bg-mint" style={{ width: `${Math.min(100, Number.parseFloat(percent))}%` }} />
-                </div>
-              )}
               {summary.incomeSpent.kind === "hidden" && (
                 <p className="mt-2 text-[13px] text-muted">{isCurrent ? "No income yet this period" : "No income in this period"}</p>
               )}
@@ -225,6 +223,24 @@ function MonthlySummaryCard({
         <span>JPY · {timezone}</span>
       </div>
     </section>
+  );
+}
+
+// Income spent (#195, P-037): one row, its value and bar in the one dd, the bar aria-hidden, so the list is a plain definition list.
+function SpentRow({ value, fillPercent }: { value: string; fillPercent: number | null }) {
+  return (
+    // The bar sits 4px under the 44px label row, across the full row width: it is absolute to this row, so the dd is not positioned.
+    <div className={`relative grid grid-cols-[1fr_auto] grid-rows-[44px] items-center gap-x-3 ${fillPercent === null ? "min-h-11" : "h-[55px]"}`}>
+      <dt className="text-[15px] text-fog">Income spent</dt>
+      <dd className="whitespace-nowrap text-[17px] font-semibold tabular-nums text-ink">
+        {value === "—" ? value : <Amount>{value}</Amount>}
+        {fillPercent !== null && (
+          <span aria-hidden="true" className="absolute inset-x-0 bottom-0 block h-[7px] overflow-hidden rounded-full bg-meter">
+            <span className="block h-full rounded-full bg-mint" style={{ width: `${fillPercent}%` }} />
+          </span>
+        )}
+      </dd>
+    </div>
   );
 }
 
@@ -624,6 +640,7 @@ export function DashboardView(props: DashboardViewProps) {
     trackedAssets,
     trackedLines,
     recentTransactions,
+    recentCategories,
     recentFxToday,
   } = props;
 
@@ -651,7 +668,7 @@ export function DashboardView(props: DashboardViewProps) {
           <GridCell wide><CashFlowCard currentPeriodKey={currentPeriodKey} dailyRows={dailyCashFlow} period={period} today={today} /></GridCell>
           <GridCell><SpendingByCategoryCard categoryRows={categoryRows} /></GridCell>
 
-          <GridCell wide><RecentActivityCard recentFxToday={recentFxToday} recentTransactions={recentTransactions} /></GridCell>
+          <GridCell wide><RecentActivityCard recentCategories={recentCategories} recentFxToday={recentFxToday} recentTransactions={recentTransactions} /></GridCell>
           <GridCell><BudgetProgressCard categoryRows={categoryRows} periodKey={period?.periodKey ?? null} /></GridCell>
 
           <div className="h-full min-w-0 lg:col-span-12"><AccountsCard accounts={accounts} investmentGains={investmentGains} investments={investments} timezone={timezone} trackedAssets={trackedAssets} /></div>

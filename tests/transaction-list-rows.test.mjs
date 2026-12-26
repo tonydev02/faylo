@@ -74,17 +74,17 @@ test("a row's tile takes the category's stored colour, else the colour of its ic
   assert.equal(fixed.tile.tint, "teal");
 });
 
-test("a missing conversion reads unresolved with no second line; a future date reads pending", () => {
+test("a missing conversion reads Rate missing with no second line; a future date reads Rate pending (#195, P-029)", () => {
   const missing = row({ currencyCode: "USD", amount: "48.00", reportingFx: null, occurredOn: "2026-12-20" });
   assert.equal(missing.secondary, null);
-  assert.deepEqual(missing.marker, { text: "JPY conversion unresolved", tone: "amber" });
+  assert.deepEqual(missing.marker, { text: "Rate missing", tone: "amber" });
   const pending = row({ currencyCode: "USD", amount: "210.00", reportingFx: null, occurredOn: "2026-12-23" });
-  assert.deepEqual(pending.marker, { text: "JPY conversion pending", tone: "muted" });
+  assert.deepEqual(pending.marker, { text: "Rate pending", tone: "amber" });
 });
 
 test("an unavailable lookup reads unavailable", () => {
   const unavailable = row({ currencyCode: "VND", amount: "120000", reportingFx: { status: "unavailable" } });
-  assert.deepEqual(unavailable.marker, { text: "JPY conversion unavailable", tone: "amber" });
+  assert.deepEqual(unavailable.marker, { text: "No rate available", tone: "amber" });
 });
 
 test("a correction row says it replaces a voided entry; a voided row says so and marks corrected", () => {

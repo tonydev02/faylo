@@ -1,3 +1,4 @@
+import { removeGroupingSeparators } from "../amount-input.ts";
 import { currencyFractionDigits } from "../accounts/money.ts";
 import { parseCategoryIconField, type CategoryIconKey } from "../categories/icons.ts";
 import { parseCategoryTintField, type CategoryTint } from "../categories/tints.ts";
@@ -96,12 +97,12 @@ export function validateTransactionInput(fields: Record<string, unknown>): Trans
     errors.transactionKind = "Choose income or expense.";
   }
 
-  const amount = typeof fields.amount === "string" ? fields.amount : "";
+  const amount = typeof fields.amount === "string" ? removeGroupingSeparators(fields.amount) : "";
   const amountMatch = AMOUNT_PATTERN.exec(amount);
   const currencyCode = typeof fields.currencyCode === "string" ? fields.currencyCode : "";
   const fractionDigits = currencyFractionDigits(currencyCode);
   if (!amountMatch || !hasNonzeroDigit(amount)) {
-    errors.amount = "Enter a positive decimal amount without commas or exponent notation.";
+    errors.amount = "Enter a positive amount with digits, such as 1,200 or 1,200.50.";
   } else {
     const whole = amount.split(".", 1)[0] ?? "0";
     const fraction = amountMatch[2] ?? "";
@@ -156,13 +157,13 @@ export function validateTransactionInput(fields: Record<string, unknown>): Trans
 
 export function validateCardSettlementInput(fields: Record<string, unknown>): CardSettlementValidation {
   const errors: Partial<Record<CardSettlementField, string>> = {};
-  const amount = typeof fields.amount === "string" ? fields.amount : "";
+  const amount = typeof fields.amount === "string" ? removeGroupingSeparators(fields.amount) : "";
   const amountMatch = AMOUNT_PATTERN.exec(amount);
   const currencyCode = typeof fields.currencyCode === "string" ? fields.currencyCode : "";
   const fractionDigits = currencyFractionDigits(currencyCode);
 
   if (!amountMatch || !hasNonzeroDigit(amount)) {
-    errors.amount = "Enter a positive decimal amount without commas or exponent notation.";
+    errors.amount = "Enter a positive amount with digits, such as 1,200 or 1,200.50.";
   } else {
     const whole = amount.split(".", 1)[0] ?? "0";
     const fraction = amountMatch[2] ?? "";
@@ -204,8 +205,8 @@ function movementAmountError(value: string, signed: boolean): string | null {
   const pattern = signed ? /^(-?)(0|[1-9][0-9]*)(?:\.([0-9]+))?$/ : AMOUNT_PATTERN;
   const match = pattern.exec(value);
   if (!match || !hasNonzeroDigit(value)) return signed
-    ? "Enter a non-zero signed decimal amount without commas or exponent notation."
-    : "Enter a positive decimal amount without commas or exponent notation.";
+    ? "Enter a non-zero amount with digits, such as 1,200 or -1,200."
+    : "Enter a positive amount with digits, such as 1,200 or 1,200.50.";
   const whole = value.replace(/^-/, "").split(".", 1)[0] ?? "0";
   if (whole.length > MAX_NUMERIC_INTEGER_DIGITS) return "This amount is too large for the database.";
   return null;
@@ -219,10 +220,10 @@ export function validateAccountTransferInput(fields: Record<string, unknown>): A
   if (!UUID_PATTERN.test(destinationAccountId)) errors.destinationAccountId = "Choose an active destination account.";
   else if (destinationAccountId === sourceAccountId) errors.destinationAccountId = "Choose a different destination account.";
 
-  const sentAmount = typeof fields.sentAmount === "string" ? fields.sentAmount : "";
+  const sentAmount = typeof fields.sentAmount === "string" ? removeGroupingSeparators(fields.sentAmount) : "";
   const sentAmountError = movementAmountError(sentAmount, false);
   if (sentAmountError) errors.sentAmount = sentAmountError;
-  const receivedAmount = typeof fields.receivedAmount === "string" ? fields.receivedAmount : "";
+  const receivedAmount = typeof fields.receivedAmount === "string" ? removeGroupingSeparators(fields.receivedAmount) : "";
   const receivedAmountError = movementAmountError(receivedAmount, false);
   if (receivedAmountError) errors.receivedAmount = receivedAmountError;
 
@@ -246,7 +247,7 @@ export function validateBalanceAdjustmentInput(fields: Record<string, unknown>):
   const accountId = typeof fields.accountId === "string" ? fields.accountId : "";
   if (!UUID_PATTERN.test(accountId)) errors.accountId = "Choose an active account.";
 
-  const amount = typeof fields.amount === "string" ? fields.amount : "";
+  const amount = typeof fields.amount === "string" ? removeGroupingSeparators(fields.amount, { signed: true }) : "";
   const amountError = movementAmountError(amount, true);
   if (amountError) errors.amount = amountError;
 

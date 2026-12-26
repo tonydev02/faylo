@@ -1,3 +1,4 @@
+import { removeGroupingSeparators } from "../amount-input.ts";
 import { currencyFractionDigits } from "./money.ts";
 
 import { ACCOUNT_KINDS, type AccountKind } from "./account-kinds.ts";
@@ -74,8 +75,8 @@ function isValidDateOnly(value: string): boolean {
 export function validateOpeningBalance(value: unknown, currencyCode: string): string | null {
   if (typeof value !== "string" || value.length === 0) return "Enter an opening balance.";
 
-  const match = AMOUNT_PATTERN.exec(value);
-  if (!match) return "Use a decimal amount without commas, spaces, or exponent notation.";
+  const match = AMOUNT_PATTERN.exec(removeGroupingSeparators(value, { signed: true }));
+  if (!match) return "Use a decimal amount such as 1,200 or 1,200.50, without spaces or exponent notation.";
 
   const fractionDigits = currencyFractionDigits(currencyCode);
   if (fractionDigits === null) return "Choose a currency from the list.";
@@ -100,7 +101,7 @@ export function validateAccountInput(fields: AccountInputFields): AccountValidat
   if (!ACCOUNT_KINDS.includes(accountKind as AccountKind)) errors.accountKind = "Choose bank, cash, investment, or gold.";
 
   const currencyCode = typeof fields.currencyCode === "string" ? fields.currencyCode : "";
-  const openingBalance = typeof fields.openingBalance === "string" ? fields.openingBalance : "";
+  const openingBalance = typeof fields.openingBalance === "string" ? removeGroupingSeparators(fields.openingBalance, { signed: true }) : "";
   const balanceError = validateOpeningBalance(openingBalance, currencyCode);
   if (balanceError) errors.openingBalance = balanceError;
   if (currencyFractionDigits(currencyCode) === null) errors.currencyCode = "Choose a currency from the list.";

@@ -100,7 +100,8 @@ test("card settlement validation preserves exact amounts and rejects invalid dat
   assert.equal(exactUsd.ok, true);
   if (exactUsd.ok) assert.equal(exactUsd.value.amount, "9007199254740993.45");
 
-  for (const amount of ["", "0", "0.00", "1e3", "1,000", "01", "-1", "1.001"]) {
+  // #195 (P-003): correctly grouped "1,000" is accepted now; "1,2000" is malformed and still refused.
+  for (const amount of ["", "0", "0.00", "1e3", "1,2000", "01", "-1", "1.001"]) {
     assert.equal(validateCardSettlementInput(validSettlement({ amount, currencyCode: "USD" })).ok, false, amount);
   }
   assert.equal(validateCardSettlementInput(validSettlement({ currencyCode: "JPY", amount: "1.5" })).ok, false);
@@ -111,7 +112,8 @@ test("card settlement validation preserves exact amounts and rejects invalid dat
 });
 
 test("transaction form rejects non-decimal, zero, malformed date, and invalid identifiers", () => {
-  for (const amount of ["", "0", "0.00", "1e3", "1,200", "01", ".5", "1.", "-1", "+1"]) {
+  // #195 (P-003): "1,200" is accepted now; "1,20" is malformed and still refused.
+  for (const amount of ["", "0", "0.00", "1e3", "1,20", "01", ".5", "1.", "-1", "+1"]) {
     assert.equal(validateTransactionInput(validTransaction({ amount })).ok, false, amount);
   }
   for (const occurredOn of ["2026-02-30", "2026-2-01", "2026-01-01T12:00:00Z"]) {
@@ -173,7 +175,7 @@ test("own-account transfer validation retains both actual decimal amounts", () =
   }
 
   assert.equal(validateAccountTransferInput(validTransfer({ destinationAccountId: id })).ok, false);
-  for (const amount of ["", "0", "0.00", "1e3", "1,000", "01", "-1", "+1"]) {
+  for (const amount of ["", "0", "0.00", "1e3", "1,2000", "01", "-1", "+1"]) {
     assert.equal(validateAccountTransferInput(validTransfer({ sentAmount: amount })).ok, false, amount);
   }
   assert.equal(validateAccountTransferInput(validTransfer({ occurredOn: "2026-02-30" })).ok, false);
@@ -189,7 +191,7 @@ test("balance adjustments preserve signed values and require a concise explanati
     assert.equal(negative.value.reason, "Reconciled statement");
   }
   assert.equal(validateBalanceAdjustmentInput(validAdjustment({ amount: "500" })).ok, true);
-  for (const amount of ["", "0", "0.00", "-0", "-0.00", "1e3", "1,000", "+1"]) {
+  for (const amount of ["", "0", "0.00", "-0", "-0.00", "1e3", "1,2000", "+1"]) {
     assert.equal(validateBalanceAdjustmentInput(validAdjustment({ amount })).ok, false, amount);
   }
   assert.equal(validateBalanceAdjustmentInput(validAdjustment({ reason: "   " })).ok, false);

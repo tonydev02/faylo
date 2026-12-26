@@ -263,11 +263,11 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
   const unavailableRow = historyRows.filter({ hasText: "Issue 88 unavailable expense" });
   const unresolvedIncomeRow = historyRows.filter({ hasText: "Issue 88 unresolved income" });
   await expect(noSnapshotRow).toContainText("$8.12");
-  await expect(noSnapshotRow).toContainText("JPY conversion unresolved");
+  await expect(noSnapshotRow).toContainText("Rate missing"); // #195 (P-029): was "JPY conversion unresolved"
   await expect(unavailableRow).toContainText("$20.00");
-  await expect(unavailableRow).toContainText("JPY conversion unavailable");
+  await expect(unavailableRow).toContainText("No rate available"); // #195 (P-029): was "JPY conversion unavailable"
   await expect(unresolvedIncomeRow).toContainText("₫30,000");
-  await expect(unresolvedIncomeRow).toContainText("JPY conversion unresolved");
+  await expect(unresolvedIncomeRow).toContainText("Rate missing"); // #195 (P-029)
   await expect(historyRows.filter({ hasText: "Issue 88 resolved control" })).toHaveCount(0);
   await expect(historyRows.filter({ hasText: "Issue 88 voided control" })).toHaveCount(0);
   await expect(historyRows.filter({ hasText: "Issue 88 adjacent-month control" })).toHaveCount(0);
@@ -460,7 +460,7 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
   await expect(page.locator(".tx-row").filter({ has: page.locator(".transaction-row-resolved") })).toHaveCount(1);
 
   await page.goto(`/transactions?missingJpy=1&q=${encodeURIComponent("Issue 88 synthetic failure query")}&from=${reportMonth}&to=${reportEnd}`);
-  await expect(page.locator(".tx-page").getByRole("alert")).toContainText("Transaction history is unavailable.", { timeout: 15_000 });
+  await expect(page.locator(".tx-page").getByRole("alert")).toContainText("Transactions could not be loaded.", { timeout: 15_000 }); // #195 (P-031)
   await expect(page.getByRole("heading", { name: "No matching transactions" })).toHaveCount(0);
   await capture(page, "transactions-missing-rate-load-failure-desktop.png");
 });

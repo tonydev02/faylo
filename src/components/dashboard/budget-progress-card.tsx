@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { formatMoney } from "@/lib/accounts/money";
+import { RATE_MISSING } from "@/lib/missing-rate-labels";
 import { Amount } from "@/components/dashboard/amount-visibility";
 import { budgetShareText, buildBudgetRanking, type BudgetRankItem } from "@/lib/dashboard/month-cards";
 import type { MonthlyCategorySpending } from "@/lib/dashboard/repository";
@@ -18,11 +19,11 @@ function BudgetLine({ item }: { item: BudgetRankItem }) {
       <>
         <div className="flex items-baseline justify-between gap-3">
           <span className="min-w-0 break-words text-[15px] text-ink">{item.label}</span>
-          <span className="shrink-0 text-[13px] font-medium text-clay">Incomplete</span>
+          <span className="shrink-0 text-[13px] font-medium text-amber">{RATE_MISSING}</span>
         </div>
         <div className="mt-2 flex flex-wrap justify-between gap-x-3 gap-y-1 text-[13px] text-muted">
-          <span>{resolved === null ? <>Rate missing · <Amount>{money(item.limitJpy)}</Amount> budget</> : <>At least <Amount>{money(resolved)}</Amount> of <Amount>{money(item.limitJpy)}</Amount></>}</span>
-          <span>{progress.unresolvedCount} unresolved</span>
+          <span>{resolved === null ? <><Amount>{money(item.limitJpy)}</Amount> budget</> : <>At least <Amount>{money(resolved)}</Amount> of <Amount>{money(item.limitJpy)}</Amount></>}</span>
+          <span className="text-amber">{progress.unresolvedCount} {progress.unresolvedCount === 1 ? "rate" : "rates"} missing</span>
         </div>
       </>
     );
@@ -85,7 +86,7 @@ export function BudgetProgressCard({
           </ul>
           <div className="mt-auto flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-t border-border pt-3">
             {ranking.unresolvedTransactionCount > 0
-              ? <p className="text-[12px] text-amber">Incomplete · a rate is missing for {ranking.unresolvedTransactionCount} {ranking.unresolvedTransactionCount === 1 ? "transaction" : "transactions"} in budgeted categories.</p>
+              ? <p className="text-[12px] text-amber">{RATE_MISSING} for {ranking.unresolvedTransactionCount} {ranking.unresolvedTransactionCount === 1 ? "transaction" : "transactions"} in budgeted categories.</p>
               : <span />}
             <Link className={LINK_ACTION} href={budgetsHref}>All budgets</Link>
           </div>

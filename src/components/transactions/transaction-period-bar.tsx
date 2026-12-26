@@ -4,6 +4,7 @@
 import Link from "next/link";
 import { PeriodControl } from "@/components/period-control";
 import { periodTotalsDisplay, type CoverageStatus, type PeriodSides } from "@/lib/dashboard/period-totals";
+import { RATE_MISSING } from "@/lib/missing-rate-labels";
 import type { MonthlyCashFlowSummary } from "@/lib/dashboard/monthly-summary";
 import type { ReportingPeriod } from "@/lib/dashboard/reporting-period";
 
@@ -81,7 +82,7 @@ export function TransactionPeriodTotals({
       <section aria-label="Period totals" className="tx-summary" id="summary">
         <article className="tx-stat" id="card-income">
           <p className="tx-stat-label">Income</p>
-          <p className={`tx-stat-value num${display.income.missing === 0 ? " is-income" : ""}`} id="v-income">
+          <p className={`tx-stat-value num${display.income.missing === 0 ? " is-income" : ""}${display.income.text === RATE_MISSING ? " is-missing" : ""}`} id="v-income">
             {display.income.atLeast && <span className="tx-lead">At least </span>}{display.income.text}
           </p>
           <p className="tx-stat-foot" id="f-income">
@@ -90,7 +91,7 @@ export function TransactionPeriodTotals({
         </article>
         <article className="tx-stat" id="card-expense">
           <p className="tx-stat-label">Expenses</p>
-          <p className="tx-stat-value num" id="v-expense">
+          <p className={`tx-stat-value num${display.expense.text === RATE_MISSING ? " is-missing" : ""}`} id="v-expense">
             {display.expense.atLeast && <span className="tx-lead">At least </span>}{display.expense.text}
           </p>
           <p className="tx-stat-foot" id="f-expense">
