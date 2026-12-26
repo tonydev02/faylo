@@ -5536,6 +5536,7 @@ button:disabled {
 
 /* The archive disclosure inside the drawer (the mockup's d-link). */
 .settings-archive {
+  margin-top: 20px;
   border-top: 1px solid var(--color-border);
   padding-top: 12px;
 }
@@ -5890,6 +5891,7 @@ button:disabled {
 .settings-card .reporting-period {
   margin: 0;
   border: 0;
+  border-top: 1px solid var(--color-border);
   padding: 0;
 }
 

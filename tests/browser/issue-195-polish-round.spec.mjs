@@ -254,3 +254,123 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
     });
   });
 }
+
+// I (P-027, P-028, P-034, P-037): the archive disclosure sits 20px below the fields; the reporting period in Settings has a
+// top rule; a budget at 80% or more is in the near-limit colour (79.99% is not); Income spent is a definition row whose
+// bar is aria-hidden inside its value.
+// The app records a JPY posting's reporting rate as an identity snapshot after it posts (fx-service.ts); the fixture does the same.
+async function recordJpyIdentity(request, token, transactionId, occurredOn) {
+  await apiJson(request, "/rest/v1/rpc/record_transaction_reporting_fx_snapshot", token, {
+    p_transaction_id: transactionId,
+    p_idempotency_key: randomUUID(),
+    p_status: "resolved",
+    p_rate_to_jpy: 1,
+    p_source_kind: "identity",
+    p_provider_code: null,
+    p_rate_effective_on: occurredOn,
+    p_fetched_at: null,
+    p_provider_metadata: {},
+    p_resolution_reason: null,
+    p_cache_rates: [],
+    p_cache_requested_from: null,
+    p_cache_requested_through: null,
+  });
+  return transactionId;
+}
+
+async function cssColor(page, value) {
+  return page.evaluate((cssValue) => {
+    const probe = document.createElement("i");
+    probe.style.color = cssValue;
+    document.body.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+  }, value);
+}
+
+for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
+  test.describe(`I: archive gap, reporting-period rule, 80% colour, Monthly summary rows (${label})`, () => {
+    test.use({ viewport });
+
+    test("P-027: the archive disclosure of a payment method sits 20px below its fields", async ({ page, request }) => {
+      const token = await authToken();
+      const name = `I195 card ${randomUUID().slice(0, 6)}`;
+      await apiJson(request, "/rest/v1/payment_methods", token, [{ user_id: OWNER_ID, name, method_kind: "credit_card", linked_account_id: null }]);
+      await page.goto("/settings");
+      await page.locator("#transactions .settings-method-row").filter({ hasText: name }).click();
+      const drawer = page.getByRole("dialog", { name, exact: true });
+      await expect(drawer).toBeVisible();
+      await expect(drawer.locator(".settings-archive")).toHaveCount(1);
+      await expect(drawer.locator(".settings-archive")).toHaveCSS("margin-top", "20px");
+    });
+
+    test("P-028: the reporting period in Settings has a top rule in the border colour", async ({ page }) => {
+      await page.goto("/settings");
+      const period = page.locator(".settings-card .reporting-period");
+      await expect(period).toHaveCount(1);
+      await expect(period).toHaveCSS("border-top-style", "solid");
+      await expect(period).toHaveCSS("border-top-width", "1px");
+      await expect(period).toHaveCSS("border-top-color", await cssColor(page, "var(--color-border)"));
+    });
+
+    test("P-034: 80.00% and 80.01% of a budget are near-limit apricot, 79.99% stays mint", async ({ page, request }) => {
+      const token = await authToken();
+      const suffix = randomUUID().slice(0, 6);
+      const today = tokyoToday();
+      const account = await createAccount(request, token, { name: `I195 account ${suffix}`, currency: "JPY" });
+      const month = `${today.slice(0, 8)}01`;
+      const cases = [["80.00", 10000, 8000], ["79.99", 10000, 7999], ["80.01", 10000, 8001]];
+      const ids = [];
+      try {
+        for (const [share, limit, spent] of cases) {
+          const [category] = await createCategories(request, token, [["expense", `I195 ${share} ${suffix}`, "basket"]]);
+          await apiJson(request, "/rest/v1/category_budgets", token, [{ user_id: OWNER_ID, category_id: category.id, month_start: month, limit_jpy: limit }]);
+          // An account entry makes the JPY spending count toward the budget; an entry-less posting has no rate.
+          const id = await apiJson(request, "/rest/v1/rpc/post_transaction", token, { ...TRANSACTION_POST({ occurredOn: today, amount: String(spent), categoryId: category.id, merchant: `I195 spend ${share} ${suffix}` }), p_currency_code: "JPY", p_entries: [{ account_id: account.id, amount: `-${spent}`, currency_code: "JPY" }] });
+          ids.push(await recordJpyIdentity(request, token, id, today));
+        }
+        await page.goto("/");
+        const budgets = page.getByRole("region", { name: "Budget progress", exact: true });
+        const apricot = await cssColor(page, "var(--color-apricot)");
+        const mint = await cssColor(page, "var(--color-mint)");
+        for (const [share] of cases) {
+          const item = budgets.locator("li").filter({ hasText: `I195 ${share} ${suffix}` });
+          const value = item.getByText(`${share}%`, { exact: true });
+          await expect(value).toHaveCount(1);
+          await expect(value).toHaveCSS("color", share === "79.99" ? mint : apricot);
+        }
+      } finally {
+        await voidSyntheticRows(request, token, ids);
+      }
+    });
+
+    test("P-037: Income spent is a definition row, and its bar is aria-hidden inside the value", async ({ page, request }) => {
+      const token = await authToken();
+      const suffix = randomUUID().slice(0, 6);
+      const today = tokyoToday();
+      const account = await createAccount(request, token, { name: `I195 account ${suffix}`, currency: "JPY" });
+      const [income] = await createCategories(request, token, [["income", `I195 pay ${suffix}`, "basket"]]);
+      const [spend] = await createCategories(request, token, [["expense", `I195 spend ${suffix}`, "basket"]]);
+      const ids = [
+        await recordJpyIdentity(request, token, await apiJson(request, "/rest/v1/rpc/post_transaction", token, { ...TRANSACTION_POST({ occurredOn: today, amount: "1000", categoryId: income.id, merchant: `I195 pay ${suffix}` }), p_transaction_kind: "income", p_currency_code: "JPY", p_entries: [{ account_id: account.id, amount: "1000", currency_code: "JPY" }] }), today),
+        await recordJpyIdentity(request, token, await apiJson(request, "/rest/v1/rpc/post_transaction", token, { ...TRANSACTION_POST({ occurredOn: today, amount: "300", categoryId: spend.id, merchant: `I195 spend ${suffix}` }), p_currency_code: "JPY", p_entries: [{ account_id: account.id, amount: "-300", currency_code: "JPY" }] }), today),
+      ];
+      try {
+        await page.goto("/");
+        const summary = page.locator('[aria-labelledby="monthly-summary-title"]');
+        await expect(summary).toHaveCount(1);
+        // Every list in the summary holds only row groups: each row is a div whose direct children are one dt and one dd.
+        const lists = await summary.locator("dl").evaluateAll((nodes) => nodes.map((list) => [...list.children].every((row) => row.tagName === "DIV" && [...row.children].map((child) => child.tagName).join() === "DT,DD")));
+        assert.ok(lists.length >= 2, "the summary has its definition lists");
+        assert.ok(lists.every(Boolean), "every summary row is a div holding one dt and one dd");
+        const row = summary.locator("dt", { hasText: "Income spent" }).locator("xpath=..");
+        await expect(row).toHaveCSS("display", "grid");
+        await expect(row.locator("dd")).toContainText("30");
+        await expect(row.locator("dd [aria-hidden='true']")).toHaveCount(1);
+      } finally {
+        await voidSyntheticRows(request, token, ids);
+      }
+    });
+  });
+}

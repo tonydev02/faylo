@@ -193,13 +193,8 @@ function MonthlySummaryCard({
             </dl>
             <div className="border-t border-border pt-2">
               <dl>
-                <PlainRow label="Income spent" value={percent ?? "—"} />
+                <SpentRow value={percent ?? "—"} fillPercent={percent === null ? null : Math.min(100, Number.parseFloat(percent))} />
               </dl>
-              {percent !== null && (
-                <div aria-hidden="true" className="mt-1 h-[7px] overflow-hidden rounded-full bg-meter">
-                  <div className="h-full rounded-full bg-mint" style={{ width: `${Math.min(100, Number.parseFloat(percent))}%` }} />
-                </div>
-              )}
               {summary.incomeSpent.kind === "hidden" && (
                 <p className="mt-2 text-[13px] text-muted">{isCurrent ? "No income yet this period" : "No income in this period"}</p>
               )}
@@ -228,6 +223,23 @@ function MonthlySummaryCard({
         <span>JPY · {timezone}</span>
       </div>
     </section>
+  );
+}
+
+// Income spent (#195, P-037): one row, its value and bar in the one dd, the bar aria-hidden, so the list is a plain definition list.
+function SpentRow({ value, fillPercent }: { value: string; fillPercent: number | null }) {
+  return (
+    <div className="grid min-h-11 grid-cols-[1fr_auto] items-center gap-x-3">
+      <dt className="text-[15px] text-fog">Income spent</dt>
+      <dd className="flex flex-col items-end gap-1 whitespace-nowrap text-[17px] font-semibold tabular-nums text-ink">
+        {value === "—" ? value : <Amount>{value}</Amount>}
+        {fillPercent !== null && (
+          <span aria-hidden="true" className="block h-[7px] w-24 overflow-hidden rounded-full bg-meter">
+            <span className="block h-full rounded-full bg-mint" style={{ width: `${fillPercent}%` }} />
+          </span>
+        )}
+      </dd>
+    </div>
   );
 }
 
