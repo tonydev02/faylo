@@ -125,6 +125,8 @@ const ROLLUP_ROW = {
   own_budget_jpy: null,
   budget_in_effect_jpy: "6000",
   budget_source: "subcategories",
+  budget_is_custom: false,
+  default_budget_jpy: null,
   as_of: "2026-12-25T00:00:00Z",
 };
 
@@ -143,6 +145,8 @@ test("a rollup row reads its names, native totals, JPY totals and budget source"
     ownBudgetJpy: null,
     budgetInEffectJpy: "6000",
     budgetSource: "subcategories",
+    budgetIsCustom: false,
+    defaultBudgetJpy: null,
     asOf: "2026-12-25T00:00:00Z",
   });
 });
@@ -181,6 +185,16 @@ test("a rollup row keeps unresolved spend apart and accepts a null JPY total wit
   assert.equal(row.unresolvedTransactionCount, 1);
   assert.equal(row.budgetSource, null);
   assert.equal(row.parentCategoryName, "Lifestyle");
+});
+
+// #191: a value of its own is the month's custom value, else the default; the default is also given beside a custom value.
+test("a rollup row reads whether its budget is custom and the default beside it", () => {
+  const inherited = parseMonthlyCategoryRollupRow({ ...ROLLUP_ROW, own_budget_jpy: "5000", budget_in_effect_jpy: "5000", budget_source: "own", default_budget_jpy: "5000" });
+  assert.deepEqual([inherited?.budgetInEffectJpy, inherited?.budgetIsCustom, inherited?.defaultBudgetJpy], ["5000", false, "5000"]);
+  const custom = parseMonthlyCategoryRollupRow({ ...ROLLUP_ROW, own_budget_jpy: "7000", budget_in_effect_jpy: "7000", budget_source: "own", budget_is_custom: true, default_budget_jpy: "5000" });
+  assert.deepEqual([custom?.budgetInEffectJpy, custom?.budgetIsCustom, custom?.defaultBudgetJpy], ["7000", true, "5000"]);
+  assert.equal(parseMonthlyCategoryRollupRow({ ...ROLLUP_ROW, budget_is_custom: null }), null);
+  assert.equal(parseMonthlyCategoryRollupRow({ ...ROLLUP_ROW, default_budget_jpy: "12.5" }), null);
 });
 
 test("a rollup row with a malformed id, amount, budget source or date is refused", () => {

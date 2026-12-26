@@ -1,9 +1,10 @@
 import { isRecord, wholeCount } from "./structure.ts";
 
 // Issue #198: one row of monthly_category_rollup. Top-level rows carry their subcategories' spend (each transaction once)
-// and the budget in effect (own row, else the sum of the subcategories' rows for the period, archived ones included as
-// decision 29 of #194 says; budget_source tells which). Money is text, as the
-// database returns it: whole yen for JPY fields, decimal text for native totals.
+// and the budget in effect (a value of its own, else the sum of its subcategories' values, archived ones included as
+// decision 29 of #194 says; budget_source tells which). A value of its own is the month's custom value, else the default
+// for the month (#191): budgetIsCustom tells which, and defaultBudgetJpy is the default, also beside a custom value.
+// Money is text, as the database returns it: whole yen for JPY fields, decimal text for native totals.
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const WHOLE_YEN_PATTERN = /^-?\d+$/;
@@ -23,6 +24,8 @@ export type MonthlyCategoryRollupRow = {
   ownBudgetJpy: string | null;
   budgetInEffectJpy: string | null;
   budgetSource: "own" | "subcategories" | null;
+  budgetIsCustom: boolean;
+  defaultBudgetJpy: string | null;
   asOf: string;
 };
 
@@ -64,6 +67,7 @@ export function parseMonthlyCategoryRollupRow(value: unknown): MonthlyCategoryRo
   const resolvedTotalJpy = wholeYenOrNull(value.resolved_total_jpy);
   const ownBudgetJpy = wholeYenOrNull(value.own_budget_jpy);
   const budgetInEffectJpy = wholeYenOrNull(value.budget_in_effect_jpy);
+  const defaultBudgetJpy = wholeYenOrNull(value.default_budget_jpy);
   const nativeTotals = parseNativeTotals(value.native_totals);
   const includedTransactionCount = wholeCount(value.included_transaction_count);
   const resolvedTransactionCount = wholeCount(value.resolved_transaction_count);
@@ -77,7 +81,8 @@ export function parseMonthlyCategoryRollupRow(value: unknown): MonthlyCategoryRo
     || typeof value.is_archived !== "boolean" || nativeTotals === null
     || includedTransactionCount === null || resolvedTotalJpy === undefined
     || resolvedTransactionCount === null || unresolvedTransactionCount === null
-    || ownBudgetJpy === undefined || budgetInEffectJpy === undefined || budgetSource === undefined || asOf === null) return null;
+    || ownBudgetJpy === undefined || budgetInEffectJpy === undefined || budgetSource === undefined
+    || typeof value.budget_is_custom !== "boolean" || defaultBudgetJpy === undefined || asOf === null) return null;
 
   return {
     categoryId,
@@ -93,6 +98,8 @@ export function parseMonthlyCategoryRollupRow(value: unknown): MonthlyCategoryRo
     ownBudgetJpy,
     budgetInEffectJpy,
     budgetSource,
+    budgetIsCustom: value.budget_is_custom,
+    defaultBudgetJpy,
     asOf,
   };
 }

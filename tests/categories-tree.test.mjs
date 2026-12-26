@@ -29,6 +29,8 @@ function rollupRow(over) {
     ownBudgetJpy: null,
     budgetInEffectJpy: null,
     budgetSource: null,
+    budgetIsCustom: false,
+    defaultBudgetJpy: null,
     asOf: "2026-12-26T00:00:00Z",
     ...over,
   };
@@ -164,6 +166,30 @@ test("an archived subcategory shows only in a period with a budget row or spendi
   const without = buildExpenseTree(categories, [parentRow]);
   assert.deepEqual(without[0].subcategories.map((sub) => sub.name), ["Lunch"]);
   assert.equal(subcategorySummary(without[0]).activeCount, 1);
+});
+
+// #191: each row carries its value in effect, whether the month has its own value, and the default beside it.
+test("a tree row says whether its budget is inherited, custom or none, archived categories included", () => {
+  const parent = { id: ID(40), name: "Home", kind: "expense", parentId: null, archived: false };
+  const inherited = { id: ID(41), name: "Inherited", kind: "expense", parentId: ID(40), archived: false };
+  const custom = { id: ID(42), name: "Custom", kind: "expense", parentId: ID(40), archived: false };
+  const none = { id: ID(43), name: "None", kind: "expense", parentId: ID(40), archived: false };
+  const archived = { id: ID(44), name: "Past", kind: "expense", parentId: ID(40), archived: true };
+  const [home] = buildExpenseTree([parent, inherited, custom, none, archived], [
+    rollupRow({ categoryId: ID(40), budgetInEffectJpy: "12300", budgetSource: "subcategories" }),
+    rollupRow({ categoryId: ID(41), parentCategoryId: ID(40), ownBudgetJpy: "5000", budgetInEffectJpy: "5000", budgetSource: "own", defaultBudgetJpy: "5000" }),
+    rollupRow({ categoryId: ID(42), parentCategoryId: ID(40), ownBudgetJpy: "7000", budgetInEffectJpy: "7000", budgetSource: "own", budgetIsCustom: true, defaultBudgetJpy: "6000" }),
+    rollupRow({ categoryId: ID(44), parentCategoryId: ID(40), isArchived: true, ownBudgetJpy: "300", budgetInEffectJpy: "300", budgetSource: "own", defaultBudgetJpy: "300" }),
+  ]);
+  const read = (row) => [row.name, row.spend.budgetLimitJpy, row.budgetIsCustom, row.defaultBudgetJpy];
+  assert.deepEqual([home, ...home.subcategories].map(read), [
+    ["Home", "12300", false, null],
+    ["Custom", "7000", true, "6000"],
+    ["Inherited", "5000", false, "5000"],
+    ["None", null, false, null],
+    ["Past", "300", false, "300"],
+  ]);
+  assert.equal(home.subcategories.find((row) => row.name === "Past").archived, true);
 });
 
 // #200 W9: an archived income subcategory shows only in a period where it has income (decision 16). A hidden one has no

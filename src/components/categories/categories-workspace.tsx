@@ -16,6 +16,7 @@ import type { MonthlyCategoryIncome, MonthlyDashboardTotal } from "@/lib/dashboa
 import type { ReportingPeriod } from "@/lib/dashboard/reporting-period";
 import { healthCounts, type HealthCounts } from "@/lib/categories/health";
 import { CATEGORY_ICON_NEUTRAL, categoryIconFor, type CategoryIconKey } from "@/lib/categories/icons";
+import type { MonthlyBudgetInEffect } from "@/lib/categories/budget-in-effect";
 import type { MonthlyCategoryRollupRow } from "@/lib/categories/rollup";
 import { categoryTabQuery, type CategoryTab } from "@/lib/categories/tabs";
 import { categoryTintFor, type CategoryTint } from "@/lib/categories/tints";
@@ -81,8 +82,8 @@ type CategoriesWorkspaceProps = {
   setUp: boolean;
   // The parents that are expanded, from the URL (#200 ?open=id,id). Kept in every link so it survives drawers and periods.
   open: string[];
-  // The period's overall monthly budget (#145), null when none is set. Unavailable when its read failed.
-  monthlyBudget: { periodKey: string; limitJpy: string } | null;
+  // The period's overall monthly budget in effect (#145, #191), null when there is none. Unavailable when its read failed.
+  monthlyBudget: MonthlyBudgetInEffect | null;
   monthlyBudgetUnavailable: boolean;
 };
 
@@ -300,7 +301,8 @@ function ExpenseSpendBlock({ figures, budget }: { figures: ExpenseFigures | null
 }
 
 // The Monthly budget row of a category drawer: the value, then the button that opens the budget form below it (#152).
-function BudgetItem({ id, name, archived, figures, rowsAvailable, monthStart, fromSubcategories }: {
+// Only the month's own (custom) value has a row to remove; a default has none (#191).
+function BudgetItem({ id, name, archived, figures, rowsAvailable, monthStart, fromSubcategories, isCustom }: {
   id: string;
   name: string;
   archived: boolean;
@@ -308,6 +310,7 @@ function BudgetItem({ id, name, archived, figures, rowsAvailable, monthStart, fr
   rowsAvailable: boolean;
   monthStart: string;
   fromSubcategories: boolean;
+  isCustom: boolean;
 }) {
   if (!rowsAvailable || figures === null) {
     return (
@@ -325,7 +328,7 @@ function BudgetItem({ id, name, archived, figures, rowsAvailable, monthStart, fr
           <span className="cat-drawer-row-value" data-muted={budget === null ? "true" : undefined}>{budget === null ? "No budget" : yen(budget)}</span>
         </div>
         <p className="cat-drawer-note">Archived categories cannot receive a new budget. Existing budgets remain removable.</p>
-        {budget !== null && !fromSubcategories && <BudgetEditor categoryId={id} categoryName={name} editable={false} key={`${id}:${monthStart}`} limitJpy={budget} monthStart={monthStart} />}
+        {budget !== null && isCustom && <BudgetEditor categoryId={id} categoryName={name} editable={false} key={`${id}:${monthStart}`} limitJpy={budget} monthStart={monthStart} />}
       </li>
     );
   }
@@ -337,7 +340,7 @@ function BudgetItem({ id, name, archived, figures, rowsAvailable, monthStart, fr
         valueMuted={budget === null}
         valueText={budget === null ? "No budget" : yen(budget)}
       >
-        <BudgetEditor categoryId={id} categoryName={name} editable key={`${id}:${monthStart}`} limitJpy={budget ?? ""} monthStart={monthStart} removable={!fromSubcategories} />
+        <BudgetEditor categoryId={id} categoryName={name} editable key={`${id}:${monthStart}`} limitJpy={budget ?? ""} monthStart={monthStart} removable={isCustom} />
       </BudgetToggle>
       {fromSubcategories && <p className="cat-drawer-note">From subcategories: the sum of their budgets, until this category gets its own.</p>}
     </li>
@@ -368,6 +371,7 @@ function SettingsItem({ category, returnTo, parent, subcategoryCount, moveTarget
 function MonthlyBudgetDrawerBody({
   monthStart,
   monthlyLimit,
+  monthlyIsCustom,
   categoryBudgetsJpy,
   figures,
   unavailable,
@@ -375,6 +379,8 @@ function MonthlyBudgetDrawerBody({
 }: {
   monthStart: string;
   monthlyLimit: string | null;
+  // Whether the month has its own overall budget; a default has no row to remove (#191).
+  monthlyIsCustom: boolean;
   categoryBudgetsJpy: string;
   figures: ExpenseFigures | null;
   unavailable: boolean;
@@ -402,7 +408,7 @@ function MonthlyBudgetDrawerBody({
             valueMuted={monthlyLimit === null}
             valueText={monthlyLimit === null ? "No budget" : yen(monthlyLimit)}
           >
-            <BudgetEditor categoryName="Monthly budget" editable key={`monthly:${monthStart}`} limitJpy={monthlyLimit ?? ""} monthStart={monthStart} monthly />
+            <BudgetEditor categoryName="Monthly budget" editable key={`monthly:${monthStart}`} limitJpy={monthlyLimit ?? ""} monthStart={monthStart} monthly removable={monthlyIsCustom} />
           </BudgetToggle>
           <p className="cat-drawer-note">{monthlyAllocationLine(monthlyLimit, categoryBudgetsJpy)}</p>
           {monthlyLimit === null && <p className="cat-drawer-note">No monthly budget is set, so the budget above is the sum of the category budgets.</p>}
@@ -458,7 +464,7 @@ function CategoryDrawerBody({
                 </p>
               )}
               <ul className="cat-drawer-list">
-                <BudgetItem archived={category.archivedAt !== null} figures={figures} fromSubcategories={row?.budgetSource === "subcategories"} id={category.id} monthStart={monthStart} name={category.name} rowsAvailable={rowsAvailable} />
+                <BudgetItem archived={category.archivedAt !== null} figures={figures} fromSubcategories={row?.budgetSource === "subcategories"} id={category.id} isCustom={row?.budgetIsCustom ?? false} monthStart={monthStart} name={category.name} rowsAvailable={rowsAvailable} />
               </ul>
             </div>
             <div className="cat-drawer-block">
@@ -723,6 +729,7 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
       categoryBudgetsJpy={totals.sumJpy}
       figures={monthlyFigures}
       monthStart={monthStart}
+      monthlyIsCustom={props.monthlyBudget?.isCustom ?? false}
       monthlyLimit={monthlyLimit}
       notice={props.notice}
       unavailable={props.monthlyBudgetUnavailable || categoryRows === null}

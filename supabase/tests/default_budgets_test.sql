@@ -731,7 +731,7 @@ SELECT * FROM pg_temp.refuses($$INSERT INTO public.category_setups (user_id, sum
 SELECT pg_temp.clear_budgets();
 SELECT pg_temp.ok_call($$INSERT INTO public.category_setups (user_id, summary) VALUES ('e1900000-0000-4000-8000-000000000001', '{}')$$, '97 once the defaults are cleared the setup insert is OK');
 
--- M. No figure changes
+-- M. No figure other than a budget changes (from #191 the two category reads show the defaults; default_budgets_reads_test.sql)
 RESET ROLE;
 SELECT pg_temp.clear_budgets();
 INSERT INTO public.accounts (id, user_id, name, account_kind, currency_code, opening_balance, opening_as_of) VALUES
@@ -745,18 +745,18 @@ SELECT public.post_transaction('e1903000-0000-4000-8000-000000000001', 'expense'
   'e1901000-0000-4000-8000-000000000006', 'e1902100-0000-4000-8000-000000000001',
   pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('account_id', 'e1902000-0000-4000-8000-000000000001', 'amount', '-500', 'currency_code', 'JPY')),
   'manual', 'Defaults shop');
-INSERT INTO kept_figures SELECT 'rollup', pg_catalog.jsonb_agg(pg_catalog.to_jsonb(r) - 'as_of') FROM public.monthly_category_rollup(pg_temp.k(0)) AS r;
-INSERT INTO kept_figures SELECT 'spending', pg_catalog.jsonb_agg(pg_catalog.to_jsonb(r) - 'as_of') FROM public.monthly_category_spending(pg_temp.k(0)) AS r;
+INSERT INTO kept_figures SELECT 'rollup', pg_catalog.jsonb_agg(pg_catalog.to_jsonb(r) - ARRAY['as_of', 'own_budget_jpy', 'budget_in_effect_jpy', 'budget_source', 'budget_is_custom', 'default_budget_jpy', 'budget_limit_jpy']) FROM public.monthly_category_rollup(pg_temp.k(0)) AS r;
+INSERT INTO kept_figures SELECT 'spending', pg_catalog.jsonb_agg(pg_catalog.to_jsonb(r) - ARRAY['as_of', 'own_budget_jpy', 'budget_in_effect_jpy', 'budget_source', 'budget_is_custom', 'default_budget_jpy', 'budget_limit_jpy']) FROM public.monthly_category_spending(pg_temp.k(0)) AS r;
 INSERT INTO kept_figures SELECT 'totals', pg_catalog.jsonb_agg(pg_catalog.to_jsonb(r) - 'as_of') FROM public.monthly_dashboard_totals(pg_temp.k(0), 1) AS r;
 
 SELECT public.set_default_budget(NULL, 10000);
 SELECT public.set_default_budget('e1901000-0000-4000-8000-000000000006', 4000);
 SELECT extensions.is(
-  (SELECT pg_catalog.jsonb_agg(pg_catalog.to_jsonb(r) - 'as_of') FROM public.monthly_category_rollup(pg_temp.k(0)) AS r),
-  (SELECT figures FROM kept_figures WHERE name = 'rollup'), '98a the category roll-up is unchanged by the defaults');
+  (SELECT pg_catalog.jsonb_agg(pg_catalog.to_jsonb(r) - ARRAY['as_of', 'own_budget_jpy', 'budget_in_effect_jpy', 'budget_source', 'budget_is_custom', 'default_budget_jpy', 'budget_limit_jpy']) FROM public.monthly_category_rollup(pg_temp.k(0)) AS r),
+  (SELECT figures FROM kept_figures WHERE name = 'rollup'), '98a the category roll-up changes nothing but its budgets');
 SELECT extensions.is(
-  (SELECT pg_catalog.jsonb_agg(pg_catalog.to_jsonb(r) - 'as_of') FROM public.monthly_category_spending(pg_temp.k(0)) AS r),
-  (SELECT figures FROM kept_figures WHERE name = 'spending'), '98b the category spending is unchanged by the defaults');
+  (SELECT pg_catalog.jsonb_agg(pg_catalog.to_jsonb(r) - ARRAY['as_of', 'own_budget_jpy', 'budget_in_effect_jpy', 'budget_source', 'budget_is_custom', 'default_budget_jpy', 'budget_limit_jpy']) FROM public.monthly_category_spending(pg_temp.k(0)) AS r),
+  (SELECT figures FROM kept_figures WHERE name = 'spending'), '98b the category spending changes nothing but its budgets');
 SELECT extensions.is(
   (SELECT pg_catalog.jsonb_agg(pg_catalog.to_jsonb(r) - 'as_of') FROM public.monthly_dashboard_totals(pg_temp.k(0), 1) AS r),
   (SELECT figures FROM kept_figures WHERE name = 'totals'), '98c the dashboard totals are unchanged by the defaults');

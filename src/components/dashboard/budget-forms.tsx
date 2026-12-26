@@ -62,7 +62,7 @@ export function BudgetEditor({
   limitJpy: string;
   editable: boolean;
   monthly?: boolean;
-  // False for a budget that is only the sum of a parent's subcategories: there is no row of its own to remove (#200 W6).
+  // False for a budget with no row of its own to remove: a parent's subcategory sum (#200 W6) or a default (#191).
   removable?: boolean;
 }) {
   const closeForm = useContext(BudgetCloseContext);
