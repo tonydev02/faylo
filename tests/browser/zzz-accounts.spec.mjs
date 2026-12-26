@@ -97,7 +97,7 @@ test("Accounts workspace preserves native balances, real movements, account edit
   // The header link opens the Add category form as a dialog; its controls are scoped to that dialog.
   const addCategoryForm = page.getByRole("dialog", { name: "Add category", exact: true });
   await expect(addCategoryForm).toBeVisible();
-  await addCategoryForm.getByRole("radio", { name: "Expense", exact: true }).click();
+  // The type comes from the active tab (#200); the Expenses tab is the default.
   await addCategoryForm.getByLabel("Name", { exact: true }).fill("Accounts movement");
   await addCategoryForm.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page).toHaveURL(/categoryCreated=1/);

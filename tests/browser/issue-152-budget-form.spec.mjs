@@ -231,12 +231,13 @@ test.describe("Budget form states", () => {
     let dialog = await openCategoryDrawer(page, "Gifts");
     const categoryToggle = dialog.getByRole("button", { name: "Set budget", exact: true });
     await categoryToggle.click();
-    await expect(categoryToggle).toHaveAttribute("aria-expanded", "true");
-    await expect(categoryToggle).toHaveText("Set budget");
+    // #200 B4: the category's button is hidden while its form is open, as in the mockup; Cancel brings it back.
+    await expect(categoryToggle).toBeHidden();
     await expect(dialog.locator(".cat-budget-yen input")).toHaveValue("");
     await expect(dialog.getByLabel("Expense category")).toHaveCount(0);
     await atEverySize(page, "category-first-time", () => expectBudgetForm(dialog, { remove: false }));
     await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(categoryToggle).toBeVisible();
     await expect(categoryToggle).toHaveAttribute("aria-expanded", "false");
     await expect(dialog.locator(".cat-budget-yen input")).toHaveCount(0);
     await page.keyboard.press("Escape");

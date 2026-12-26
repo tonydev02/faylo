@@ -93,8 +93,8 @@ test("fresh-owner start: accounts, net worth, empty categories, the first catego
   await createDialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(categoryRow(page, "Transport")).toBeVisible();
 
-  await page.goto("/categories?create=category");
-  await createDialog.getByRole("radio", { name: "Income", exact: true }).click();
+  // The add form takes its type from the active tab (#200): an income category is added from the Income tab.
+  await page.goto("/categories?tab=income&create=category");
   await createDialog.getByLabel("Name", { exact: true }).fill("Salary");
   await createDialog.getByRole("button", { name: "Save", exact: true }).click();
   // The save must finish (the drawer closes on its redirect) before the next navigation, or the request is cut off mid-write.
