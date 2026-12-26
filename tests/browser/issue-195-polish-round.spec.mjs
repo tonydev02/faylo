@@ -69,6 +69,47 @@ function drawer(page) {
   return page.getByRole("dialog");
 }
 
+// The drawn chevron's pixels: the right 40px of the select, inside its 1px border, away from the rounded corners. Light pixels
+// are the arrow (stone grey is 499 on the sum scale; text is lighter). Returns the lit box in the select's own pixels.
+async function chevronBox(page, select) {
+  const png = (await select.screenshot()).toString("base64");
+  return page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext("2d");
+    context.drawImage(image, 0, 0);
+    const { data: px } = context.getImageData(0, 0, canvas.width, canvas.height);
+    const lit = [];
+    for (let x = canvas.width - 41; x < canvas.width - 2; x += 1) {
+      for (let y = 11; y < canvas.height - 11; y += 1) {
+        const i = (y * canvas.width + x) * 4;
+        if (px[i] + px[i + 1] + px[i + 2] > 240) lit.push([x, y]);
+      }
+    }
+    const xs = lit.map(([x]) => x);
+    const ys = lit.map(([, y]) => y);
+    return {
+      count: lit.length,
+      left: lit.length ? Math.min(...xs) : 0,
+      right: lit.length ? Math.max(...xs) : 0,
+      top: lit.length ? Math.min(...ys) : 0,
+      bottom: lit.length ? Math.max(...ys) : 0,
+      width: canvas.width,
+      height: canvas.height,
+    };
+  }, png);
+}
+
+// The path and query the page is on now, so a link check compares the destination after the click, not the page before it.
+function pathAndSearch(page) {
+  const url = new URL(page.url());
+  return url.pathname + url.search;
+}
+
 async function openAdd(page, query = "create=expense") {
   await page.goto(`/transactions?${query}`);
   await expect(page.locator("header.app-header")).toHaveCount(1);
@@ -118,6 +159,76 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
   });
 }
 
+// H (P-003) for transfers and balance adjustments: the typed "1,200" is taken like every other amount field. The review and
+// the stored entries carry no separators; a badly grouped amount is refused before the review.
+async function movementEntries(request, token, accountIds) {
+  const ids = accountIds.join(",");
+  return apiJson(request, `/rest/v1/account_entries?select=transaction_id,account_id,amount&account_id=in.(${ids})`, token);
+}
+
+for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
+  test.describe(`H: thousands separators in transfers and balance adjustments (${label})`, () => {
+    test.use({ viewport });
+
+    test("T1: a transfer of \"1,200\" reviews as 1,200 and stores -1200 and 1200; \"1,5\" is refused before the review", async ({ page, request }) => {
+      const token = await authToken();
+      const suffix = randomUUID().slice(0, 6);
+      const from = await createAccount(request, token, { name: `H195 transfer from ${suffix}` });
+      const to = await createAccount(request, token, { name: `H195 transfer to ${suffix}` });
+
+      await page.goto("/transactions?create=transfer");
+      const dialog = drawer(page);
+      await page.locator("#transfer-source").selectOption(from.id);
+      await page.locator("#transfer-destination").selectOption(to.id);
+      await page.locator("#transfer-sent-amount").fill("1,5");
+      await page.locator("#transfer-received-amount").fill("1,5");
+      await dialog.getByRole("button", { name: "Review transfer", exact: true }).click();
+      await expect(page.locator("#transfer-sent-error")).toBeVisible();
+      await expect(dialog.getByRole("heading", { name: "Review transfer", exact: true })).toHaveCount(0);
+
+      await page.locator("#transfer-sent-amount").fill("1,200");
+      await page.locator("#transfer-received-amount").fill("1,200");
+      await dialog.getByRole("button", { name: "Review transfer", exact: true }).click();
+      await expect(dialog.getByRole("heading", { name: "Review transfer", exact: true })).toBeVisible();
+      await expect(dialog.locator("dd").first()).toContainText(/−.*1,200/);
+      await expect(dialog.locator("dd").nth(1)).toContainText(/\+.*1,200/);
+      await dialog.getByRole("button", { name: "Confirm and post transfer", exact: true }).click();
+      await expect(page).toHaveURL(/notice=transferred$/);
+
+      const entries = await movementEntries(request, token, [from.id, to.id]);
+      const amounts = entries.map((entry) => Number(entry.amount)).sort((a, b) => a - b);
+      assert.deepEqual(amounts, [-1200, 1200]);
+      await voidSyntheticRows(request, token, [...new Set(entries.map((entry) => entry.transaction_id))]);
+    });
+
+    test("T2: a balance adjustment of \"-1,200\" reviews and stores -1200; \"+1,200\" is refused with the amount message", async ({ page, request }) => {
+      const token = await authToken();
+      const suffix = randomUUID().slice(0, 6);
+      const account = await createAccount(request, token, { name: `H195 adjust ${suffix}` });
+
+      await page.goto("/transactions?create=adjustment");
+      const dialog = drawer(page);
+      await page.locator("#adjustment-account").selectOption(account.id);
+      await page.locator("#adjustment-amount").fill("+1,200");
+      await dialog.getByLabel("Why is the balance changing?", { exact: true }).fill(`H195 correction ${suffix}`);
+      await dialog.getByRole("button", { name: "Review adjustment", exact: true }).click();
+      await expect(page.locator("#adjustment-amount-error")).toBeVisible();
+      await expect(dialog.getByRole("heading", { name: "Review balance adjustment", exact: true })).toHaveCount(0);
+
+      await page.locator("#adjustment-amount").fill("-1,200");
+      await dialog.getByRole("button", { name: "Review adjustment", exact: true }).click();
+      await expect(dialog.getByRole("heading", { name: "Review balance adjustment", exact: true })).toBeVisible();
+      await expect(dialog.locator("dd").first()).toContainText(/−.*1,200/);
+      await dialog.getByRole("button", { name: "Confirm and post adjustment", exact: true }).click();
+      await expect(page).toHaveURL(/notice=adjusted$/);
+
+      const entries = await movementEntries(request, token, [account.id]);
+      assert.deepEqual(entries.map((entry) => Number(entry.amount)), [-1200]);
+      await voidSyntheticRows(request, token, entries.map((entry) => entry.transaction_id));
+    });
+  });
+}
+
 // C (P-029): a foreign amount with no JPY reference reads Rate missing, a future date reads Rate pending, and both are
 // amber (--color-amber, #e2d2a3) on Transactions and Dashboard. Synthetic USD rows, created through the API.
 const AMBER = "rgb(226, 210, 163)";
@@ -162,56 +273,94 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
 
       // Dashboard: the newest row is the future-dated one, so it is in Recent activity: the same label, visible, in amber
       // (the note on desktop, the short marker on phone). A missing-rate row is not guaranteed to be in the short list.
+      // T7: the seeded future row itself (matched by its own merchant), not the first "Rate pending" on the page.
       await page.goto("/");
       const recent = page.getByRole("region", { name: "Recent activity", exact: true });
-      const visibleLabel = recent.locator(".text-amber", { hasText: "Rate pending" }).filter({ visible: true });
-      // Earlier runs leave future rows of their own, so the check is that every visible label is amber, and at least one exists.
-      await expect(visibleLabel.first()).toBeVisible();
-      for (const label of await visibleLabel.all()) await expect(label).toHaveCSS("color", AMBER);
+      const pendingItem = recent.getByRole("listitem").filter({ hasText: pending });
+      await expect(pendingItem).toHaveCount(1);
+      const visibleLabel = pendingItem.locator(".text-amber", { hasText: "Rate pending" }).filter({ visible: true });
+      await expect(visibleLabel).toHaveCount(1);
+      await expect(visibleLabel).toHaveCSS("color", AMBER);
+      await voidSyntheticRows(request, token, ids);
+    });
+
+    // T6: a foreign currency with no rate reads Rate missing on its Accounts row, in amber; the drawer of a future expense
+    // reads "Rate pending · future-effective" in the same amber.
+    test("T6: Rate missing on an Accounts row and Rate pending · future-effective in a drawer share the amber colour", async ({ page, request }) => {
+      const token = await authToken();
+      const suffix = randomUUID().slice(0, 6);
+      const usd = await createAccount(request, token, { name: `C195 usd ${suffix}`, currency: "USD" });
+      const [groceries] = await createCategories(request, token, [["expense", `C195 groceries ${suffix}`, "basket"]]);
+      const pending = `C195 future ${suffix}`;
+      const ids = [await apiJson(request, "/rest/v1/rpc/post_transaction", token, TRANSACTION_POST({ occurredOn: shiftDate(tokyoToday(), 5), amount: "7.25", categoryId: groceries.id, merchant: pending }))];
+
+      await page.goto("/accounts");
+      const row = page.locator("li").filter({ hasText: usd.name });
+      await expect(row.locator(".account-balance-line.is-amber", { hasText: "Rate missing" })).toHaveCount(1);
+      await expect(row.locator(".account-balance-line.is-amber", { hasText: "Rate missing" })).toHaveCSS("color", AMBER);
+
+      await page.goto(`/transactions?q=${suffix}`);
+      const pendingRow = page.locator(".tx-row").filter({ hasText: pending });
+      await pendingRow.click();
+      const status = page.locator(".reporting-conversion-status", { hasText: "Rate pending · future-effective" });
+      await expect(status).toBeVisible();
+      await expect(status).toHaveCSS("color", AMBER);
       await voidSyntheticRows(request, token, ids);
     });
   });
 }
 
-// G (P-039, P-031, approved parts only): an empty search names the search and offers Clear search (Transactions) or keeps
-// one message in the card (Categories); a failed transaction-list load says the data has not changed and offers Try again;
+// G (P-039, P-031, approved parts only): an empty Transactions search names the search and offers Clear search (the Categories
+// part moved to #200); a failed transaction-list load says the data has not changed and offers Try again;
 // the login card says who can sign in. The void wording is not approved and is not changed here.
 for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
   test.describe(`G: empty search, login line (${label})`, () => {
     test.use({ viewport });
 
-    test("an empty Transactions search names the search and offers Clear search, or Clear all with other filters", async ({ page }) => {
+    test("T5: an empty Transactions search names the search and offers Clear search, or Clear all with other filters; a chosen period is kept", async ({ page }) => {
       const term = `zzz195${randomUUID().slice(0, 6)}`;
       await page.goto(`/transactions?q=${term}`);
       await expect(page.getByRole("heading", { name: `No transactions match “${term}”`, exact: true })).toBeVisible();
       await expect(page.getByText("Change or clear the filters", { exact: false })).toHaveCount(0);
+      // The search-only empty state says what the link does, between the heading and the link.
+      await expect(page.getByText("Clear the search to see all transactions in this period.", { exact: true })).toBeVisible();
+      const linkBox = await page.getByRole("link", { name: "Clear search", exact: true }).evaluate((node) => ({ parent: node.parentElement.tagName, inLinksDiv: node.parentElement.classList.contains("tx-empty-links") }));
+      assert.equal(linkBox.parent, "DIV", "the links sit in a div, so the empty-state paragraph margin does not apply to them");
+      assert.ok(linkBox.inLinksDiv, "the links are in the tx-empty-links block");
       await page.getByRole("link", { name: "Clear search", exact: true }).click();
-      await expect(page).toHaveURL(/\/transactions(\?.*)?$/);
+      await expect.poll(() => pathAndSearch(page)).toBe("/transactions");
       await expect(page.getByRole("heading", { name: `No transactions match “${term}”`, exact: true })).toHaveCount(0);
 
+      // A chosen period is not a filter: with only the search set, the link is Clear search and keeps the period.
+      const period = tokyoToday().slice(0, 7);
+      await page.goto(`/transactions?period=${period}&q=${term}`);
+      await expect(page.getByRole("heading", { name: `No transactions match “${term}”`, exact: true })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Clear all", exact: true })).toHaveCount(0);
+      await page.getByRole("link", { name: "Clear search", exact: true }).click();
+      await expect.poll(() => pathAndSearch(page)).toBe(`/transactions?period=${period}`);
+
+      // With another filter set, the link is Clear all and goes to the bare list.
       await page.goto(`/transactions?q=${term}&kind=expense`);
       await expect(page.getByRole("heading", { name: `No transactions match “${term}”`, exact: true })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Clear search", exact: true })).toHaveCount(0);
       await page.getByRole("link", { name: "Clear all", exact: true }).click();
-      await expect(page).toHaveURL(/\/transactions(\?.*)?$/);
+      await expect.poll(() => pathAndSearch(page)).toBe("/transactions");
     });
 
-    test("an empty Categories search keeps one message, in the card, and names the search", async ({ page, request }) => {
-      const token = await authToken();
-      const suffix = randomUUID().slice(0, 6);
-      await createCategories(request, token, [["expense", `G195 groceries ${suffix}`, "basket"]]);
-      const term = `zzz195${suffix}`;
-      await page.goto("/categories");
-      await page.getByLabel("Search categories", { exact: true }).fill(term);
-      const card = page.locator(".cat-list-card");
-      await expect(card.getByText(`No expense categories match “${term}”.`, { exact: true })).toBeVisible();
-      await expect(page.getByText("No active matches", { exact: false })).toHaveCount(0);
-    });
-
-    test("the login card says only the owner's Google account can sign in", async ({ page }) => {
+    test("T3: the login card says only the owner's Google account can sign in, once, under the title and above the sign-in button", async ({ page }) => {
       await page.context().clearCookies();
       await page.goto("/login");
-      await expect(page.getByText("Only the owner's Google account can sign in.", { exact: true })).toBeVisible();
-      await expect(page.getByText("Supabase user ID", { exact: false })).toHaveCount(0);
+      const line = page.getByText("Only the owner's Google account can sign in.", { exact: true });
+      await expect(line).toHaveCount(1);
+      await expect(line).toBeVisible();
+      const title = await page.locator("h1#login-title").boundingBox();
+      const sentence = await line.boundingBox();
+      const button = await page.getByRole("button", { name: "Continue with Google", exact: true }).boundingBox();
+      assert.ok(title && sentence && button, "the title, the sentence and the sign-in button are measurable");
+      assert.ok(sentence.y >= title.y + title.height - 1, `the sentence (top ${sentence.y}px) sits below the title (bottom ${title.y + title.height}px)`);
+      assert.ok(sentence.y + sentence.height <= button.y + 1, `the sentence (bottom ${sentence.y + sentence.height}px) sits above the sign-in button (top ${button.y}px)`);
+      await expect(page.getByText("Continue with the Google account approved", { exact: false })).toHaveCount(0);
+      await expect(page.getByText("Supabase", { exact: false })).toHaveCount(0);
     });
   });
 }
@@ -368,6 +517,13 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
         await expect(row).toHaveCSS("display", "grid");
         await expect(row.locator("dd")).toContainText("30");
         await expect(row.locator("dd [aria-hidden='true']")).toHaveCount(1);
+        // The bar is a 7px track across the full row width, 4px under the 44px label row (before #195 the bar was a separate line under the row).
+        const track = await row.locator("dd [aria-hidden='true']").boundingBox();
+        const rowBox = await row.boundingBox();
+        assert.ok(track && rowBox, "the row and its bar are measurable");
+        assert.ok(Math.abs(track.width - rowBox.width) <= 1, `bar width ${track.width}px equals the row width ${rowBox.width}px`);
+        assert.ok(Math.abs(track.height - 7) <= 1, `bar is 7px tall (${track.height}px)`);
+        assert.ok(Math.abs(track.y - (rowBox.y + 48)) <= 1, `bar top ${track.y}px is 4px under the 44px label row (row top ${rowBox.y}px)`);
       } finally {
         await voidSyntheticRows(request, token, ids);
       }
@@ -410,29 +566,51 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
       await checkField(periodSelect, page.locator(".reporting-period-form .account-field-label, .reporting-period-form label").first());
     });
 
-    test("P-008: every select on the Add transaction and Add account drawers, the Transactions filters and Settings draws one chevron 14px from the right edge", async ({ page }) => {
-      // The chevron is the select's own background: the native arrow is off, the drawn one sits 14px in (the field's text inset),
-      // and the right padding keeps the text clear of it (chevron 14px + inset 14px + 8px).
+    test("P-008 (T4): every native select draws one chevron, 14px from the right, centred, and long text ends before it", async ({ page, request }) => {
+      // Synthetic 80-character names, so the longest option in each select is long enough to reach the chevron.
+      const token = await authToken();
+      const suffix = randomUUID().slice(0, 6);
+      const longName = `T4 195 ${suffix} ${"w".repeat(80)}`.slice(0, 80);
+      await createAccount(request, token, { name: longName });
+      await apiJson(request, "/rest/v1/payment_methods", token, [{ user_id: OWNER_ID, name: longName, method_kind: "credit_card", linked_account_id: null }]);
+
+      // Each select shows its longest option (the one most likely to reach the chevron), is blurred so no focus ring is
+      // in the picture, and is measured from its own screenshot: the drawn arrow's pixels, not its style.
       const checkSelects = async (selects, surface) => {
-        const found = await selects.evaluateAll((nodes) => nodes.map((node) => {
-          const style = getComputedStyle(node);
-          return { label: node.id || node.name || node.className, appearance: style.appearance, image: style.backgroundImage, position: style.backgroundPosition, paddingRight: Number.parseFloat(style.paddingRight) };
-        }));
-        assert.ok(found.length >= 1, `${surface} has a select`);
-        for (const select of found) {
-          assert.equal(select.appearance, "none", `${surface} ${select.label}: the native arrow is off`);
-          assert.notEqual(select.image, "none", `${surface} ${select.label}: a drawn chevron is present`);
-          // The computed position is either "right 14px center" or Chrome's "calc(100% - 14px) 50%".
-          const match = /right (\d+(?:\.\d+)?)px|calc\(100% - (\d+(?:\.\d+)?)px\)/.exec(select.position);
-          assert.ok(match, `${surface} ${select.label}: the chevron has a right inset (${select.position})`);
-          const inset = Number(match[1] ?? match[2]);
-          assert.ok(Math.abs(inset - 14) <= 1, `${surface} ${select.label}: chevron inset ${inset}px is 14px ±1`);
-          assert.ok(select.paddingRight >= 14 + 14 + 8, `${surface} ${select.label}: padding-right ${select.paddingRight}px keeps text clear of the chevron`);
+        const count = await selects.count();
+        assert.ok(count >= 1, `${surface} has a select`);
+        for (let index = 0; index < count; index += 1) {
+          const select = selects.nth(index);
+          const longest = await select.evaluate((node) => node.options.reduce((best, option, i, all) => (option.text.length > all[best].text.length ? i : best), 0));
+          await select.selectOption({ index: longest });
+          await select.evaluate((node) => node.blur());
+          const label = `${surface} ${await select.evaluate((node) => node.id || node.name || node.className)}`;
+          const info = await select.evaluate((node) => {
+            const style = getComputedStyle(node);
+            return { tag: node.tagName, appearance: style.appearance, image: style.backgroundImage, paddingLeft: Number.parseFloat(style.paddingLeft), textOverflow: style.textOverflow };
+          });
+          assert.equal(info.tag, "SELECT", `${label}: a select element`);
+          assert.equal(info.appearance, "none", `${label}: the native arrow is off`);
+          assert.notEqual(info.image, "none", `${label}: a drawn chevron is present`);
+          assert.equal(info.textOverflow, "ellipsis", `${label}: long text ends in an ellipsis`);
+          const box = await chevronBox(page, select);
+          assert.ok(box.count > 0, `${label}: the drawn chevron has pixels in the right 40px`);
+          const inset = box.width - 2 - box.right;
+          assert.ok(Math.abs(inset - info.paddingLeft) <= 1.5, `${label}: chevron inset ${inset}px equals the text inset ${info.paddingLeft}px (±1.5)`);
+          const span = box.right - box.left + 1;
+          assert.ok(span >= 8 && span <= 12, `${label}: chevron is ${span}px wide (one arrow, 8 to 12px)`);
+          assert.ok(Math.abs((box.top + box.bottom + 1) / 2 - box.height / 2) <= 1.5, `${label}: chevron is vertically centred`);
         }
-        return found.length;
+        return count;
       };
       await openAdd(page);
-      await checkSelects(drawer(page).locator("select"), "Add transaction");
+      await checkSelects(drawer(page).locator("select"), "Add transaction (expense)");
+      await openAdd(page, "create=transfer");
+      await checkSelects(drawer(page).locator("select"), "Transfer");
+      await openAdd(page, "create=adjustment");
+      await checkSelects(drawer(page).locator("select"), "Adjust balance");
+      await openAdd(page, "create=settlement");
+      await checkSelects(drawer(page).locator("select"), "Card settlement");
       await page.goto("/accounts?create=account");
       await expect(drawer(page)).toBeVisible();
       await checkSelects(drawer(page).locator("select"), "Add account");
@@ -442,7 +620,11 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
       await checkSelects(page.locator(".tx-select select"), "Transactions filters");
       await page.goto("/settings");
       await page.waitForLoadState("networkidle");
-      await checkSelects(page.locator("select.reporting-period-select"), "Settings");
+      await page.getByRole("button", { name: "Edit reporting period", exact: true }).click();
+      await checkSelects(page.locator("select.reporting-period-select"), "Settings reporting period");
+      await page.getByRole("button", { name: "Add payment method", exact: true }).click();
+      await expect(drawer(page)).toBeVisible();
+      await checkSelects(drawer(page).locator("select"), "Add payment method");
     });
 
     test("P-011: the Settings drawer title is 20px, and its close button is centred on the first title line", async ({ page, request }) => {
