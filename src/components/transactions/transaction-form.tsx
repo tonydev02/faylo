@@ -102,21 +102,21 @@ export function TransactionForm({
 
   // The Transaction date field, shared by both layouts of the Category row (#201).
   const dateField = (
-        <div>
-          <label className="account-field-label" htmlFor="transaction-date">Transaction date</label>
-          <input
-            aria-describedby={dateError ? "transaction-date-error" : undefined}
-            aria-invalid={Boolean(dateError)}
-            className="account-field-control"
-            id="transaction-date"
-            name="occurredOn"
-            onChange={(event) => setOccurredOn(event.currentTarget.value)}
-            required
-            type="date"
-            value={occurredOn}
-          />
-          <FieldError id="transaction-date-error" message={dateError} />
-        </div>
+    <div>
+      <label className="account-field-label" htmlFor="transaction-date">Transaction date</label>
+      <input
+        aria-describedby={dateError ? "transaction-date-error" : undefined}
+        aria-invalid={Boolean(dateError)}
+        className="account-field-control"
+        id="transaction-date"
+        name="occurredOn"
+        onChange={(event) => setOccurredOn(event.currentTarget.value)}
+        required
+        type="date"
+        value={occurredOn}
+      />
+      <FieldError id="transaction-date-error" message={dateError} />
+    </div>
   );
 
   return (
@@ -179,28 +179,27 @@ export function TransactionForm({
         ) : (
           <div className="transaction-date-category">
             {dateField}
-            {/* the existing category <div> with its native select, byte for byte */}
-          <div>
-            <label className="account-field-label" htmlFor="transaction-category">Category</label>
-            <select
-              aria-describedby={categoryError ? "transaction-category-error" : undefined}
-              aria-invalid={Boolean(categoryError)}
-              className="account-field-control"
-              id="transaction-category"
-              name="categoryId"
-              onChange={(event) => setCategoryId(event.currentTarget.value)}
-              required
-              value={categoryId}
-            >
-              <option value="">Choose category</option>
-              {availableCategories.map((category) => {
-                const parent = categories.find((candidate) => candidate.id === category.parentId);
-                return <option key={category.id} value={category.id}>{categoryPath(category.name, parent?.name ?? null)}</option>;
-              })}
-            </select>
-            <FieldError id="transaction-category-error" message={categoryError} />
-            {availableCategories.length === 0 && <p className="account-field-help">Create an {transactionKind} category before saving.</p>}
-          </div>
+            <div>
+              <label className="account-field-label" htmlFor="transaction-category">Category</label>
+              <select
+                aria-describedby={categoryError ? "transaction-category-error" : undefined}
+                aria-invalid={Boolean(categoryError)}
+                className="account-field-control"
+                id="transaction-category"
+                name="categoryId"
+                onChange={(event) => setCategoryId(event.currentTarget.value)}
+                required
+                value={categoryId}
+              >
+                <option value="">Choose category</option>
+                {availableCategories.map((category) => {
+                  const parent = categories.find((candidate) => candidate.id === category.parentId);
+                  return <option key={category.id} value={category.id}>{categoryPath(category.name, parent?.name ?? null)}</option>;
+                })}
+              </select>
+              <FieldError id="transaction-category-error" message={categoryError} />
+              {availableCategories.length === 0 && <p className="account-field-help">Create an {transactionKind} category before saving.</p>}
+            </div>
           </div>
         )}
 
