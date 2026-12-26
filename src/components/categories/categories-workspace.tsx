@@ -73,7 +73,7 @@ type CategoriesWorkspaceProps = {
   keptParams: Record<string, string>;
   selectedId: string | null;
   creating: boolean;
-  notice: "categoryCreated" | "categorySaved" | "categoryArchived" | null;
+  notice: "categoryCreated" | "categorySaved" | "categoryArchived" | "categoryMoved" | null;
   // The selected tab (#144), from the URL: Expenses unless ?tab=income.
   tab: CategoryTab;
   // The parents that are expanded, from the URL (#200 ?open=id,id). Kept in every link so it survives drawers and periods.
@@ -87,6 +87,7 @@ const NOTICE_TEXT = {
   categoryCreated: "Category added.",
   categorySaved: "Category name updated.",
   categoryArchived: "Category archived. Existing transactions keep their history.",
+  categoryMoved: "Subcategory moved. Past months’ totals for both categories change.",
 } as const;
 
 // The month parameter is the period key's YYYY-MM, so a period of any start day round-trips through the URL.
@@ -339,12 +340,18 @@ function BudgetItem({ id, name, archived, figures, rowsAvailable, monthStart, fr
 }
 
 // Category settings (#144): a section of the drawer with its heading, collapsed by default as in the mockup.
-function SettingsItem({ category, returnTo }: { category: TransactionCategory; returnTo: string }) {
+function SettingsItem({ category, returnTo, parent, subcategoryCount, moveTargets }: {
+  category: TransactionCategory;
+  returnTo: string;
+  parent: TransactionCategory | null;
+  subcategoryCount: number;
+  moveTargets: TransactionCategory[];
+}) {
   return (
     <li className="cat-drawer-item">
       <Disclosure className="cat-settings-disclosure" headingLevel={3} title="Category settings">
         <ul className="cat-settings-list">
-          <CategoryRow category={category} key={returnTo} returnTo={returnTo} />
+          <CategoryRow category={category} key={returnTo} moveTargets={moveTargets} parent={parent} returnTo={returnTo} subcategoryCount={subcategoryCount} />
         </ul>
       </Disclosure>
     </li>
@@ -405,19 +412,23 @@ function MonthlyBudgetDrawerBody({
 function CategoryDrawerBody({
   category,
   row,
+  parent,
   monthStart,
   returnTo,
   notice,
   rowsAvailable,
   transactionsHref,
+  moveTargets,
 }: {
   category: TransactionCategory;
   row: ExpenseTreeRow | null;
+  parent: TransactionCategory | null;
   monthStart: string;
   returnTo: string;
   notice: CategoriesWorkspaceProps["notice"];
   rowsAvailable: boolean;
   transactionsHref: string;
+  moveTargets: TransactionCategory[];
 }) {
   const figures = category.kind === "expense" ? expenseFiguresFor(row ? row.spend : emptySpend(), rowsAvailable) : null;
   const summary = row ? subcategorySummary(row) : null;
@@ -462,7 +473,7 @@ function CategoryDrawerBody({
           </>
         )}
       <ul className="cat-drawer-list">
-        <SettingsItem category={category} returnTo={returnTo} />
+        <SettingsItem category={category} moveTargets={moveTargets} parent={parent} returnTo={returnTo} subcategoryCount={row ? row.subcategories.filter((sub) => !sub.archived).length : 0} />
       </ul>
     </>
   );
@@ -713,6 +724,8 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
       returnTo={listHref(state, { selectedId: selected.id })}
       rowsAvailable={rowsAvailable}
       row={row}
+      parent={parent}
+      moveTargets={(categories ?? []).filter((candidate) => candidate.kind === selected.kind && candidate.parentId === null && candidate.archivedAt === null && candidate.id !== selected.parentId)}
       transactionsHref={props.period ? transactionsHrefFor(selected.id, props.period) : "/transactions"}
     />;
   } else if (drawerOpen) {
