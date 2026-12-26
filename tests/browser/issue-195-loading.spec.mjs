@@ -13,8 +13,8 @@ const HOLD_MS = 4000;
 // Categories and the Dashboard have no loading screen: #195 F names Accounts and Transactions only. A route boundary also hides
 // the Dashboard's server-rendered cards when scripts are off (tracked-assets.spec.mjs).
 const SHAPES = {
-  "/accounts": { title: 1, figure: 1, list: 1 },
-  "/transactions": { title: 1, toolbar: 1, list: 1 },
+  "/accounts": { title: 1, subtitle: 1, figure: 1, list: 1 },
+  "/transactions": { title: 1, period: 1, toolbar: 1, row: 3 },
 };
 
 const proxy = () => process.env.FAYLO_BROWSER_PROXY_URL ?? "";
