@@ -1,15 +1,72 @@
 import { randomUUID } from "node:crypto";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { cpSync, existsSync } from "node:fs";
 import path from "node:path";
 import { requireDisposableTarget, resolveWorkdir } from "../target-guard.mjs";
 import { APP_ORIGIN } from "./constants.mjs";
 import { checkShardCoverage, filesForShard, listSpecNames } from "./shards.mjs";
 
-function run(command, args, options = {}) {
-  const result = spawnSync(command, args, { cwd: process.cwd(), encoding: "utf8", ...options });
-  if (result.error) throw result.error;
-  return result;
+// Set when the runner receives a stop signal while Playwright runs (#216).
+let interrupted = false;
+
+// How long a stopped Playwright may take to finish its own teardown before the runner kills it (#216).
+// FAYLO_BROWSER_STOP_GRACE_MS exists for tests/browser-runner-interrupt.test.mjs only.
+const STOP_GRACE_MS = Number(process.env.FAYLO_BROWSER_STOP_GRACE_MS) || 60_000;
+
+// Kills Playwright and everything it started. Playwright gives its web server and its browser process groups of their
+// own, so killing only Playwright's group would leave the dev server behind. Playwright is detached, so no group found
+// here can be the runner's own.
+function killPlaywrightTree(rootPid) {
+  const listing = spawnSync("ps", ["-A", "-o", "pid=", "-o", "ppid=", "-o", "pgid="], { encoding: "utf8", timeout: 5_000 });
+  const rows = (listing.stdout ?? "").trim().split("\n").map((line) => line.trim().split(/\s+/).map(Number));
+  const tree = new Set([rootPid]);
+  let previousSize = 0;
+  while (tree.size > previousSize) {
+    previousSize = tree.size;
+    for (const [pid, parentPid] of rows) if (tree.has(parentPid)) tree.add(pid);
+  }
+  const groups = new Set([rootPid]);
+  for (const [pid, , groupId] of rows) if (tree.has(pid)) groups.add(groupId);
+  for (const groupId of groups) {
+    try {
+      process.kill(-groupId, "SIGKILL");
+    } catch {
+      // The group is already gone.
+    }
+  }
+}
+
+// Playwright stops its web server and runs its teardown only on SIGINT, so every stop signal the runner receives is
+// passed on to Playwright as SIGINT. Playwright is started directly, not through npx, because npx does not forward it.
+// It gets its own process group (detached): `timeout` signals the whole group, and that would otherwise hit Playwright
+// with SIGTERM before the forwarded SIGINT, so Playwright would die without stopping its web server.
+function runPlaywright(args, env) {
+  return new Promise((resolve, reject) => {
+    let killTimer;
+    const stop = () => {
+      if (interrupted) return;
+      interrupted = true;
+      child.kill("SIGINT");
+      killTimer = setTimeout(() => {
+        console.error(`Playwright did not stop within ${STOP_GRACE_MS} ms; killing it and its dev server.`);
+        killPlaywrightTree(child.pid);
+      }, STOP_GRACE_MS);
+    };
+    const signals = ["SIGINT", "SIGTERM", "SIGHUP"];
+    for (const signal of signals) process.on(signal, stop);
+    const release = () => {
+      clearTimeout(killTimer);
+      for (const signal of signals) process.off(signal, stop);
+    };
+    const child = spawn(process.execPath, ["node_modules/@playwright/test/cli.js", "test", ...args], {
+      cwd: process.cwd(),
+      env,
+      detached: true,
+      stdio: "inherit",
+    });
+    child.once("error", (error) => { release(); reject(error); });
+    child.once("exit", (status) => { release(); resolve({ status: status ?? 1 }); });
+  });
 }
 
 // FAYLO_BROWSER_SHARD selects one CI shard (1-6, see tests/browser/shards.mjs). Unset runs every spec file.
@@ -63,7 +120,7 @@ for (const testArguments of testRuns) {
   } else {
     delete env.FAYLO_BROWSER_MISSING_FILTER_ERROR;
   }
-  const result = run("npx", ["playwright", "test", ...testArguments], { env, stdio: "inherit" });
+  const result = await runPlaywright(testArguments, env);
   // Playwright clears test-results/ when the next file starts, so CI keeps a failed file's traces and screenshots
   // in a per-shard folder for the failure artifact (#154). Local runs do not copy anything.
   if (result.status !== 0 && process.env.CI && existsSync("test-results")) {
@@ -72,4 +129,9 @@ for (const testArguments of testRuns) {
     cpSync("test-results", evidenceDir, { recursive: true });
   }
   if (result.status !== 0) process.exitCode = result.status ?? 1;
+  // A stopped run starts no further file and exits 130 (#216).
+  if (interrupted) {
+    process.exitCode = 130;
+    break;
+  }
 }
