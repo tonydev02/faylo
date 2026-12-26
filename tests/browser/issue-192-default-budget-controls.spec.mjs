@@ -408,7 +408,7 @@ test.describe("Default budgets on the Categories page (#192)", () => {
         await expect(page.getByRole("link", { name: "Edit monthly budget", exact: true })).toBeVisible();
         await expect(page.locator(".cat-summary .cat-custom-tag")).toHaveCount(0);
         await expect(page.locator(".cat-custom-mini")).toHaveCount(0);
-        await expect(page.getByRole("link", { name: "Edit default budgets", exact: false })).toHaveCount(0);
+        await expect(page.locator(".cat-stat-links a:visible")).toHaveCount(1);
         assertNoProblems();
       });
 
@@ -914,7 +914,7 @@ test.describe("Default budgets on the Categories page (#192)", () => {
         await seedNoDefaults(ownerId);
         await openCategories(page, `?month=${thisMonth()}`);
         const parts = async (index) => card(page, index).evaluate((node) => [...node.children].map((child) => child.className));
-        expect(await parts(0)).toEqual(["cat-stat-head", "cat-stat-value", "cat-stat-foot"]);
+        expect(await parts(0)).toEqual(["cat-stat-head", "cat-stat-value", "cat-stat-foot", "cat-stat-links cat-stat-links-card"]);
         expect(await parts(1)).toEqual(["cat-stat-label", "cat-stat-value", "cat-stat-foot", "cat-bar cat-summary-bar"]);
         expect(await parts(2)).toEqual(["cat-stat-label", "cat-stat-value", "cat-stat-foot cat-foot-card", "cat-legend cat-legend-card"]);
         await setDefault(null, 60000);
