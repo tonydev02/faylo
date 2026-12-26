@@ -397,7 +397,7 @@ test("Issue 8 historical FX reporting is authenticated, exact, auditable, and re
   await summary.getByText("Details", { exact: true }).click();
   await expect(summary.getByText(incompleteLabel)).toBeVisible();
   await expect(summary.getByText(/^[A-Z][a-z]{2} 1 – [A-Z][a-z]{2} \d+$/)).toBeVisible();
-  await expect(page.getByText("JPY conversion unavailable · no eligible historical rate", { exact: true })).toBeVisible();
+  await expect(page.getByText("No rate available · no eligible historical rate", { exact: true })).toBeVisible(); // #195 (P-029)
   await captureScreenshot(page, "issue-8-incomplete-desktop.png");
   const cashFlowRegion = page.getByRole("region", { name: "Cash flow" });
   await expect(cashFlowRegion.getByRole("group", { name: /Daily cash flow/ })).toBeVisible();

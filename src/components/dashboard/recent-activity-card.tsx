@@ -3,6 +3,7 @@ import { Icon } from "@/components/shell/icons";
 import { formatMoney } from "@/lib/accounts/money";
 import { Amount } from "@/components/dashboard/amount-visibility";
 import { activityDateLabel } from "@/lib/dashboard/presentation";
+import { NO_RATE_AVAILABLE, RATE_MISSING, RATE_PENDING } from "@/lib/missing-rate-labels";
 import { formatSignedAmount, formatTransactionAmount } from "@/lib/transactions/presentation";
 import type { TransactionRecord } from "@/lib/transactions/repository";
 import { CARD, EMPTY_BOX, TITLE } from "@/components/dashboard/card-chrome";
@@ -44,17 +45,18 @@ function recentFxState(record: TransactionRecord, today: string): FxState | null
 function recentReportingFx(record: TransactionRecord, today: string): string | null {
   const state = recentFxState(record, today);
   if (state === "resolved" && record.reportingFx?.convertedAmountJpy) return `JPY reference · ${formatMoney(record.reportingFx.convertedAmountJpy, "JPY")}`;
-  if (state === "pending") return "JPY conversion pending until its economic date";
-  if (state === "missing" && record.reportingFx?.status === "unavailable") return "JPY conversion unavailable · no eligible historical rate";
-  if (state === "missing") return "JPY conversion unresolved · open transaction for details";
+  if (state === "pending") return `${RATE_PENDING} until its economic date`;
+  if (state === "missing" && record.reportingFx?.status === "unavailable") return `${NO_RATE_AVAILABLE} · no eligible historical rate`;
+  if (state === "missing") return `${RATE_MISSING} · open transaction for details`;
   return null;
 }
 
 // Short marker for phones, where the full note is hidden. Resolved amounts get no marker.
 function recentFxMarker(record: TransactionRecord, today: string): string | null {
   const state = recentFxState(record, today);
-  if (state === "pending") return "pending";
-  if (state === "missing") return "rate missing";
+  if (state === "pending") return RATE_PENDING;
+  if (state === "missing" && record.reportingFx?.status === "unavailable") return NO_RATE_AVAILABLE;
+  if (state === "missing") return RATE_MISSING;
   return null;
 }
 
@@ -112,10 +114,10 @@ export function RecentActivityCard({
                     <ActivityTile record={record} />
                     <span className="min-w-0">
                       <span className="block break-words text-[14px] font-medium leading-5 text-ink">{recentTitle(record)}</span>
-                      <span className="mt-0.5 block break-words text-[12px] leading-4 text-muted">{activityDateLabel(record.occurredOn, recentFxToday)} · {recentCategory(record)}{fxMarker && <span className="sm:hidden"> · {fxMarker}</span>}</span>
+                      <span className="mt-0.5 block break-words text-[12px] leading-4 text-muted">{activityDateLabel(record.occurredOn, recentFxToday)} · {recentCategory(record)}{fxMarker && <span className="text-amber sm:hidden"> · {fxMarker}</span>}</span>
                       {reportingFx && (fxState === "resolved"
                         ? <Amount className="mt-1 hidden break-words text-[10px] leading-4 text-muted sm:block">{reportingFx}</Amount>
-                        : <span className="mt-1 hidden break-words text-[10px] leading-4 text-muted sm:block">{reportingFx}</span>)}
+                        : <span className="mt-1 hidden break-words text-[10px] leading-4 text-amber sm:block">{reportingFx}</span>)}
                     </span>
                   </span>
                   <span className={record.kind === "income" ? "shrink-0 text-right text-[15px] font-semibold tabular-nums text-mint" : "shrink-0 text-right text-[15px] font-semibold tabular-nums text-ink"}>

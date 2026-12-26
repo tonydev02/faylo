@@ -289,7 +289,7 @@ test.describe("Transactions list at 1440x900", () => {
     await page.locator("#f-net").getByRole("link", { name: "2 rates missing" }).click();
     await expect(page).toHaveURL(/missingJpy=1/);
     await expect(page.locator(".tx-chips").getByText("Missing JPY conversion", { exact: true })).toBeVisible();
-    await expect(page.locator(".tx-row").filter({ hasText: "Software subscription" })).toContainText("JPY conversion unresolved");
+    await expect(page.locator(".tx-row").filter({ hasText: "Software subscription" })).toContainText("Rate missing"); // #195 (P-029): one wording for a missing rate
   });
 
   test("the filters are a popover with chips, and the list shows the count", async ({ page }) => {

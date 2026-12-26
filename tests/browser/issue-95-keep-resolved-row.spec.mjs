@@ -287,7 +287,7 @@ test("Issue 95 resolving one of several matches keeps the others and the resolve
   await expect(keptRow(page, first).locator(".transaction-row-resolved")).toHaveText("Resolved");
   await expect(keptRow(page, middle).locator(".transaction-row-resolved")).toHaveCount(0);
   // The open match keeps its current row line (issue 88/94 wording), not the Resolved marker.
-  await expect(keptRow(page, middle)).toContainText("JPY conversion unresolved");
+  await expect(keptRow(page, middle)).toContainText("Rate missing"); // #195 (P-029)
   await expect(listCount(page)).toHaveText(transactionCount(3));
   assert.deepEqual(await titles(), orderBefore, "the resolved row keeps its place in the list");
 

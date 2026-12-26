@@ -57,6 +57,14 @@ async function authToken() {
   return session.access_token;
 }
 
+// Rows this spec posts are voided at the end of their test, so later specs on the same owner (Recent activity lists
+// posted rows only) see the fixture they expect. Voiding keeps the row in history; nothing is deleted.
+async function voidSyntheticRows(request, token, ids) {
+  for (const id of ids) {
+    await apiJson(request, "/rest/v1/rpc/void_transaction", token, { p_transaction_id: id, p_reason: "Synthetic #195 fixture, excluded from later reports." });
+  }
+}
+
 function drawer(page) {
   return page.getByRole("dialog");
 }
@@ -105,6 +113,62 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
       await expect(page).toHaveURL(/notice=created$/);
       const [row] = await apiJson(request, `/rest/v1/transactions?select=amount,merchant&merchant=eq.${encodeURIComponent(merchant)}`, token);
       assert.equal(String(row.amount), "1200.5");
+      await voidSyntheticRows(request, token, [row.id]);
+    });
+  });
+}
+
+// C (P-029): a foreign amount with no JPY reference reads Rate missing, a future date reads Rate pending, and both are
+// amber (--color-amber, #e2d2a3) on Transactions and Dashboard. Synthetic USD rows, created through the API.
+const AMBER = "rgb(226, 210, 163)";
+const TRANSACTION_POST = (row) => ({
+  p_idempotency_key: randomUUID(),
+  p_transaction_kind: "expense",
+  p_occurred_on: row.occurredOn,
+  p_amount: row.amount,
+  p_currency_code: "USD",
+  p_category_id: row.categoryId,
+  p_payment_method_id: null,
+  p_entries: [],
+  p_source: "manual",
+  p_merchant: row.merchant,
+  p_note: null,
+  p_adjustment_reason: null,
+  p_occurred_at: null,
+});
+
+for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
+  test.describe(`C: one wording and colour for a missing rate (${label})`, () => {
+    test.use({ viewport });
+
+    test("Rate missing and Rate pending read the same on Transactions and Dashboard, in amber", async ({ page, request }) => {
+      const token = await authToken();
+      const suffix = randomUUID().slice(0, 6);
+      const [groceries] = await createCategories(request, token, [["expense", `C195 groceries ${suffix}`, "basket"]]);
+      const today = tokyoToday();
+      const missing = `C195 missing ${suffix}`;
+      const pending = `C195 pending ${suffix}`;
+      const ids = [
+        await apiJson(request, "/rest/v1/rpc/post_transaction", token, TRANSACTION_POST({ occurredOn: today, amount: "12.50", categoryId: groceries.id, merchant: missing })),
+        await apiJson(request, "/rest/v1/rpc/post_transaction", token, TRANSACTION_POST({ occurredOn: shiftDate(today, 5), amount: "7.25", categoryId: groceries.id, merchant: pending })),
+      ];
+
+      await page.goto(`/transactions?q=${suffix}`);
+      const missingRow = page.locator(".tx-row").filter({ hasText: missing });
+      const pendingRow = page.locator(".tx-row").filter({ hasText: pending });
+      await expect(missingRow.getByText("Rate missing", { exact: true })).toBeVisible();
+      await expect(missingRow.getByText("Rate missing", { exact: true })).toHaveCSS("color", AMBER);
+      await expect(pendingRow.getByText("Rate pending", { exact: true })).toHaveCSS("color", AMBER);
+
+      // Dashboard: the newest row is the future-dated one, so it is in Recent activity: the same label, visible, in amber
+      // (the note on desktop, the short marker on phone). A missing-rate row is not guaranteed to be in the short list.
+      await page.goto("/");
+      const recent = page.getByRole("region", { name: "Recent activity", exact: true });
+      const visibleLabel = recent.locator(".text-amber", { hasText: "Rate pending" }).filter({ visible: true });
+      // Earlier runs leave future rows of their own, so the check is that every visible label is amber, and at least one exists.
+      await expect(visibleLabel.first()).toBeVisible();
+      for (const label of await visibleLabel.all()) await expect(label).toHaveCSS("color", AMBER);
+      await voidSyntheticRows(request, token, ids);
     });
   });
 }

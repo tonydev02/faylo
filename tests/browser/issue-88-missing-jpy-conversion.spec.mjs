@@ -263,11 +263,11 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
   const unavailableRow = historyRows.filter({ hasText: "Issue 88 unavailable expense" });
   const unresolvedIncomeRow = historyRows.filter({ hasText: "Issue 88 unresolved income" });
   await expect(noSnapshotRow).toContainText("$8.12");
-  await expect(noSnapshotRow).toContainText("JPY conversion unresolved");
+  await expect(noSnapshotRow).toContainText("Rate missing"); // #195 (P-029): was "JPY conversion unresolved"
   await expect(unavailableRow).toContainText("$20.00");
-  await expect(unavailableRow).toContainText("JPY conversion unavailable");
+  await expect(unavailableRow).toContainText("No rate available"); // #195 (P-029): was "JPY conversion unavailable"
   await expect(unresolvedIncomeRow).toContainText("₫30,000");
-  await expect(unresolvedIncomeRow).toContainText("JPY conversion unresolved");
+  await expect(unresolvedIncomeRow).toContainText("Rate missing"); // #195 (P-029)
   await expect(historyRows.filter({ hasText: "Issue 88 resolved control" })).toHaveCount(0);
   await expect(historyRows.filter({ hasText: "Issue 88 voided control" })).toHaveCount(0);
   await expect(historyRows.filter({ hasText: "Issue 88 adjacent-month control" })).toHaveCount(0);

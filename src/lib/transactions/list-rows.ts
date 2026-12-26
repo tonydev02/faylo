@@ -4,6 +4,7 @@
 import { categoryIconFor, type CategoryIconKey } from "../categories/icons.ts";
 import { categoryIconTint, type CategoryTint } from "../categories/tints.ts";
 import { formatMoney } from "../accounts/money.ts";
+import { NO_RATE_AVAILABLE, RATE_MISSING, RATE_PENDING } from "../missing-rate-labels.ts";
 import { formatSignedAmount, formatTransactionAmount, formatTransactionDate } from "./presentation.ts";
 import type { TransactionRecord } from "./repository.ts";
 
@@ -77,9 +78,10 @@ function conversion(record: TransactionRecord, today: string): { secondary: stri
   if (record.reportingFx?.status === "resolved" && record.reportingFx.convertedAmountJpy !== null) {
     return { secondary: `≈ ${formatMoney(record.reportingFx.convertedAmountJpy, "JPY")}`, marker: null };
   }
-  if (record.occurredOn > today) return { secondary: null, marker: { text: "JPY conversion pending", tone: "muted" } };
-  if (record.reportingFx?.status === "unavailable") return { secondary: null, marker: { text: "JPY conversion unavailable", tone: "amber" } };
-  return { secondary: null, marker: { text: "JPY conversion unresolved", tone: "amber" } };
+  // #195 (P-029): one wording and colour for a missing rate. The three labels are the only ones shown for these states.
+  if (record.occurredOn > today) return { secondary: null, marker: { text: RATE_PENDING, tone: "amber" } };
+  if (record.reportingFx?.status === "unavailable") return { secondary: null, marker: { text: NO_RATE_AVAILABLE, tone: "amber" } };
+  return { secondary: null, marker: { text: RATE_MISSING, tone: "amber" } };
 }
 
 function tileFor(record: TransactionRecord, category: ListCategory | null): RowTile {
