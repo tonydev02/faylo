@@ -11,38 +11,49 @@ import type { CategoryTint } from "@/lib/categories/tints";
 import type { CategoryIconKey } from "@/lib/categories/icons";
 import type { UsageBand } from "@/lib/categories/usage";
 
-// One category row as the server describes it (#128). Every amount, percentage and note is computed on the server
-// from the same reads as before; this component only filters and lays them out.
-export type CategoryRowView = {
+// Issue #200: one row of the two-layer list as the server describes it. Every amount, percentage and note is computed on the
+// server (figures.ts, tree.ts); this component only filters and lays the rows out. A parent row has an expander (the far-left
+// button, the only thing that expands or collapses); the rest of a row is a link that opens its drawer.
+export type ListRowView = {
   id: string;
   name: string;
   icon: CategoryIconKey;
   tint: CategoryTint;
-  parentName: string | null;
   kind: "expense" | "income";
+  depth: 0 | 1;
   archived: boolean;
   selected: boolean;
-  href: string;
-  // Expense rows: the spent figure and its note. Income rows (#130): the received amount and its note, in the same slot.
+  // The drawer for this row (?selected=id, kept with the tab, the period and the expanded parents).
+  openHref: string;
+  // Parents with subcategories only: the expander's state and the link that flips it.
+  expander: { expanded: boolean; href: string; controls: string } | null;
+  // Expense rows: spent and its note. Income rows (#130): the received amount and its note, in the same slot.
   spentText: string | null;
   spentNote: string | null;
   budgetText: string | null;
+  // A parent with no budget of its own shows the sum of its subcategories, marked "from subcategories" (decision 16).
+  budgetFromSubcategories: boolean;
   usage: { band: UsageBand; fillHundredths: number; percentLabel: string | null; valueText: string } | null;
   note: string | null;
+  // The line under the name: "2 subcategories", "Archived", or null.
+  context: string | null;
 };
 
-export type CategoryTabList = { active: CategoryRowView[]; archived: CategoryRowView[] };
+export type ListGroupView = { parent: ListRowView; subcategories: ListRowView[] };
+export type ListTab = { active: ListGroupView[]; archived: ListGroupView[] };
 
 export type CategoryListsProps = {
   // The selected tab, from the URL (#144).
   tab: CategoryTab;
-  // The link for each tab, which keeps the other URL state (month, drawer) as the server built it.
+  // The link for each tab, which keeps the other URL state (month, drawer, expanded parents) as the server built it.
   tabHrefs: Record<CategoryTab, string>;
-  expense: CategoryTabList;
-  income: CategoryTabList;
+  expense: ListTab;
+  income: ListTab;
   expenseUnavailable: boolean;
   // The add form, for the empty state of either tab (#144).
   addHref: string;
+  // Expand all / Collapse all for the expense parents: the link that flips it, and whether every parent is open.
+  expandAll: { href: string; allOpen: boolean } | null;
 };
 
 const BAND_LABEL: Record<UsageBand, string> = {
@@ -56,53 +67,64 @@ const BAND_LABEL: Record<UsageBand, string> = {
 const TAB_ID: Record<CategoryTab, string> = { expense: "category-tab-expense", income: "category-tab-income" };
 const PANEL_ID = "category-tabpanel";
 
-function matches(row: CategoryRowView, query: string): boolean {
-  if (!query) return true;
-  return `${row.name} ${row.parentName ?? ""}`.toLowerCase().includes(query);
+function rowMatches(row: ListRowView, query: string): boolean {
+  return row.name.toLowerCase().includes(query);
 }
 
-// The line under a name: the parent category, or Archived. Expense and Income are shown by the tab, not per row.
-function rowContext(row: CategoryRowView): string | null {
-  if (row.archived) return "Archived";
-  return row.parentName;
+// A group is shown when its parent matches, or one of its subcategories does. A parent that matches shows all its subcategories.
+function filterGroups(groups: ListGroupView[], query: string): ListGroupView[] {
+  if (query === "") return groups;
+  const result: ListGroupView[] = [];
+  for (const group of groups) {
+    const parentHit = rowMatches(group.parent, query);
+    const subHits = group.subcategories.filter((sub) => parentHit || rowMatches(sub, query));
+    if (parentHit || subHits.length > 0) result.push({ parent: group.parent, subcategories: parentHit ? group.subcategories : subHits });
+  }
+  return result;
 }
 
-function CategoryRowItem({ row }: { row: CategoryRowView }) {
-  const context = rowContext(row);
-  // On phone the budget sits on the usage line, after the percentage (as in the mockup); on desktop it has its own column.
-  const phoneBudget = row.budgetText?.startsWith("¥") ? `of ${row.budgetText}` : row.budgetText;
+function countRows(groups: ListGroupView[]): number {
+  return groups.reduce((sum, group) => sum + 1 + group.subcategories.length, 0);
+}
+
+function ListRowLink({ row }: { row: ListRowView }) {
   return (
-    <li>
-      <Link
-        aria-current={row.selected ? "true" : undefined}
-        className={`cat-row${row.selected ? " is-selected" : ""}${row.archived ? " is-archived" : ""}`}
-        data-confirm-discard="true"
-        data-master-item-id={row.id}
-        href={row.href}
-        scroll={false}
-      >
-        <span aria-hidden="true" className="cat-tile" data-kind={row.kind} data-tint={row.tint}><CategoryIcon icon={row.icon} /></span>
-        <span className="cat-row-main">
-          <span className="cat-row-name" title={row.name}>{row.name}</span>
-          {context && <span className="cat-row-context">{context}</span>}
-        </span>
-        {row.kind === "expense" && (
+    <Link
+      aria-current={row.selected ? "true" : undefined}
+      className={`cat-row-open${row.selected ? " is-selected" : ""}${row.archived ? " is-archived" : ""}`}
+      data-confirm-discard="true"
+      data-master-item-id={row.id}
+      href={row.openHref}
+      scroll={false}
+    >
+      <span aria-hidden="true" className="cat-tile" data-kind={row.kind} data-tint={row.tint}>
+        <CategoryIcon icon={row.icon} />
+      </span>
+      <span className="cat-row-main">
+        <span className="cat-row-name" title={row.name}>{row.name}</span>
+        {row.context && <span className="cat-row-context">{row.context}</span>}
+      </span>
+      {row.kind === "expense"
+        ? (
           <>
             <span className="cat-row-spent">
               <span className="cat-row-amount">{row.spentText ?? "—"}</span>
               {row.spentNote && <span className="cat-row-sub">{row.spentNote}</span>}
             </span>
-            <span className="cat-row-budget">{row.budgetText ?? "—"}</span>
+            <span className="cat-row-budget">
+              <span>{row.budgetText ?? "—"}</span>
+              {row.budgetFromSubcategories && <span className="cat-row-src">from subcategories</span>}
+            </span>
             <span className="cat-row-usage">
               <span className="cat-usage-line">
                 {row.usage
                   ? (
                     <span
                       aria-label={`${row.name} usage: ${BAND_LABEL[row.usage.band]}`}
-                      aria-valuetext={row.usage.valueText}
                       aria-valuemax={100}
                       aria-valuemin={0}
                       aria-valuenow={Math.min(100, Math.floor(row.usage.fillHundredths / 100))}
+                      aria-valuetext={row.usage.valueText}
                       className="cat-bar"
                       data-band={row.usage.band}
                       role="progressbar"
@@ -114,13 +136,13 @@ function CategoryRowItem({ row }: { row: CategoryRowView }) {
                 <span className="cat-percent" data-band={row.usage?.percentLabel ? row.usage.band : "none"}>
                   {row.usage?.percentLabel ? `${row.usage.percentLabel}%` : "—"}
                 </span>
-                <span className="cat-row-budget-inline">{phoneBudget ?? "—"}</span>
+                <span className="cat-row-budget-inline">{row.budgetText ? `of ${row.budgetText}` : "—"}</span>
               </span>
               {row.note && <span className="cat-row-note" data-band={row.usage?.band}>{row.note}</span>}
             </span>
           </>
-        )}
-        {row.kind === "income" && (
+        )
+        : (
           <>
             <span className="cat-row-spent">
               <span className="cat-row-amount">{row.spentText ?? "—"}</span>
@@ -130,10 +152,54 @@ function CategoryRowItem({ row }: { row: CategoryRowView }) {
             <span className="cat-row-usage" />
           </>
         )}
-        <svg aria-hidden="true" className="cat-row-chevron" fill="none" focusable="false" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24">
-          <path d="m9 6 6 6-6 6" />
-        </svg>
-      </Link>
+      <svg aria-hidden="true" className="cat-row-chevron" fill="none" focusable="false" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24">
+        <path d="m9 6 6 6-6 6" />
+      </svg>
+    </Link>
+  );
+}
+
+// The far-left expander: a button with aria-expanded that names its parent. It navigates to the same list with the parent
+// added to or removed from the URL's open list, so the state survives opening and closing a drawer and a period change.
+function Expander({ row, expander }: { row: ListRowView; expander: NonNullable<ListRowView["expander"]> }) {
+  const router = useRouter();
+  return (
+    <button
+      aria-controls={expander.controls}
+      aria-expanded={expander.expanded}
+      aria-label={`${expander.expanded ? "Collapse" : "Expand"} ${row.name}`}
+      className="cat-expander"
+      onClick={() => router.push(expander.href, { scroll: false })}
+      type="button"
+    >
+      <svg aria-hidden="true" className="cat-expander-chevron" data-open={expander.expanded ? "true" : undefined} fill="none" focusable="false" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24">
+        <path d="m9 6 6 6-6 6" />
+      </svg>
+    </button>
+  );
+}
+
+function ListGroup({ group }: { group: ListGroupView }) {
+  const { parent, subcategories } = group;
+  const expander = parent.expander;
+  return (
+    <li className="cat-group">
+      <div className="cat-row" data-depth={0} data-archived={parent.archived ? "true" : undefined}>
+        {expander ? <Expander expander={expander} row={parent} /> : <span aria-hidden="true" className="cat-expander-slot" />}
+        <ListRowLink row={parent} />
+      </div>
+      {expander && subcategories.length > 0 && (
+        <ul className="cat-subs" hidden={!expander.expanded} id={expander.controls}>
+          {subcategories.map((sub) => (
+            <li key={sub.id}>
+              <div className="cat-row cat-row-sub" data-depth={1} data-archived={sub.archived ? "true" : undefined}>
+                <span aria-hidden="true" className="cat-expander-slot" />
+                <ListRowLink row={sub} />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
     </li>
   );
 }
@@ -142,21 +208,20 @@ function TableHead({ kind }: { kind: CategoryTab }) {
   return (
     <div aria-hidden="true" className="cat-table-head">
       {kind === "expense"
-        ? <><span /><span>Category</span><span>Spent</span><span>Budget</span><span>Usage</span><span /></>
-        : <><span /><span>Category</span><span>Received</span><span /><span /><span /></>}
+        ? <><span /><span /><span>Category</span><span>Spent</span><span>Budget</span><span>Usage</span><span /></>
+        : <><span /><span /><span>Category</span><span>Received</span><span /><span /><span /></>}
     </div>
   );
 }
 
-export function CategoryLists({ tab, tabHrefs, expense, income, expenseUnavailable, addHref }: CategoryListsProps) {
+export function CategoryLists({ tab, tabHrefs, expense, income, expenseUnavailable, addHref, expandAll }: CategoryListsProps) {
   const router = useRouter();
   const [search, setSearch] = useState("");
   const tabRefs = useRef<Record<CategoryTab, HTMLAnchorElement | null>>({ expense: null, income: null });
   const query = search.trim().toLowerCase();
   const list = tab === "income" ? income : expense;
-  const shown = list.active.filter((row) => matches(row, query));
-  const shownArchived = list.archived.filter((row) => matches(row, query));
-  const activeCount = list.active.length;
+  const shown = filterGroups(list.active, query);
+  const shownArchived = filterGroups(list.archived, query);
   const noActiveMatch = query !== "" && shown.length === 0;
 
   // Arrow keys and Home/End move between the tabs and open the one reached, as the server renders it (the URL changes).
@@ -201,20 +266,23 @@ export function CategoryLists({ tab, tabHrefs, expense, income, expenseUnavailab
           </svg>
           <input autoComplete="off" onChange={(event) => setSearch(event.target.value)} placeholder="Search categories" type="search" value={search} />
         </label>
+        {tab === "expense" && expandAll && list.active.length > 0 && (
+          <Link className="cat-expand-all" href={expandAll.href} scroll={false}>{expandAll.allOpen ? "Collapse all" : "Expand all"}</Link>
+        )}
       </div>
       {query !== "" && (
         <p className="cat-count-line" role="status">
           {shown.length > 0
-            ? `Showing ${shown.length} of ${activeCount} active categories`
+            ? `Showing ${countRows(shown)} matching ${countRows(shown) === 1 ? "row" : "rows"}`
             : `No active matches for “${search.trim()}”`}
-          {shownArchived.length > 0 && ` · ${shownArchived.length} archived ${shownArchived.length === 1 ? "match" : "matches"} shown below`}
+          {shownArchived.length > 0 && ` · ${countRows(shownArchived)} archived ${countRows(shownArchived) === 1 ? "match" : "matches"} shown below`}
         </p>
       )}
 
       <div aria-labelledby={TAB_ID[tab]} className="cat-list-card" id={PANEL_ID} role="tabpanel">
         {tab === "expense" && expenseUnavailable && <p className="cat-section-note">Spending and budgets could not be loaded for this period.</p>}
         {(shown.length > 0 || shownArchived.length > 0) && <TableHead kind={tab} />}
-        {shown.length > 0 && <ul className="cat-rows">{shown.map((row) => <CategoryRowItem key={row.id} row={row} />)}</ul>}
+        {shown.length > 0 && <ul className="cat-rows">{shown.map((group) => <ListGroup group={group} key={group.parent.id} />)}</ul>}
         {shown.length === 0 && list.active.length === 0 && list.archived.length === 0 && query === "" && (
           <div className="cat-empty-state cat-empty-panel">
             <h2>{tab === "income" ? "No income categories yet" : "No categories yet"}</h2>
@@ -235,7 +303,7 @@ export function CategoryLists({ tab, tabHrefs, expense, income, expenseUnavailab
           <Disclosure className="cat-archived" count={list.archived.length} key={query ? "searching" : "browsing"} defaultOpen={query !== "" && shownArchived.length > 0} title="Archived">
             {shownArchived.length === 0
               ? <p className="cat-section-empty">No archived matches.</p>
-              : <ul className="cat-rows">{shownArchived.map((row) => <CategoryRowItem key={row.id} row={row} />)}</ul>}
+              : <ul className="cat-rows">{shownArchived.map((group) => <ListGroup group={group} key={group.parent.id} />)}</ul>}
           </Disclosure>
         )}
       </div>

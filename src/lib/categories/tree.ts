@@ -60,11 +60,11 @@ function sortSubcategories<T extends { name: string }>(parentName: string, rows:
 // Parents as the mockup orders them: budgeted parents first, most used first (usage in basis points, then name);
 // unbudgeted parents after, by spent (then name). Archived parents are listed apart by the caller.
 export function orderParents(rows: ExpenseTreeRow[]): ExpenseTreeRow[] {
-  const budgeted = (row: ExpenseTreeRow) => row.spend.budgetLimitJpy !== null && BigInt(row.spend.budgetLimitJpy) > 0n;
+  const budgeted = (row: ExpenseTreeRow) => row.spend.budgetLimitJpy !== null && BigInt(row.spend.budgetLimitJpy) > BigInt(0);
   const usage = (row: ExpenseTreeRow) => {
     const budget = BigInt(row.spend.budgetLimitJpy ?? "0");
     const spent = BigInt(row.spend.resolvedJpyTotal ?? "0");
-    return budget > 0n ? (spent * 10000n) / budget : 0n;
+    return budget > BigInt(0) ? (spent * BigInt(10000)) / budget : BigInt(0);
   };
   const spent = (row: ExpenseTreeRow) => BigInt(row.spend.resolvedJpyTotal ?? "0");
   return [...rows].sort((left, right) => {
@@ -145,7 +145,7 @@ export function subcategorySummary(parent: ExpenseTreeRow): { activeCount: numbe
   const budgeted = parent.subcategories.filter((sub) => sub.spend.budgetLimitJpy !== null);
   const budgetedJpy = budgeted.length === 0
     ? null
-    : budgeted.reduce((sum, sub) => sum + BigInt(sub.spend.budgetLimitJpy ?? "0"), 0n).toString();
+    : budgeted.reduce((sum, sub) => sum + BigInt(sub.spend.budgetLimitJpy ?? "0"), BigInt(0)).toString();
   return { activeCount, budgetedJpy };
 }
 

@@ -4,7 +4,7 @@ import { AppShell, Icon } from "@/components/app-shell";
 import { BudgetToggle } from "@/components/categories/budget-toggle";
 import { CategoryDrawer } from "@/components/categories/category-drawer";
 import { CategoryIcon } from "@/components/categories/category-icon";
-import { CategoryLists, type CategoryRowView } from "@/components/categories/category-lists";
+import { CategoryLists, type ListGroupView, type ListRowView, type ListTab } from "@/components/categories/category-lists";
 import { BudgetEditor } from "@/components/dashboard/budget-forms";
 import { PeriodControl } from "@/components/period-control";
 import { Disclosure } from "@/components/ui/disclosure";
@@ -12,12 +12,13 @@ import { CategoryCreateForm, CategoryRow } from "@/components/transactions/categ
 import { formatMoney } from "@/lib/accounts/money";
 import { periodLabel } from "@/lib/dashboard/period-label";
 import { sumByCurrency, type CurrencyAmount } from "@/lib/dashboard/presentation";
-import type { MonthlyBudget, MonthlyCategoryIncome, MonthlyCategorySpending, MonthlyDashboardTotal } from "@/lib/dashboard/repository";
+import type { MonthlyCategoryIncome, MonthlyDashboardTotal } from "@/lib/dashboard/repository";
 import type { ReportingPeriod } from "@/lib/dashboard/reporting-period";
 import { healthCounts, type HealthCounts } from "@/lib/categories/health";
-import { categoryIconFor } from "@/lib/categories/icons";
+import { CATEGORY_ICON_NEUTRAL, categoryIconFor, type CategoryIconKey } from "@/lib/categories/icons";
+import type { MonthlyCategoryRollupRow } from "@/lib/categories/rollup";
 import { categoryTabQuery, type CategoryTab } from "@/lib/categories/tabs";
-import { categoryTintFor } from "@/lib/categories/tints";
+import { categoryTintFor, type CategoryTint } from "@/lib/categories/tints";
 import {
   budgetSummaryModel,
   budgetTotals,
@@ -39,14 +40,26 @@ import {
   type SummaryEntry,
   type Tone,
 } from "@/lib/categories/figures";
+import {
+  buildExpenseTree,
+  buildIncomeTree,
+  emptySpend,
+  orderParents,
+  subcategoryPath,
+  subcategorySummary,
+  type ExpenseTreeRow,
+  type IncomeTreeRow,
+  type TreeCategory,
+} from "@/lib/categories/tree";
 import type { TransactionCategory } from "@/lib/transactions/repository";
 
-type CategorySummary = MonthlyCategorySpending & { nativeTotals: CurrencyAmount[] };
-type IncomeSummaryRow = MonthlyCategoryIncome & { nativeTotals: CurrencyAmount[] };
+export type ListState = { monthStart: string; tab: CategoryTab; open: string[] };
+
 type CategoriesWorkspaceProps = {
   email: string | null;
   categories: TransactionCategory[] | null;
-  categoryRows: MonthlyCategorySpending[] | null;
+  // One row per category with spend or a budget in the period (monthly_category_rollup, #200). Null when its read failed.
+  categoryRows: MonthlyCategoryRollupRow[] | null;
   // Each income category's received total for the period (#130). Null when its read failed.
   categoryIncome: MonthlyCategoryIncome[] | null;
   monthlyTotals: MonthlyDashboardTotal[] | null;
@@ -63,8 +76,10 @@ type CategoriesWorkspaceProps = {
   notice: "categoryCreated" | "categorySaved" | "categoryArchived" | null;
   // The selected tab (#144), from the URL: Expenses unless ?tab=income.
   tab: CategoryTab;
+  // The parents that are expanded, from the URL (#200 ?open=id,id). Kept in every link so it survives drawers and periods.
+  open: string[];
   // The period's overall monthly budget (#145), null when none is set. Unavailable when its read failed.
-  monthlyBudget: MonthlyBudget | null;
+  monthlyBudget: { periodKey: string; limitJpy: string } | null;
   monthlyBudgetUnavailable: boolean;
 };
 
@@ -75,11 +90,12 @@ const NOTICE_TEXT = {
 } as const;
 
 // The month parameter is the period key's YYYY-MM, so a period of any start day round-trips through the URL.
-// The tab is kept in every link, so a drawer closes back to the tab it was opened from.
-function categoriesHref(monthStart: string, tab: CategoryTab, options: { selectedId?: string | null; creating?: boolean } = {}): string {
-  const query = new URLSearchParams({ month: monthStart.slice(0, 7) });
-  const tabValue = categoryTabQuery(tab);
+// The tab, the expanded parents and the period are kept in every link, so a drawer closes back to the list it came from.
+export function listHref(state: ListState, options: { selectedId?: string | null; creating?: boolean } = {}): string {
+  const query = new URLSearchParams({ month: state.monthStart.slice(0, 7) });
+  const tabValue = categoryTabQuery(state.tab);
   if (tabValue) query.set("tab", tabValue);
+  if (state.open.length > 0) query.set("open", state.open.join(","));
   if (options.selectedId) query.set("selected", options.selectedId);
   if (options.creating) query.set("create", "category");
   return `/categories?${query.toString()}`;
@@ -89,114 +105,22 @@ function yen(amount: string | bigint): string {
   return formatMoney(amount.toString(), "JPY");
 }
 
-function groupCategoryRows<T extends MonthlyCategoryIncome>(rows: T[]): (T & { nativeTotals: CurrencyAmount[] })[] {
-  const grouped = new Map<string, { summary: T; nativeAmounts: CurrencyAmount[] }>();
+function groupIncome(rows: MonthlyCategoryIncome[]): Map<string, IncomeInput> {
+  const grouped = new Map<string, { resolvedJpyTotal: string | null; resolvedTransactionCount: number; unresolvedTransactionCount: number; includedTransactionCount: number; natives: CurrencyAmount[] }>();
   for (const row of rows) {
     let group = grouped.get(row.categoryId);
     if (!group) {
-      group = { summary: row, nativeAmounts: [] };
+      group = { resolvedJpyTotal: row.resolvedJpyTotal, resolvedTransactionCount: row.resolvedTransactionCount, unresolvedTransactionCount: row.unresolvedTransactionCount, includedTransactionCount: row.includedTransactionCount, natives: [] };
       grouped.set(row.categoryId, group);
     }
-    if (row.currencyCode !== null && row.nativeTotal !== null) {
-      group.nativeAmounts.push({ currencyCode: row.currencyCode, amount: row.nativeTotal });
-    }
+    if (row.currencyCode !== null && row.nativeTotal !== null) group.natives.push({ currencyCode: row.currencyCode, amount: row.nativeTotal });
   }
-  return [...grouped.values()].map(({ summary, nativeAmounts }) => ({
-    ...summary,
-    nativeTotals: sumByCurrency(nativeAmounts),
-  }));
-}
-
-// The reads for one income category (#130), as the figures module takes them. No row means nothing received.
-function incomeInput(income: IncomeSummaryRow | undefined): IncomeInput {
-  return {
-    resolvedJpyTotal: income?.resolvedJpyTotal ?? null,
-    resolvedTransactionCount: income?.resolvedTransactionCount ?? 0,
-    unresolvedTransactionCount: income?.unresolvedTransactionCount ?? 0,
-    includedTransactionCount: income?.includedTransactionCount ?? 0,
-    natives: income?.nativeTotals ?? [],
-  };
-}
-
-// The reads for one category, as the figures module takes them. A category with no spending row has no spend and no budget.
-function spendInput(spending: CategorySummary | undefined): SpendInput {
-  return {
-    budgetLimitJpy: spending?.budgetLimitJpy ?? null,
-    resolvedJpyTotal: spending?.resolvedJpyTotal ?? null,
-    resolvedTransactionCount: spending?.resolvedTransactionCount ?? 0,
-    unresolvedTransactionCount: spending?.unresolvedTransactionCount ?? 0,
-    includedTransactionCount: spending?.includedTransactionCount ?? 0,
-    natives: spending?.nativeTotals ?? [],
-  };
-}
-
-// The spent figures for one expense category, or null when the reporting reads are unavailable. The row and the
-// drawer both read this, so they cannot disagree. Nothing here is recalculated; see src/lib/categories/figures.ts.
-function expenseFiguresFor(spending: CategorySummary | undefined, rowsAvailable: boolean): ExpenseFigures | null {
-  if (!rowsAvailable) return null;
-  return expenseFigures(spendInput(spending));
+  return new Map([...grouped].map(([id, group]) => [id, { ...group, natives: sumByCurrency(group.natives) }]));
 }
 
 // The tone of a figure as the drawer and row styles name it (data-band).
 function toneBand(tone: Tone): "red" | "amber" | "green" | undefined {
   return tone === "red" || tone === "amber" || tone === "green" ? tone : undefined;
-}
-
-function expenseRowView(
-  category: TransactionCategory,
-  parentName: string | null,
-  spending: CategorySummary | undefined,
-  rowsAvailable: boolean,
-  monthStart: string,
-  tab: CategoryTab,
-  selected: boolean,
-): CategoryRowView {
-  const figures = expenseFiguresFor(spending, rowsAvailable);
-  return {
-    id: category.id,
-    name: category.name,
-    icon: categoryIconFor(category),
-    tint: categoryTintFor(category),
-    parentName,
-    kind: "expense",
-    archived: category.archivedAt !== null,
-    selected,
-    href: categoriesHref(monthStart, tab, { selectedId: category.id }),
-    spentText: figures ? figures.spentText : "Unavailable",
-    spentNote: figures?.spentNote ?? null,
-    budgetText: !figures ? "Unavailable" : figures.budget === null ? "No budget" : yen(figures.budget),
-    usage: figures?.usage ? { band: figures.usage.band, fillHundredths: figures.usage.fillHundredths, percentLabel: figures.usage.percentLabel, valueText: figures.usage.valueText } : null,
-    note: figures ? figures.note : "Spending data unavailable",
-  };
-}
-
-// An income row (#130). The amount column reads the received figure, so it carries spentText and spentNote; no budget
-// or usage. A category with no income row this period received nothing, which reads ¥0 (never a missing rate).
-function incomeRowView(
-  category: TransactionCategory,
-  parentName: string | null,
-  income: IncomeSummaryRow | undefined,
-  available: boolean,
-  monthStart: string,
-  selected: boolean,
-): CategoryRowView {
-  const figures = available ? incomeFigures(incomeInput(income)) : null;
-  return {
-    id: category.id,
-    name: category.name,
-    icon: categoryIconFor(category),
-    tint: categoryTintFor(category),
-    parentName,
-    kind: "income",
-    archived: category.archivedAt !== null,
-    selected,
-    href: categoriesHref(monthStart, "income", { selectedId: category.id }),
-    spentText: figures ? figures.amountText : "Unavailable",
-    spentNote: figures?.nativeNote ?? null,
-    budgetText: null,
-    usage: null,
-    note: null,
-  };
 }
 
 // The expense coverage of the period, from the first expense total row (the same read the old expense summary made).
@@ -224,14 +148,11 @@ function periodExpenseSpend(totals: MonthlyDashboardTotal[] | null): PeriodSpend
   };
 }
 
-// The summary reads every expense category, archived ones included, so a budget or spend on an archived category counts.
-function summaryEntries(categories: TransactionCategory[] | null, spendingById: Map<string, CategorySummary>): SummaryEntry[] {
-  if (categories === null) {
-    return [...spendingById.values()].map((spending) => ({ archived: false, ...spendInput(spending) }));
-  }
-  return categories
-    .filter((category) => category.kind === "expense")
-    .map((category) => ({ archived: category.archivedAt !== null, ...spendInput(spendingById.get(category.id)) }));
+// The summary cards read the top-level expense categories, archived ones included (#200): a parent's spend already includes
+// its subcategories and its budget is the one in effect, so nothing is counted twice. Without subcategories this is the
+// same list of categories, spend and budgets as before.
+function summaryEntries(active: ExpenseTreeRow[], archived: ExpenseTreeRow[]): SummaryEntry[] {
+  return [...active.map((row) => ({ archived: false, ...row.spend })), ...archived.map((row) => ({ archived: true, ...row.spend }))];
 }
 
 // The Remaining card's legend (#155): three counts, each with a coloured dot and its text, so colour is never the only
@@ -373,12 +294,15 @@ function ExpenseSpendBlock({ figures, budget }: { figures: ExpenseFigures | null
   );
 }
 
-// The Monthly budget row of the drawer's list (#144): the value, then the button that opens the budget form below it.
-function BudgetItem({ category, figures, rowsAvailable, monthStart }: {
-  category: TransactionCategory;
+// The Monthly budget row of a category drawer: the value, then the button that opens the budget form below it (#152).
+function BudgetItem({ id, name, archived, figures, rowsAvailable, monthStart, fromSubcategories }: {
+  id: string;
+  name: string;
+  archived: boolean;
   figures: ExpenseFigures | null;
   rowsAvailable: boolean;
   monthStart: string;
+  fromSubcategories: boolean;
 }) {
   if (!rowsAvailable || figures === null) {
     return (
@@ -388,7 +312,7 @@ function BudgetItem({ category, figures, rowsAvailable, monthStart }: {
     );
   }
   const budget = figures.budget;
-  if (category.archivedAt !== null) {
+  if (archived) {
     return (
       <li className="cat-drawer-item">
         <div className="cat-drawer-row">
@@ -396,7 +320,7 @@ function BudgetItem({ category, figures, rowsAvailable, monthStart }: {
           <span className="cat-drawer-row-value" data-muted={budget === null ? "true" : undefined}>{budget === null ? "No budget" : yen(budget)}</span>
         </div>
         <p className="cat-drawer-note">Archived categories cannot receive a new budget. Existing budgets remain removable.</p>
-        {budget !== null && <BudgetEditor categoryId={category.id} categoryName={category.name} editable={false} key={`${category.id}:${monthStart}`} limitJpy={budget} monthStart={monthStart} />}
+        {budget !== null && <BudgetEditor categoryId={id} categoryName={name} editable={false} key={`${id}:${monthStart}`} limitJpy={budget} monthStart={monthStart} />}
       </li>
     );
   }
@@ -407,8 +331,9 @@ function BudgetItem({ category, figures, rowsAvailable, monthStart }: {
         valueMuted={budget === null}
         valueText={budget === null ? "No budget" : yen(budget)}
       >
-        <BudgetEditor categoryId={category.id} categoryName={category.name} editable key={`${category.id}:${monthStart}`} limitJpy={budget ?? ""} monthStart={monthStart} />
+        <BudgetEditor categoryId={id} categoryName={name} editable key={`${id}:${monthStart}`} limitJpy={budget ?? ""} monthStart={monthStart} />
       </BudgetToggle>
+      {fromSubcategories && <p className="cat-drawer-note">From subcategories: the sum of their budgets, until this category gets its own.</p>}
     </li>
   );
 }
@@ -475,22 +400,27 @@ function MonthlyBudgetDrawerBody({
   );
 }
 
+// The drawer of one parent or subcategory (#200, mockup parentDrawer and subDrawer): spent and budget, the subcategory line
+// for a parent, the budget row, "Category transactions" and the collapsed settings. Light, not dense (decision 23).
 function CategoryDrawerBody({
   category,
-  spending,
-  rowsAvailable,
+  row,
   monthStart,
   returnTo,
   notice,
+  rowsAvailable,
+  transactionsHref,
 }: {
   category: TransactionCategory;
-  spending: CategorySummary | undefined;
-  rowsAvailable: boolean;
+  row: ExpenseTreeRow | null;
   monthStart: string;
   returnTo: string;
   notice: CategoriesWorkspaceProps["notice"];
+  rowsAvailable: boolean;
+  transactionsHref: string;
 }) {
-  const figures = category.kind === "expense" ? expenseFiguresFor(spending, rowsAvailable) : null;
+  const figures = category.kind === "expense" ? expenseFiguresFor(row ? row.spend : emptySpend(), rowsAvailable) : null;
+  const summary = row ? subcategorySummary(row) : null;
   return (
     <>
       {notice && <p className="cat-notice" role="status">{NOTICE_TEXT[notice]}</p>}
@@ -498,9 +428,23 @@ function CategoryDrawerBody({
         ? (
           <>
             <ExpenseSpendBlock budget={figures?.budget ?? null} figures={figures} />
+            {summary !== null && category.parentId === null && (
+              <p className="cat-drawer-quiet">
+                {summary.activeCount} {summary.activeCount === 1 ? "subcategory" : "subcategories"}
+                {" · "}
+                {summary.budgetedJpy !== null ? `${yen(summary.budgetedJpy)} budgeted across them` : "no subcategory budgets"}
+              </p>
+            )}
             <ul className="cat-drawer-list">
-              <BudgetItem category={category} figures={figures} monthStart={monthStart} rowsAvailable={rowsAvailable} />
-              <SettingsItem category={category} returnTo={returnTo} />
+              <BudgetItem archived={category.archivedAt !== null} figures={figures} fromSubcategories={row?.budgetSource === "subcategories"} id={category.id} monthStart={monthStart} name={category.name} rowsAvailable={rowsAvailable} />
+            </ul>
+            <ul className="cat-drawer-list">
+              <li className="cat-drawer-item">
+                <Link className="cat-drawer-link" href={transactionsHref} scroll={false}>
+                  <span>Category transactions</span>
+                  <Icon className="size-4" name="arrow" />
+                </Link>
+              </li>
             </ul>
           </>
         )
@@ -508,27 +452,201 @@ function CategoryDrawerBody({
           <>
             <section className="cat-drawer-section"><p className="cat-drawer-note">Income categories are not budgeted.</p></section>
             <ul className="cat-drawer-list">
-              <SettingsItem category={category} returnTo={returnTo} />
+              <li className="cat-drawer-item">
+                <Link className="cat-drawer-link" href={transactionsHref} scroll={false}>
+                  <span>Category transactions</span>
+                  <Icon className="size-4" name="arrow" />
+                </Link>
+              </li>
             </ul>
           </>
         )}
+      <ul className="cat-drawer-list">
+        <SettingsItem category={category} returnTo={returnTo} />
+      </ul>
     </>
   );
 }
 
+function expenseFiguresFor(spend: SpendInput | null, rowsAvailable: boolean): ExpenseFigures | null {
+  if (!rowsAvailable || spend === null) return null;
+  return expenseFigures(spend);
+}
+
+// The Transactions link of a row: the category (a parent includes its subcategories, list_transactions does that) and the
+// period's range. The period is not a filter chip on Transactions when chosen with the control (#196 decision 14).
+function transactionsHrefFor(categoryId: string, period: ReportingPeriod): string {
+  const query = new URLSearchParams({ category: categoryId, from: period.startOn, to: period.endOn });
+  return `/transactions?${query.toString()}`;
+}
+
+// The open list with one parent added or removed (the expander's link).
+export function toggled(open: string[], id: string): string[] {
+  return open.includes(id) ? open.filter((value) => value !== id) : [...open, id];
+}
+
+// What the list needs about each category: its stored icon and tint (a subcategory with no tint of its own takes its
+// parent's colour, decision 24), read from the category record, not from its name.
+type Appearance = { icon: CategoryIconKey; tint: CategoryTint };
+type Appearances = Map<string, Appearance>;
+
+function appearancesOf(categories: TransactionCategory[]): Appearances {
+  const byId = new Map(categories.map((category) => [category.id, category]));
+  const appearances: Appearances = new Map();
+  for (const category of categories) {
+    const parent = category.parentId ? byId.get(category.parentId) ?? null : null;
+    const tint = category.parentId === null || category.tint !== null
+      ? categoryTintFor(category)
+      : parent ? categoryTintFor(parent) : categoryTintFor(category);
+    appearances.set(category.id, { icon: categoryIconFor(category), tint });
+  }
+  return appearances;
+}
+
+function appearanceOf(appearances: Appearances, id: string): Appearance {
+  return appearances.get(id) ?? { icon: CATEGORY_ICON_NEUTRAL, tint: "neutral" };
+}
+
+function contextLine(subCount: number, archived: boolean): string | null {
+  if (archived) return "Archived";
+  if (subCount === 0) return null;
+  return `${subCount} ${subCount === 1 ? "subcategory" : "subcategories"}`;
+}
+
+// The list rows of a tab, grouped by parent. A parent's expander appears only when it has subcategories (decision 22).
+function expenseGroups(parents: ExpenseTreeRow[], state: ListState, selectedId: string | null, rowsAvailable: boolean, appearances: Appearances): ListGroupView[] {
+  return parents.map((parent) => {
+    const parentView = expenseRowView({
+      row: parent,
+      depth: 0,
+      state,
+      selectedId,
+      rowsAvailable,
+      appearance: appearanceOf(appearances, parent.id),
+      expander: parent.subcategories.length > 0 ? { expanded: state.open.includes(parent.id), href: listHref({ ...state, open: toggled(state.open, parent.id) }), controls: `cat-subs-${parent.id}` } : null,
+    });
+    return {
+      parent: parentView,
+      subcategories: parent.subcategories.map((sub) => expenseRowView({
+        row: sub,
+        depth: 1,
+        state,
+        selectedId,
+        rowsAvailable,
+        appearance: appearanceOf(appearances, sub.id),
+        expander: null,
+      })),
+    };
+  });
+}
+
+function incomeGroups(parents: IncomeTreeRow[], state: ListState, selectedId: string | null, appearances: Appearances): ListGroupView[] {
+  return parents.map((parent) => {
+    const parentView = incomeRowView(parent, 0, state, selectedId, appearanceOf(appearances, parent.id), parent.subcategories.length > 0
+      ? { expanded: state.open.includes(parent.id), href: listHref({ ...state, open: toggled(state.open, parent.id) }), controls: `cat-subs-${parent.id}` }
+      : null);
+    return {
+      parent: parentView,
+      subcategories: parent.subcategories.map((sub) => incomeRowView(sub, 1, state, selectedId, appearanceOf(appearances, sub.id), null)),
+    };
+  });
+}
+
+function incomeRowView(
+  row: IncomeTreeRow,
+  depth: 0 | 1,
+  state: ListState,
+  selectedId: string | null,
+  appearance: Appearance,
+  expander: ListRowView["expander"],
+): ListRowView {
+  const figures = incomeFigures(row.income);
+  return {
+    id: row.id,
+    name: row.name,
+    icon: appearance.icon,
+    tint: appearance.tint,
+    kind: "income",
+    depth,
+    archived: row.archived,
+    selected: selectedId === row.id,
+    openHref: listHref(state, { selectedId: row.id }),
+    expander,
+    spentText: figures.amountText,
+    spentNote: figures.nativeNote,
+    budgetText: null,
+    budgetFromSubcategories: false,
+    usage: null,
+    note: null,
+    context: depth === 0 ? contextLine(row.subcategories.length, row.archived) : row.archived ? "Archived" : null,
+  };
+}
+
+type ExpenseRowInput = {
+  row: ExpenseTreeRow;
+  depth: 0 | 1;
+  state: ListState;
+  selectedId: string | null;
+  rowsAvailable: boolean;
+  appearance: Appearance;
+  expander: ListRowView["expander"];
+};
+
+function expenseRowView({ row, depth, state, selectedId, rowsAvailable, appearance, expander }: ExpenseRowInput): ListRowView {
+  const figures = expenseFiguresFor(row.spend, rowsAvailable);
+  const activeSubs = row.subcategories.filter((sub) => !sub.archived).length;
+  return {
+    id: row.id,
+    name: row.name,
+    icon: appearance.icon,
+    tint: appearance.tint,
+    kind: "expense",
+    depth,
+    archived: row.archived,
+    selected: selectedId === row.id,
+    openHref: listHref(state, { selectedId: row.id }),
+    expander,
+    spentText: figures ? figures.spentText : "Unavailable",
+    spentNote: figures?.spentNote ?? null,
+    budgetText: !figures ? "Unavailable" : figures.budget === null ? "No budget" : yen(figures.budget),
+    budgetFromSubcategories: depth === 0 && row.budgetSource === "subcategories",
+    usage: figures?.usage ? { band: figures.usage.band, fillHundredths: figures.usage.fillHundredths, percentLabel: figures.usage.percentLabel, valueText: figures.usage.valueText } : null,
+    note: figures ? figures.note : "Spending data unavailable",
+    context: depth === 0 ? contextLine(activeSubs, row.archived) : row.archived ? "Archived" : null,
+  };
+}
+
 export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
   const { categories, categoryIncome, categoryRows, creating, selectedId, tab } = props;
-  const spendingById = new Map(categoryRows === null ? [] : groupCategoryRows(categoryRows).map((row) => [row.categoryId, row]));
-  const incomeById = new Map(categoryIncome === null ? [] : groupCategoryRows(categoryIncome).map((row) => [row.categoryId, row]));
   const monthStart = props.period?.periodKey ?? "";
   const periodText = props.period && props.currentPeriodKey ? periodLabel(props.period, props.currentPeriodKey) : "Unavailable";
-  const closeHref = categoriesHref(monthStart, tab);
+  const state: ListState = { monthStart, tab, open: props.open };
+  const closeHref = listHref(state);
   const rowsAvailable = categoryRows !== null;
   const drawerOpen = Boolean(selectedId || creating);
-  const categoryById = new Map((categories ?? []).map((category) => [category.id, category]));
-  const selected = selectedId && categories ? categories.find((category) => category.id === selectedId) ?? null : null;
   const monthlySelected = selectedId === MONTHLY_SELECTION;
-  const entries = summaryEntries(categories, spendingById);
+  const selected = selectedId && categories ? categories.find((category) => category.id === selectedId) ?? null : null;
+  const treeCategories: TreeCategory[] = (categories ?? []).map((category) => ({
+    id: category.id,
+    name: category.name,
+    kind: category.kind,
+    parentId: category.parentId,
+    archived: category.archivedAt !== null,
+  }));
+  const expenseTree = buildExpenseTree(treeCategories, categoryRows);
+  const expenseActive = orderParents(expenseTree.filter((row) => !row.archived));
+  const expenseArchived = expenseTree.filter((row) => row.archived);
+  const incomeTree = buildIncomeTree(treeCategories, categoryIncome === null ? new Map() : groupIncome(categoryIncome));
+  const incomeActive = incomeTree.filter((row) => !row.archived);
+  const incomeArchived = incomeTree.filter((row) => row.archived);
+  const appearances = appearancesOf(categories ?? []);
+  const rowByCategoryId = new Map<string, ExpenseTreeRow>();
+  for (const parent of expenseTree) {
+    rowByCategoryId.set(parent.id, parent);
+    for (const sub of parent.subcategories) rowByCategoryId.set(sub.id, sub);
+  }
+
+  const entries = summaryEntries(expenseActive, expenseArchived);
   const totals = budgetTotals(entries);
   const monthlyLimit = props.monthlyBudget?.limitJpy ?? null;
   const expenseSpend = periodExpenseSpend(props.monthlyTotals);
@@ -546,8 +664,8 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
         health: healthCounts(entries),
       })
       : budgetSummaryModel(entries, coverage);
-  // The drawer's figures: the monthly budget against every expense, or the budgeted categories against their sum.
-  const budgetedSpends = [...spendingById.values()].filter((spending) => spending.budgetLimitJpy !== null).map(spendInput);
+  // The drawer's figures for the monthly budget: the monthly budget against every expense, or the budgeted categories against their sum.
+  const budgetedSpends = [...expenseActive, ...expenseArchived].filter((row) => row.spend.budgetLimitJpy !== null).map((row) => row.spend);
   const monthlyFigures: ExpenseFigures | null = monthlyLimit !== null
     ? (expenseSpend === null ? null : expenseFigures({ ...expenseSpend, budgetLimitJpy: monthlyLimit }))
     : totals.budgetedCount === 0 ? null
@@ -579,20 +697,23 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
       unavailable={props.monthlyBudgetUnavailable || categoryRows === null}
     />;
   } else if (selected) {
-    const parentName = selected.parentId ? categoryById.get(selected.parentId)?.name ?? null : null;
+    const parent = selected.parentId ? categories?.find((category) => category.id === selected.parentId) ?? null : null;
+    const row = rowByCategoryId.get(selected.id) ?? null;
     drawerTitle = selected.name;
-    drawerLeading = <span className="cat-tile cat-tile-lg" data-kind={selected.kind} data-tint={categoryTintFor(selected)}><CategoryIcon className="cat-tile-icon" icon={categoryIconFor(selected)} /></span>;
-    drawerSubtitle = <>
-      <span className="cat-drawer-meta">{selected.kind === "expense" ? "Expense" : "Income"} · {periodText}{selected.archivedAt ? " · Archived" : ""}</span>
-      {parentName && <span className="cat-drawer-parent">Under {parentName}</span>}
-    </>;
+    const look = appearanceOf(appearances, selected.id);
+    drawerLeading = <span className="cat-tile cat-tile-lg" data-kind={selected.kind} data-tint={look.tint}><CategoryIcon className="cat-tile-icon" icon={look.icon} /></span>;
+    const drawerTextMeta = parent
+      ? `${subcategoryPath(parent.name, selected.name)} · ${selected.kind === "expense" ? "Expense" : "Income"} · ${periodText}${selected.archivedAt ? " · Archived" : ""}`
+      : `${selected.kind === "expense" ? "Expense" : "Income"} · ${periodText}${selected.archivedAt ? " · Archived" : ""}`;
+    drawerSubtitle = <span className="cat-drawer-meta">{drawerTextMeta}</span>;
     drawerBody = <CategoryDrawerBody
       category={selected}
       monthStart={monthStart}
       notice={props.notice}
-      returnTo={categoriesHref(monthStart, tab, { selectedId: selected.id })}
+      returnTo={listHref(state, { selectedId: selected.id })}
       rowsAvailable={rowsAvailable}
-      spending={spendingById.get(selected.id)}
+      row={row}
+      transactionsHref={props.period ? transactionsHrefFor(selected.id, props.period) : "/transactions"}
     />;
   } else if (drawerOpen) {
     drawerBody = <>
@@ -603,29 +724,17 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
 
   // The Received card counts every income category, archived ones included, as the mockup does.
   const incomeMissingCount = categoryIncome === null ? 0
-    : (categories ?? []).filter((category) => category.kind === "income" && (incomeById.get(category.id)?.unresolvedTransactionCount ?? 0) > 0).length;
-  const expenseActive: CategoryRowView[] = [];
-  const expenseArchived: CategoryRowView[] = [];
-  const incomeActive: CategoryRowView[] = [];
-  const incomeArchived: CategoryRowView[] = [];
-  for (const category of categories ?? []) {
-    const parentName = category.parentId ? categoryById.get(category.parentId)?.name ?? null : null;
-    const isSelected = selectedId === category.id;
-    const archived = category.archivedAt !== null;
-    if (category.kind === "income") {
-      const row = incomeRowView(category, parentName, incomeById.get(category.id), categoryIncome !== null, monthStart, isSelected);
-      (archived ? incomeArchived : incomeActive).push(row);
-      continue;
-    }
-    const row = expenseRowView(category, parentName, spendingById.get(category.id), rowsAvailable, monthStart, "expense", isSelected);
-    (archived ? expenseArchived : expenseActive).push(row);
-  }
-  const byName = (left: CategoryRowView, right: CategoryRowView) =>
-    (left.parentName ?? "").localeCompare(right.parentName ?? "") || left.name.localeCompare(right.name);
-  expenseActive.sort(byName);
-  expenseArchived.sort(byName);
-  incomeActive.sort(byName);
-  incomeArchived.sort(byName);
+    : (categories ?? []).filter((category) => category.kind === "income" && (groupIncome(categoryIncome).get(category.id)?.unresolvedTransactionCount ?? 0) > 0).length;
+  const expenseGroupsActive = expenseGroups(expenseActive, state, selectedId, rowsAvailable, appearances);
+  const expenseGroupsArchived = expenseGroups(expenseArchived, state, selectedId, rowsAvailable, appearances);
+  const incomeGroupsActive = incomeGroups(incomeActive, state, selectedId, appearances);
+  const incomeGroupsArchived = incomeGroups(incomeArchived, state, selectedId, appearances);
+  const parentsWithSubs = [...expenseActive, ...expenseArchived].filter((row) => row.subcategories.length > 0).map((row) => row.id);
+  const allOpen = parentsWithSubs.length > 0 && parentsWithSubs.every((id) => props.open.includes(id));
+  const expandAllHref = listHref({ ...state, open: allOpen ? [] : parentsWithSubs });
+
+  const expenseList: ListTab = { active: expenseGroupsActive, archived: expenseGroupsArchived };
+  const incomeList: ListTab = { active: incomeGroupsActive, archived: incomeGroupsArchived };
 
   return (
     <AppShell activeSection="categories" wide>
@@ -634,7 +743,7 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
           <h1>Categories</h1>
           <div className="cat-header-tools">
             {props.period && props.currentPeriodKey && <CategoryPeriodPicker currentPeriodKey={props.currentPeriodKey} earliestKey={props.earliestKey} keptParams={props.keptParams} period={props.period} periodStartDay={props.periodStartDay} />}
-            <Link className="page-add-button page-add-button--filled" data-confirm-discard="true" href={categoriesHref(monthStart, tab, { creating: true })} scroll={false}>
+            <Link className="page-add-button page-add-button--filled" data-confirm-discard="true" href={listHref(state, { creating: true })} scroll={false}>
               <Icon className="size-4" name="plus" />
               <span>Add category</span>
             </Link>
@@ -646,7 +755,7 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
           : <BudgetSummary
             model={summary}
             monthlyAction={summary !== null && props.period
-              ? <Link className="cat-link" data-confirm-discard="true" href={categoriesHref(monthStart, tab, { selectedId: MONTHLY_SELECTION })} scroll={false}>{monthlyLimit === null ? "Set monthly budget" : "Edit monthly budget"}</Link>
+              ? <Link className="cat-link" data-confirm-discard="true" href={listHref({ ...state, open: props.open }, { selectedId: MONTHLY_SELECTION })} scroll={false}>{monthlyLimit === null ? "Set monthly budget" : "Edit monthly budget"}</Link>
               : undefined}
           />}
 
@@ -662,12 +771,13 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
           <>
             {!rowsAvailable && <p className="cat-reporting-alert" role="alert">Monthly category spending and budgets are unavailable. Category management remains available.</p>}
             <CategoryLists
-              addHref={categoriesHref(monthStart, tab, { creating: true })}
-              expense={{ active: expenseActive, archived: expenseArchived }}
+              addHref={listHref(state, { creating: true })}
+              expandAll={tab === "expense" && parentsWithSubs.length > 0 ? { href: expandAllHref, allOpen } : null}
+              expense={expenseList}
               expenseUnavailable={!rowsAvailable}
-              income={{ active: incomeActive, archived: incomeArchived }}
+              income={incomeList}
               tab={tab}
-              tabHrefs={{ expense: categoriesHref(monthStart, "expense"), income: categoriesHref(monthStart, "income") }}
+              tabHrefs={{ expense: listHref({ ...state, tab: "expense" }), income: listHref({ ...state, tab: "income" }) }}
             />
           </>
         )}
