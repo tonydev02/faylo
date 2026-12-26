@@ -424,7 +424,7 @@ test("opening each kind of transaction shows its details in the drawer and write
 
   await page.goto(`/transactions?selected=${state.pending}`);
   dialog = drawer(page);
-  await expect(dialog.getByText("Pending · future-effective", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Rate pending · future-effective", { exact: true })).toBeVisible();
   await expect(dialog.getByText("This foreign-currency transaction is future-effective.", { exact: false })).toBeVisible();
 
   // Opening the drawer over each conversion state writes nothing (the stored rules of #94, unchanged by the drawer).

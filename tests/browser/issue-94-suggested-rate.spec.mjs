@@ -501,7 +501,7 @@ test("Issue 94 create and correct still resolve the conversion, and a future-eff
   assert.equal(futureBefore[0].status, "pending_future");
   await page.goto(`/transactions?selected=${futureId}`);
   const futurePanel = page.getByRole("region", { name: "Reporting conversion" });
-  await expect(futurePanel.getByText("Pending · future-effective", { exact: true }).first()).toBeVisible();
+  await expect(futurePanel.getByText("Rate pending · future-effective", { exact: true }).first()).toBeVisible();
   await expect(futurePanel.getByRole("button", { name: "Use this rate", exact: true })).toHaveCount(0);
   assert.deepEqual(await listSnapshots(request, token, futureId), futureBefore, "a future-effective event stays pending and is not looked up");
 });

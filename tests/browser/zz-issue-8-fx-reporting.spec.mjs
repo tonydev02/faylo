@@ -379,7 +379,7 @@ test("Issue 8 historical FX reporting is authenticated, exact, auditable, and re
     p_cache_requested_through: null,
   });
   await page.goto(`/transactions/${pendingId}`);
-  await expect(page.getByRole("region", { name: "Reporting conversion" }).getByText("Pending · future-effective", { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "Reporting conversion" }).getByText("Rate pending · future-effective", { exact: true }).first()).toBeVisible();
   await expect(page.getByText(new RegExp(`does not affect today(?:'|&apos;)s JPY totals or unresolved counts`))).toBeVisible();
   await captureScreenshot(page, "issue-8-pending-desktop.png", "Reporting conversion");
 
@@ -420,7 +420,7 @@ test("Issue 8 historical FX reporting is authenticated, exact, auditable, and re
   await captureScreenshot(mobile, "issue-8-resolved-mobile.png", "Reporting conversion");
 
   await mobile.goto(`/transactions/${pendingId}`);
-  await expect(mobile.getByRole("region", { name: "Reporting conversion" }).getByText("Pending · future-effective", { exact: true }).first()).toBeVisible();
+  await expect(mobile.getByRole("region", { name: "Reporting conversion" }).getByText("Rate pending · future-effective", { exact: true }).first()).toBeVisible();
   await captureScreenshot(mobile, "issue-8-pending-mobile.png", "Reporting conversion");
 
   await mobile.goto("/");
