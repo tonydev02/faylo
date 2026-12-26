@@ -12,53 +12,94 @@ function joinNames(names: string[]): string {
   return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
+const plural = (count: number) => `${count} ${count === 1 ? "category" : "categories"}`;
+
+// What the button will do, in numbers.
+function outcomeText(merged: number, kept: number): string {
+  const parts: string[] = [];
+  if (merged > 0) parts.push(`${plural(merged)} will move into a new subcategory, and the old ${merged === 1 ? "category stays" : "categories stay"} in Archived.`);
+  if (kept > 0) parts.push(`${plural(kept)} will keep ${kept === 1 ? "its" : "their"} own name.`);
+  return parts.join(" ");
+}
+
 // The owner's existing categories with a destination each (#202), and the button that applies the setup once.
 export function CategorySetupForm({ categories, proposals }: { categories: SetupCategory[]; proposals: SetupProposal[] }) {
   const [state, formAction, pending] = useActionState(setUpCategoriesAction, INITIAL_STATE);
   const [choices, setChoices] = useState<Record<string, string>>(() => (
     Object.fromEntries(proposals.map((proposal) => [proposal.categoryId, destinationValue(proposal.destination)]))
   ));
+  const [confirmed, setConfirmed] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   useRefusalFocus(formRef, state);
   const proposalById = new Map(proposals.map((proposal) => [proposal.categoryId, proposal]));
 
-  // One line under a name: what needs a look, or what the choice does. Nothing for a plain one-to-one move.
-  function hintFor(category: SetupCategory): string | null {
+  // The lines under a name: what needs a look (amber), then what the choice does. None for a plain one-to-one move.
+  function hintsFor(category: SetupCategory): Array<{ text: string; check: boolean }> {
     const value = choices[category.id];
     const proposal = proposalById.get(category.id);
+    const unchanged = proposal !== undefined && value === destinationValue(proposal.destination);
     const keeps = value.startsWith("keep|");
-    if (proposal?.match === "none" && value === destinationValue(proposal.destination)) {
-      return keeps ? "No close match. It keeps its own name; choose another place if you like." : "No close match. Check this one.";
+    const others = categories.filter((other) => other.id !== category.id && choices[other.id] === value);
+    const hints: Array<{ text: string; check: boolean }> = [];
+    if (unchanged && proposal.match === "none") {
+      hints.push({ text: keeps ? "No close match. It keeps its own name; choose another place if you like." : "No close match. Check this one.", check: true });
+    } else if (unchanged && proposal.mixed.length > 1) {
+      hints.push({ text: `Could be ${proposal.mixed.join(" or ")}. Check this one.`, check: true });
+    } else if (keeps) {
+      hints.push({ text: "Keeps its own name.", check: false });
     }
-    if (keeps) return "Keeps its own name.";
-    const others = categories.filter((other) => other.id !== category.id && choices[other.id] === value).map((other) => other.name);
-    return others.length > 0 ? `Combined with ${joinNames(others)}. Budgets for the same month are added together.` : null;
+    if (keeps) {
+      const name = category.name.trim().toLowerCase();
+      if (others.some((other) => other.name.trim().toLowerCase() === name)) {
+        hints.push({ text: "Another category kept here has the same name. Choose another place for one of them.", check: true });
+      }
+    } else if (others.length > 0) {
+      const names = others.map((other) => other.name);
+      const shown = names.length > 3 ? [...names.slice(0, 2), `${names.length - 2} more`] : names;
+      hints.push({ text: `Combined with ${joinNames(shown)}.${category.kind === "expense" ? " Budgets for the same month are added together." : ""}`, check: false });
+    }
+    return hints;
   }
+
+  const keptCount = categories.filter((category) => choices[category.id].startsWith("keep|")).length;
+  const mergedCount = categories.length - keptCount;
+  const checkCount = categories.filter((category) => hintsFor(category).some((hint) => hint.check)).length;
 
   return (
     <form onSubmit={drawerFormSubmit(formAction)} ref={formRef}>
       <h2 className="cat-setup-heading">Your existing categories</h2>
       {categories.length === 0 ? <p className="cat-setup-intro">You have no categories yet. Setting up creates the set above.</p> : (
         <>
-          <p className="cat-setup-intro">Each one moves to the subcategory shown, and the old category is archived. Change any of them before you set up.</p>
+          <p className="cat-setup-intro">Each one goes to the subcategory shown, with its transactions and budgets, and the old category is archived. With “(keep name)” the category itself moves instead. Change any of them before you set up.</p>
+          {checkCount > 0 && <p className="cat-setup-check" role="status">{checkCount === 1 ? "1 category needs a look. It is marked below." : `${checkCount} categories need a look. They are marked below.`}</p>}
           <ul className="cat-list-card cat-setup-map">
             {categories.map((category) => {
-              const hint = hintFor(category);
+              const hints = hintsFor(category);
               const hintId = `setup-hint-${category.id}`;
+              const described = category.archived || hints.length > 0;
               return (
                 <li className="cat-setup-row" key={category.id}>
                   <div className="cat-setup-name">
                     {category.name}
-                    {category.archived && <small>Archived</small>}
-                    {hint && <small id={hintId}>{hint}</small>}
+                    {described && (
+                      <div id={hintId}>
+                        {category.archived && <small>Archived</small>}
+                        {hints.map((hint) => <small data-check={hint.check || undefined} key={hint.text}>{hint.text}</small>)}
+                      </div>
+                    )}
                   </div>
                   <span aria-hidden="true" className="cat-setup-arrow">→</span>
                   <select
-                    aria-describedby={hint ? hintId : undefined}
+                    aria-describedby={described ? hintId : undefined}
                     aria-label={`Where ${category.name} goes`}
                     className="account-field-control"
+                    disabled={pending}
                     name={`destination:${category.id}`}
-                    onChange={(event) => { const { value } = event.currentTarget; setChoices((current) => ({ ...current, [category.id]: value })); }}
+                    onChange={(event) => {
+                      const { value } = event.currentTarget;
+                      setChoices((current) => ({ ...current, [category.id]: value }));
+                      setConfirmed(false);
+                    }}
                     value={choices[category.id]}
                   >
                     {destinationOptions(category).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
@@ -76,9 +117,20 @@ export function CategorySetupForm({ categories, proposals }: { categories: Setup
           {state.next === "categories" && <Link className="cat-link" href="/categories">Go to Categories</Link>}
         </div>
       )}
+      {categories.length > 0 && (
+        <div className="cat-setup-confirm">
+          <p className="cat-setup-note">{outcomeText(mergedCount, keptCount)} Amounts and budgets are not changed, but a budget now counts against all spending in its category, so usage can go up.</p>
+          <label className="cat-settings-check">
+            <input checked={confirmed} className="account-checkbox" disabled={pending} name="confirmSetup" onChange={(event) => setConfirmed(event.currentTarget.checked)} required type="checkbox" value="on" />
+            <span>I have checked where each category goes. This cannot be undone.</span>
+          </label>
+        </div>
+      )}
       <div className="cat-setup-actions">
         <button className="cat-primary-button" disabled={pending} type="submit">{pending ? "Setting up…" : "Set up categories"}</button>
-        <Link className="cat-secondary-button" href="/categories">Not now</Link>
+        {pending
+          ? <button className="cat-secondary-button" disabled type="button">Not now</button>
+          : <Link className="cat-secondary-button" href="/categories">Not now</Link>}
       </div>
       <p className="cat-setup-note">You can set up once. Afterwards you can still add, rename, move and archive subcategories.</p>
     </form>

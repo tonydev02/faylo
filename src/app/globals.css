@@ -1334,6 +1334,10 @@ button:disabled {
   font-size: 13px;
 }
 
+.cat-page > .cat-notice {
+  margin-top: 16px;
+}
+
 .cat-reporting-alert {
   margin-top: 16px;
   border: 1px solid var(--color-amber-border);
@@ -7670,6 +7674,10 @@ select.reporting-period-select,
   line-height: 1.5;
 }
 
+.cat-setup-name small[data-check] {
+  color: var(--color-amber);
+}
+
 .cat-setup-subs {
   margin-top: 2px;
   color: var(--color-muted);
@@ -7700,6 +7708,31 @@ select.reporting-period-select,
 
 .cat-setup-refusal {
   margin-top: 24px;
+}
+
+.cat-setup-confirm {
+  max-width: 640px;
+  margin-top: 24px;
+}
+
+.cat-setup-confirm .cat-setup-note {
+  margin-top: 0;
+  line-height: 1.5;
+}
+
+.cat-setup-confirm .cat-settings-check {
+  margin-top: 8px;
+}
+
+.cat-setup-confirm + .cat-setup-actions {
+  margin-top: 16px;
+}
+
+.cat-setup-check {
+  margin-top: 8px;
+  color: var(--color-amber);
+  font-size: 13px;
+  line-height: 1.5;
 }
 
 .cat-setup-actions {

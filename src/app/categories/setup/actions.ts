@@ -15,6 +15,10 @@ export async function setUpCategoriesAction(_previous: CategorySetupState, formD
   const owner = await requireOwner();
   const entries = readSetupChoices(formData.entries());
   if (entries === null) return setupFailureView({ ok: false, kind: "rejected" });
+  // The setup cannot be undone, so the owner's confirmation is checked here too. With no categories there is nothing to confirm.
+  if (entries.length > 0 && formData.get("confirmSetup") !== "on") {
+    return { message: "Tick the box to confirm, then set up. Nothing was changed.", next: null };
+  }
   const result = await setUpCategories(owner.id, entries);
   if (!result.ok) return setupFailureView(result);
   revalidatePath("/");
