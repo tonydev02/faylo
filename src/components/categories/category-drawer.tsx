@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, type MouseEvent as ReactMouseEvent, type ReactNode, type SyntheticEvent } from "react";
 import { DrawerPreviewProvider } from "@/components/categories/drawer-preview";
 import { Drawer } from "@/components/ui/drawer";
+import { formDiffersFromServerValues } from "@/lib/forms/draft-snapshot";
 
 const DISCARD_MESSAGE = "Discard your unsaved changes and continue?";
 
@@ -36,17 +37,33 @@ export function CategoryDrawer({
   const restoringHistoryRef = useRef(false);
   // The element to focus once the drawer closes (#200 W14): a refusal's link names the expander of the parent it opens.
   const focusAfterCloseRef = useRef<string | null>(null);
+  // Forms whose discard the owner accepted: their values still differ from the server's, so they do not ask again.
+  const discardedFormsRef = useRef(new WeakSet<HTMLFormElement>());
+
+  function guardedForms(): HTMLFormElement[] {
+    return Array.from(frameRef.current?.querySelectorAll<HTMLFormElement>("form[data-draft-guard='true']") ?? [])
+      .filter((form) => !form.closest("[data-draft-ignore='true']"));
+  }
 
   function pruneDirty(): boolean {
     for (const form of dirtyFormsRef.current) {
       if (!form.isConnected) dirtyFormsRef.current.delete(form);
     }
-    return dirtyFormsRef.current.size > 0;
+    if (dirtyFormsRef.current.size > 0) return true;
+    // An edit typed before hydration never reached the change handlers, so a form that already differs from its
+    // server-rendered values is a draft (#154, as the account drawer and the master-detail frame compare).
+    return guardedForms().some((form) => !discardedFormsRef.current.has(form) && formDiffersFromServerValues(form));
   }
 
   function clearDirty() {
     for (const form of dirtyFormsRef.current) delete form.dataset.draftDirty;
     dirtyFormsRef.current.clear();
+  }
+
+  // The owner accepted the discard: the drafts are dropped and the forms are not asked about again.
+  function discardAccepted() {
+    clearDirty();
+    for (const form of guardedForms()) discardedFormsRef.current.add(form);
   }
 
   // After the drawer closes, focus moves to the element a link named (W14). React has run the drawer's own cleanup by then.
@@ -84,7 +101,7 @@ export function CategoryDrawer({
       }
       if (!pruneDirty()) return;
       if (window.confirm(DISCARD_MESSAGE)) {
-        clearDirty();
+        discardAccepted();
         return;
       }
       event.stopImmediatePropagation();
@@ -109,7 +126,7 @@ export function CategoryDrawer({
   // Returns false when the discard is declined, so the shared drawer shows the dialog again after a native close.
   function requestClose(): boolean | void {
     if (pruneDirty() && !window.confirm(DISCARD_MESSAGE)) return false;
-    clearDirty();
+    discardAccepted();
     router.push(closeHref, { scroll: false });
   }
 
@@ -121,7 +138,7 @@ export function CategoryDrawer({
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     if (!(event.target instanceof Element) || !event.target.closest("a.cat-drawer-link") || !pruneDirty()) return;
     if (window.confirm(DISCARD_MESSAGE)) {
-      clearDirty();
+      discardAccepted();
       return;
     }
     event.preventDefault();
@@ -148,7 +165,7 @@ export function CategoryDrawer({
       event.stopPropagation();
       return;
     }
-    clearDirty();
+    discardAccepted();
   }
 
   return (
