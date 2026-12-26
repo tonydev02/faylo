@@ -50,8 +50,8 @@ async function createAccount(page, { name, kind, currency = "JPY", balance, open
 }
 
 async function createCategory(page, { name, kind = "expense" }) {
-  await page.goto("/categories?create=category");
-  await page.getByRole("radiogroup", { name: "Type", exact: true }).getByRole("radio", { name: kind === "income" ? "Income" : "Expense", exact: true }).click();
+  // The type comes from the active tab (#200): the income category is added from the Income tab.
+  await page.goto(kind === "income" ? "/categories?tab=income&create=category" : "/categories?create=category");
   // Add category opens on Subcategory once the owner has set up (#200); before the setup only a top-level category is offered.
   const categoryChoice = page.getByRole("radio", { name: "Category", exact: true });
   if (await categoryChoice.count()) await categoryChoice.click();
