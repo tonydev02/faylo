@@ -9,7 +9,8 @@ import type { ReportingPeriod } from "@/lib/dashboard/reporting-period";
 
 export type PeriodTotalsInput = { summary: MonthlyCashFlowSummary; coverageStatus: CoverageStatus; sides: PeriodSides };
 
-// The period control on the Transactions page. Its panel offers All dates; a custom From/To range reads Custom dates.
+// The period control on the Transactions title row (#209, right-aligned). Its panel offers All dates; a custom From/To range
+// reads Custom dates. It is the title row's flex item itself, so the title row lays it out as it does on the Dashboard.
 export function TransactionPeriodPicker({
   selected,
   currentPeriodKey,
@@ -30,21 +31,19 @@ export function TransactionPeriodPicker({
 }) {
   if (currentPeriodKey === null) return null;
   return (
-    <div className="tx-period min-w-0 max-[700px]:!basis-full max-[700px]:w-full">
-      <PeriodControl
-        align="start"
-        allDates
-        currentKey={currentPeriodKey}
-        customRange={customRange}
-        earliestKey={earliestKey ?? currentPeriodKey}
-        keptParams={hiddenFields}
-        param="period"
-        pathname="/transactions"
-        periodStartDay={periodStartDay}
-        selectedBounds={selected}
-        selectedKey={selected?.periodKey ?? null}
-      />
-    </div>
+    <PeriodControl
+      align="end"
+      allDates
+      currentKey={currentPeriodKey}
+      customRange={customRange}
+      earliestKey={earliestKey ?? currentPeriodKey}
+      keptParams={hiddenFields}
+      param="period"
+      pathname="/transactions"
+      periodStartDay={periodStartDay}
+      selectedBounds={selected}
+      selectedKey={selected?.periodKey ?? null}
+    />
   );
 }
 

@@ -54,6 +54,7 @@ export const BROWSER_SHARDS = Object.freeze({
     "issue-165-section-nav.spec.mjs",
     "issue-166-settings-dialog.spec.mjs",
     "issue-173-topbar-add.spec.mjs",
+    "issue-209-period-title-row.spec.mjs",
     "issue-107-investment-valuations.spec.mjs",
     "issue-109-investment-gain.spec.mjs",
     "issue-111-gold-gain.spec.mjs",
