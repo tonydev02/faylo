@@ -51,9 +51,40 @@ function groupHeader(scope, label) {
   return picker(scope).getByRole("button", { name: new RegExp(`^${label.replace(/[&]/g, "\\$&")} \\d+ icons$`) });
 }
 
+// Every state must leave the page clean: no console error or warning, no uncaught page error, and no issue badge from
+// the Next.js dev overlay (its issues badge is absent when there are none).
+const pageProblems = new WeakMap();
+
+test.beforeEach(async ({ page }) => {
+  const problems = [];
+  pageProblems.set(page, problems);
+  page.on("console", (message) => {
+    if (message.type() === "error" || message.type() === "warning") problems.push(`console.${message.type()}: ${message.text()}`);
+  });
+  page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
+});
+
+async function devOverlayIssueCount(page) {
+  return page.evaluate(() => {
+    const root = document.querySelector("nextjs-portal")?.shadowRoot;
+    if (!root?.querySelector("[data-issues]")) return null;
+    return root.querySelector("[data-issues-count]")?.textContent ?? "present";
+  });
+}
+
+async function expectQuiet(page) {
+  expect(pageProblems.get(page) ?? [], "console errors, warnings and page errors so far").toEqual([]);
+  expect(await devOverlayIssueCount(page), "Next.js dev overlay issue count").toBeNull();
+}
+
+test.afterEach(async ({ page }) => {
+  await expectQuiet(page);
+});
+
 async function shot(page, name) {
   // The drawer slides in; a capture taken during the slide shows it half off the page.
   await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+  await expectQuiet(page);
   await page.screenshot({ path: path.join(SHOTS, `${name}.png`), fullPage: false });
 }
 
