@@ -49,7 +49,7 @@ test("an incomplete setup mapping reads the existing and mapped counts", () => {
 });
 
 test("the setup refusals name their reason, and an unknown action, parent or subcategory names its field", () => {
-  for (const reason of ["kind_mismatch", "archived_category_with_budget_must_merge", "parent_has_merged_children"]) {
+  for (const reason of ["kind_mismatch", "archived_category_with_budget_must_merge", "parent_has_merged_children", "default_budgets_exist"]) {
     assert.deepEqual(parseStructureRefusal({ code: "23514", message: "category_setup_refused", details: `{"reason":"${reason}"}` }), {
       kind: "setup_refused",
       reason,
