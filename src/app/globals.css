@@ -1653,6 +1653,11 @@ button:disabled {
   padding: 4px 0 12px;
 }
 
+/* With a "Default" line below, the row keeps less space under its button (#192). Without one nothing changes. */
+.cat-budget-toggle > .cat-drawer-row:has(+ .cat-budget-meta) {
+  padding-bottom: 4px;
+}
+
 /* The budget form under the Monthly budget row (#152), as the mockup's edit-budget state: a label, a full-width input
    with the ¥ prefix, the message if any, then one action row (Remove budget on the left; Cancel and Save on the right). */
 .cat-budget-form {
