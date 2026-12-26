@@ -242,7 +242,7 @@ export function CategoryRow({
             : subcategoryCount > 0 && `Archiving this also archives its ${subcategoryCount} ${subcategoryCount === 1 ? "subcategory" : "subcategories"}.`}
           {" "}Its spending and budget stay in this month’s totals.
         </p>
-        {archiveState.message && <p className="account-form-message" role="alert">{archiveState.message}</p>}
+        {archiveState.message && <p className="cat-budget-message cat-budget-message-refusal" role="alert">{archiveState.message}</p>}
         <div className="cat-settings-actions">
           <button className="cat-archive-button" disabled={archivePending} type="submit">{archivePending ? "Archiving…" : isSubcategory ? "Archive subcategory" : "Archive category"}</button>
         </div>

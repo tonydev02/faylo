@@ -6,8 +6,7 @@ import { CATEGORY_TINT_SWATCHES, type CategoryTint } from "@/lib/categories/tint
 
 // The colour of a category (#199, mockup colour-picker). The swatches are the ten tints, one selected at a time: the
 // selected swatch carries a check mark and a ring, not only its colour. A subcategory also has "Same as <parent>" (the
-// default) or "Choose a colour"; that option is built here but no screen shows it until two-layer forms (#200) pass a
-// parent. The hidden field follows colourDisplay: absent until the owner touches the colour or one is stored.
+// default) or "Choose a colour". The hidden field follows colourDisplay: absent until the owner touches the colour or one is stored.
 export function CategoryColourPicker({
   labelId,
   fixedTint,

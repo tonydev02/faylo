@@ -1646,6 +1646,9 @@ button:disabled {
   align-items: center;
   font-size: 14px;
   font-weight: 500;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 /* A field's own error is plain text under the field, as in the approved mockup (#200 V4). */
@@ -2000,6 +2003,11 @@ button:disabled {
 
 .cat-secondary-button:hover {
   background: var(--color-raised-hover);
+}
+
+.cat-secondary-button:disabled {
+  background: var(--color-raised);
+  opacity: 0.6;
 }
 
 /* The Type control of Add category: a segmented Expense / Income choice, as in the mockup. */
@@ -7336,7 +7344,7 @@ button:disabled {
   color: var(--color-muted);
 }
 
-/* A drawer block (#200 V5): the spend, the transactions link and the settings are three blocks with a rule between them. */
+/* A drawer block (#200 V5): the spend, the budget, the transactions link and the settings are four blocks with a rule between them. */
 .cat-drawer-block {
   padding: 24px 0;
   border-top: 1px solid var(--color-border);
@@ -7354,6 +7362,10 @@ button:disabled {
 
 .cat-drawer-block .cat-drawer-list {
   margin-top: 0;
+}
+
+.cat-drawer-block .cat-drawer-line span:not([data-band]) {
+  color: var(--color-ink);
 }
 
 .cat-drawer-block .cat-budget-actions {
@@ -7492,7 +7504,7 @@ button:disabled {
   margin-top: 0;
 }
 
-/* The not-set-up line sits under the list with space above it, not on the rows' indent (#200 round 4 F). */
+/* The not-set-up line sits above the list with space above it, not on the rows' indent (#200 round 4 F). */
 .cat-setup-note {
   margin-top: 16px;
   color: var(--color-muted);

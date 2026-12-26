@@ -635,8 +635,10 @@ test.describe("Categories two layers", () => {
         await drawer.getByRole("button", { name: "Category settings" }).click();
         const move = drawer.getByRole("button", { name: "Move", exact: true });
         await expect(move).toBeDisabled();
+        await expect(move).toHaveCSS("opacity", "0.6");
         await drawer.getByLabel("Move to another category").selectOption({ label: TRANSPORT });
         await expect(move).toBeEnabled();
+        await expect(move).toHaveCSS("opacity", "1");
         await move.click();
         await expect(page.getByText("Subcategory moved. Past months’ totals for both categories change.", { exact: true })).toBeVisible();
         await expect(expanderFor(page, TRANSPORT)).toHaveAttribute("aria-expanded", "true");
@@ -955,17 +957,32 @@ test.describe("Categories two layers round 4", () => {
     test.describe(label, () => {
       test.use({ viewport });
 
-      test("P2 the pinned budget row sits flush with the bottom of the sheet", async ({ page }) => {
+      test("P2 pinned action rows sit flush with the bottom of the sheet, with nothing showing below them", async ({ page }) => {
+        test.skip(label !== "phone", "the rows are pinned on the phone only");
         const assertNoProblems = guardConsole(page);
+        const expectFlush = async (dialog, selector) => {
+          await dialog.locator(".app-drawer-body").evaluate((node) => { node.scrollTop = 0; });
+          await settled(page);
+          const sheet = await box(dialog);
+          const row = await box(dialog.locator(selector));
+          const sheetBottom = sheet.y + sheet.height;
+          expect(Math.abs(row.y + row.height - sheetBottom)).toBeLessThanOrEqual(1);
+          // The last visible line of the sheet belongs to the row, so no form content is painted under it.
+          const covered = await page.evaluate(([x, y, wanted]) => Boolean(document.elementFromPoint(x, y)?.closest(wanted)), [sheet.x + sheet.width / 2, sheetBottom - 3, selector]);
+          expect(covered).toBe(true);
+        };
+        await openCategories(page, "?create=category");
+        await expectFlush(page.getByRole("dialog", { name: "Add category", exact: true }), ".transaction-drawer-actions");
+        await openCategories(page, `?selected=${ids.lunch}&open=${ids.food}`);
+        const lunch = page.getByRole("dialog", { name: "Lunch", exact: true });
+        await lunch.getByRole("button", { name: "Category settings" }).click();
+        await expectFlush(lunch, ".cat-settings-form .cat-settings-actions");
+        // The budget form is short: its row is pinned only on a short phone.
+        await page.setViewportSize({ width: 390, height: 560 });
         await openCategories(page, `?selected=${ids.food}&open=${ids.food}`);
-        const dialog = page.getByRole("dialog", { name: FOOD, exact: true });
-        await dialog.getByRole("button", { name: "Edit budget", exact: true }).click();
-        await settled(page);
-        if (label === "phone") {
-          // The row is the form's last child, so a sticky row has no room to move; the check is that Save is on screen.
-          const save = await box(dialog.locator(".cat-budget-actions").getByRole("button", { name: "Save", exact: true }).first());
-          expect(save.y + save.height).toBeLessThanOrEqual(PHONE.height);
-        }
+        const food = page.getByRole("dialog", { name: FOOD, exact: true });
+        await food.getByRole("button", { name: "Edit budget", exact: true }).click();
+        await expectFlush(food, ".cat-budget-actions");
         assertNoProblems();
       });
 
@@ -989,6 +1006,7 @@ test.describe("Categories two layers round 4", () => {
         await openCategories(page, "?create=category");
         const add = page.getByRole("dialog", { name: "Add category", exact: true });
         if (label === "phone") expect(await fontSize(add.getByLabel("Name", { exact: true }))).toBe("16px");
+        if (label === "phone") expect(await fontSize(add.getByPlaceholder("Search icons"))).toBe("16px");
         await openCategories(page, `?selected=${ids.food}&open=${ids.food}`);
         const food = page.getByRole("dialog", { name: FOOD, exact: true });
         await food.getByRole("button", { name: "Edit budget", exact: true }).click();
@@ -1065,6 +1083,7 @@ test.describe("Categories two layers round 4", () => {
         await page.getByRole("link", { name: "Expand all", exact: true }).click();
         await page.evaluate(() => window.scrollTo(0, 400));
         const before = await page.evaluate(() => window.scrollY);
+        expect(before).toBeGreaterThan(100);
         await rowLink(page, "Lunch").click();
         const dialog = page.getByRole("dialog", { name: "Lunch", exact: true });
         await dialog.getByRole("button", { name: "Edit budget", exact: true }).click();
@@ -1072,7 +1091,7 @@ test.describe("Categories two layers round 4", () => {
         await dialog.getByRole("button", { name: "Save", exact: true }).first().click();
         await expect(dialog.getByRole("alert")).toBeVisible();
         await dialog.getByRole("link", { name: /Food & Drinks/ }).click();
-        await expect(page).toHaveURL(/open=/);
+        await expect(page.getByRole("dialog", { name: FOOD, exact: true })).toBeVisible();
         const after = await page.evaluate(() => window.scrollY);
         expect(Math.abs(after - before)).toBeLessThanOrEqual(2);
         assertNoProblems();
@@ -1097,6 +1116,23 @@ test.describe("Categories two layers round 4", () => {
           return range.getBoundingClientRect().left;
         });
         expect(Math.abs(archivedLeft - nameLeft)).toBeLessThanOrEqual(1);
+        assertNoProblems();
+      });
+
+      test("P13 Spent, Budget and Usage line up in the header, a parent row and a subcategory row", async ({ page }) => {
+        test.skip(label !== "desktop", "the header row is desktop only");
+        const assertNoProblems = guardConsole(page);
+        await openCategories(page, `?open=${ids.food}`);
+        const head = page.locator(".cat-table-head");
+        const spent = await box(head.getByText("Spent", { exact: true }));
+        const budget = await box(head.getByText("Budget", { exact: true }));
+        const usage = await box(head.getByText("Usage", { exact: true }));
+        for (const name of [FOOD, "Lunch"]) {
+          const edges = await rowEdges(page, name);
+          expect(Math.abs(edges.spent.right - (spent.x + spent.width))).toBeLessThanOrEqual(1);
+          expect(Math.abs(edges.budget.right - (budget.x + budget.width))).toBeLessThanOrEqual(1);
+          expect(Math.abs(edges.usage.left - usage.x)).toBeLessThanOrEqual(1);
+        }
         assertNoProblems();
       });
 

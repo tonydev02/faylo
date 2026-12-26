@@ -212,7 +212,11 @@ function defineSuite(name, viewport) {
         const groceries = rowFor(page, "Groceries");
         const amount = await groceries.locator(".cat-row-amount").boundingBox();
         const budget = await groceries.locator(".cat-row-budget").boundingBox();
-        assert.ok(Math.abs(amount.x - columns[0].x) < 4 && Math.abs(budget.x - columns[1].x) < 4, "the row cells line up under their headers");
+        // Spent and Budget are right-aligned under right-aligned headers (#200), so their right edges are compared.
+        const right = (box) => box.x + box.width;
+        assert.ok(Math.abs(right(amount) - right(columns[0])) < 4 && Math.abs(right(budget) - right(columns[1])) < 4, "the row cells line up under their headers");
+        const bar = await groceries.locator(".cat-bar").first().boundingBox();
+        assert.ok(Math.abs(bar.x - columns[2].x) < 4, "the usage bar starts under its header");
       } else {
         await expect(head).toBeHidden();
       }
@@ -272,7 +276,7 @@ function defineSuite(name, viewport) {
       const dialog = await openDrawer(page, "Groceries");
       const amount = dialog.locator(".cat-drawer-amount");
       await expect(amount).toContainText("¥21,000");
-      await expect(amount).toHaveCSS("font-size", "28px");
+      await expect(amount).toHaveCSS("font-size", isDesktop ? "28px" : "26px");
       const budget = dialog.locator(".cat-drawer-of");
       await expect(budget).toHaveText("/ ¥25,000");
       await expect(budget).toHaveCSS("font-size", "15px");
