@@ -18,8 +18,8 @@ import { TransactionTypeSelect } from "@/components/transactions/transaction-typ
 import { CREATE_TYPE_OPTIONS, type CreateTypeValue } from "@/lib/transactions/create-types";
 import { VoidTransactionForm } from "@/components/transactions/void-transaction-form";
 import { supportedCurrencies } from "@/lib/accounts/money";
-import { periodCashFlow, periodTotalsFilterNote, transactionPeriodEmptyLabel } from "@/lib/dashboard/period-totals";
-import { getReportingPeriod, listMonthlyDashboardTotals, listReportingPeriods } from "@/lib/dashboard/repository";
+import { periodCashFlow, periodTotalsFilterNote } from "@/lib/dashboard/period-totals";
+import { getReportingPeriod, getReportingPeriodSettings, listEarliestPeriodKey, listMonthlyDashboardTotals, listReportingPeriods } from "@/lib/dashboard/repository";
 import { matchPeriodToRange } from "@/lib/dashboard/reporting-period";
 import { clampPage, pageCount, pageItems, pageSpan, parsePageParam, TRANSACTION_LIST_PAGE_SIZE } from "@/lib/transactions/pager";
 import { dateInTimezone, formatRecordingTime, formatSignedAmount, formatTransactionAmount, formatTransactionDate } from "@/lib/transactions/presentation";
@@ -411,6 +411,9 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
   const filters: TransactionFilters = pickedPeriod !== null
     ? { ...parsedFilters, occurredFrom: pickedPeriod.startOn, occurredThrough: pickedPeriod.endOn }
     : parsedFilters;
+  // Owner decision 14 (#196): a chosen period is the control's, not a filter. Its dates are not shown as a chip, counted, or
+  // cleared; only custom From/To dates are. This changes presentation only: the list, the totals and the queries use `filters`.
+  const chipFilters: TransactionFilters = pickedPeriod !== null ? { ...filters, occurredFrom: "", occurredThrough: "" } : filters;
 
   const page = parsePageParam(scalar(query, "page"));
   // A category or account the URL names but the owner does not have: the list is withheld, with its own message.
@@ -426,7 +429,11 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
 
   // Phase two: the history list needs the range the filters resolved to, and the totals need the selected period.
   const narrowed = Boolean(filters.search || filters.kind !== "all" || filters.status !== "all" || filters.categoryId || filters.accountId || filters.missingJpyConversion);
-  const [requestedHistoryResult, periodTotalsResult, rangeResult] = await Promise.all([
+  // The earliest period the period control reaches (#196), from the owner's earliest transaction.
+  const earliestPromise = currentPeriod === null ? Promise.resolve(null) : listEarliestPeriodKey(owner.id, currentPeriod);
+  // The period start day for the control's note (#196), read in this batch.
+  const periodSettingsPromise = getReportingPeriodSettings(owner.id);
+  const [requestedHistoryResult, periodTotalsResult, rangeResult, earliestResult, periodSettingsResult] = await Promise.all([
     invalidFilters || referenceLookupFailed ? Promise.resolve(null) : listTransactions(owner.id, filters, page, null, TRANSACTION_LIST_PAGE_SIZE),
     // The same monthly rows as the Dashboard Monthly summary, so the two agree for one period.
     selectedPeriod !== null ? listMonthlyDashboardTotals(owner.id, selectedPeriod.periodKey, 1) : Promise.resolve(null),
@@ -434,6 +441,8 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
     narrowed && !invalidFilters
       ? listTransactions(owner.id, { ...EMPTY_FILTERS, occurredFrom: filters.occurredFrom, occurredThrough: filters.occurredThrough }, 1, null, TRANSACTION_LIST_PAGE_SIZE)
       : Promise.resolve(null),
+    earliestPromise,
+    periodSettingsPromise,
   ]);
   const totalInRange = rangeResult?.ok ? rangeResult.value.totalCount : null;
   const periodCashFlowResult = selectedPeriod !== null && periodTotalsResult?.ok
@@ -468,7 +477,7 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
   const isCreating = createMode !== null;
   const inspectorOpen = Boolean(selectedId || isCreating);
   const addHref = transactionHref(filters, effectivePage, { create: "expense" });
-  const hasActiveFilters = Boolean(filters.search || filters.kind !== "all" || filters.status !== "all" || filters.occurredFrom || filters.occurredThrough || filters.categoryId || filters.accountId || filters.missingJpyConversion);
+  const hasActiveFilters = Boolean(chipFilters.search || chipFilters.kind !== "all" || chipFilters.status !== "all" || chipFilters.occurredFrom || chipFilters.occurredThrough || chipFilters.categoryId || chipFilters.accountId || chipFilters.missingJpyConversion);
   // Only the list's own state carries a just-resolved row: a Missing JPY conversion list redirected here after a save.
   const resolvedId = filters.missingJpyConversion && selectedId && (success === "fx-suggested" || success === "fx-updated") ? selectedId : null;
   const summary = (
@@ -483,9 +492,10 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
   const picker = (
     <TransactionPeriodPicker
       currentPeriodKey={currentPeriod?.periodKey ?? null}
-      emptyLabel={transactionPeriodEmptyLabel(selectedPeriod !== null, parsedFilters.occurredFrom !== "" || parsedFilters.occurredThrough !== "")}
+      customRange={selectedPeriod === null && (parsedFilters.occurredFrom !== "" || parsedFilters.occurredThrough !== "")}
+      earliestKey={earliestResult !== null && earliestResult.ok ? earliestResult.value : null}
       hiddenFields={periodPickerHiddenFields(parsedFilters)}
-      periods={periods}
+      periodStartDay={periodSettingsResult.ok ? periodSettingsResult.value.startDay : null}
       selected={selectedPeriod}
     />
   );
@@ -499,8 +509,9 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
       categoryOptions={categoryOptions}
       chipNames={{ category: categoryChipName, account: accountChipName }}
       createMode={createMode}
-      filters={filters}
+      filters={chipFilters}
       key={`${selectedId ?? ""}|${createMode ?? ""}`}
+      period={pickedPeriod !== null ? periodParameter : null}
     />
   );
   const list = (

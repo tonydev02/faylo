@@ -4,6 +4,8 @@ import { AMOUNT_VISIBILITY_COOKIE, amountsHiddenFromCookie } from "@/lib/dashboa
 import { parseMonthParameter } from "@/lib/dashboard/presentation";
 import {
   getReportingPeriod,
+  getReportingPeriodSettings,
+  listEarliestPeriodKey,
   listMonthlyCategorySpending,
   listMonthlyDailyCashFlow,
   listMonthlyDashboardTotals,
@@ -28,13 +30,15 @@ export const dynamic = "force-dynamic";
 
 const RECENT_ACTIVITY_FILTERS: TransactionFilters = { search: "", kind: "all", status: "posted", occurredFrom: "", occurredThrough: "", categoryId: "", accountId: "", missingJpyConversion: false };
 
-type DashboardSearchParams = Promise<{ month?: string | string[] }>;
+type DashboardSearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 export default async function HomePage({ searchParams }: { searchParams: DashboardSearchParams }) {
   const owner = await requireOwner();
   const timezone = await getUserTimezone(owner.id);
   const params = await searchParams;
   const requestedMonth = typeof params.month === "string" ? params.month : undefined;
+  // Every other parameter survives a period change (#196); only the period itself is replaced.
+  const keptParams = Object.fromEntries(Object.entries(params).filter((entry): entry is [string, string] => entry[0] !== "month" && typeof entry[1] === "string"));
   const cookieStore = await cookies();
   const amountsHidden = amountsHiddenFromCookie(cookieStore.get(AMOUNT_VISIBILITY_COOKIE)?.value);
   const today = dateInTimezone(new Date(), timezone);
@@ -85,7 +89,11 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
     ]);
   // Gold summaries (#110): only the grams held and the entry count of each gold account, never its entries.
   const goldSummariesPromise = listGoldAccountSummaries(owner.id, today);
-  const [periodData, setupResult, historyResult, trackedRates, trackedHistory, investmentResult, investmentGains, goldSummariesResult] = await Promise.all([
+  // The earliest period the control can reach (#196): the period of the owner's earliest transaction.
+  const earliestPromise = currentPeriod === null ? Promise.resolve(null) : listEarliestPeriodKey(owner.id, currentPeriod);
+  // The owner's period start day, for the period control's note (#196). One small read, in the same parallel batch.
+  const settingsPromise = getReportingPeriodSettings(owner.id);
+  const [periodData, setupResult, historyResult, trackedRates, trackedHistory, investmentResult, investmentGains, goldSummariesResult, earliestResult, periodSettingsResult] = await Promise.all([
     periodDataPromise,
     setupPromise,
     listTransactions(owner.id, RECENT_ACTIVITY_FILTERS, 1),
@@ -94,6 +102,8 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
     investmentStatesPromise,
     investmentGainsPromise,
     goldSummariesPromise,
+    earliestPromise,
+    settingsPromise,
   ]);
   const totalsResult = periodData?.[0] ?? null;
   const dailyResult = periodData?.[1] ?? null;
@@ -135,7 +145,9 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
     amountsHidden={amountsHidden}
     email={owner.email}
     period={selectedPeriod}
-    periods={periods}
+    earliestKey={earliestResult !== null && earliestResult.ok ? earliestResult.value : null}
+    periodStartDay={periodSettingsResult.ok ? periodSettingsResult.value.startDay : null}
+    keptParams={keptParams}
     monthlyTotals={totalsResult !== null && totalsResult.ok ? totalsResult.value : null}
     dailyCashFlow={dailyResult !== null && dailyResult.ok ? dailyResult.value : null}
     unresolvedCurrencies={unresolvedCurrencies}
