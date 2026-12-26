@@ -473,18 +473,6 @@ button:disabled {
   }
 }
 
-/* One select chevron (#195, P-008): the native select keeps its options and keyboard; the arrow is drawn on it, not by the OS. */
-select.account-field-control,
-select.reporting-period-select {
-  -webkit-appearance: none;
-  appearance: none;
-  padding-right: 40px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a3aaa6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 14px center;
-  background-size: 16px 16px;
-}
-
 .account-field-control[aria-invalid="true"] {
   border-color: #c26d6d;
 }
@@ -2496,7 +2484,7 @@ select.reporting-period-select {
   border: 1px solid var(--color-stone);
   border-radius: 10px;
   background: var(--color-canvas);
-  padding: 0 40px 0 12px;
+  padding: 0 40px 0 14px;
   font-size: 14px;
   color: var(--color-ink);
   color-scheme: dark;
@@ -7122,4 +7110,27 @@ select.reporting-period-select {
   .colour-swatches {
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
+}
+
+/* One select chevron for every native select in the app (#195, P-008). The select keeps its options and keyboard; the arrow is
+   drawn on it, 14px from the right edge (the field's 14px text inset), centred vertically. The right padding keeps the text clear
+   of it, and long option text ends in an ellipsis before it. The filter popover's own chevron element is hidden so there is one. */
+select.account-field-control,
+select.reporting-period-select,
+.tx-select select {
+  -webkit-appearance: none;
+  appearance: none;
+  background-color: var(--color-canvas);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='5 8 14 8' fill='none' stroke='%23a3aaa6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 14px 8px;
+  padding-right: 40px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.tx-select > .tx-chevron {
+  display: none;
 }

@@ -410,23 +410,39 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
       await checkField(periodSelect, page.locator(".reporting-period-form .account-field-label, .reporting-period-form label").first());
     });
 
-    test("P-008: every native select in the Add transaction drawer draws one chevron", async ({ page }) => {
+    test("P-008: every select on the Add transaction and Add account drawers, the Transactions filters and Settings draws one chevron 14px from the right edge", async ({ page }) => {
+      // The chevron is the select's own background: the native arrow is off, the drawn one sits 14px in (the field's text inset),
+      // and the right padding keeps the text clear of it (chevron 14px + inset 14px + 8px).
+      const checkSelects = async (selects, surface) => {
+        const found = await selects.evaluateAll((nodes) => nodes.map((node) => {
+          const style = getComputedStyle(node);
+          return { label: node.id || node.name || node.className, appearance: style.appearance, image: style.backgroundImage, position: style.backgroundPosition, paddingRight: Number.parseFloat(style.paddingRight) };
+        }));
+        assert.ok(found.length >= 1, `${surface} has a select`);
+        for (const select of found) {
+          assert.equal(select.appearance, "none", `${surface} ${select.label}: the native arrow is off`);
+          assert.notEqual(select.image, "none", `${surface} ${select.label}: a drawn chevron is present`);
+          // The computed position is either "right 14px center" or Chrome's "calc(100% - 14px) 50%".
+          const match = /right (\d+(?:\.\d+)?)px|calc\(100% - (\d+(?:\.\d+)?)px\)/.exec(select.position);
+          assert.ok(match, `${surface} ${select.label}: the chevron has a right inset (${select.position})`);
+          const inset = Number(match[1] ?? match[2]);
+          assert.ok(Math.abs(inset - 14) <= 1, `${surface} ${select.label}: chevron inset ${inset}px is 14px ±1`);
+          assert.ok(select.paddingRight >= 14 + 14 + 8, `${surface} ${select.label}: padding-right ${select.paddingRight}px keeps text clear of the chevron`);
+        }
+        return found.length;
+      };
       await openAdd(page);
-      const selects = drawer(page).locator("select.account-field-control");
-      await expect(selects.first()).toBeVisible();
-      const images = await selects.evaluateAll((nodes) => nodes.map((node) => `${getComputedStyle(node).appearance}|${getComputedStyle(node).backgroundImage}`));
-      assert.ok(images.length >= 1, "the drawer has a native select");
-      for (const image of images) {
-        assert.notEqual(image.split("|")[1], "none", "the select draws a chevron");
-        assert.equal(image.split("|")[0], "none", "the native arrow is replaced by the drawn chevron");
-      }
-      assert.equal(new Set(images.map((image) => image.split("|")[1])).size, 1, "every select draws the same chevron");
-      // Settings: the reporting period select draws the same chevron.
+      await checkSelects(drawer(page).locator("select"), "Add transaction");
+      await page.goto("/accounts?create=account");
+      await expect(drawer(page)).toBeVisible();
+      await checkSelects(drawer(page).locator("select"), "Add account");
+      await page.goto("/transactions");
+      await page.getByRole("button", { name: /^Filters/ }).first().click();
+      await expect(page.locator(".tx-select select").first()).toBeVisible();
+      await checkSelects(page.locator(".tx-select select"), "Transactions filters");
       await page.goto("/settings");
-      const periodSelect = page.locator("select.reporting-period-select");
-      await expect(periodSelect).toHaveCount(1);
-      await expect(periodSelect).toHaveCSS("appearance", "none");
-      await expect(periodSelect).not.toHaveCSS("background-image", "none");
+      await page.waitForLoadState("networkidle");
+      await checkSelects(page.locator("select.reporting-period-select"), "Settings");
     });
 
     test("P-011: the Settings drawer title is 20px, and its close button is centred on the first title line", async ({ page, request }) => {
