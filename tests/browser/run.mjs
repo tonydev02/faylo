@@ -113,6 +113,7 @@ for (const testArguments of testRuns) {
     || argument.endsWith("issue-165-settings-methods.spec.mjs")
     || argument.endsWith("issue-131-unavailable.spec.mjs")
     || argument.endsWith("issue-135-accounts-list.spec.mjs")
+    || argument.endsWith("issue-193-failed-load.spec.mjs")
     || argument.endsWith("issue-195-failed-load.spec.mjs")
     || argument.endsWith("issue-195-loading.spec.mjs"));
   if (needsTransactionFailureProxy) env.FAYLO_BROWSER_PROXY_URL = "http://127.0.0.1:55321";

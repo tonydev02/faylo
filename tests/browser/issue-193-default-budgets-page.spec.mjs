@@ -224,6 +224,9 @@ const boxOf = async (locator) => {
   return value;
 };
 
+// The boxes of every match, in document order.
+const boxesOf = async (locator) => Promise.all((await locator.all()).map((item) => boxOf(item)));
+
 // The rows and their order at the top level of the list.
 const topLevelNames = (page) => page.locator(".cat-rows > li > .cat-default-row .cat-default-name");
 
@@ -278,6 +281,85 @@ async function mockBudgets(ownerId, { overall = 300000, custom = [] } = {}) {
   for (const [name, yen] of custom) await setCustom(name, yen);
 }
 
+// ---- Phase B helpers (#193) ----------------------------------------------------------------------------------------------
+
+// A regular expression for exactly this text (the href attribute, a relative path).
+const escapeRe = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const exactRe = (text) => new RegExp(`^${escapeRe(text)}$`);
+// The same path at the end of a full URL (toHaveURL).
+const pathRe = (text) => new RegExp(`${escapeRe(text)}$`);
+
+// Rows written to the two default tables for this owner (the "no row was written" checks).
+const defaultRowCount = (ownerId) => countWhere(`SELECT (SELECT count(*) FROM public.category_budget_defaults WHERE user_id = '${ownerId}') + (SELECT count(*) FROM public.monthly_budget_defaults WHERE user_id = '${ownerId}')`);
+
+// Budget rows as the app writes them (the triggers are off for one session only: the broken states the app must not worsen).
+const monthRow = (ownerId, monthStart, yen) => `INSERT INTO public.monthly_budgets (user_id, period_key, limit_jpy) VALUES ('${ownerId}', '${monthStart}', ${yen}) ON CONFLICT (user_id, period_key) DO UPDATE SET limit_jpy = EXCLUDED.limit_jpy;`;
+const catRow = (ownerId, categoryId, monthStart, yen) => `INSERT INTO public.category_budgets (user_id, category_id, month_start, limit_jpy) VALUES ('${ownerId}', '${categoryId}', '${monthStart}', ${yen}) ON CONFLICT (user_id, month_start, category_id) DO UPDATE SET limit_jpy = EXCLUDED.limit_jpy;`;
+const brokenRows = (...statements) => psql(`SET session_replication_role = replica; ${statements.join(" ")}`);
+
+// The refusal box under a field: its exact text, then its link (label and href) or no link at all.
+async function expectRefusal(drawer, { text, link }) {
+  const box = drawer.locator(".cat-budget-refusal");
+  await expect(box.locator(".cat-budget-message")).toHaveText(text);
+  if (link === null) {
+    await expect(box.locator(".cat-link")).toHaveCount(0);
+  } else {
+    await expect(box.locator(".cat-link")).toHaveText(link.label);
+    await expect(box.locator(".cat-link")).toHaveAttribute("href", link.href);
+  }
+}
+
+// The accessible name of the focused element (its aria-label, else its text); the amount field is "field".
+const focusedName = (page) => page.evaluate(() => {
+  const element = document.activeElement;
+  if (!(element instanceof HTMLElement)) return "";
+  if (element.id === "default-budget-limit") return "field";
+  return element.getAttribute("aria-label") ?? element.textContent?.trim() ?? "";
+});
+
+// The refusal cases F1 to F4, K1 to K6 and the later-month cases. Seeds run after this run's clear; each returns nothing.
+function refusalCases() {
+  const food = ids["Food & Drinks"];
+  const thisKey = `${thisMonth()}-01`;
+  const laterKey = `${nextMonth()}-01`;
+  const thisYear = monthYear(thisKey);
+  const thisOnly = monthOnly(thisKey);
+  const laterYear = monthYear(laterKey);
+  const laterOnly = monthOnly(laterKey);
+  const monthListPath = `/categories?month=${thisMonth()}&tab=expense`;
+  const monthDrawerPath = `/categories?month=${thisMonth()}&selected=monthly`;
+  const monthFoodPath = `/categories?month=${thisMonth()}&tab=expense&open=${food}`;
+  const monthFoodDrawerPath = `/categories?month=${thisMonth()}&tab=expense&selected=${food}&open=${food}`;
+  const monthList = exactRe(monthListPath);
+  const monthDrawer = exactRe(monthDrawerPath);
+  const monthFood = exactRe(monthFoodPath);
+  const monthFoodDrawer = exactRe(monthFoodDrawerPath);
+  const defaultsMonthly = exactRe("/categories/defaults?selected=monthly");
+  const defaultsFood = exactRe(`/categories/defaults?open=${food}`);
+  const defaultsFoodDrawer = exactRe(`/categories/defaults?open=${food}&selected=${food}`);
+  const monthly = { drawer: "Monthly budget", query: () => "?selected=monthly" };
+  const books = { drawer: "Books", query: () => `?selected=${ids.Books}` };
+  const gym = { drawer: "Gym", query: () => `?selected=${ids.Gym}` };
+  const foodDrawer = { drawer: "Food & Drinks", query: () => `?selected=${food}` };
+  const dinner = { drawer: "Dinner", query: () => `?open=${food}&selected=${ids.Dinner}` };
+  return [
+    { id: "F1", ...monthly, seed: async () => setDefault("Gym", 4000), value: "3000", text: "At least ¥4,000, the sum of your category defaults.", link: null },
+    { id: "F2", ...books, seed: async () => { await setDefault(null, 10000); await setDefault("Gym", 4000); }, value: "7000", text: "This puts category defaults ¥1,000 over your ¥10,000 default monthly budget.", link: { label: "Raise the default monthly budget first.", href: defaultsMonthly } },
+    { id: "F3", ...foodDrawer, seed: async () => { await setDefault("Lunch", 3000); await setDefault("Dinner", 2000); }, value: "4000", text: "Food & Drinks has ¥5,000 in subcategory defaults. Set at least ¥5,000, or lower a subcategory default first.", link: { label: "Review subcategory budgets", href: defaultsFood } },
+    { id: "F4", ...dinner, seed: async () => { await setDefault("Food & Drinks", 5000); await setDefault("Lunch", 3000); }, value: "3000", text: "Food & Drinks’ subcategory defaults would add up to ¥6,000, more than its ¥5,000 default. Lower another subcategory default by ¥1,000, or raise Food & Drinks’ default to ¥6,000 first.", link: { label: "Open Food & Drinks", href: defaultsFoodDrawer } },
+    { id: "K1", ...monthly, seed: async () => setCustom("Gym", 4000), value: "3000", text: `${thisYear} has ¥4,000 in category budgets, more than this ¥3,000 monthly budget. Set at least ¥4,000, or lower a category budget in ${thisOnly} first.`, link: { label: `Open ${thisYear}`, href: monthList }, press: null },
+    { id: "K2", ...books, seed: async () => { await setCustom(null, 10000); await setCustom("Gym", 4000); }, value: "7000", text: `${thisYear} has a monthly budget of ¥10,000, lower than these category budgets (¥11,000). Raise ${thisOnly}’s budget first.`, link: { label: `Open ${thisYear}`, href: monthDrawer }, press: { url: monthDrawerPath, dialog: "Monthly budget" } },
+    { id: "K3", ...monthly, seed: async (owner) => brokenRows(monthRow(owner, thisKey, 1000), catRow(owner, ids.Gym, thisKey, 5000)), value: "100000", text: `${thisYear} has a monthly budget of ¥1,000, lower than its category budgets (¥5,000). No default can change until this is fixed. Raise ${thisOnly}’s budget first.`, link: { label: `Open ${thisYear}`, href: monthDrawer } },
+    { id: "K4", ...foodDrawer, seed: async () => { await setCustom("Lunch", 3000); await setCustom("Dinner", 2000); }, value: "4000", text: `${thisYear} has ¥5,000 in Food & Drinks’ subcategory budgets, more than its ¥4,000 budget. Set at least ¥5,000, or lower a subcategory in ${thisOnly} first.`, link: { label: `Open ${thisYear}`, href: monthFood }, press: { url: monthFoodPath, expanded: "Food & Drinks" } },
+    { id: "K5", ...dinner, seed: async () => { await setCustom("Food & Drinks", 5000); await setCustom("Lunch", 3000); }, value: "3000", text: `In ${thisYear}, Food & Drinks’ subcategory budgets would add up to ¥6,000, more than its ¥5,000 budget. Raise Food & Drinks’ budget in ${thisOnly} first.`, link: { label: `Open ${thisYear}`, href: monthFoodDrawer }, press: { url: monthFoodDrawerPath, dialog: "Food & Drinks" } },
+    { id: "K6", ...gym, seed: async (owner) => brokenRows(catRow(owner, food, thisKey, 1000), catRow(owner, ids.Lunch, thisKey, 2000)), value: "500", text: `In ${thisYear}, Food & Drinks’ subcategory budgets add up to ¥2,000, more than its ¥1,000 budget. No default can change until this is fixed. Raise Food & Drinks’ budget in ${thisOnly} first.`, link: { label: `Open ${thisYear}`, href: monthFoodDrawer } },
+    { id: "K1L", ...monthly, seed: async (owner) => psql(catRow(owner, ids.Gym, laterKey, 4000)), value: "3000", text: `${laterYear} has ¥4,000 in category budgets, more than this ¥3,000 monthly budget. Set at least ¥4,000.`, link: null },
+    { id: "K2L", ...books, seed: async (owner) => psql(monthRow(owner, laterKey, 10000)), value: "12000", text: `${laterYear} has a monthly budget of ¥10,000, lower than these category budgets (¥12,000). Enter a lower amount, or raise ${laterOnly}’s budget once ${laterOnly} starts.`, link: null },
+    { id: "K3L", ...monthly, seed: async (owner) => brokenRows(monthRow(owner, laterKey, 1000), catRow(owner, ids.Gym, laterKey, 5000)), value: "100000", text: `${laterYear} has a monthly budget of ¥1,000, lower than its category budgets (¥5,000). No default can change until this is fixed. You can fix it once ${laterOnly} starts.`, link: null },
+    { id: "K5L", ...dinner, seed: async (owner) => psql(`${catRow(owner, food, laterKey, 5000)} ${catRow(owner, ids.Lunch, laterKey, 3000)}`), value: "3000", text: `In ${laterYear}, Food & Drinks’ subcategory budgets would add up to ¥6,000, more than its ¥5,000 budget. Enter a lower amount, or raise Food & Drinks’ budget once ${laterOnly} starts.`, link: null },
+  ];
+}
+
 test.describe("Default budgets page (#193)", () => {
   let ownerId;
 
@@ -290,12 +372,14 @@ test.describe("Default budgets page (#193)", () => {
 
   // The setup row cannot be written while a default exists (#202 trigger), so the budgets go first.
   test.beforeEach(() => {
+    setSetupUnreadable(ownerId, false);
     clearBudgets(ownerId);
     setSetUp(ownerId, true);
   });
 
   test.afterAll(() => {
     if (ownerId) {
+      setSetupUnreadable(ownerId, false);
       clearBudgets(ownerId);
       setSetUp(ownerId, true);
     }
@@ -496,6 +580,21 @@ test.describe("Default budgets page (#193)", () => {
         assertNoProblems();
       });
 
+      test(`D10b Remove default with a version from last month: this month gets an empty row, last month keeps its value (${label})`, async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        psql(`INSERT INTO public.category_budget_defaults (user_id, category_id, effective_from_period_key, limit_jpy) VALUES ('${ownerId}', '${ids.Gym}', '${lastMonth()}-01', 4000)`);
+        await setDefault("Gym", 5000);
+        await openDefaults(page, `?selected=${ids.Gym}`);
+        await budgetButton(drawerOf(page, "Gym"), "Remove default").click();
+        await expect(page).toHaveURL(/notice=removed/);
+        await expect(defaultRow(page, "Gym").locator(".cat-default-value")).toHaveText("No default");
+        expect(countWhere(`SELECT count(*) FROM public.category_budget_defaults WHERE user_id = '${ownerId}' AND category_id = '${ids.Gym}' AND effective_from_period_key = '${thisMonth()}-01' AND limit_jpy IS NULL`)).toBe(1);
+        expect(psql(`SELECT limit_jpy FROM public.category_budget_defaults WHERE user_id = '${ownerId}' AND category_id = '${ids.Gym}' AND effective_from_period_key = '${lastMonth()}-01'`)).toBe("4000");
+        await openCategories(page, `?month=${lastMonth()}`);
+        await expect(categoryRow(page, "Gym")).toContainText("¥4,000");
+        assertNoProblems();
+      });
+
       test(`D11 the empty page copies this month's budgets as the defaults (${label})`, async ({ page }) => {
         const assertNoProblems = guardConsole(page);
         await setCustom(null, 60000);
@@ -517,6 +616,9 @@ test.describe("Default budgets page (#193)", () => {
         const defaults = countWhere(`SELECT (SELECT count(*) FROM public.monthly_budget_defaults WHERE user_id = '${ownerId}' AND effective_from_period_key = '${thisMonth()}-01' AND limit_jpy IS NOT NULL) + (SELECT count(*) FROM public.category_budget_defaults WHERE user_id = '${ownerId}' AND effective_from_period_key = '${thisMonth()}-01' AND limit_jpy IS NOT NULL)`);
         expect(defaults).toBe(4);
         expect(psql(`SELECT string_agg(limit_jpy::text, ',' ORDER BY limit_jpy) FROM public.category_budgets WHERE user_id = '${ownerId}' AND month_start = '${thisMonth()}-01'`)).toBe("3000,8000,20000");
+        expect(psql(`SELECT limit_jpy FROM public.monthly_budget_defaults WHERE user_id = '${ownerId}' AND effective_from_period_key = '${thisMonth()}-01'`)).toBe("60000");
+        expect(psql(`SELECT string_agg(c.name || '=' || d.limit_jpy::text, ',' ORDER BY c.name) FROM public.category_budget_defaults d JOIN public.categories c ON c.id = d.category_id WHERE d.user_id = '${ownerId}' AND d.effective_from_period_key = '${thisMonth()}-01' AND d.limit_jpy IS NOT NULL`)).toBe("Food & Drinks=20000,Gym=8000,Lunch=3000");
+        expect(psql(`SELECT limit_jpy FROM public.monthly_budgets WHERE user_id = '${ownerId}' AND period_key = '${thisMonth()}-01'`)).toBe("60000");
         assertNoProblems();
       });
 
@@ -622,15 +724,536 @@ test.describe("Default budgets page (#193)", () => {
         await expect.poll(() => messages.length).toBe(4);
         await expect(drawerOf(page, "Gym")).toHaveCount(0);
 
+        // The scrim is a close too: it asks once, and dismissing keeps the drawer and the typed text.
+        accept = false;
         await openDefaults(page, `?selected=${ids.Gym}`);
+        await amountField(drawerOf(page, "Gym")).fill("7000");
+        await page.mouse.click(10, 10);
+        await expect.poll(() => messages.length).toBe(5);
+        await expect(drawerOf(page, "Gym")).toBeVisible();
+        await expect(amountField(drawerOf(page, "Gym"))).toHaveValue("7,000");
+
         await amountField(drawerOf(page, "Gym")).fill("7000");
         await saveDefaultForm(drawerOf(page, "Gym"));
         await expect(page).toHaveURL(/notice=saved/);
-        expect(messages.length).toBe(4);
+        expect(messages.length).toBe(5);
         assertNoProblems();
       });
     });
   }
+
+  // Refusals (section 5): the exact text, the link (or none), the focus in the field, and no row written.
+  const REFUSAL_TITLES = [
+    ["F1", "overall below the category sum"],
+    ["F2", "categories over the overall default"],
+    ["F3", "parent below its subcategories"],
+    ["F4", "subcategory over its parent"],
+    ["K1", "the typed overall amount is too low for the month"],
+    ["K2", "a category default pushes the month over its budget"],
+    ["K3", "the month already breaks the overall rule"],
+    ["K4", "the typed parent amount is too low for the month"],
+    ["K5", "a subcategory default pushes its parent over"],
+    ["K6", "the month already breaks a parent rule"],
+    ["K1L", "a later month: the overall amount is too low"],
+    ["K2L", "a later month: a category over the overall budget"],
+    ["K3L", "a later month: the month already breaks the overall rule"],
+    ["K5L", "a later month: a subcategory over its parent"],
+  ];
+  for (const [label, viewport] of [["1440", DESKTOP], ["390", PHONE]]) {
+    test.describe(`refusals (${label})`, () => {
+      test.use({ viewport });
+      for (const [id, title] of REFUSAL_TITLES) {
+        test(`${id} ${title} (${label})`, async ({ page }) => {
+          const assertNoProblems = guardConsole(page);
+          const kase = refusalCases().find((candidate) => candidate.id === id);
+          await kase.seed(ownerId);
+          await openDefaults(page, kase.query());
+          const drawer = drawerOf(page, kase.drawer);
+          await expect(drawer).toBeVisible();
+          await amountField(drawer).fill(kase.value);
+          const before = defaultRowCount(ownerId);
+          await saveDefaultForm(drawer);
+          await expectRefusal(drawer, kase);
+          await expect(amountField(drawer)).toBeFocused();
+          await expect(amountField(drawer)).toHaveAttribute("aria-invalid", "true");
+          expect(defaultRowCount(ownerId)).toBe(before);
+          if (kase.press) {
+            page.once("dialog", (dialog) => void dialog.accept());
+            await drawer.getByRole("link", { name: kase.link.label, exact: true }).click();
+            await expect(page).toHaveURL(pathRe(kase.press.url));
+            if (kase.press.dialog) await expect(drawerOf(page, kase.press.dialog)).toBeVisible();
+            if (kase.press.expanded) await expect(page.getByRole("button", { name: `Collapse ${kase.press.expanded}`, exact: true })).toBeVisible();
+          }
+          assertNoProblems();
+        });
+      }
+    });
+  }
+
+  // The links and focus of the refusals on this page (D19, D20), and the drawer's structure (D23, D24).
+  for (const [label, viewport] of [["1440", DESKTOP], ["390", PHONE]]) {
+    test.describe(`refusal behaviour (${label})`, () => {
+      test.use({ viewport });
+
+      test(`D19 after a refusal the text and the typed amount stay; a valid amount then saves (${label})`, async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        await setDefault("Gym", 4000);
+        await openDefaults(page, "?selected=monthly");
+        const drawer = drawerOf(page, "Monthly budget");
+        await amountField(drawer).fill("3000");
+        await saveDefaultForm(drawer);
+        await expectRefusal(drawer, { text: "At least ¥4,000, the sum of your category defaults.", link: null });
+        await expect(amountField(drawer)).toHaveValue("3,000");
+        await expect(amountField(drawer)).toBeFocused();
+        await amountField(drawer).fill("4000");
+        await saveDefaultForm(drawer);
+        await expect(page).toHaveURL(/notice=saved/);
+        await expect(overallRow(page).locator(".cat-default-value")).toHaveText("¥4,000");
+        assertNoProblems();
+      });
+
+      test(`D20 the links of the refusals on this page open the right drawer, and the arrow of a parent takes the focus (${label})`, async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        const food = ids["Food & Drinks"];
+        page.on("dialog", (dialog) => void dialog.accept());
+        // F2: the overall drawer opens.
+        await setDefault(null, 10000);
+        await setDefault("Gym", 4000);
+        await openDefaults(page);
+        await defaultRow(page, "Books").getByRole("link", { name: "Set default for Books", exact: true }).click();
+        await amountField(drawerOf(page, "Books")).fill("7000");
+        await saveDefaultForm(drawerOf(page, "Books"));
+        await drawerOf(page, "Books").getByRole("link", { name: "Raise the default monthly budget first.", exact: true }).click();
+        await expect(page).toHaveURL(/\/categories\/defaults\?selected=monthly$/);
+        await expect(drawerOf(page, "Monthly budget")).toBeVisible();
+        // F3: the drawer closes, the parent expands, and its arrow takes the focus.
+        clearBudgets(ownerId);
+        await setDefault("Lunch", 3000);
+        await setDefault("Dinner", 2000);
+        await openDefaults(page, `?selected=${food}`);
+        await amountField(drawerOf(page, "Food & Drinks")).fill("4000");
+        await saveDefaultForm(drawerOf(page, "Food & Drinks"));
+        await drawerOf(page, "Food & Drinks").getByRole("link", { name: "Review subcategory budgets", exact: true }).click();
+        await expect(drawerOf(page, "Food & Drinks")).toHaveCount(0);
+        await expect(page.getByRole("button", { name: "Collapse Food & Drinks", exact: true })).toBeVisible();
+        await expect(page.locator(`#cat-expander-${food}`)).toBeFocused();
+        // F4: the parent's drawer opens, and the open parent stays open in the address.
+        clearBudgets(ownerId);
+        await setDefault("Food & Drinks", 5000);
+        await setDefault("Lunch", 3000);
+        await openDefaults(page, `?open=${food}&selected=${ids.Dinner}`);
+        await amountField(drawerOf(page, "Dinner")).fill("3000");
+        await saveDefaultForm(drawerOf(page, "Dinner"));
+        await drawerOf(page, "Dinner").getByRole("link", { name: "Open Food & Drinks", exact: true }).click();
+        await expect(drawerOf(page, "Food & Drinks")).toBeVisible();
+        await expect(page).toHaveURL(new RegExp(`open=${food}`));
+        assertNoProblems();
+      });
+
+      test(`D13 copying from a stale page is refused: G10 when a default exists already, G9 when the month changed (${label})`, async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        await setCustom(null, 60000);
+        await setCustom("Gym", 8000);
+        await openDefaults(page);
+        const month = monthOnly(`${thisMonth()}-01`);
+        const copy = page.getByRole("button", { name: `Use ${possessive(month)} budgets as the default`, exact: true });
+        await expect(copy).toBeVisible();
+        await setDefault("Books", 1000);
+        await copy.click();
+        await expect(page.getByText("Defaults are already set. Reload to see them.", { exact: true })).toBeVisible();
+        expect(countWhere(`SELECT count(*) FROM public.category_budget_defaults WHERE user_id = '${ownerId}'`)).toBe(1);
+        expect(countWhere(`SELECT count(*) FROM public.monthly_budget_defaults WHERE user_id = '${ownerId}'`)).toBe(0);
+        // The page's month is last month's: the month-changed check refuses before any row is read.
+        await page.locator('input[name="periodKey"]').evaluate((element, value) => { element.value = value; }, `${lastMonth()}-01`);
+        await copy.click();
+        await expect(page.getByText("The month has changed. Reload and try again.", { exact: true })).toBeVisible();
+        expect(countWhere(`SELECT count(*) FROM public.category_budget_defaults WHERE user_id = '${ownerId}'`)).toBe(1);
+        assertNoProblems();
+      });
+
+      test(`D14 a copy refused by the rules says why, links to the month, and keeps the focus on the button (${label})`, async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        const key = `${thisMonth()}-01`;
+        brokenRows(monthRow(ownerId, key, 1000), catRow(ownerId, ids.Gym, key, 5000));
+        await openDefaults(page);
+        const month = monthOnly(key);
+        const copy = page.getByRole("button", { name: `Use ${possessive(month)} budgets as the default`, exact: true });
+        await expect(copy).toBeVisible();
+        await copy.click();
+        const box = page.locator(".cat-default-copy .cat-budget-refusal");
+        await expect(box.locator(".cat-budget-message")).toHaveText(`${possessive(month)} category budgets (¥5,000) are more than its ¥1,000 monthly budget. Raise ${possessive(month)} budget first.`);
+        await expect(box.locator(".cat-link")).toHaveText(`Open ${monthYear(key)}`);
+        await expect(box.locator(".cat-link")).toHaveAttribute("href", exactRe(`/categories?month=${thisMonth()}&selected=monthly`));
+        await expect(copy).toBeFocused();
+        expect(defaultRowCount(ownerId)).toBe(0);
+        assertNoProblems();
+      });
+
+      test(`D17 a tampered post is refused with its own text and writes nothing (${label})`, async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        if (label !== "1440") test.skip();
+        await openDefaults(page, `?selected=${ids.Gym}`);
+        let drawer = drawerOf(page, "Gym");
+        await amountField(drawer).fill("5000");
+        await drawer.locator('input[name="budget"]').evaluate((element) => { element.value = "x"; });
+        await saveDefaultForm(drawer);
+        await expect(drawer.locator(".cat-budget-message")).toHaveText("Choose a budget to change.");
+
+        await openDefaults(page, `?selected=${ids.Gym}`);
+        drawer = drawerOf(page, "Gym");
+        await amountField(drawer).fill("5000");
+        await drawer.locator('input[name="budget"]').evaluate((element, value) => { element.value = value; }, ids["Old gym"]);
+        await saveDefaultForm(drawer);
+        await expect(drawer.locator(".cat-budget-message")).toHaveText("Choose an active expense category.");
+
+        await openDefaults(page, `?selected=${ids.Gym}`);
+        drawer = drawerOf(page, "Gym");
+        await drawer.locator('input[name="limitJpy"]').evaluate((element) => { element.value = "1.5"; });
+        await saveDefaultForm(drawer);
+        await expect(drawer.locator(".cat-budget-message")).toHaveText("Enter a non-negative whole-yen budget.");
+        await expect(amountField(drawer)).toBeFocused();
+        expect(defaultRowCount(ownerId)).toBe(0);
+        assertNoProblems();
+      });
+
+      test(`D21 at 390 the page and the drawer do not scroll sideways, and every control is at least 44 pixels (${label})`, async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        if (label !== "390") test.skip();
+        const food = ids["Food & Drinks"];
+        await setDefault(null, 9999999);
+        await setDefault("Food & Drinks", 1234567);
+        await openDefaults(page, `?open=${food}`);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+        for (const control of await page.locator(".cat-default-edit, .cat-expander").all()) {
+          const box = await boxOf(control);
+          expect(box.width).toBeGreaterThanOrEqual(44);
+          expect(box.height).toBeGreaterThanOrEqual(44);
+        }
+        await defaultRow(page, "Food & Drinks").getByRole("link", { name: "Edit default for Food & Drinks", exact: true }).click();
+        const drawer = drawerOf(page, "Food & Drinks");
+        await expect(drawer).toBeVisible();
+        expect(await drawer.locator(".app-drawer-body").evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+        assertNoProblems();
+      });
+
+      test(`D24 keyboard order: the page with a copy refusal, then the drawer with a refusal shown (${label})`, async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        if (label !== "1440") test.skip();
+        const key = `${thisMonth()}-01`;
+        brokenRows(monthRow(ownerId, key, 1000), catRow(ownerId, ids.Gym, key, 5000));
+        await openDefaults(page);
+        const month = monthOnly(key);
+        const copy = page.getByRole("button", { name: `Use ${possessive(month)} budgets as the default`, exact: true });
+        await copy.click();
+        await expect(copy).toBeFocused();
+        const pageOrder = [`Open ${monthYear(key)}`, "Set default for Monthly budget", "Set default for Books", "Expand Food & Drinks", "Set default for Food & Drinks", "Set default for Gym"];
+        for (const name of pageOrder) {
+          await page.keyboard.press("Tab");
+          expect(await focusedName(page)).toBe(name);
+        }
+        assertNoProblems();
+      });
+
+      test(`D24b keyboard order inside the drawer with a refusal shown (${label})`, async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        if (label !== "1440") test.skip();
+        await setDefault(null, 10000);
+        await setDefault("Books", 4000);
+        await setDefault("Gym", 4000);
+        await openDefaults(page, `?selected=${ids.Gym}`);
+        const drawer = drawerOf(page, "Gym");
+        await amountField(drawer).fill("7000");
+        await saveDefaultForm(drawer);
+        await expectRefusal(drawer, { text: "This puts category defaults ¥1,000 over your ¥10,000 default monthly budget.", link: { label: "Raise the default monthly budget first.", href: exactRe("/categories/defaults?selected=monthly") } });
+        await drawer.getByRole("heading", { name: "Gym", exact: true }).focus();
+        const order = ["Close", "field", "Raise the default monthly budget first.", "Remove default", "Cancel", "Save"];
+        for (const name of order) {
+          await page.keyboard.press("Tab");
+          expect(await focusedName(page)).toBe(name);
+        }
+        assertNoProblems();
+      });
+
+      test(`D25 the defaults start in the current period, which follows the payday (${label})`, async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        if (label !== "1440") test.skip();
+        psql(`UPDATE public.user_preferences SET period_start_day = CASE WHEN extract(day FROM now() AT TIME ZONE 'Asia/Tokyo') >= 16 THEN 16 ELSE 15 END WHERE user_id = '${ownerId}'`);
+        try {
+          const key = (await rpc("reporting_periods", { p_count: 1 }))[0].period_key;
+          await setCustom(null, 60000, key);
+          await setCustom("Gym", 8000, key);
+          await openDefaults(page);
+          const copy = page.getByRole("button", { name: `Use ${possessive(monthOnly(key))} budgets as the default`, exact: true });
+          await expect(copy).toBeVisible();
+          await copy.click();
+          await expect(page).toHaveURL(/notice=copied/);
+          expect(countWhere(`SELECT count(*) FROM public.monthly_budget_defaults WHERE user_id = '${ownerId}' AND effective_from_period_key = '${key}' AND limit_jpy = 60000`)).toBe(1);
+          expect(countWhere(`SELECT count(*) FROM public.category_budget_defaults WHERE user_id = '${ownerId}' AND effective_from_period_key = '${key}' AND category_id = '${ids.Gym}' AND limit_jpy = 8000`)).toBe(1);
+        } finally {
+          psql(`UPDATE public.user_preferences SET period_start_day = 1 WHERE user_id = '${ownerId}'`);
+        }
+        assertNoProblems();
+      });
+    });
+  }
+
+  test.describe("the phone sheet (390x560)", () => {
+    test.use({ viewport: { width: 390, height: 560 } });
+
+    test("D23 the action row is flush with the sheet's bottom with a refusal shown, and the note scrolls fully above the row", async ({ page }) => {
+      const assertNoProblems = guardConsole(page);
+      const food = ids["Food & Drinks"];
+      await setDefault("Lunch", 8000);
+      await setDefault("Dinner", 4000);
+      await openDefaults(page, `?selected=${food}`);
+      const drawer = drawerOf(page, "Food & Drinks");
+      await expect(drawer).toBeVisible();
+      await amountField(drawer).fill("1000");
+      await saveDefaultForm(drawer);
+      await refusalShown(drawer);
+      await settled(page);
+      const sheet = await boxOf(drawer);
+      const row = await boxOf(drawer.locator(".cat-budget-actions"));
+      expect(Math.abs(row.y + row.height - (sheet.y + sheet.height))).toBeLessThanOrEqual(1);
+      const note = drawer.locator(".cat-drawer-quiet");
+      await note.scrollIntoViewIfNeeded();
+      await settled(page);
+      const noteBox = await boxOf(note);
+      expect(noteBox.y).toBeGreaterThanOrEqual(sheet.y - 1);
+      expect(noteBox.y + noteBox.height).toBeLessThanOrEqual(row.y + 1);
+      assertNoProblems();
+    });
+  });
+
+  test.describe("the write guards (1440)", () => {
+    test.use({ viewport: DESKTOP });
+
+    // Each write path is refused by the server when the setup cannot be read (G4) or has not run (G5). The browser is loaded
+    // while the setup is readable and done, so only the action's own guard can refuse.
+    test("G-set-unreadable: a save is refused while the setup cannot be read; no default is written", async ({ page }) => {
+      const assertNoProblems = guardConsole(page);
+      await openDefaults(page, `?selected=${ids.Gym}`);
+      const drawer = drawerOf(page, "Gym");
+      await expect(drawer).toBeVisible();
+      await amountField(drawer).fill("5000");
+      setSetupUnreadable(ownerId, true);
+      try {
+        await saveDefaultForm(drawer);
+        await expect(drawer.locator(".cat-budget-message")).toHaveText("Budgets are unavailable right now.");
+        expect(countWhere(`SELECT count(*) FROM public.category_budget_defaults WHERE user_id = '${ownerId}' AND category_id = '${ids.Gym}'`)).toBe(0);
+      } finally {
+        clearBudgets(ownerId);
+        setSetupUnreadable(ownerId, false);
+        setSetUp(ownerId, true);
+      }
+      assertNoProblems();
+    });
+
+    test("G-remove-unreadable: a removal is refused while the setup cannot be read; the default stays", async ({ page }) => {
+      const assertNoProblems = guardConsole(page);
+      await setDefault("Gym", 5000);
+      await openDefaults(page, `?selected=${ids.Gym}`);
+      const drawer = drawerOf(page, "Gym");
+      await expect(drawer).toBeVisible();
+      setSetupUnreadable(ownerId, true);
+      try {
+        await budgetButton(drawer, "Remove default").click();
+        await expect(drawer.locator(".cat-budget-message")).toHaveText("Budgets are unavailable right now.");
+        expect(psql(`SELECT limit_jpy FROM public.category_budget_defaults WHERE user_id = '${ownerId}' AND category_id = '${ids.Gym}' AND effective_from_period_key = '${thisMonth()}-01'`)).toBe("5000");
+      } finally {
+        clearBudgets(ownerId);
+        setSetupUnreadable(ownerId, false);
+        setSetUp(ownerId, true);
+      }
+      assertNoProblems();
+    });
+
+    test("G-remove-not-run: a removal is refused before the setup; the default stays", async ({ page }) => {
+      const assertNoProblems = guardConsole(page);
+      await setDefault("Gym", 5000);
+      await openDefaults(page, `?selected=${ids.Gym}`);
+      const drawer = drawerOf(page, "Gym");
+      await expect(drawer).toBeVisible();
+      setSetUp(ownerId, false);
+      try {
+        await budgetButton(drawer, "Remove default").click();
+        await expect(drawer.locator(".cat-budget-message")).toHaveText("Defaults for categories are available once your categories are set up.");
+        expect(psql(`SELECT limit_jpy FROM public.category_budget_defaults WHERE user_id = '${ownerId}' AND category_id = '${ids.Gym}' AND effective_from_period_key = '${thisMonth()}-01'`)).toBe("5000");
+      } finally {
+        clearBudgets(ownerId);
+        setSetupUnreadable(ownerId, false);
+        setSetUp(ownerId, true);
+      }
+      assertNoProblems();
+    });
+
+    test("G-copy-unreadable: the copy is refused while the setup cannot be read; no default row is written", async ({ page }) => {
+      const assertNoProblems = guardConsole(page);
+      await setCustom(null, 60000);
+      await setCustom("Gym", 8000);
+      await openDefaults(page);
+      const month = monthOnly(`${thisMonth()}-01`);
+      const copy = page.getByRole("button", { name: `Use ${possessive(month)} budgets as the default`, exact: true });
+      await expect(copy).toBeVisible();
+      setSetupUnreadable(ownerId, true);
+      try {
+        await copy.click();
+        await expect(page.locator(".cat-default-copy .cat-budget-message")).toHaveText("Budgets are unavailable right now.");
+        expect(defaultRowCount(ownerId)).toBe(0);
+      } finally {
+        clearBudgets(ownerId);
+        setSetupUnreadable(ownerId, false);
+        setSetUp(ownerId, true);
+      }
+      assertNoProblems();
+    });
+
+    test("R5 a general error keeps the focus on Save: the setup not run (C11), Save focused", async ({ page }) => {
+      const assertNoProblems = guardConsole(page);
+      await openDefaults(page, `?selected=${ids.Gym}`);
+      const drawer = drawerOf(page, "Gym");
+      await amountField(drawer).fill("5000");
+      setSetUp(ownerId, false);
+      try {
+        await saveDefaultForm(drawer);
+        await expect(drawer.locator(".cat-budget-message")).toHaveText("Defaults for categories are available once your categories are set up.");
+        await expect(budgetButton(drawer, "Save")).toBeFocused();
+      } finally {
+        setSetUp(ownerId, true);
+      }
+      assertNoProblems();
+    });
+
+    test("R4 the overall drawer shows the category total only when a category has a default", async ({ page }) => {
+      const assertNoProblems = guardConsole(page);
+      await openDefaults(page, "?selected=monthly");
+      await expect(drawerOf(page, "Monthly budget")).toBeVisible();
+      expect(await page.locator(".cat-drawer-amount").count()).toBe(0);
+      await setDefault("Gym", 0);
+      await openDefaults(page, "?selected=monthly");
+      await expect(page.locator(".cat-drawer-amount")).toHaveText("¥0");
+      assertNoProblems();
+    });
+
+    test("R7 the refusal box is as wide as the amount field (1440)", async ({ page }) => {
+      const assertNoProblems = guardConsole(page);
+      await setDefault("Gym", 4000);
+      await openDefaults(page, "?selected=monthly");
+      const drawer = drawerOf(page, "Monthly budget");
+      await amountField(drawer).fill("3000");
+      await saveDefaultForm(drawer);
+      await refusalShown(drawer);
+      const box = await boxOf(drawer.locator(".cat-budget-refusal"));
+      const yen = await boxOf(drawer.locator(".cat-budget-yen"));
+      expect(Math.abs(box.width - yen.width)).toBeLessThanOrEqual(1);
+      assertNoProblems();
+    });
+
+    test("G-page-unreadable: the page says it could not load and shows no amounts or forms (1440)", async ({ page }) => {
+      const assertNoProblems = guardConsole(page);
+      setSetupUnreadable(ownerId, true);
+      try {
+        await page.goto("/categories/defaults");
+        await expect(page.getByText("Default budgets unavailable", { exact: true })).toBeVisible();
+        await expect(page.getByText("Faylo could not load your default budgets. Nothing was changed.", { exact: true })).toBeVisible();
+        await expect(page.getByText("Try again", { exact: true })).toBeVisible();
+        await expect(page.getByText("No default", { exact: true })).toHaveCount(0);
+        await expect(page.locator(".cat-default-row, .cat-default-overall, .cat-default-edit")).toHaveCount(0);
+      } finally {
+        setSetupUnreadable(ownerId, false);
+      }
+      assertNoProblems();
+    });
+  });
+
+  test.describe("layout checks (1440)", () => {
+    test.use({ viewport: DESKTOP });
+
+    test("R1 the amounts share one right edge, and the Edit and Set links share one left edge (1440)", async ({ page }) => {
+      const assertNoProblems = guardConsole(page);
+      await setDefault("Lunch", 8000);
+      await setDefault("Dinner", 4000);
+      await setDefault("Gym", 5000);
+      await openDefaults(page, `?open=${ids["Food & Drinks"]}`);
+      const values = await boxesOf(page.locator(".cat-default-row .cat-default-value:visible"));
+      const rights = values.map((box) => box.x + box.width);
+      expect(Math.max(...rights) - Math.min(...rights)).toBeLessThanOrEqual(1);
+      const edits = await boxesOf(page.locator(".cat-default-row .cat-default-edit:visible"));
+      const lefts = edits.map((box) => box.x);
+      expect(Math.max(...lefts) - Math.min(...lefts)).toBeLessThanOrEqual(1);
+      assertNoProblems();
+    });
+
+    test("R2 a parent from its subcategories: its name is level with its Edit link, and 'from subcategories' ends at the amount's edge (1440)", async ({ page }) => {
+      const assertNoProblems = guardConsole(page);
+      await setDefault("Lunch", 8000);
+      await setDefault("Dinner", 4000);
+      await openDefaults(page);
+      const food = defaultRow(page, "Food & Drinks");
+      const name = await boxOf(food.locator(".cat-default-name"));
+      const edit = await boxOf(food.getByRole("link", { name: "Edit default for Food & Drinks", exact: true }));
+      expect(Math.abs((name.y + name.height / 2) - (edit.y + edit.height / 2))).toBeLessThanOrEqual(2);
+      const source = await boxOf(food.locator(".cat-row-src"));
+      const value = await boxOf(food.locator(".cat-default-value"));
+      expect(Math.abs((source.x + source.width) - (value.x + value.width))).toBeLessThanOrEqual(1);
+      assertNoProblems();
+    });
+
+  });
+
+  test.describe("layout checks (390)", () => {
+    test.use({ viewport: PHONE });
+
+    test("D22 at 390 the heading, the list and the overall Edit keep their place when a drawer opens", async ({ page }) => {
+      const assertNoProblems = guardConsole(page);
+      await openDefaults(page);
+      const marks = async () => ({
+        heading: await boxOf(page.getByRole("heading", { name: "Default budgets", exact: true })),
+        list: await boxOf(page.locator(".cat-list-card").first()),
+        edit: await boxOf(overallRow(page).getByRole("link").first()),
+      });
+      const before = await marks();
+      await page.getByRole("link", { name: "Set default for Gym", exact: true }).click();
+      await expect(drawerOf(page, "Gym")).toBeVisible();
+      await settled(page);
+      const during = await marks();
+      for (const key of ["heading", "list", "edit"]) {
+        expect(Math.abs(during[key].x - before[key].x)).toBeLessThanOrEqual(1);
+        expect(Math.abs(during[key].y - before[key].y)).toBeLessThanOrEqual(1);
+        expect(Math.abs(during[key].width - before[key].width)).toBeLessThanOrEqual(1);
+      }
+      assertNoProblems();
+    });
+
+    test("R3 long names stay on their own lines and never run into the amount (390)", async ({ page }) => {
+      const assertNoProblems = guardConsole(page);
+      const longName = "W".repeat(40);
+      psql(`INSERT INTO public.categories (user_id, kind, name) VALUES ('${ownerId}', 'expense', 'Entertainment'), ('${ownerId}', 'expense', '${longName}')`);
+      const made = idsByName(ownerId);
+      try {
+        await setDefaultById(made.Entertainment, 15000);
+        await setDefaultById(made[longName], 1234567);
+        await openDefaults(page);
+        // boundingBox does not wait: the two new rows must be on the page before they are measured.
+        await expect(defaultRow(page, "Entertainment")).toBeVisible();
+        await expect(defaultRow(page, longName)).toBeVisible();
+        const entertainment = await boxOf(defaultRow(page, "Entertainment").locator(".cat-default-name"));
+        expect(entertainment.height).toBeLessThan(30);
+        // Collapsed subcategory rows are in the page but hidden; only the rows a reader sees are measured.
+        for (const row of await page.locator(".cat-default-row:visible").all()) {
+          const name = row.locator(".cat-default-name");
+          expect(await name.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+          const nameBox = await boxOf(name);
+          const valueBox = await boxOf(row.locator(".cat-default-value"));
+          expect(nameBox.x + nameBox.width).toBeLessThanOrEqual(valueBox.x + 1);
+        }
+      } finally {
+        psql(`DELETE FROM public.category_budget_defaults WHERE user_id = '${ownerId}' AND category_id IN ('${made.Entertainment}', '${made[longName]}')`);
+        psql(`DELETE FROM public.categories WHERE user_id = '${ownerId}' AND id IN ('${made.Entertainment}', '${made[longName]}')`);
+      }
+      assertNoProblems();
+    });
+  });
 
   test.describe("wide and desktop widths", () => {
     for (const [label, viewport] of [["1440", DESKTOP], ["1920", WIDE]]) {
@@ -640,13 +1263,23 @@ test.describe("Default budgets page (#193)", () => {
         await openCategories(page, `?month=${thisMonth()}`);
         const categoriesList = await boxOf(page.locator(".cat-list-card").first());
         await openDefaults(page);
-        const before = await boxOf(page.locator(".cat-list-card").first());
-        expect(Math.abs(before.x - categoriesList.x)).toBeLessThanOrEqual(1);
-        expect(Math.abs(before.width - categoriesList.width)).toBeLessThanOrEqual(1);
-        await openDefaults(page, `?selected=${ids.Gym}`);
-        const during = await boxOf(page.locator(".cat-list-card").first());
-        expect(Math.abs(during.x - before.x)).toBeLessThanOrEqual(1);
-        expect(Math.abs(during.width - before.width)).toBeLessThanOrEqual(1);
+        const marks = async () => ({
+          heading: await boxOf(page.getByRole("heading", { name: "Default budgets", exact: true })),
+          list: await boxOf(page.locator(".cat-list-card").first()),
+          edit: await boxOf(overallRow(page).getByRole("link").first()),
+        });
+        const before = await marks();
+        expect(Math.abs(before.list.x - categoriesList.x)).toBeLessThanOrEqual(1);
+        expect(Math.abs(before.list.width - categoriesList.width)).toBeLessThanOrEqual(1);
+        // The drawer opens by a click, as a reader opens it: the page keeps its layout while it is open.
+        await page.getByRole("link", { name: "Set default for Gym", exact: true }).click();
+        await expect(drawerOf(page, "Gym")).toBeVisible();
+        await settled(page);
+        const during = await marks();
+        for (const key of ["heading", "list", "edit"]) {
+          expect(Math.abs(during[key].x - before[key].x)).toBeLessThanOrEqual(1);
+          expect(Math.abs(during[key].width - before[key].width)).toBeLessThanOrEqual(1);
+        }
         const drawer = await boxOf(drawerOf(page, "Gym"));
         expect(Math.abs(drawer.width - 440)).toBeLessThanOrEqual(1);
         assertNoProblems();
@@ -829,7 +1462,7 @@ if (SHOT_DIR) {
       if (ownerId) clearBudgets(ownerId);
     });
 
-    for (const [label, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
+    for (const [label, viewport] of [["desktop", DESKTOP], ["phone", PHONE], ["wide", WIDE]]) {
       test.describe(label, () => {
         test.use({ viewport });
         test.describe.configure({ mode: "serial" });
@@ -841,13 +1474,23 @@ if (SHOT_DIR) {
           await snap(page, "defaults-two-layer", { full: true });
         });
 
+        test("defaults-two-layer-from-subcategories", async ({ page }) => {
+          if (label !== "phone") test.skip();
+          await openDefaults(page, `?open=${idOf(ownerId, "Food & Drinks", null)}`);
+          await defaultRow(page, "Transport").scrollIntoViewIfNeeded();
+          await expect(defaultRow(page, "Transport")).toBeVisible();
+          await snap(page, "defaults-two-layer-from-subcategories");
+        });
+
         test("drawer-from-subcategories", async ({ page }) => {
+          if (label === "wide") test.skip();
           await openDefaults(page, `?selected=${idOf(ownerId, "Transport", null)}`);
           await expect(drawerOf(page, "Transport")).toBeVisible();
           await snap(page, "drawer-from-subcategories");
         });
 
         test("drawer-subcategory", async ({ page }) => {
+          if (label === "wide") test.skip();
           await openDefaults(page, `?selected=${idOf(ownerId, "Lunch", "Food & Drinks")}&open=${idOf(ownerId, "Food & Drinks", null)}`);
           await expect(drawerOf(page, "Lunch")).toBeVisible();
           await snap(page, "drawer-subcategory");
@@ -884,6 +1527,49 @@ if (SHOT_DIR) {
       test.describe(label, () => {
         test.use({ viewport });
         test.describe.configure({ mode: "serial" });
+
+        test("removed", async ({ page }) => {
+          await setDefaultById(ids.Gym, 5000);
+          await openDefaults(page, `?selected=${ids.Gym}`);
+          await budgetButton(drawerOf(page, "Gym"), "Remove default").click();
+          await expect(page.locator(".cat-notice")).toHaveText("Default removed. Past months do not change.");
+          await snap(page, "removed");
+        });
+
+        test("overall-drawer-no-category-defaults", async ({ page }) => {
+          await openDefaults(page, "?selected=monthly");
+          await expect(drawerOf(page, "Monthly budget")).toBeVisible();
+          await snap(page, "overall-drawer-no-category-defaults");
+        });
+
+        test("overall-only", async ({ page }) => {
+          await setDefaultById(null, 60000);
+          await openDefaults(page);
+          await expect(overallRow(page).locator(".cat-default-value")).toHaveText("¥60,000");
+          await snap(page, "overall-only");
+        });
+
+        test("before-setup-overall-set", async ({ page }) => {
+          setSetUp(ownerId, false);
+          await setDefaultById(null, 60000);
+          await openDefaults(page);
+          await expect(page.getByRole("link", { name: "Set up categories", exact: true })).toBeVisible();
+          await snap(page, "before-setup-overall-set");
+        });
+
+        test("save-unavailable", async ({ page }) => {
+          await openDefaults(page, `?selected=${ids.Gym}`);
+          const drawer = drawerOf(page, "Gym");
+          await amountField(drawer).fill("5000");
+          setSetupUnreadable(ownerId, true);
+          try {
+            await saveDefaultForm(drawer);
+            await expect(drawer.locator(".cat-budget-message")).toHaveText("Budgets are unavailable right now.");
+            await snap(page, "save-unavailable");
+          } finally {
+            setSetupUnreadable(ownerId, false);
+          }
+        });
 
         test("refusal-over-monthly", async ({ page }) => {
           await setDefaultById(null, 10000);
