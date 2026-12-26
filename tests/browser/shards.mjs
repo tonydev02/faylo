@@ -26,6 +26,9 @@ export const BROWSER_SHARDS = Object.freeze({
     "shell.spec.mjs",
     "tracked-assets-line.spec.mjs",
     "transactions.spec.mjs",
+    "transactions-expense-budgets.spec.mjs",
+    "transactions-corrections.spec.mjs",
+    "transactions-pagination.spec.mjs",
   ]),
   2: Object.freeze([
     "issue-129-category-icons.spec.mjs",
