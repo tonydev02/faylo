@@ -7,6 +7,8 @@ import type { TransactionCategory, TransactionPaymentMethod } from "@/lib/transa
 import { categoryPath } from "@/lib/transactions/presentation";
 import type { TransactionFormState, TransactionKind } from "@/lib/transactions/validation";
 import { drawerFormSubmit, useRefusalFocus } from "@/components/ui/refusal-focus";
+import { CategoryPicker } from "@/components/transactions/category-picker";
+import { buildPickerGroups, hasSubcategoryGroups, initialPickerValue } from "@/lib/transactions/category-picker";
 import { DrawerActionRow } from "@/components/ui/drawer-action-row";
 
 type TransactionAction = (previous: TransactionFormState, formData: FormData) => Promise<TransactionFormState>;
@@ -37,6 +39,7 @@ function methodLabel(method: MethodOption): string {
 export function TransactionForm({
   action,
   categories,
+  categoriesSetUp,
   paymentMethods,
   currencies,
   defaultDate,
@@ -50,6 +53,8 @@ export function TransactionForm({
 }: {
   action: TransactionAction;
   categories: TransactionCategory[];
+  // Whether the one-time category setup has run (#198). The picker needs it; before it the native select stays.
+  categoriesSetUp: boolean;
   paymentMethods: MethodOption[];
   currencies: readonly CurrencyOption[];
   defaultDate: string;
@@ -69,7 +74,12 @@ export function TransactionForm({
   const transactionKind: TransactionKind = initialValues?.transactionKind ?? "expense";
   const [amount, setAmount] = useState(initialValues?.amount ?? "");
   const [occurredOn, setOccurredOn] = useState(initialValues?.occurredOn ?? defaultDate);
-  const [categoryId, setCategoryId] = useState(initialValues?.categoryId ?? "");
+  // #201: two layers use the picker, whose headings cannot be chosen. A flat list keeps the native select.
+  const pickerGroups = categoriesSetUp ? buildPickerGroups(categories, transactionKind) : [];
+  const usesPicker = hasSubcategoryGroups(pickerGroups);
+  const savedCategoryId = initialValues?.categoryId ?? "";
+  const initialCategory = usesPicker ? initialPickerValue(categories, pickerGroups, savedCategoryId) : { categoryId: savedCategoryId, hint: null };
+  const [categoryId, setCategoryId] = useState(initialCategory.categoryId);
   const [paymentMethodId, setPaymentMethodId] = useState(initialValues?.paymentMethodId ?? "");
   const [currencyCode, setCurrencyCode] = useState(initialValues?.currencyCode ?? "JPY");
   const [merchant, setMerchant] = useState(initialValues?.merchant ?? "");
@@ -89,6 +99,25 @@ export function TransactionForm({
     const method = paymentMethods.find((candidate) => candidate.id === methodId);
     if (method?.accountCurrency) setCurrencyCode(method.accountCurrency);
   }
+
+  // The Transaction date field, shared by both layouts of the Category row (#201).
+  const dateField = (
+        <div>
+          <label className="account-field-label" htmlFor="transaction-date">Transaction date</label>
+          <input
+            aria-describedby={dateError ? "transaction-date-error" : undefined}
+            aria-invalid={Boolean(dateError)}
+            className="account-field-control"
+            id="transaction-date"
+            name="occurredOn"
+            onChange={(event) => setOccurredOn(event.currentTarget.value)}
+            required
+            type="date"
+            value={occurredOn}
+          />
+          <FieldError id="transaction-date-error" message={dateError} />
+        </div>
+  );
 
   return (
     <form className="transaction-drawer-form" data-draft-guard="true" data-draft-submit="true" onSubmit={submit} ref={formRef}>
@@ -140,22 +169,17 @@ export function TransactionForm({
         </div>
         <p className="transaction-drawer-help">JPY and VND use whole units; USD uses 2 decimals.</p>
 
-        <div className="transaction-date-category">
-          <div>
-            <label className="account-field-label" htmlFor="transaction-date">Transaction date</label>
-            <input
-              aria-describedby={dateError ? "transaction-date-error" : undefined}
-              aria-invalid={Boolean(dateError)}
-              className="account-field-control"
-              id="transaction-date"
-              name="occurredOn"
-              onChange={(event) => setOccurredOn(event.currentTarget.value)}
-              required
-              type="date"
-              value={occurredOn}
-            />
-            <FieldError id="transaction-date-error" message={dateError} />
-          </div>
+        {usesPicker ? (
+          <>
+            <div className="transaction-drawer-full">
+              <CategoryPicker error={categoryError} groups={pickerGroups} hint={categoryId === "" ? initialCategory.hint : null} onChange={setCategoryId} value={categoryId} />
+            </div>
+            <div className="transaction-drawer-full">{dateField}</div>
+          </>
+        ) : (
+          <div className="transaction-date-category">
+            {dateField}
+            {/* the existing category <div> with its native select, byte for byte */}
           <div>
             <label className="account-field-label" htmlFor="transaction-category">Category</label>
             <select
@@ -177,7 +201,8 @@ export function TransactionForm({
             <FieldError id="transaction-category-error" message={categoryError} />
             {availableCategories.length === 0 && <p className="account-field-help">Create an {transactionKind} category before saving.</p>}
           </div>
-        </div>
+          </div>
+        )}
 
         <div className="transaction-drawer-full">
           <label className="account-field-label" htmlFor="transaction-payment-method">Payment method and account</label>
