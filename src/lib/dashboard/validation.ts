@@ -35,3 +35,9 @@ export function parseBudgetRemovalInput(input: {
 export function isBudgetablePeriodKey(monthStart: string, currentPeriodKey: string): boolean {
   return MONTH_START_PATTERN.test(monthStart) && MONTH_START_PATTERN.test(currentPeriodKey) && monthStart <= currentPeriodKey;
 }
+
+// What a budget save applies to (#192). A form without the field saves this month.
+export function parseApplyTo(value: unknown): "month" | "later" | null {
+  if (value === null || value === undefined || value === "month") return "month";
+  return value === "later" ? "later" : null;
+}

@@ -209,8 +209,10 @@ test.describe("Default budgets on Categories and the Dashboard", () => {
       await openCategories(page, `month=${thisMonth()}&selected=${ids.Gym}`);
       const gym = page.getByRole("dialog", { name: "Gym", exact: true });
       await expect(gym.locator(".cat-drawer-amount")).toHaveText("¥500 / ¥1,000");
+      // Gym has a default, so its own value is reset, not removed (#192).
+      await expect(gym.getByRole("button", { name: "Reset to default: Gym", exact: true })).toBeVisible();
       await gym.getByRole("button", { name: "Edit budget", exact: true }).click();
-      await expect(removeButton(gym)).toHaveCount(1);
+      await expect(removeButton(gym)).toHaveCount(0);
 
       await openCategories(page, `month=${thisMonth()}&selected=monthly`);
       const monthly = page.getByRole("dialog", { name: "Monthly budget", exact: true });

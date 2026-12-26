@@ -367,12 +367,33 @@ export async function saveMonthlyBudget(
   }
 }
 
+// "This month and later months" (#192): the default from this period on, and this period's own value removed, in one database
+// call. A null categoryId is the overall budget. The function checks the owner and the category; P0002 is a category that is
+// missing, archived or not an expense.
+export async function saveBudgetThisAndLater(ownerId: string, categoryId: string | null, limitJpy: string): Promise<DashboardServiceResult<null>> {
+  if (!UUID_PATTERN.test(ownerId) || (categoryId !== null && !UUID_PATTERN.test(categoryId))) return { ok: false, kind: "rejected" };
+  if (!INTEGER_PATTERN.test(limitJpy)) return { ok: false, kind: "rejected", field: "limitJpy" };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { error } = await supabase.rpc("set_budget_this_and_later", { p_category_id: categoryId, p_limit_jpy: limitJpy });
+    if (error) {
+      if (error.code === "P0002") return { ok: false, kind: "rejected", field: "categoryId" };
+      return budgetWriteFailure(error);
+    }
+    return { ok: true, value: null };
+  } catch {
+    return { ok: false, kind: "unavailable" };
+  }
+}
+
+// "Reset to default" and "Remove budget" (#192): the function removes the month's own value and returns whether there was one.
+// Nothing to remove is a success. It filters by the signed-in owner and accepts archived categories.
 export async function removeMonthlyBudget(ownerId: string, periodKey: string): Promise<DashboardServiceResult<null>> {
   if (!UUID_PATTERN.test(ownerId) || !isMonthStart(periodKey)) return { ok: false, kind: "rejected" };
   try {
     const supabase = await createSupabaseServerClient();
-    const { error } = await supabase.from("monthly_budgets").delete().eq("user_id", ownerId).eq("period_key", periodKey);
-    if (error) return { ok: false, kind: "unavailable" };
+    const { error } = await supabase.rpc("remove_budget_override", { p_category_id: null, p_period_key: periodKey });
+    if (error) return budgetWriteFailure(error);
     return { ok: true, value: null };
   } catch {
     return { ok: false, kind: "unavailable" };
@@ -389,9 +410,8 @@ export async function removeCategoryBudget(
   }
   try {
     const supabase = await createSupabaseServerClient();
-    const { error } = await supabase.from("category_budgets").delete()
-      .eq("user_id", ownerId).eq("category_id", categoryId).eq("month_start", monthStart);
-    if (error) return { ok: false, kind: "unavailable" };
+    const { error } = await supabase.rpc("remove_budget_override", { p_category_id: categoryId, p_period_key: monthStart });
+    if (error) return budgetWriteFailure(error);
     return { ok: true, value: null };
   } catch {
     return { ok: false, kind: "unavailable" };

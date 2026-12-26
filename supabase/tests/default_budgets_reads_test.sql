@@ -463,6 +463,10 @@ SELECT public.set_default_budget(pg_temp.c(2), 1000);
 SELECT public.set_default_budget(pg_temp.c(7), 0);
 SELECT extensions.is(pg_temp.line(1, 0), '-|6000|subcategories|false|-', '19 a parent without a value of its own shows its subcategories'' defaults');
 SELECT extensions.is(pg_temp.line(7, 0), '0|0|own|false|0', '20 a zero default is a value');
+SELECT public.set_budget_override(pg_temp.c(2), pg_temp.k(0), 2500);
+SELECT extensions.is(pg_temp.line(1, 0), '-|7500|subcategories|false|-', '20a the sum takes one subcategory''s custom value and the other''s default');
+SELECT extensions.is(pg_temp.line(2, 0), '2500|2500|own|true|1000', '20b the custom subcategory keeps its default beside it');
+SELECT public.remove_budget_override(pg_temp.c(2), pg_temp.k(0));
 
 -- E. Archived categories, and a default that changes after a month has ended. The versions are seeded from two months ago.
 RESET ROLE;
