@@ -165,3 +165,32 @@ test("an archived subcategory shows only in a period with a budget row or spendi
   assert.deepEqual(without[0].subcategories.map((sub) => sub.name), ["Lunch"]);
   assert.equal(subcategorySummary(without[0]).activeCount, 1);
 });
+
+// #200 W9: an archived income subcategory shows only in a period where it has income (decision 16). A hidden one has no
+// income, so the parent's total is the same with or without it.
+test("an archived income subcategory is hidden in a period with no income, and shown with income", () => {
+  const employment = { id: ID(20), name: "Employment", kind: "income", parentId: null, archived: false };
+  const salaryUnder = { id: ID(21), name: "Salary", kind: "income", parentId: ID(20), archived: false };
+  const oldBonus = { id: ID(22), name: "Old bonus", kind: "income", parentId: ID(20), archived: true };
+  const received = (amount, count) => ({ resolvedJpyTotal: amount, resolvedTransactionCount: count, unresolvedTransactionCount: 0, includedTransactionCount: count, natives: [] });
+  const categories = [employment, salaryUnder, oldBonus];
+
+  const quiet = buildIncomeTree(categories, new Map([[ID(21), received("300000", 1)]]));
+  assert.deepEqual(quiet[0].subcategories.map((sub) => sub.name), ["Salary"]);
+  assert.equal(quiet[0].income.resolvedJpyTotal, "300000");
+
+  const busy = buildIncomeTree(categories, new Map([[ID(21), received("300000", 1)], [ID(22), received("5000", 1)]]));
+  assert.deepEqual(busy[0].subcategories.map((sub) => sub.name), ["Old bonus", "Salary"]);
+  assert.equal(busy[0].subcategories[0].archived, true);
+  assert.equal(busy[0].income.resolvedJpyTotal, "305000");
+});
+
+// #200 W17: "Other <Parent>" is the catch-all, last even after its parent is renamed. Any name starting "Other " sorts last.
+test("the Other subcategory stays last after its parent is renamed", () => {
+  const home = { id: ID(30), name: "Home", kind: "expense", parentId: null, archived: false };
+  const otherHousing = { id: ID(31), name: "Other Housing", kind: "expense", parentId: ID(30), archived: false };
+  const utilities = { id: ID(32), name: "Utilities", kind: "expense", parentId: ID(30), archived: false };
+  const rentSub = { id: ID(33), name: "Rent", kind: "expense", parentId: ID(30), archived: false };
+  const tree = buildExpenseTree([home, otherHousing, utilities, rentSub], []);
+  assert.deepEqual(tree[0].subcategories.map((sub) => sub.name), ["Rent", "Utilities", "Other Housing"]);
+});

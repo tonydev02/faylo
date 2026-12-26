@@ -39,9 +39,10 @@ export function subcategoryPath(parentName: string, name: string): string {
   return `${parentName} › ${name}`;
 }
 
-// "Other <Parent>" is the catch-all subcategory every parent has (decision 1). It sorts last under its parent.
-function isOtherSubcategory(parentName: string, name: string): boolean {
-  return name.trim().toLowerCase() === `other ${parentName.trim().toLowerCase()}`;
+// "Other <Parent>" is the catch-all subcategory every parent has (decision 1). It sorts last under its parent. Matched by its
+// "Other " prefix, so it stays last after its parent is renamed.
+function isOtherSubcategory(name: string): boolean {
+  return name.trim().toLowerCase().startsWith("other ");
 }
 
 function compareNames(left: string, right: string): number {
@@ -49,10 +50,10 @@ function compareNames(left: string, right: string): number {
 }
 
 // Subcategories under one parent: alphabetical, with the "Other <Parent>" catch-all last.
-function sortSubcategories<T extends { name: string }>(parentName: string, rows: T[]): T[] {
+function sortSubcategories<T extends { name: string }>(rows: T[]): T[] {
   return [...rows].sort((left, right) => {
-    const leftOther = isOtherSubcategory(parentName, left.name) ? 1 : 0;
-    const rightOther = isOtherSubcategory(parentName, right.name) ? 1 : 0;
+    const leftOther = isOtherSubcategory(left.name) ? 1 : 0;
+    const rightOther = isOtherSubcategory(right.name) ? 1 : 0;
     return leftOther - rightOther || compareNames(left.name, right.name);
   });
 }
@@ -106,7 +107,7 @@ export function buildExpenseTree(categories: TreeCategory[], rollup: MonthlyCate
   return parents.map((parent) => {
     // An archived subcategory shows only in a period where the roll-up has a row for it (a budget row or spending), #200 decision 16.
     const shown = (subsByParent.get(parent.id) ?? []).filter((sub) => !sub.archived || rowById.has(sub.id));
-    const subs = sortSubcategories(parent.name, shown.map((sub) => toRow(sub, [])));
+    const subs = sortSubcategories(shown.map((sub) => toRow(sub, [])));
     return toRow(parent, subs);
   });
 }
@@ -123,7 +124,9 @@ export function buildIncomeTree(categories: TreeCategory[], income: Map<string, 
   }
   const inputOf = (category: TreeCategory): IncomeInput => income.get(category.id) ?? emptyIncome();
   return incomeCategories.filter((category) => category.parentId === null).map((parent) => {
-    const subs = sortSubcategories(parent.name, (subsByParent.get(parent.id) ?? []).map((sub) => ({
+    // An archived subcategory shows only in a period where it has income (#200 decision 16); a hidden one adds nothing to the total.
+    const visible = (subsByParent.get(parent.id) ?? []).filter((sub) => !sub.archived || (income.get(sub.id)?.includedTransactionCount ?? 0) > 0);
+    const subs = sortSubcategories(visible.map((sub) => ({
       id: sub.id,
       name: sub.name,
       archived: sub.archived,
