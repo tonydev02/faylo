@@ -447,6 +447,8 @@ function CategoryDrawerBody({
           <>
             <div className="cat-drawer-block">
               <ExpenseSpendBlock budget={figures?.budget ?? null} figures={figures} />
+            </div>
+            <div className="cat-drawer-block">
               {summary !== null && category.parentId === null && (
                 <p className="cat-drawer-quiet">
                   {summary.activeCount} {summary.activeCount === 1 ? "subcategory" : "subcategories"}
@@ -455,7 +457,7 @@ function CategoryDrawerBody({
                 </p>
               )}
               <ul className="cat-drawer-list">
-              <BudgetItem archived={category.archivedAt !== null} figures={figures} fromSubcategories={row?.budgetSource === "subcategories"} id={category.id} monthStart={monthStart} name={category.name} rowsAvailable={rowsAvailable} />
+                <BudgetItem archived={category.archivedAt !== null} figures={figures} fromSubcategories={row?.budgetSource === "subcategories"} id={category.id} monthStart={monthStart} name={category.name} rowsAvailable={rowsAvailable} />
               </ul>
             </div>
             <div className="cat-drawer-block">
@@ -730,10 +732,17 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
     drawerTitle = selected.name;
     const look = appearanceOf(appearances, selected.id);
     drawerLeading = <DrawerLeadingTile icon={look.icon} kind={selected.kind} tint={look.tint} />;
-    const drawerTextMeta = parent
-      ? `${subcategoryPath(parent.name, selected.name)} · ${selected.kind === "expense" ? "Expense" : "Income"} · ${periodText}${selected.archivedAt ? " · Archived" : ""}`
-      : `${selected.kind === "expense" ? "Expense" : "Income"} · ${periodText}${selected.archivedAt ? " · Archived" : ""}`;
-    drawerSubtitle = <span className="cat-drawer-meta">{drawerTextMeta}</span>;
+    // The period stays on one line, so it never breaks between "December" and "so far" (#200 round 4 B).
+    const drawerKindMeta = parent
+      ? `${subcategoryPath(parent.name, selected.name)} · ${selected.kind === "expense" ? "Expense" : "Income"} · `
+      : `${selected.kind === "expense" ? "Expense" : "Income"} · `;
+    drawerSubtitle = (
+      <span className="cat-drawer-meta">
+        {drawerKindMeta}
+        <span style={{ whiteSpace: "nowrap" }}>{periodText}</span>
+        {selected.archivedAt ? " · Archived" : ""}
+      </span>
+    );
     // Counted from the category records, so an income parent's subcategories are counted too (#200 W7).
     const activeSubcategoryCount = (categories ?? []).filter((item) => item.parentId === selected.id && item.archivedAt === null).length;
     drawerBody = <CategoryDrawerBody
@@ -805,7 +814,7 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
         ) : (
           <>
             {!rowsAvailable && <p className="cat-reporting-alert" role="alert">Monthly category spending and budgets are unavailable. Category management remains available.</p>}
-            {!props.setUp && <p className="cat-section-note">Subcategories are available once your categories are set up.</p>}
+            {!props.setUp && <p className="cat-setup-note">Subcategories are available once your categories are set up.</p>}
             <CategoryLists
               addHref={listHref(state, { creating: true })}
               expandAll={parentsWithSubs.length > 0 ? { href: expandAllHref, allOpen } : null}

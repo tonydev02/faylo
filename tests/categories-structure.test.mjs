@@ -268,3 +268,17 @@ test("a refused subcategory names the parent's transactions or archive state, an
   assert.equal(hierarchyRefusalMessage("parent_is_a_subcategory"), null);
   assert.equal(hierarchyRefusalMessage("subcategory_has_children"), null);
 });
+
+// #200 round 4 U1: a top-level category gets its "Other" subcategory whenever the owner is set up or has subcategories,
+// and a failed read is never taken as "no".
+test("a top-level create is with-other for any true, plain only when both reads say no, and unavailable on a failed read", async () => {
+  const { topLevelCreateMode } = await import("../src/lib/categories/structure.ts");
+  const states = [true, false, null];
+  for (const setUp of states) {
+    for (const withSubs of states) {
+      const expected = setUp === true || withSubs === true ? "with-other" : setUp === null || withSubs === null ? "unavailable" : "plain";
+      assert.equal(topLevelCreateMode(setUp, withSubs), expected, `setUp=${setUp} withSubcategories=${withSubs}`);
+    }
+  }
+  assert.equal(topLevelCreateMode(false, false), "plain");
+});

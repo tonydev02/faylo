@@ -45,6 +45,13 @@ export function hierarchyRefusalMessage(reason: HierarchyReason): string | null 
   return null;
 }
 
+// #200 decision 1: a failed read (null) is never treated as "no".
+export function topLevelCreateMode(setUp: boolean | null, withSubcategories: boolean | null): "with-other" | "plain" | "unavailable" {
+  if (setUp === true || withSubcategories === true) return "with-other";
+  if (setUp === null || withSubcategories === null) return "unavailable";
+  return "plain";
+}
+
 export type StructureRefusal =
   | { kind: "hierarchy"; reason: HierarchyReason }
   | { kind: "move"; reason: MoveReason }

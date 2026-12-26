@@ -27,7 +27,7 @@ function ActionMessage({ state, id }: { state: BudgetActionState; id: string }) 
       <p className={state.kind === "success" ? "cat-budget-message cat-budget-message-success" : "cat-budget-message cat-budget-message-refusal"} id={id} role={state.kind === "success" ? "status" : "alert"}>
         {state.message}
       </p>
-      {action && href && <Link className="cat-link" data-confirm-discard="true" data-focus-after-close={focusAfterClose} href={href}>{action.label}</Link>}
+      {action && href && <Link className="cat-link" data-confirm-discard="true" data-focus-after-close={focusAfterClose} href={href} scroll={false}>{action.label}</Link>}
     </div>
   );
 }

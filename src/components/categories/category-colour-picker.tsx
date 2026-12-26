@@ -57,7 +57,7 @@ export function CategoryColourPicker({
           <button
             aria-checked={display.mode === "same"}
             className="colour-mode-option"
-            onClick={(event) => { setChoice({ mode: "same" }); announce(event); }}
+            onClick={(event) => { setChoice({ mode: "same" }); onPick?.(parent.tint); announce(event); }}
             role="radio"
             type="button"
           >

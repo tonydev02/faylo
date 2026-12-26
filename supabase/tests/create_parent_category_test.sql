@@ -81,6 +81,20 @@ SELECT extensions.is(
   'a refused call creates no rows: still one parent and one Other'
 );
 
+-- The sibling-name check ignores capitals: the same name in capitals is refused the same way (#200 round 4 D1).
+SELECT extensions.throws_ok(
+  $$SELECT * FROM public.create_parent_category('DINING OUT', 'expense', 'fork', NULL)$$,
+  '23505', NULL,
+  'a top-level name in capitals that matches an existing one is refused with 23505'
+);
+
+-- A blank name is refused by the table's non-blank check (23514), and nothing is created.
+SELECT extensions.throws_ok(
+  $$SELECT * FROM public.create_parent_category('   ', 'expense', 'fork', NULL)$$,
+  '23514', NULL,
+  'a blank top-level name is refused by the table check'
+);
+
 -- The icon and tint checks are the table's: an unknown icon is refused and nothing is created.
 SELECT extensions.throws_ok(
   $$SELECT * FROM public.create_parent_category('Unknown icon', 'expense', 'skull', NULL)$$,

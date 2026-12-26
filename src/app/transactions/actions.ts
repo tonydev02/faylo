@@ -8,6 +8,7 @@ import { parseCategoryIconField } from "@/lib/categories/icons";
 import { parseOpenParents } from "@/lib/categories/open-parents";
 import { moveRefusalMessage } from "@/lib/categories/move-refusal";
 import { getCategoryWithParent, hasSubcategories, isCategorySetUp, moveSubcategory } from "@/lib/categories/structure-repository";
+import { topLevelCreateMode } from "@/lib/categories/structure";
 import { parseCategoryTintField } from "@/lib/categories/tints";
 import { transactionActionHref } from "@/lib/transactions/workspace-url";
 import {
@@ -313,11 +314,11 @@ function categoryActionReturnTo(formData: FormData, notice: "categoryCreated" | 
 // completed setup or has a subcategory. The legacy flat state (not set up, no subcategories) keeps the plain insert.
 async function createTopLevelCategory(ownerId: string, input: Parameters<typeof createCategory>[1]) {
   const setUp = await isCategorySetUp(ownerId);
-  if (setUp === true) return createParentCategory(ownerId, input);
-  const withSubcategories = await hasSubcategories(ownerId);
-  if (withSubcategories === true) return createParentCategory(ownerId, input);
-  // A failed read is not "no": a plain insert would leave a parent without its "Other" subcategory (decision 1).
-  if (setUp === null || withSubcategories === null) return { ok: false as const, kind: "unavailable" as const };
+  const withSubcategories = setUp === true ? null : await hasSubcategories(ownerId);
+  // A failed read is never "no": a plain insert would leave a parent without its "Other" subcategory (decision 1).
+  const mode = topLevelCreateMode(setUp, withSubcategories);
+  if (mode === "with-other") return createParentCategory(ownerId, input);
+  if (mode === "unavailable") return { ok: false as const, kind: "unavailable" as const };
   return createCategory(ownerId, input);
 }
 

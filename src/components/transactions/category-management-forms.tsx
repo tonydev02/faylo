@@ -44,7 +44,6 @@ export function CategoryCreateForm({
   const [parentId, setParentId] = useState("");
   const [name, setName] = useState("");
   const [icon, setIcon] = useState<CategoryIconKey | null>(null);
-  const nameRef = useRef<HTMLInputElement>(null);
   const nameErrorId = useId();
   const parent = mode === "subcategory" ? activeParents.find((category) => category.id === parentId) ?? activeParents[0] ?? null : null;
   // A subcategory starts with its parent's icon selected (#200, mockup); a top-level category starts with the name's icon.
@@ -61,7 +60,7 @@ export function CategoryCreateForm({
       <input name="returnScrollTop" type="hidden" value="0" />
       <input name="kind" type="hidden" value={kind} />
       <input name="parentId" type="hidden" value={mode === "subcategory" && parent ? parent.id : ""} />
-      {state.message && !nameError && <p className="account-form-message" data-refusal-message role="alert" tabIndex={-1}>{state.message}</p>}
+      {state.message && !nameError && <p className="cat-budget-message cat-budget-message-refusal" data-refusal-message role="alert" tabIndex={-1}>{state.message}</p>}
       {subcategories && (
         <div aria-label="What to add" className="cat-kind-seg" role="radiogroup">
           <button aria-checked={mode === "subcategory"} className="cat-kind-option" onClick={() => setMode("subcategory")} role="radio" type="button">Subcategory</button>
@@ -89,11 +88,10 @@ export function CategoryCreateForm({
           name="name"
           onChange={(event) => setName(event.currentTarget.value)}
           placeholder={mode === "subcategory" ? "For example, Coffee" : "For example, Food"}
-          ref={nameRef}
           required
           value={name}
         />
-        {nameError && <p className="account-form-message" id={nameErrorId} role="alert">{nameError}</p>}
+        {nameError && <p className="cat-field-error" id={nameErrorId} role="alert">{nameError}</p>}
       </div>
       <div>
         <CategoryIconPicker icon={iconValue} labelId="new-category-icon-label" name={name} onChange={setIcon} />
@@ -105,9 +103,9 @@ export function CategoryCreateForm({
           parent={mode === "subcategory" && parent ? { name: parent.name, tint: categoryTintFor(parent) } : null}
           storedTint={null}
         />
+        {mode === "category" && subcategories && <p className="cat-settings-note cat-colour-note">Subcategories use this colour unless you choose another.</p>}
       </div>
       {mode === "subcategory" && <p className="cat-settings-note">It starts with no budget. Set one later from the subcategory.</p>}
-      {mode === "category" && subcategories && <p className="cat-settings-note">Subcategories use this colour unless you choose another.</p>}
       {mode === "category" && subcategories && name.trim() !== "" && <p className="cat-settings-note">{`An ‘Other ${name.trim()}’ subcategory is created with it.`}</p>}
       <DrawerActionRow>
         <Link className="cat-secondary-button" data-confirm-discard="true" href={returnTo} scroll={false}>Cancel</Link>
@@ -163,40 +161,44 @@ export function CategoryRow({
         <input name="categoryId" type="hidden" value={category.id} />
         <input name="returnTo" type="hidden" value={returnTo} />
         <input name="returnScrollTop" type="hidden" value="0" />
-        <label className="cat-field-label" htmlFor={`category-name-${category.id}`}>Name</label>
-        <input
-          aria-describedby={nameError ? `category-name-error-${category.id}` : undefined}
-          aria-invalid={nameError ? true : undefined}
-          autoComplete="off"
-          className="account-field-control cat-settings-input"
-          id={`category-name-${category.id}`}
-          maxLength={120}
-          name="name"
-          onChange={(event) => {
-            const next = event.currentTarget.value;
-            setName(next);
-            // Without a chosen icon the header shows the icon the name gives (#200 B3).
-            if (icon === null) preview?.setPreview({ icon: categoryIconFor({ name: next, icon: null }) });
-          }}
-          required
-          value={name}
-        />
-        {renameState.message && !nameError && <p className="account-form-message" data-refusal-message role="alert" tabIndex={-1}>{renameState.message}</p>}
-        {nameError && <p className="account-form-message" id={`category-name-error-${category.id}`} role="alert">{nameError}</p>}
+        {renameState.message && !nameError && <p className="cat-budget-message cat-budget-message-refusal" data-refusal-message role="alert" tabIndex={-1}>{renameState.message}</p>}
+        <div>
+          <label className="cat-field-label" htmlFor={`category-name-${category.id}`}>Name</label>
+          <input
+            aria-describedby={nameError ? `category-name-error-${category.id}` : undefined}
+            aria-invalid={nameError ? true : undefined}
+            autoComplete="off"
+            className="account-field-control cat-settings-input"
+            id={`category-name-${category.id}`}
+            maxLength={120}
+            name="name"
+            onChange={(event) => {
+              const next = event.currentTarget.value;
+              setName(next);
+              // Without a chosen icon the header shows the icon the name gives (#200 B3).
+              if (icon === null) preview?.setPreview({ icon: categoryIconFor({ name: next, icon: null }) });
+            }}
+            required
+            value={name}
+          />
+          {nameError && <p className="cat-field-error" id={`category-name-error-${category.id}`} role="alert">{nameError}</p>}
+        </div>
         <CategoryIconPicker
           icon={icon}
           labelId={`category-icon-label-${category.id}`}
           name={name}
           onChange={(next) => { setIcon(next); preview?.setPreview({ icon: next }); }}
         />
-        <CategoryColourPicker
-          fixedTint={categoryIconTint(categoryIconFor({ name, icon }))}
-          labelId={`category-colour-label-${category.id}`}
-          onPick={(tint) => preview?.setPreview({ tint })}
-          parent={isSubcategory && parent ? { name: parent.name, tint: categoryTintFor(parent) } : null}
-          storedTint={category.tint}
-        />
-        {!isSubcategory && subcategoryCount > 0 && <p className="cat-settings-note">Subcategories use this colour unless you choose another.</p>}
+        <div>
+          <CategoryColourPicker
+            fixedTint={categoryIconTint(categoryIconFor({ name, icon }))}
+            labelId={`category-colour-label-${category.id}`}
+            onPick={(tint) => preview?.setPreview({ tint })}
+            parent={isSubcategory && parent ? { name: parent.name, tint: categoryTintFor(parent) } : null}
+            storedTint={category.tint}
+          />
+          {!isSubcategory && subcategoryCount > 0 && <p className="cat-settings-note cat-colour-note">Subcategories use this colour unless you choose another.</p>}
+        </div>
         <div className="cat-settings-actions">
           <button className="cat-primary-button" disabled={renamePending} type="submit">{renamePending ? "Saving…" : "Save"}</button>
         </div>
@@ -221,8 +223,9 @@ export function CategoryRow({
             </select>
             <button className="cat-secondary-button" disabled={movePending || moveTo === "" || moveTo === category.parentId} type="submit">{movePending ? "Moving…" : "Move"}</button>
           </div>
+          {moveState.message && <p className="cat-budget-message cat-budget-message-refusal" data-refusal-message id={`category-move-error-${category.id}`} role="alert" tabIndex={-1}>{moveState.message}</p>}
           <p className="cat-settings-note">Its whole history moves with it. Past months’ totals for both categories change.</p>
-          {moveState.message && <p className="account-form-message" data-refusal-message id={`category-move-error-${category.id}`} role="alert" tabIndex={-1}>{moveState.message}</p>}
+
         </form>
       )}
       <form action={archiveAction} className="cat-settings-archive" data-draft-guard="true" data-draft-submit="true">

@@ -28,8 +28,13 @@ const PARENTS = Array.from({ length: 11 }, (_, index) => `Parent ${String(index 
 // FAYLO_200_SHOTS=<folder> ... --grep "review shots desktop". Each state is captured after its animations finish.
 const SHOT_DIR = process.env.FAYLO_200_SHOTS ?? "";
 
-async function snap(page, viewport, name) {
+// Waits for the drawer's slide-in (180ms) to finish, so a measurement is taken on the settled layout.
+async function settled(page) {
   await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+}
+
+async function snap(page, viewport, name) {
+  await settled(page);
   await page.screenshot({ path: path.join(SHOT_DIR, `${name}-${viewport.width}x${viewport.height}.png`), fullPage: false });
 }
 
@@ -84,8 +89,8 @@ async function apiJson(api, pathName, token, body) {
 
 // A transaction of the owner, posted through the app's own RPC. A yen amount is converted at 1 (the identity snapshot the app
 // records for yen); a foreign amount without a snapshot stays unconverted.
-async function postTransaction(api, token, { kind, categoryId, amount, currency, merchant, snapshot }) {
-  const occurredOn = tokyoToday();
+async function postTransaction(api, token, { kind, categoryId, amount, currency, merchant, snapshot, occurredOn: onDay = null }) {
+  const occurredOn = onDay ?? tokyoToday();
   const id = await apiJson(api, "/rest/v1/rpc/post_transaction", token, {
     p_idempotency_key: randomUUID(),
     p_transaction_kind: kind,
@@ -204,12 +209,15 @@ async function seedTransactions(ownerId, ids) {
   const api = await playwrightRequest.newContext();
   try {
     await postTransaction(api, token, { kind: "expense", categoryId: ids.lunch, amount: "8400", currency: "JPY", merchant: "Synthetic lunch", snapshot: true });
-    await postTransaction(api, token, { kind: "expense", categoryId: ids.lunch, amount: "12.50", currency: "USD", merchant: "Synthetic lunch abroad", snapshot: false });
+    // The review shots leave out the unconverted dollar amount, so their rows show no "rate missing" line (#200 round 4).
+    if (!process.env.FAYLO_200_SHOTS) await postTransaction(api, token, { kind: "expense", categoryId: ids.lunch, amount: "12.50", currency: "USD", merchant: "Synthetic lunch abroad", snapshot: false });
     await postTransaction(api, token, { kind: "expense", categoryId: ids.dinner, amount: "13000", currency: "JPY", merchant: "Synthetic dinner", snapshot: true });
     await postTransaction(api, token, { kind: "expense", categoryId: ids.snacks, amount: "1500", currency: "JPY", merchant: "Synthetic snacks", snapshot: true });
     await postTransaction(api, token, { kind: "expense", categoryId: ids.rent, amount: "80000", currency: "JPY", merchant: "Synthetic rent", snapshot: true });
     await postTransaction(api, token, { kind: "expense", categoryId: ids.train, amount: "2000", currency: "JPY", merchant: "Synthetic train", snapshot: true });
     await postTransaction(api, token, { kind: "income", categoryId: ids.salary, amount: "412000", currency: "JPY", merchant: "Synthetic salary", snapshot: true });
+    // Last month's train fare: it gives the period control a previous period to move to (#200 round 4 period test).
+    await postTransaction(api, token, { kind: "expense", categoryId: ids.train, amount: "1000", currency: "JPY", merchant: "Synthetic train last month", snapshot: true, occurredOn: `${previousMonthKey()}-15` });
     // Archived after its spending: an archived category takes no new transaction.
     psql(`UPDATE public.categories SET archived_at = now() WHERE id = '${ids.snacks}'`);
   } finally {
@@ -399,10 +407,13 @@ test.describe("Categories two layers", () => {
         await expect(page.getByRole("dialog", { name: "Lunch", exact: true })).toBeVisible();
         await page.getByRole("button", { name: "Close", exact: true }).click();
         await expect(nameCell(page, "Lunch")).toBeVisible();
-        // The period changes through its own month parameter; the open list must come with it.
-        const url = new URL(page.url());
-        url.searchParams.set("month", previousMonthKey());
-        await page.goto(url.pathname + url.search);
+        // The period control moves to last month; the open list must come with it.
+        const before = new URL(page.url()).searchParams.get("month");
+        await page.getByRole("link", { name: "Previous period" }).click();
+        await expect(page).toHaveURL(/month=/);
+        const after = new URL(page.url()).searchParams;
+        expect(after.get("month")).not.toBe(before);
+        expect(after.get("open")?.split(",")).toContain(ids.food);
         await expect(expanderFor(page, FOOD)).toHaveAttribute("aria-expanded", "true");
         assertNoProblems();
       });
@@ -466,8 +477,7 @@ test.describe("Categories two layers", () => {
         await field.fill("40,000");
         await drawer.getByRole("button", { name: "Save", exact: true }).first().click();
         // Lunch 40,000 + Dinner 12,000 + archived Snacks 2,000 = 54,000, which is 4,000 over the parent's 50,000.
-        await expect(drawer.getByRole("alert")).toContainText("Food & Drinks’ subcategory budgets would add up to ¥54,000, more than its ¥50,000 budget.");
-        await expect(drawer.getByRole("alert")).toContainText("Lower another subcategory by ¥4,000");
+        await expect(drawer.getByRole("alert")).toHaveText("Food & Drinks’ subcategory budgets would add up to ¥54,000, more than its ¥50,000 budget. Lower another subcategory by ¥4,000, or raise Food & Drinks’ budget to ¥54,000 first.");
         await expect(field).toBeFocused();
         await expect(field).toHaveValue("40,000");
         await drawer.getByRole("link", { name: "Open Food & Drinks", exact: true }).click();
@@ -614,6 +624,12 @@ test.describe("Categories two layers", () => {
         await drawer.getByRole("radio", { name: "Choose a colour", exact: true }).click();
         await drawer.getByRole("radio", { name: "Blue", exact: true }).click();
         await expect(page.locator(".cat-tile-lg").first()).toHaveAttribute("data-tint", "blue");
+        // "Same as" puts the parent's colour back on the header tile before saving (#200 round 4, P1).
+        await drawer.getByRole("radio", { name: "Same as Food & Drinks", exact: true }).click();
+        await expect(page.locator(".cat-tile-lg").first()).toHaveAttribute("data-tint", "green");
+        await drawer.getByRole("radio", { name: "Choose a colour", exact: true }).click();
+        await drawer.getByRole("radio", { name: "Blue", exact: true }).click();
+        await expect(page.locator(".cat-tile-lg").first()).toHaveAttribute("data-tint", "blue");
         page.once("dialog", (dialog) => dialog.accept());
         await drawer.getByRole("button", { name: "Close", exact: true }).click();
         await openCategories(page, `?selected=${ids.lunch}&open=${ids.food}`);
@@ -696,9 +712,9 @@ test.describe("Categories two layers", () => {
           expect(card.x + card.width - (received.x + received.width)).toBeLessThanOrEqual(30);
           await expect(page.locator(".cat-row-budget")).toHaveCount(0);
           await expect(head.getByText("Budget", { exact: true })).toHaveCount(0);
-          await page.getByRole("link", { name: "Expand all", exact: true }).click();
-          await expect(nameCell(page, "Salary")).toBeVisible();
         }
+        await page.getByRole("link", { name: "Expand all", exact: true }).click();
+        await expect(nameCell(page, "Salary")).toBeVisible();
         assertNoProblems();
       });
 
@@ -748,16 +764,12 @@ test.describe("Categories two layers", () => {
       test("the last parent's subcategory list has a separator line above it when it is open", async ({ page }) => {
         const assertNoProblems = guardConsole(page);
         await openCategories(page);
-        // The last group of the expense list is whichever parent sorts last (Rent in this fixture, which has no subcategories).
-        // When it has an open list, that list has the separator above it; otherwise the last row has no bottom rule.
-        const lastGroup = page.locator(".cat-rows > li:last-child");
-        await expect(lastGroup).toHaveCount(1);
-        const openList = lastGroup.locator("> .cat-subs:not([hidden])");
-        if (await openList.count()) {
-          expect(await openList.evaluate((node) => getComputedStyle(node).borderTopWidth)).toBe("1px");
-        } else {
-          expect(await lastGroup.locator("> .cat-row").evaluate((node) => getComputedStyle(node).borderBottomWidth)).toBe("0px");
-        }
+        // Searching for one subcategory leaves one group, so it is the last child of the list and its list is open.
+        await page.getByPlaceholder("Search categories").fill("Item 11");
+        await expect(page.locator(".cat-rows > li")).toHaveCount(1);
+        const subs = page.locator(".cat-rows > li:last-child > .cat-subs");
+        await expect(subs).toBeVisible();
+        expect(await subs.evaluate((node) => getComputedStyle(node).borderTopWidth)).toBe("1px");
         assertNoProblems();
       });
 
@@ -784,16 +796,19 @@ test.describe("Categories two layers", () => {
         await openCategories(page, `?create=category&open=${ids.food}`);
         const drawer = page.getByRole("dialog", { name: "Add category", exact: true });
         await expect(drawer).toBeVisible();
+        await settled(page);
         const addSave = await drawer.getByRole("button", { name: "Save", exact: true }).boundingBox();
         if (label === "phone") expect(addSave.y + addSave.height).toBeLessThanOrEqual(PHONE.height);
         await openCategories(page, `?selected=${ids.food}&open=${ids.food}`);
         const food = page.getByRole("dialog", { name: FOOD, exact: true });
         await food.getByRole("button", { name: "Edit budget", exact: true }).click();
+        await settled(page);
         const budgetSave = await food.getByRole("button", { name: "Save", exact: true }).first().boundingBox();
         if (label === "phone") expect(budgetSave.y + budgetSave.height).toBeLessThanOrEqual(PHONE.height);
         await openCategories(page, `?selected=${ids.lunch}&open=${ids.food}`);
         const lunch = page.getByRole("dialog", { name: "Lunch", exact: true });
         await lunch.getByRole("button", { name: "Category settings" }).click();
+        await settled(page);
         const settingsSave = await lunch.getByRole("button", { name: "Save", exact: true }).boundingBox();
         if (label === "phone") expect(settingsSave.y + settingsSave.height).toBeLessThanOrEqual(PHONE.height);
         assertNoProblems();
@@ -832,9 +847,233 @@ test.describe("Categories two layers", () => {
           const params = new URL(page.url()).searchParams;
           expect(params.get("from")).toBeNull();
           expect(params.get("to")).toBeNull();
+          // No date chip: no active filter chip reads as a date or a period range.
+          const chips = page.getByRole("group", { name: "Active transaction filters" }).locator(".tx-chip");
+          await expect(chips.filter({ hasText: /Date|From|To |\d{4}-\d{2}|\d{4}年/ })).toHaveCount(0);
           assertNoProblems();
         });
       }
+    });
+  }
+});
+
+// Round 4 checks (#200): measured on the settled layout (see settled()), at both sizes unless the test says otherwise.
+test.describe("Categories two layers round 4", () => {
+  let ownerId;
+  let ids;
+
+  test.beforeAll(async () => {
+    const session = await authSession();
+    ownerId = session.user.id;
+    const seeded = psql(`SELECT count(*) FROM public.transactions WHERE user_id = '${ownerId}'`) !== "0";
+    if (seeded) {
+      ids = idsFromDatabase(ownerId);
+      restoreBaseline(ownerId, ids);
+    } else {
+      ids = seedCategories(ownerId);
+      await seedTransactions(ownerId, ids);
+    }
+    setSetUp(ownerId, true);
+  });
+
+  const box = async (locator) => {
+    const value = await locator.boundingBox();
+    expect(value, "the element has a box").toBeTruthy();
+    return value;
+  };
+
+  for (const [label, viewport] of VIEWPORTS) {
+    test.describe(label, () => {
+      test.use({ viewport });
+
+      test("P2 the pinned budget row sits flush with the bottom of the sheet", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        await openCategories(page, `?selected=${ids.food}&open=${ids.food}`);
+        const dialog = page.getByRole("dialog", { name: FOOD, exact: true });
+        await dialog.getByRole("button", { name: "Edit budget", exact: true }).click();
+        await settled(page);
+        if (label === "phone") {
+          const sheet = await box(dialog);
+          const row = await box(dialog.locator(".cat-budget-actions").first());
+          expect(Math.abs(row.y + row.height - (sheet.y + sheet.height))).toBeLessThanOrEqual(1);
+        }
+        assertNoProblems();
+      });
+
+      test("P3 the settings label sits 6px above its input", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        await openCategories(page, `?selected=${ids.lunch}&open=${ids.food}`);
+        const dialog = page.getByRole("dialog", { name: "Lunch", exact: true });
+        await dialog.getByRole("button", { name: "Category settings" }).click();
+        await settled(page);
+        const label = await box(dialog.locator("label.cat-field-label", { hasText: "Name" }).first());
+        const input = await box(dialog.locator(`#category-name-${ids.lunch}`));
+        expect(Math.abs(input.y - (label.y + label.height) - 6)).toBeLessThanOrEqual(1);
+        assertNoProblems();
+      });
+
+      test("P4 text fields are 16px on the phone", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        const fontSize = (locator) => locator.evaluate((node) => getComputedStyle(node).fontSize);
+        await openCategories(page);
+        if (label === "phone") expect(await fontSize(page.getByPlaceholder("Search categories"))).toBe("16px");
+        await openCategories(page, "?create=category");
+        const add = page.getByRole("dialog", { name: "Add category", exact: true });
+        if (label === "phone") expect(await fontSize(add.getByLabel("Name", { exact: true }))).toBe("16px");
+        await openCategories(page, `?selected=${ids.food}&open=${ids.food}`);
+        const food = page.getByRole("dialog", { name: FOOD, exact: true });
+        await food.getByRole("button", { name: "Edit budget", exact: true }).click();
+        if (label === "phone") expect(await fontSize(food.locator(".cat-budget-yen input").first())).toBe("16px");
+        assertNoProblems();
+      });
+
+      test("P6 Under has its chevron, and its text is 14px on the desktop and 16px on the phone", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        await openCategories(page, "?create=category");
+        const add = page.getByRole("dialog", { name: "Add category", exact: true });
+        const under = add.locator("#new-category-parent");
+        await expect(under).toBeVisible();
+        expect(await under.evaluate((node) => getComputedStyle(node).backgroundImage)).not.toBe("none");
+        expect(await under.evaluate((node) => getComputedStyle(node).fontSize)).toBe(label === "phone" ? "16px" : "14px");
+        assertNoProblems();
+      });
+
+      test("P7 a refused name in settings stays on its field, marked invalid", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        await openCategories(page, `?selected=${ids.lunch}&open=${ids.food}`);
+        const dialog = page.getByRole("dialog", { name: "Lunch", exact: true });
+        await dialog.getByRole("button", { name: "Category settings" }).click();
+        const field = dialog.locator(`#category-name-${ids.lunch}`);
+        await field.fill("dinner");
+        await dialog.getByRole("button", { name: "Save", exact: true }).first().click();
+        const alert = dialog.locator(".cat-field-error");
+        await expect(alert).toHaveText("This name is already used here. Names ignore capitals.");
+        await expect(field).toBeFocused();
+        await expect(field).toHaveValue("dinner");
+        await expect(field).toHaveAttribute("aria-invalid", "true");
+        await expect(field).toHaveCSS("border-color", "rgb(194, 109, 109)");
+        assertNoProblems();
+      });
+
+      test("P9 spending and budget are separate blocks, the second with the subcategory line", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        await openCategories(page, `?selected=${ids.food}&open=${ids.food}`);
+        const dialog = page.getByRole("dialog", { name: FOOD, exact: true });
+        await expect(dialog.locator(".cat-drawer-block")).toHaveCount(4);
+        const second = dialog.locator(".cat-drawer-block").nth(1);
+        expect(await second.evaluate((node) => getComputedStyle(node).borderTopWidth)).toBe("1px");
+        await expect(second).toContainText("3 subcategories");
+        assertNoProblems();
+      });
+
+      test("P10 a refused move shows its box under the select, above the history note", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        const month = currentMonthStart();
+        psql(`INSERT INTO public.category_budgets (user_id, category_id, month_start, limit_jpy) VALUES ('${ownerId}', '${ids.transport}', '${month}', 6000)`);
+        try {
+          await openCategories(page, `?selected=${ids.lunch}&open=${ids.food}`);
+          const dialog = page.getByRole("dialog", { name: "Lunch", exact: true });
+          await dialog.getByRole("button", { name: "Category settings" }).click();
+          await dialog.getByLabel("Move to another category").selectOption({ label: TRANSPORT });
+          await dialog.getByRole("button", { name: "Move", exact: true }).click();
+          const alert = dialog.getByRole("alert");
+          await expect(alert).toHaveText("Moving Lunch under Transport would leave Transport’s budget of ¥6,000 below its subcategory budgets of ¥15,000. Set at least ¥15,000, or lower a subcategory first.");
+          const select = await box(dialog.getByLabel("Move to another category"));
+          const message = await box(alert);
+          const note = await box(dialog.getByText("Its whole history moves with it."));
+          expect(message.y).toBeGreaterThanOrEqual(select.y + select.height);
+          expect(message.y + message.height).toBeLessThanOrEqual(note.y);
+        } finally {
+          psql(`DELETE FROM public.category_budgets WHERE user_id = '${ownerId}' AND category_id = '${ids.transport}' AND month_start = '${month}'`);
+        }
+        assertNoProblems();
+      });
+
+      test("P5 the refusal link keeps the list where it was", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        test.skip(label !== "desktop", "desktop scroll position");
+        await openCategories(page);
+        await page.getByRole("link", { name: "Expand all", exact: true }).click();
+        await page.evaluate(() => window.scrollTo(0, 400));
+        const before = await page.evaluate(() => window.scrollY);
+        await rowLink(page, "Lunch").click();
+        const dialog = page.getByRole("dialog", { name: "Lunch", exact: true });
+        await dialog.getByRole("button", { name: "Edit budget", exact: true }).click();
+        await dialog.getByLabel("Monthly limit · JPY").first().fill("40,000");
+        await dialog.getByRole("button", { name: "Save", exact: true }).first().click();
+        await expect(dialog.getByRole("alert")).toBeVisible();
+        await dialog.getByRole("link", { name: /Food & Drinks/ }).click();
+        await expect(page).toHaveURL(/open=/);
+        const after = await page.evaluate(() => window.scrollY);
+        expect(Math.abs(after - before)).toBeLessThanOrEqual(2);
+        assertNoProblems();
+      });
+
+      test("P8 parent rows are 65px, subcategory rows at least 52px, and Archived starts at the name's left edge", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        test.skip(label !== "desktop", "desktop heights");
+        await openCategories(page, `?open=${ids.food}`);
+        const parentRow = await box(page.locator(".cat-row", { has: rowLink(page, FOOD) }).first());
+        expect(Math.abs(parentRow.height - 65)).toBeLessThanOrEqual(1);
+        const childRow = await box(page.locator(".cat-row-child", { has: page.locator(".cat-row-name", { hasText: "Snacks" }) }).first());
+        expect(childRow.height).toBeGreaterThanOrEqual(52);
+        const archivedLeft = await page.locator(".cat-row-child", { has: page.locator(".cat-row-name", { hasText: "Snacks" }) }).first().locator(".cat-row-context").evaluate((node) => {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          return range.getBoundingClientRect().left;
+        });
+        const nameLeft = await page.locator(".cat-row-child", { has: page.locator(".cat-row-name", { hasText: "Snacks" }) }).first().locator(".cat-row-name").evaluate((node) => {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          return range.getBoundingClientRect().left;
+        });
+        expect(Math.abs(archivedLeft - nameLeft)).toBeLessThanOrEqual(1);
+        assertNoProblems();
+      });
+
+      test("P11 archiving a parent archives its subcategories too", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        test.skip(label !== "desktop", "one archive run is enough");
+        await openCategories(page, "?create=category");
+        const add = page.getByRole("dialog", { name: "Add category", exact: true });
+        await add.getByRole("radio", { name: "Category", exact: true }).click();
+        await add.getByLabel("Name", { exact: true }).fill("Pets archive");
+        await add.getByRole("button", { name: "Save", exact: true }).click();
+        await expect(page).toHaveURL(/categoryCreated=1/);
+        const parentId = psql(`SELECT id FROM public.categories WHERE user_id = '${ownerId}' AND name = 'Pets archive' AND parent_id IS NULL`);
+        await openCategories(page, `?selected=${parentId}`);
+        const dialog = page.getByRole("dialog", { name: "Pets archive", exact: true });
+        await dialog.getByRole("button", { name: "Category settings" }).click();
+        await dialog.getByRole("checkbox").first().check();
+        page.once("dialog", (confirm) => confirm.accept());
+        await dialog.getByRole("button", { name: "Archive category", exact: true }).click();
+        await expect(page).toHaveURL(/categoryArchived=1/);
+        const archived = psql(`SELECT count(*) FROM public.categories WHERE user_id = '${ownerId}' AND (id = '${parentId}' OR parent_id = '${parentId}') AND archived_at IS NOT NULL`);
+        expect(archived).toBe("2");
+        assertNoProblems();
+      });
+
+      test("P12 the phone has no sideways scroll at 320 and 359 wide, in the list and in a colour choice", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        test.skip(label !== "phone", "phone widths only");
+        for (const width of [320, 359]) {
+          await page.setViewportSize({ width, height: 700 });
+          await openCategories(page);
+          await page.getByRole("link", { name: "Expand all", exact: true }).click();
+          await expect(page.getByRole("link", { name: "Collapse all", exact: true })).toBeVisible();
+          const overflow = () => page.evaluate(() => {
+            const body = document.querySelector(".app-drawer-body");
+            return [document.documentElement.scrollWidth <= document.documentElement.clientWidth, body ? body.scrollWidth <= body.clientWidth : true];
+          });
+          expect(await overflow()).toEqual([true, true]);
+          await openCategories(page, `?selected=${ids.lunch}&open=${ids.food}`);
+          const dialog = page.getByRole("dialog", { name: "Lunch", exact: true });
+          await dialog.getByRole("button", { name: "Category settings" }).click();
+          await dialog.getByRole("radio", { name: "Choose a colour", exact: true }).click();
+          expect(await overflow()).toEqual([true, true]);
+        }
+        assertNoProblems();
+      });
     });
   }
 });
