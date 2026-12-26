@@ -30,8 +30,8 @@ async function openDrawer(page, name) {
 }
 
 async function createCategory(page, { name, kind = "expense" }) {
-  await page.goto("/categories?create=category");
-  await page.getByRole("radiogroup", { name: "Type", exact: true }).getByRole("radio", { name: kind === "income" ? "Income" : "Expense", exact: true }).click();
+    // The type comes from the active tab (#200): an income category is added from the Income tab.
+  await page.goto(kind === "income" ? "/categories?tab=income&create=category" : "/categories?create=category");
   await page.getByLabel("Category name").fill(name);
   await page.getByRole("button", { name: "Add category" }).click();
   await expect(page).toHaveURL(/categoryCreated=1/);
