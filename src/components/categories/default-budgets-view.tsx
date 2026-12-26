@@ -86,7 +86,7 @@ function DrawerContent({ data, open, row, group }: { data: DefaultBudgetsData; o
   const { model } = data;
   return (
     <>
-      {row === null && (
+      {row === null && model.groups.some((group) => group.shownJpy !== null) && (
         <section className="cat-drawer-section">
           <p className="cat-drawer-label">Category defaults</p>
           <p className="cat-drawer-amount">{yen(model.categoryTotalJpy)}</p>

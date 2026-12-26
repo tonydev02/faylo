@@ -19,6 +19,7 @@ export function BudgetAmountField({ budgetName, disabled, inputId, limitJpy, mes
   // the input shows the saved amount again, without an effect.
   const [draft, setDraft] = useState<{ base: string; text: string } | null>(null);
   const limit = draft !== null && draft.base === limitJpy ? draft.text : formatBudgetInput(limitJpy);
+  // The accessible name is the visible label followed by the budget's name (WCAG 2.5.3), e.g. "Monthly limit · JPY Groceries".
   const labelId = useId();
   const titleId = useId();
   useEffect(() => {

@@ -765,7 +765,13 @@ button:disabled {
 }
 .cat-stat-marker {
   display: flex;
-  margin: -2px 0;
+  margin: 0;
+}
+/* Desktop: the 24px pill takes the 20px foot line's height, so a custom value does not make the card taller (#192 B25). */
+@media (min-width: 701px) {
+  .cat-stat-marker {
+    margin: -2px 0;
+  }
 }
 .cat-stat-footline {
   display: flex;
@@ -8151,7 +8157,9 @@ select.reporting-period-select,
 
 /* Default budgets (#193, the approved defaults-* states). Full width; the edit drawer overlays the page. */
 .cat-default-back {
+  display: inline-block;
   align-self: flex-start;
+  line-height: 44px;
 }
 
 .cat-default-empty {
@@ -8255,6 +8263,8 @@ select.reporting-period-select,
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  justify-self: end;
+  text-align: right;
 }
 
 .cat-default-value[data-none="true"] {
@@ -8282,6 +8292,12 @@ select.reporting-period-select,
   text-align: right;
 }
 
+/* The name stays in the row's middle beside the two lines of amount and "from subcategories". */
+.cat-default-main:has(> .cat-row-src) > .cat-default-name {
+  grid-row: 1 / span 2;
+  grid-column: 1;
+}
+
 .cat-default-row[data-depth="1"] > .cat-tile {
   width: 28px;
   height: 28px;
@@ -8297,7 +8313,7 @@ select.reporting-period-select,
 /* Edit and Set share one width, so the amounts end on one line (in the mockup they are 2px apart). */
 .cat-default-edit {
   display: inline-flex;
-  min-width: 54px;
+  min-width: 58px;
   min-height: 44px;
   align-items: center;
   justify-content: center;
@@ -8353,6 +8369,18 @@ select.reporting-period-select,
   margin-bottom: 0;
 }
 
+.cat-default-form .cat-budget-refusal {
+  justify-items: stretch;
+}
+
+.cat-default-form .cat-budget-refusal .cat-link {
+  justify-self: start;
+}
+
+.cat-default-form > .cat-drawer-quiet {
+  margin-bottom: 20px;
+}
+
 @media (max-width: 959px) {
   .cat-default-row > .cat-tile {
     width: 36px;
@@ -8362,11 +8390,17 @@ select.reporting-period-select,
 }
 
 @media (max-width: 700px) {
-  /* Tighter gaps than the mockup, so a name such as Entertainment is not cut in the middle of a word. */
+  /* Tighter columns than the mockup, so a name such as Entertainment stays on one line. The 44px arrow reaches 4px into the gap. */
   .cat-default-row {
+    grid-template-columns: 40px 36px minmax(0, 1fr) auto;
     column-gap: 8px;
     padding-right: 16px;
     padding-left: 4px;
+  }
+
+  .cat-default-edit {
+    min-width: 54px;
+    padding: 0 12px;
   }
 
   .cat-default-row[data-depth="1"] .cat-default-main {
@@ -8377,9 +8411,14 @@ select.reporting-period-select,
     column-gap: 8px;
   }
 
-  .cat-default-name {
-    overflow-wrap: normal;
-    hyphens: auto;
+  /* One line for most months. A longer month name may take two even lines; it is never cut. */
+  .cat-default-copy > .cat-primary-button {
+    padding: 10px 12px;
+    text-wrap: balance;
+  }
+
+  .cat-default-main:has(> .cat-row-src) > .cat-default-name {
+    grid-row: 1;
   }
 
   .cat-default-main .cat-row-src {

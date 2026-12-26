@@ -21,6 +21,10 @@ export function DefaultBudgetForm({ budget, budgetName, cancelHref, limitJpy, op
   const saveRef = useRef<HTMLButtonElement>(null);
   const messageId = useId();
   const refused = state.kind === "error" && state.field === "limitJpy";
+  // Any other error: the pressed button was disabled while the save ran, which drops its focus.
+  useEffect(() => {
+    if (state.kind === "error" && state.field === undefined) saveRef.current?.focus();
+  }, [state]);
   return (
     <form action={formAction} className="cat-budget-form" data-draft-guard="true" data-draft-submit="true" onKeyDown={(event) => {
       // Enter saves. Remove comes before Save in the form, so an implicit submit would remove the default.
