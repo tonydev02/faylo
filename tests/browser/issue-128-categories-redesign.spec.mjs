@@ -330,7 +330,7 @@ function defineSuite(name, viewport) {
       await page.goto("/categories");
       const dialog = await openDrawer(page, "Dining out");
       await dialog.getByRole("button", { name: "Category settings", exact: true }).click();
-      const field = dialog.getByLabel("Category name", { exact: true });
+      const field = dialog.getByLabel("Name", { exact: true });
       await field.scrollIntoViewIfNeeded();
       await field.fill("Dining draft");
       const fieldBox = await field.boundingBox();
@@ -479,7 +479,7 @@ function defineSuite(name, viewport) {
       await page.goto("/categories");
       const dialog = await openDrawer(page, "Shopping");
       await dialog.getByRole("button", { name: "Category settings", exact: true }).click();
-      await expect(dialog.getByLabel("Category name", { exact: true })).toHaveValue("Shopping");
+      await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue("Shopping");
       await expect(dialog.getByRole("group", { name: "Icon", exact: true })).toBeVisible();
       await expect(dialog.getByLabel("Archive this category", { exact: true })).not.toBeChecked();
       await expect(dialog.getByRole("button", { name: "Archive category", exact: true })).toBeVisible();

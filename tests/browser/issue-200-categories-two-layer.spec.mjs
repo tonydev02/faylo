@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
+import { mkdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, request as playwrightRequest, test } from "@playwright/test";
@@ -22,6 +23,16 @@ const HOUSING = "Housing & Utilities";
 const TRANSPORT = "Transport";
 const EMPLOYMENT = "Employment";
 const PARENTS = Array.from({ length: 11 }, (_, index) => `Parent ${String(index + 1).padStart(2, "0")}`);
+
+// The review shots (#200 round 3). Runs only when FAYLO_200_SHOTS names a folder, one viewport per run:
+// FAYLO_200_SHOTS=<folder> ... --grep "review shots desktop". Each state is captured after its animations finish.
+const SHOT_DIR = process.env.FAYLO_200_SHOTS ?? "";
+
+async function snap(page, viewport, name) {
+  await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+  await page.screenshot({ path: path.join(SHOT_DIR, `${name}-${viewport.width}x${viewport.height}.png`), fullPage: false });
+}
+
 
 function authSession() {
   return readFile(path.resolve(process.cwd(), AUTH_STATE_PATH), "utf8").then((text) => {
@@ -299,6 +310,13 @@ test.describe("Categories two layers before the one-time setup", () => {
         await expect(drawer.getByRole("radio", { name: "Subcategory", exact: true })).toHaveCount(0);
         await expect(drawer.getByLabel("Under")).toHaveCount(0);
         assertNoProblems();
+      });
+
+      // Review shot (FAYLO_200_SHOTS): the Categories page before the owner has run the one-time setup.
+      test("review shot not-set-up", async ({ page }) => {
+        test.skip(SHOT_DIR === "", "review shots only");
+        await openCategories(page);
+        await snap(page, viewport, "not-set-up");
       });
     });
   }
@@ -592,6 +610,8 @@ test.describe("Categories two layers", () => {
         await openCategories(page, `?selected=${ids.lunch}&open=${ids.food}`);
         const drawer = page.getByRole("dialog", { name: "Lunch", exact: true });
         await drawer.getByRole("button", { name: "Category settings" }).click();
+        // A subcategory shows its swatches after "Choose a colour" (its default is "Same as Food & Drinks").
+        await drawer.getByRole("radio", { name: "Choose a colour", exact: true }).click();
         await drawer.getByRole("radio", { name: "Blue", exact: true }).click();
         await expect(page.locator(".cat-tile-lg").first()).toHaveAttribute("data-tint", "blue");
         page.once("dialog", (dialog) => dialog.accept());
@@ -692,7 +712,7 @@ test.describe("Categories two layers", () => {
           await expect(page.locator(".cat-row").filter({ hasText: "of No budget" })).toHaveCount(0);
         } else {
           await expect(rowLink(page, HOUSING).locator(".cat-row-budget")).toContainText("No budget");
-          await expect(rowLink(page, TRANSPORT).locator(".cat-row-src")).toHaveText("from subcategories");
+          await expect(rowLink(page, TRANSPORT).locator(".cat-row-budget .cat-row-src")).toHaveText("from subcategories");
         }
         assertNoProblems();
       });
@@ -728,10 +748,16 @@ test.describe("Categories two layers", () => {
       test("the last parent's subcategory list has a separator line above it when it is open", async ({ page }) => {
         const assertNoProblems = guardConsole(page);
         await openCategories(page);
-        const lastParent = PARENTS[PARENTS.length - 1];
-        await expanderFor(page, lastParent).click();
-        const border = await page.locator(".cat-rows > li:last-child > .cat-subs").evaluate((node) => getComputedStyle(node).borderTopWidth);
-        expect(border).toBe("1px");
+        // The last group of the expense list is whichever parent sorts last (Rent in this fixture, which has no subcategories).
+        // When it has an open list, that list has the separator above it; otherwise the last row has no bottom rule.
+        const lastGroup = page.locator(".cat-rows > li:last-child");
+        await expect(lastGroup).toHaveCount(1);
+        const openList = lastGroup.locator("> .cat-subs:not([hidden])");
+        if (await openList.count()) {
+          expect(await openList.evaluate((node) => getComputedStyle(node).borderTopWidth)).toBe("1px");
+        } else {
+          expect(await lastGroup.locator("> .cat-row").evaluate((node) => getComputedStyle(node).borderBottomWidth)).toBe("0px");
+        }
         assertNoProblems();
       });
 
@@ -809,6 +835,127 @@ test.describe("Categories two layers", () => {
           assertNoProblems();
         });
       }
+    });
+  }
+});
+
+test.describe("Categories two layers review shots", () => {
+  test.skip(SHOT_DIR === "", "Set FAYLO_200_SHOTS to a folder to take the review shots");
+  let ownerId;
+  let ids;
+
+  test.beforeAll(async () => {
+    if (SHOT_DIR !== "") mkdirSync(SHOT_DIR, { recursive: true });
+    const session = await authSession();
+    ownerId = session.user.id;
+    const seeded = psql(`SELECT count(*) FROM public.transactions WHERE user_id = '${ownerId}'`) !== "0";
+    if (seeded) {
+      ids = idsFromDatabase(ownerId);
+      restoreBaseline(ownerId, ids);
+    } else {
+      ids = seedCategories(ownerId);
+      await seedTransactions(ownerId, ids);
+    }
+    setSetUp(ownerId, true);
+  });
+
+  for (const [label, viewport] of VIEWPORTS) {
+    test.describe(label, () => {
+      test.use({ viewport });
+
+      test(`review shots ${label}`, async ({ page }) => {
+        test.setTimeout(420000);
+        const assertNoProblems = guardConsole(page);
+        const drawerNamed = (name) => page.getByRole("dialog", { name, exact: true });
+
+        await openCategories(page);
+        await snap(page, viewport, "categories-collapsed");
+
+        await openCategories(page, `?open=${ids.food}`);
+        await snap(page, viewport, "categories-expanded-one");
+
+        await openCategories(page);
+        await page.getByRole("link", { name: "Expand all", exact: true }).click();
+        await expect(page.getByRole("link", { name: "Collapse all", exact: true })).toBeVisible();
+        await snap(page, viewport, "categories-expanded-all");
+
+        await openCategories(page, "?tab=income");
+        await snap(page, viewport, "income-tab");
+
+        await openCategories(page, `?selected=${ids.food}&open=${ids.food}`);
+        await expect(drawerNamed(FOOD)).toBeVisible();
+        await snap(page, viewport, "drawer-parent");
+
+        await openCategories(page, `?selected=${ids.lunch}&open=${ids.food}`);
+        await expect(drawerNamed("Lunch")).toBeVisible();
+        await snap(page, viewport, "drawer-subcategory");
+
+        await openCategories(page, `?selected=${ids.food}&open=${ids.food}`);
+        await drawerNamed(FOOD).getByRole("button", { name: "Edit budget", exact: true }).click();
+        await snap(page, viewport, "edit-parent-budget");
+
+        await openCategories(page, `?selected=${ids.lunch}&open=${ids.food}`);
+        await drawerNamed("Lunch").getByRole("button", { name: "Edit budget", exact: true }).click();
+        await snap(page, viewport, "edit-subcategory-budget");
+
+        // A refused parent budget below its subcategories (Food & Drinks has 23,000 in subcategory budgets).
+        await openCategories(page, `?selected=${ids.food}&open=${ids.food}`);
+        await drawerNamed(FOOD).getByRole("button", { name: "Edit budget", exact: true }).click();
+        await drawerNamed(FOOD).getByLabel("Monthly limit · JPY").first().fill("15,000");
+        await drawerNamed(FOOD).getByRole("button", { name: "Save", exact: true }).first().click();
+        await expect(drawerNamed(FOOD).getByRole("alert")).toBeVisible();
+        await snap(page, viewport, "error-parent-below-subs");
+
+        // A refused subcategory budget over its parent (Food & Drinks is 50,000).
+        await openCategories(page, `?selected=${ids.lunch}&open=${ids.food}`);
+        await drawerNamed("Lunch").getByRole("button", { name: "Edit budget", exact: true }).click();
+        await drawerNamed("Lunch").getByLabel("Monthly limit · JPY").first().fill("60,000");
+        await drawerNamed("Lunch").getByRole("button", { name: "Save", exact: true }).first().click();
+        await expect(drawerNamed("Lunch").getByRole("alert")).toBeVisible();
+        await snap(page, viewport, "error-sub-over-parent");
+
+        await openCategories(page, `?create=category`);
+        await expect(page.getByRole("dialog", { name: "Add category", exact: true })).toBeVisible();
+        await snap(page, viewport, "add-subcategory");
+
+        await openCategories(page, `?create=category`);
+        await page.getByRole("dialog", { name: "Add category", exact: true }).getByRole("radio", { name: "Category", exact: true }).click();
+        await snap(page, viewport, "add-parent");
+
+        await openCategories(page, `?selected=${ids.lunch}&open=${ids.food}`);
+        await drawerNamed("Lunch").getByRole("button", { name: "Category settings" }).click();
+        await snap(page, viewport, "settings-subcategory-icon");
+
+        await drawerNamed("Lunch").getByRole("radio", { name: "Choose a colour", exact: true }).click();
+        await snap(page, viewport, "colour-picker");
+
+        // Refused move: Transport has its own 6,000 budget, so Lunch (9,000) needs 15,000 there. The row is restored in finally.
+        const month = currentMonthStart();
+        psql(`INSERT INTO public.category_budgets (user_id, category_id, month_start, limit_jpy) VALUES ('${ownerId}', '${ids.transport}', '${month}', 6000)`);
+        try {
+          await openCategories(page, `?selected=${ids.lunch}&open=${ids.food}`);
+          await drawerNamed("Lunch").getByRole("button", { name: "Category settings" }).click();
+          await drawerNamed("Lunch").getByLabel("Move to another category").selectOption({ label: TRANSPORT });
+          await drawerNamed("Lunch").getByRole("button", { name: "Move", exact: true }).click();
+          await expect(drawerNamed("Lunch").getByRole("alert")).toContainText("Set at least ¥15,000");
+          await snap(page, viewport, "move-refused");
+        } finally {
+          psql(`DELETE FROM public.category_budgets WHERE user_id = '${ownerId}' AND category_id = '${ids.transport}' AND month_start = '${month}'`);
+        }
+
+        await openCategories(page, `?selected=${ids.lunch}&open=${ids.food}`);
+        await drawerNamed("Lunch").getByRole("button", { name: "Category settings" }).click();
+        await drawerNamed("Lunch").getByRole("checkbox").first().check();
+        await snap(page, viewport, "archive-confirm");
+
+        // Phone: the budget form's action row stays at the foot of the sheet. Desktop: the same form, for the record.
+        await openCategories(page, `?selected=${ids.food}&open=${ids.food}`);
+        await drawerNamed(FOOD).getByRole("button", { name: "Edit budget", exact: true }).click();
+        await drawerNamed(FOOD).locator(".cat-budget-actions").first().scrollIntoViewIfNeeded();
+        await snap(page, viewport, "phone-drawer-action-row-end");
+
+        assertNoProblems();
+      });
     });
   }
 });

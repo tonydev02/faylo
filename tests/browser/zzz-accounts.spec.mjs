@@ -98,8 +98,8 @@ test("Accounts workspace preserves native balances, real movements, account edit
   const addCategoryForm = page.getByRole("dialog", { name: "Add category", exact: true });
   await expect(addCategoryForm).toBeVisible();
   await addCategoryForm.getByRole("radio", { name: "Expense", exact: true }).click();
-  await addCategoryForm.getByLabel("Category name").fill("Accounts movement");
-  await addCategoryForm.getByRole("button", { name: "Add category", exact: true }).click();
+  await addCategoryForm.getByLabel("Name", { exact: true }).fill("Accounts movement");
+  await addCategoryForm.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page).toHaveURL(/categoryCreated=1/);
   await page.goto("/settings");
   const usdDebitDrawer = await openAddPaymentMethod(page);

@@ -7458,6 +7458,7 @@ button:disabled {
 /* Phone (#200 B6, P-013): the budget and settings action rows stay on screen at the foot of the drawer. */
 @media (max-width: 700px) {
   .cat-form-scope .cat-budget-actions,
+  .cat-form-scope .transaction-drawer-form > .transaction-drawer-actions,
   .cat-form-scope .cat-settings-form .cat-settings-actions {
     position: sticky;
     bottom: 0;
@@ -7468,7 +7469,8 @@ button:disabled {
     padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
   }
 
-  .cat-form-scope .cat-settings-form .cat-settings-actions > * {
+  .cat-form-scope .cat-settings-form .cat-settings-actions > *,
+  .cat-form-scope .transaction-drawer-form > .transaction-drawer-actions > * {
     flex: 1 1 auto;
   }
 

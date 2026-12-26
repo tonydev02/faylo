@@ -119,19 +119,19 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await page.getByRole("link", { name: "Create a category" }).click();
 
   const createDialog = page.getByRole("dialog", { name: "Add category", exact: true });
-  await createDialog.getByLabel("Category name").fill("Food");
-  await createDialog.getByRole("button", { name: "Add category", exact: true }).click();
+  await createDialog.getByLabel("Name", { exact: true }).fill("Food");
+  await createDialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(categoryRow(page, "Food")).toBeVisible();
 
   await page.goto("/categories?create=category");
-  await createDialog.getByLabel("Category name").fill("Transport");
-  await createDialog.getByRole("button", { name: "Add category", exact: true }).click();
+  await createDialog.getByLabel("Name", { exact: true }).fill("Transport");
+  await createDialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(categoryRow(page, "Transport")).toBeVisible();
 
   await page.goto("/categories?create=category");
   await createDialog.getByRole("radio", { name: "Income", exact: true }).click();
-  await createDialog.getByLabel("Category name").fill("Salary");
-  await createDialog.getByRole("button", { name: "Add category", exact: true }).click();
+  await createDialog.getByLabel("Name", { exact: true }).fill("Salary");
+  await createDialog.getByRole("button", { name: "Save", exact: true }).click();
   // Income categories live under the Income tab (#144 tabs), not the default Expenses tab.
   await page.goto("/categories?tab=income");
   await expect(categoryRow(page, "Salary")).toBeVisible();
@@ -151,7 +151,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   const transportDrawer = categoryDrawer(page, "Transport");
   await expect(transportDrawer).toBeVisible();
   await transportDrawer.getByRole("button", { name: "Category settings", exact: true }).click();
-  await transportDrawer.getByLabel("Category name", { exact: true }).fill("Transit");
+  await transportDrawer.getByLabel("Name", { exact: true }).fill("Transit");
   await transportDrawer.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page).toHaveURL(/categorySaved=1$/);
   const transitDrawer = categoryDrawer(page, "Transit");
@@ -302,7 +302,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(transitDrawer.getByText("Budget saved.", { exact: true })).toHaveCount(0);
 
   await transitDrawer.getByRole("button", { name: "Category settings", exact: true }).click();
-  await transitDrawer.getByLabel("Category name", { exact: true }).fill("Transit draft");
+  await transitDrawer.getByLabel("Name", { exact: true }).fill("Transit draft");
   const acceptRenameSwitch = page.waitForEvent("dialog");
   const acceptRenameSwitchEscape = page.keyboard.press("Escape");
   (await acceptRenameSwitch).accept();
@@ -314,7 +314,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(foodDrawer.getByRole("alert")).toHaveCount(0);
   await expect(foodSettingsToggle).toHaveAttribute("aria-expanded", "false");
   await foodSettingsToggle.click();
-  const foodRename = foodDrawer.getByLabel("Category name", { exact: true });
+  const foodRename = foodDrawer.getByLabel("Name", { exact: true });
   await expect(foodRename).toHaveValue("Food");
 
   // The period picker cannot be reached while the drawer is open, so the unsaved rename is guarded on Escape instead.
@@ -341,7 +341,7 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(foodDrawer.locator(".cat-drawer-meta")).toContainText(`Expense · ${reportingMonthLabel(previousCategoryMonth)}`);
   await expect(foodDrawer.getByRole("alert")).toHaveCount(0);
   await foodDrawer.getByRole("button", { name: "Category settings", exact: true }).click();
-  await expect(foodDrawer.getByLabel("Category name", { exact: true })).toHaveValue("Food");
+  await expect(foodDrawer.getByLabel("Name", { exact: true })).toHaveValue("Food");
 
   await closeDrawer(page, foodDrawer);
   await visitMonth(categoryMonth);
@@ -494,8 +494,8 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await expect(createDialog).toBeVisible();
   await expect(createDialog.getByRole("heading", { name: "Add category", exact: true })).toBeVisible();
   await captureIssue36(page, "categories-create-desktop.png");
-  await createDialog.getByLabel("Category name").fill("Synthetic Home");
-  await createDialog.getByRole("button", { name: "Add category", exact: true }).click();
+  await createDialog.getByLabel("Name", { exact: true }).fill("Synthetic Home");
+  await createDialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect.poll(() => {
     const url = new URL(page.url());
     return url.pathname === "/categories" && url.searchParams.get("month") === categoryMonth && url.searchParams.get("categoryCreated") === "1";
@@ -504,9 +504,9 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
 
   await page.getByRole("link", { name: "Add category", exact: true }).click();
   await expect(createDialog).toBeVisible();
-  await createDialog.getByLabel("Category name").fill("Synthetic Redirect Guard");
+  await createDialog.getByLabel("Name", { exact: true }).fill("Synthetic Redirect Guard");
   await createDialog.locator('input[name="returnTo"]').evaluate((input) => { input.value = "https://external.invalid/"; });
-  await createDialog.getByRole("button", { name: "Add category", exact: true }).click();
+  await createDialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page).toHaveURL(/\/categories\?categoryCreated=1$/);
   await expect(page.getByRole("heading", { name: "Categories", exact: true })).toBeVisible();
 

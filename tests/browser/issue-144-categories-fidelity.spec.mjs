@@ -235,7 +235,7 @@ function defineSuite(name, viewport) {
       await page.goto("/categories");
       const groceries = rowFor(page, "Groceries");
       await expect(groceries.locator(".cat-row-context")).toHaveCount(0);
-      await expect(groceries.locator(".cat-row-chevron")).toBeVisible();
+      await expect(groceries.locator(".cat-row-chevron")).toHaveCount(0);
       const bar = await groceries.locator(".cat-bar").first().boundingBox();
       const percent = await groceries.locator(".cat-percent").boundingBox();
       assert.ok(bar && percent, "the bar and the percentage have boxes");

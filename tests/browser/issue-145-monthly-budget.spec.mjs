@@ -70,8 +70,8 @@ async function createPaymentMethod(page, { name, accountName, currency }) {
 async function createCategory(page, name) {
     // The type comes from the active tab (#200): an income category is added from the Income tab.
   await page.goto("/categories?create=category");
-  await page.getByLabel("Category name").fill(name);
-  await page.getByRole("button", { name: "Add category" }).click();
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page).toHaveURL(/categoryCreated=1/);
 }
 
