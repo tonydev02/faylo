@@ -13,6 +13,9 @@ const failMissingFilter = process.env.FAYLO_BROWSER_MISSING_FILTER_ERROR === "1"
 // Paths that fail with a 503 until a spec changes the list (POST /__control with {"fail": [...]}). Used by the
 // Settings failure spec (#164) to make the reporting period reads or the save unavailable on demand.
 const runtimeFailures = new Set();
+// Milliseconds to hold each /rest/v1/ request before it is forwarded (POST /__control with {"delay": ms}; #195 F holds the
+// data so a route's loading screen is on screen long enough to read). 0 means no delay.
+let restDelayMs = 0;
 const server = http.createServer((request, response) => {
   const requestUrl = new URL(request.url ?? "/", localUrl);
   if (requestUrl.pathname === "/health") {
@@ -25,14 +28,23 @@ const server = http.createServer((request, response) => {
   request.on("data", (chunk) => chunks.push(Buffer.from(chunk)));
   request.on("end", () => {
     const requestBody = Buffer.concat(chunks);
+    if (restDelayMs > 0 && requestUrl.pathname.startsWith("/rest/v1/") && requestUrl.pathname !== "/__control") {
+      setTimeout(() => forwardRequest(requestBody), restDelayMs);
+      return;
+    }
+    forwardRequest(requestBody);
+  });
+  function forwardRequest(requestBody) {
     if (requestUrl.pathname === "/__control") {
       try {
-        const { fail } = JSON.parse(requestBody.toString("utf8") || "{}");
+        const { fail = [], delay = 0 } = JSON.parse(requestBody.toString("utf8") || "{}");
         if (!Array.isArray(fail) || !fail.every((item) => typeof item === "string" && item.startsWith("/rest/v1/"))) throw new Error("bad");
+        if (!Number.isInteger(delay) || delay < 0 || delay > 10_000) throw new Error("bad");
         runtimeFailures.clear();
         for (const item of fail) runtimeFailures.add(item);
+        restDelayMs = delay;
         response.writeHead(200, { "content-type": "application/json" });
-        response.end(JSON.stringify({ fail: [...runtimeFailures] }));
+        response.end(JSON.stringify({ fail: [...runtimeFailures], delay: restDelayMs }));
       } catch {
         response.writeHead(400, { "content-type": "application/json" });
         response.end(JSON.stringify({ message: "Expected {\"fail\": [\"/rest/v1/...\"]}." }));
@@ -93,7 +105,7 @@ const server = http.createServer((request, response) => {
       response.end(JSON.stringify({ message: "Local Supabase proxy request failed." }));
     });
     upstream.end(requestBody);
-  });
+  }
 });
 
 server.listen(Number(proxyUrl.port), proxyUrl.hostname);

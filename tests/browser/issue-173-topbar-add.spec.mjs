@@ -385,6 +385,8 @@ test.describe("phone top bar", () => {
 
   test("Add stays in the same style on phone, 44px, with the label Add; the avatar is 44px", async ({ page }) => {
     await page.goto("/categories");
+    // #195 (F): Categories has a loading screen now, and a hard load shows its top bar first. Measure once the page is in.
+    await expect(page.locator("[data-loading-shape]")).toHaveCount(0);
     const add = topBarAdd(page);
     await expect(add).toBeVisible();
     await expect(add).toContainText("Add");
