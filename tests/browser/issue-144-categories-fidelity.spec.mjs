@@ -263,7 +263,8 @@ function defineSuite(name, viewport) {
       await expect(dialog.locator(".cat-tile-lg")).toBeVisible();
       await expect(dialog.locator(".cat-tile-lg")).toHaveAttribute("data-tint", "green");
       // The period wording follows the reporting period (#103): the current month reads "so far" until it closes.
-      await expect(dialog.locator(".app-drawer-sub")).toHaveText(/^Expense · (December|November)\b/);
+      const monthName = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" }).format(new Date(`${tokyoToday()}T00:00:00Z`));
+      await expect(dialog.locator(".app-drawer-sub")).toHaveText(new RegExp(`^Expense · ${monthName}\\b`));
       const close = dialog.getByRole("button", { name: "Close", exact: true });
       await expect(close).toHaveCSS("border-top-width", "0px");
       await expect(close).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
