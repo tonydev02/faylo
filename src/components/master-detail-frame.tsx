@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
+import { DISCARD_MESSAGE } from "@/lib/forms/draft-rules";
 import { formDiffersFromServerValues } from "@/lib/forms/draft-snapshot";
 
 export function MasterDetailFrame({
@@ -69,7 +70,7 @@ export function MasterDetailFrame({
       const button = target.closest<HTMLButtonElement>('button[data-confirm-discard="true"]');
       if ((!link && !button) || (link && link.target === "_blank") || !hasDraftEdits()) return;
       event.preventDefault();
-      if (!window.confirm("Discard your unsaved changes and continue?")) {
+      if (!window.confirm(DISCARD_MESSAGE)) {
         event.stopImmediatePropagation();
         return;
       }
@@ -84,7 +85,7 @@ export function MasterDetailFrame({
       const form = event.target;
       // A sign-out asks once, in its own submit handler (SignOutForm), so the document listener leaves it alone (#154).
       if (!(form instanceof HTMLFormElement) || form.closest(".master-detail-frame") || form.dataset.draftGuard !== "true" || form.hasAttribute("data-discard-guard") || !hasDraftEdits()) return;
-      if (!window.confirm("Discard your unsaved changes and continue?")) {
+      if (!window.confirm(DISCARD_MESSAGE)) {
         event.preventDefault();
         event.stopImmediatePropagation();
         return;
@@ -98,7 +99,7 @@ export function MasterDetailFrame({
         return;
       }
       if (!hasDraftEdits()) return;
-      if (window.confirm("Discard your unsaved changes and continue?")) {
+      if (window.confirm(DISCARD_MESSAGE)) {
         clearDraftForms();
         return;
       }
@@ -244,7 +245,7 @@ export function MasterDetailFrame({
       return;
     }
     if (!hasDraftEdits()) return;
-    if (!window.confirm("Discard your unsaved changes and continue?")) {
+    if (!window.confirm(DISCARD_MESSAGE)) {
       event.preventDefault();
       event.stopPropagation();
       return;

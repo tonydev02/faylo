@@ -1,5 +1,8 @@
 // Pure rules for the draft guards (#154): whether a form differs from its saved values, and which discard prompt names
 // the dirty draft. No DOM or React here.
+// The prompt before a draft is discarded (every drawer and settings form uses this wording).
+export const DISCARD_MESSAGE = "Discard your unsaved changes and continue?";
+
 export type DraftValue = { name: string; index: number; value: string | string[]; checked?: boolean };
 
 function sameValue(a: string | string[], b: string | string[]): boolean {

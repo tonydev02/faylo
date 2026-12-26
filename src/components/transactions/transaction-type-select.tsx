@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { DISCARD_MESSAGE, hasUnsavedTransactionDraft } from "@/components/transactions/transaction-drawer";
+import { hasUnsavedTransactionDraft } from "@/components/transactions/transaction-drawer";
+import { DISCARD_MESSAGE } from "@/lib/forms/draft-rules";
 import { CREATE_TYPE_OPTIONS, type CreateTypeValue } from "@/lib/transactions/create-types";
 
 // The Transaction type choice of the add drawer (#133). Each type is its own URL (?create=<type>), so the form remounts

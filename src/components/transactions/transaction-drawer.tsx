@@ -3,8 +3,8 @@
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { Drawer } from "@/components/ui/drawer";
+import { DISCARD_MESSAGE } from "@/lib/forms/draft-rules";
 
-export const DISCARD_MESSAGE = "Discard your unsaved changes and continue?";
 
 // True when a form in the transactions frame has changes that have not been saved (the draft guard's mark).
 export function hasUnsavedTransactionDraft(): boolean {

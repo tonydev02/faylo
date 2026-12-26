@@ -4,9 +4,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, type MouseEvent as ReactMouseEvent, type ReactNode, type SyntheticEvent } from "react";
 import { DrawerPreviewProvider } from "@/components/categories/drawer-preview";
 import { Drawer } from "@/components/ui/drawer";
+import { DISCARD_MESSAGE } from "@/lib/forms/draft-rules";
 import { formDiffersFromServerValues } from "@/lib/forms/draft-snapshot";
 
-const DISCARD_MESSAGE = "Discard your unsaved changes and continue?";
 
 // The Categories drawer (#128). Its open state comes from the URL (?selected or ?create), so a category or the
 // add form can be linked and reloaded. Closing navigates back to the list URL. The draft guard keeps the rules the

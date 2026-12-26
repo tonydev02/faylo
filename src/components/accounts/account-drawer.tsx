@@ -3,9 +3,9 @@
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { Drawer } from "@/components/ui/drawer";
+import { DISCARD_MESSAGE } from "@/lib/forms/draft-rules";
 import { formDiffersFromServerValues } from "@/lib/forms/draft-snapshot";
 
-const DISCARD_MESSAGE = "Discard your unsaved changes and continue?";
 
 // The account drawer (#136): the shared drawer over the Accounts list. Its open state comes from the URL (?selected or
 // ?create), so a row, the close control and Back are plain links and a reload keeps it. Escape, the close control and a
