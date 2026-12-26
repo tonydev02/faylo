@@ -22,10 +22,6 @@ test("fresh-owner categories, corrections, voids, filters, transfers and adjustm
 
   const categoryRow = (target, name) => target.locator(".cat-row").filter({ has: target.locator(".cat-row-name", { hasText: name }) });
   const categoryDrawer = (target, name) => target.getByRole("dialog", { name, exact: true });
-  const closeDrawer = async (target, drawer) => {
-    await target.keyboard.press("Escape");
-    await expect(drawer).toBeHidden();
-  };
   const createDialog = page.getByRole("dialog", { name: "Add category", exact: true });
   const foodDrawer = categoryDrawer(page, "Food");
   const reportingMonthLabel = (month) => {

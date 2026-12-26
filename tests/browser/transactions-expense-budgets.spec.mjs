@@ -24,7 +24,7 @@ test("fresh-owner expense: the Lunch entry, the dashboard budget preview and the
   await page.getByLabel(/Merchant or source/).fill("Lunch");
   await page.getByLabel(/^Note/).fill("Synthetic browser smoke entry");
   await page.getByRole("button", { name: "Save transaction" }).click();
-  const originalUrl = await expectWorkspaceAction(page, "notice", "created", { q: "Lunch", kind: "expense", status: "posted", page: null });
+  await expectWorkspaceAction(page, "notice", "created", { q: "Lunch", kind: "expense", status: "posted", page: null });
   await expect(page.getByRole("status")).toContainText("Transaction posted.");
   await expect(page.getByRole("heading", { name: "Lunch" })).toBeVisible();
   await expect(page.getByText("Original currency amount", { exact: true })).toBeVisible();

@@ -58,10 +58,6 @@ test("fresh-owner start: accounts, net worth, empty categories, the first catego
   // The helpers take the page so the mobile context can reuse them.
   const categoryRow = (target, name) => target.locator(".cat-row").filter({ has: target.locator(".cat-row-name", { hasText: name }) });
   const categoryDrawer = (target, name) => target.getByRole("dialog", { name, exact: true });
-  const closeDrawer = async (target, drawer) => {
-    await target.keyboard.press("Escape");
-    await expect(drawer).toBeHidden();
-  };
   await expect(page.locator(".cat-empty-state").getByRole("heading", { name: "No categories yet", exact: true })).toBeVisible();
   await captureIssue36(page, "categories-empty-desktop.png");
   await page.goto("/categories?month=2000-01");
