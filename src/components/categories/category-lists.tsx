@@ -273,7 +273,7 @@ export function CategoryLists({ tab, tabHrefs, expense, income, expenseUnavailab
       {query !== "" && (
         <p className="cat-count-line" role="status">
           {shown.length > 0
-            ? `Showing ${countRows(shown)} matching ${countRows(shown) === 1 ? "row" : "rows"}`
+            ? `Showing ${shown.length} of ${list.active.length} active categories`
             : `No active matches for “${search.trim()}”`}
           {shownArchived.length > 0 && ` · ${countRows(shownArchived)} archived ${countRows(shownArchived) === 1 ? "match" : "matches"} shown below`}
         </p>
