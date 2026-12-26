@@ -1,4 +1,5 @@
 import { formatMoney } from "../accounts/money.ts";
+import { possessive } from "./possessive.ts";
 
 // The refusals of the budget rules: the monthly rule (#145) and the two-layer subcategory rule (#198, #200). The database
 // raises them with SQLSTATE 23514, the message names the refusal and the detail is JSON with the amounts. This module reads
@@ -99,9 +100,10 @@ export function budgetRefusalText(refusal: BudgetRefusal, names: BudgetRefusalNa
     };
   }
   const parent = names.parentName ?? "The parent";
+  const parentPossessive = possessive(parent);
   const total = (BigInt(refusal.otherSubcategoryBudgetsJpy) + BigInt(refusal.subcategoryBudgetJpy)).toString();
   return {
-    message: `${parent}’ subcategory budgets would add up to ${yen(total)}, more than its ${yen(refusal.parentBudgetJpy)} budget. Lower another subcategory by ${yen(refusal.overByJpy)}, or raise ${parent}’ budget to ${yen(total)} first.`,
+    message: `${parentPossessive} subcategory budgets would add up to ${yen(total)}, more than its ${yen(refusal.parentBudgetJpy)} budget. Lower another subcategory by ${yen(refusal.overByJpy)}, or raise ${parentPossessive} budget to ${yen(total)} first.`,
     action: { label: `Open ${parent}`, target: "parent" },
   };
 }
