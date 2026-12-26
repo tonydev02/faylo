@@ -8148,3 +8148,259 @@ select.reporting-period-select,
     font-size: 16px;
   }
 }
+
+/* Default budgets (#193, the approved defaults-* states). Full width; the edit drawer overlays the page. */
+.cat-default-back {
+  align-self: flex-start;
+}
+
+.cat-default-empty {
+  margin-top: 24px;
+  border-radius: 12px;
+  background: var(--color-surface);
+  padding: 24px;
+}
+
+.cat-default-empty h2 {
+  color: var(--color-ink);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.cat-default-empty p {
+  margin-top: 6px;
+  color: var(--color-muted);
+  font-size: 14px;
+}
+
+.cat-default-empty .cat-default-small {
+  margin-top: 8px;
+  font-size: 13px;
+}
+
+.cat-default-empty .cat-default-small + .cat-default-small {
+  margin-top: 12px;
+}
+
+.cat-default-copy {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.cat-default-copy > .cat-primary-button {
+  max-width: 100%;
+  padding: 10px 16px;
+}
+
+.cat-default-empty .cat-budget-message {
+  margin-top: 0;
+  color: var(--color-danger-ink);
+  font-size: 13px;
+}
+
+.cat-default-row,
+.cat-default-overall {
+  display: grid;
+  min-height: 64px;
+  align-items: center;
+  column-gap: 16px;
+}
+
+.cat-default-row {
+  grid-template-columns: 44px 40px minmax(0, 1fr) auto;
+  border-bottom: 1px solid var(--color-border);
+  padding: 10px 24px 10px 12px;
+}
+
+.cat-default-row:hover {
+  background: var(--color-raised);
+}
+
+.cat-default-row[data-depth="1"] {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.cat-rows > li:last-child > .cat-default-row,
+.cat-rows > li:last-child > .cat-subs > li:last-child > .cat-default-row {
+  border-bottom: 0;
+}
+
+.cat-default-overall {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 12px 24px;
+}
+
+.cat-default-main {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 16px;
+}
+
+.cat-default-name {
+  min-width: 0;
+  color: var(--color-ink);
+  font-size: 15px;
+  font-weight: 500;
+  overflow-wrap: break-word;
+}
+
+.cat-default-value {
+  color: var(--color-ink);
+  font-size: 15px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cat-default-value[data-none="true"] {
+  color: var(--color-muted);
+  font-weight: 400;
+}
+
+.cat-default-row .cat-default-value[data-none="true"],
+.cat-default-row[data-depth="1"] .cat-default-name,
+.cat-default-row[data-depth="1"] .cat-default-value {
+  font-size: 14px;
+}
+
+.cat-default-row[data-depth="1"] .cat-default-name,
+.cat-default-row[data-depth="1"] .cat-default-value {
+  font-weight: 400;
+}
+
+.cat-default-row[data-depth="1"] .cat-default-main {
+  padding-left: 16px;
+}
+
+.cat-default-main .cat-row-src {
+  grid-column: 2;
+  text-align: right;
+}
+
+.cat-default-row[data-depth="1"] > .cat-tile {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  justify-self: center;
+}
+
+.cat-default-row[data-depth="1"] > .cat-tile svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Edit and Set share one width, so the amounts end on one line (in the mockup they are 2px apart). */
+.cat-default-edit {
+  display: inline-flex;
+  min-width: 54px;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--color-stone);
+  border-radius: 10px;
+  background: var(--color-raised);
+  padding: 0 14px;
+  color: var(--color-ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.cat-default-edit:hover {
+  background: var(--color-raised-hover);
+}
+
+.cat-default-total {
+  border-top: 1px solid var(--color-border);
+  padding: 16px 24px 20px;
+}
+
+.cat-default-total-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--color-ink);
+  font-size: 15px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.cat-default-total .cat-bar {
+  margin-top: 12px;
+}
+
+.cat-default-total-foot {
+  margin-top: 8px;
+  color: var(--color-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cat-default-form {
+  padding-top: 4px;
+}
+
+.cat-drawer-section + .cat-default-form {
+  padding-top: 16px;
+}
+
+.cat-default-form .cat-budget-form {
+  margin-bottom: 0;
+}
+
+@media (max-width: 959px) {
+  .cat-default-row > .cat-tile {
+    width: 36px;
+    height: 36px;
+    justify-self: center;
+  }
+}
+
+@media (max-width: 700px) {
+  /* Tighter gaps than the mockup, so a name such as Entertainment is not cut in the middle of a word. */
+  .cat-default-row {
+    column-gap: 8px;
+    padding-right: 16px;
+    padding-left: 4px;
+  }
+
+  .cat-default-row[data-depth="1"] .cat-default-main {
+    padding-left: 0;
+  }
+
+  .cat-default-main {
+    column-gap: 8px;
+  }
+
+  .cat-default-name {
+    hyphens: auto;
+  }
+
+  .cat-default-main .cat-row-src {
+    grid-column: 1 / -1;
+    text-align: left;
+  }
+
+  .cat-default-overall {
+    column-gap: 12px;
+    padding: 12px 16px;
+  }
+
+  .cat-default-total {
+    padding: 16px 16px 20px;
+  }
+
+  /* The action row is the sheet's last element: its bottom is the sheet's bottom, with nothing scrolling below it. */
+  .app-drawer-body:has(.cat-default-form) {
+    padding-bottom: 0;
+  }
+
+  .cat-default-form .cat-budget-actions {
+    bottom: 0;
+  }
+}
