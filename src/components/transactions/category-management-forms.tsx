@@ -7,7 +7,10 @@ import {
   createCategoryAction,
   renameCategoryAction,
 } from "@/app/transactions/actions";
+import { CategoryColourPicker } from "@/components/categories/category-colour-picker";
 import { CategoryIconPicker } from "@/components/categories/category-icon-picker";
+import { categoryIconFor, defaultCategoryIcon, type CategoryIconKey } from "@/lib/categories/icons";
+import { categoryIconTint } from "@/lib/categories/tints";
 import type { TransactionCategory } from "@/lib/transactions/repository";
 import type { CategoryFormState, TransactionKind } from "@/lib/transactions/validation";
 
@@ -29,7 +32,9 @@ export function CategoryCreateForm({
   const [kind, setKind] = useState<TransactionKind>("expense");
   const [parentId, setParentId] = useState("");
   const [name, setName] = useState("");
+  const [icon, setIcon] = useState<CategoryIconKey | null>(null);
   const activeParents = categories.filter((category) => category.kind === kind && category.archivedAt === null);
+  const shownIcon = icon ?? defaultCategoryIcon(name);
 
   return (
     <form action={formAction} className="space-y-4" data-draft-guard="true" data-draft-submit="true">
@@ -67,7 +72,10 @@ export function CategoryCreateForm({
           </select>
         </div>
         <div className="sm:col-span-2">
-          <CategoryIconPicker initialIcon={null} labelId="new-category-icon-label" name={name} />
+          <CategoryIconPicker icon={icon} labelId="new-category-icon-label" name={name} onChange={setIcon} />
+        </div>
+        <div className="sm:col-span-2">
+          <CategoryColourPicker fixedTint={categoryIconTint(shownIcon)} labelId="new-category-colour-label" storedTint={null} />
         </div>
       </div>
       <p className="text-[11px] leading-4 text-muted">Income and expense categories stay separate. Archiving leaves transaction history unchanged.</p>
@@ -91,6 +99,7 @@ export function CategoryRow({
   const [renameState, renameAction, renamePending] = useActionState(renameCategoryAction, INITIAL_CATEGORY_STATE);
   const [archiveState, archiveAction, archivePending] = useActionState(archiveCategoryAction, INITIAL_CATEGORY_STATE);
   const [name, setName] = useState(category.name);
+  const [icon, setIcon] = useState<CategoryIconKey | null>(category.icon);
 
   if (category.archivedAt) {
     return <li className="cat-settings"><p className="cat-settings-note">Archived. Its name and icon are fixed.</p></li>;
@@ -105,7 +114,12 @@ export function CategoryRow({
         <input name="returnScrollTop" type="hidden" value="0" />
         <label className="cat-field-label" htmlFor={`category-name-${category.id}`}>Category name</label>
         <input autoComplete="off" className="account-field-control cat-settings-input" id={`category-name-${category.id}`} maxLength={120} name="name" onChange={(event) => setName(event.currentTarget.value)} required value={name} />
-        <CategoryIconPicker initialIcon={category.icon} labelId={`category-icon-label-${category.id}`} name={name} />
+        <CategoryIconPicker icon={icon} labelId={`category-icon-label-${category.id}`} name={name} onChange={setIcon} />
+        <CategoryColourPicker
+          fixedTint={categoryIconTint(categoryIconFor({ name, icon }))}
+          labelId={`category-colour-label-${category.id}`}
+          storedTint={category.tint}
+        />
         <div className="cat-settings-actions">
           <button className="cat-primary-button" disabled={renamePending} type="submit">{renamePending ? "Saving…" : "Save"}</button>
         </div>

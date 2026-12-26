@@ -1,0 +1,103 @@
+"use client";
+
+import { useState, type KeyboardEvent, type MouseEvent } from "react";
+import { colourDisplay, type ColourChoice } from "@/lib/categories/colour-choice";
+import { CATEGORY_TINT_SWATCHES, type CategoryTint } from "@/lib/categories/tints";
+
+// The colour of a category (#199, mockup colour-picker). The swatches are the ten tints, one selected at a time: the
+// selected swatch carries a check mark and a ring, not only its colour. A subcategory also has "Same as <parent>" (the
+// default) or "Choose a colour"; that option is built here but no screen shows it until two-layer forms (#200) pass a
+// parent. The hidden field follows colourDisplay: absent until the owner touches the colour or one is stored.
+export function CategoryColourPicker({
+  labelId,
+  fixedTint,
+  storedTint,
+  parent = null,
+}: {
+  labelId: string;
+  // The colour the icon has when no colour is chosen (categoryIconTint of the shown icon).
+  fixedTint: CategoryTint;
+  storedTint: CategoryTint | null;
+  parent?: { name: string; tint: CategoryTint } | null;
+}) {
+  const [choice, setChoice] = useState<ColourChoice>(null);
+  const display = colourDisplay({ choice, storedTint, fixedTint, parentTint: parent?.tint ?? null });
+
+  // Choosing announces the change to the form the way a field edit does (the draft guard, as the icon picker does).
+  function announce(event: MouseEvent<HTMLElement>) {
+    event.currentTarget.closest("form")?.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
+  function pick(tint: CategoryTint, event: MouseEvent<HTMLButtonElement>) {
+    setChoice({ mode: "tint", tint });
+    announce(event);
+  }
+
+  function moveSelection(event: KeyboardEvent<HTMLDivElement>) {
+    const keys: Record<string, number> = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
+    const step = keys[event.key];
+    if (step === undefined) return;
+    event.preventDefault();
+    const at = CATEGORY_TINT_SWATCHES.findIndex((swatch) => swatch.tint === display.selected);
+    const next = CATEGORY_TINT_SWATCHES[(at + step + CATEGORY_TINT_SWATCHES.length) % CATEGORY_TINT_SWATCHES.length];
+    setChoice({ mode: "tint", tint: next.tint });
+    event.currentTarget.querySelector<HTMLButtonElement>(`[data-swatch="${next.tint}"]`)?.focus();
+  }
+
+  return (
+    <div className="colour-picker">
+      <p className="cat-field-label" id={labelId}>Colour</p>
+      {parent && (
+        <div aria-labelledby={labelId} className="seg colour-mode" role="radiogroup">
+          <button
+            aria-checked={display.mode === "same"}
+            className="colour-mode-option"
+            onClick={(event) => { setChoice({ mode: "same" }); announce(event); }}
+            role="radio"
+            type="button"
+          >
+            Same as {parent.name}
+          </button>
+          <button
+            aria-checked={display.mode === "choose"}
+            className="colour-mode-option"
+            onClick={(event) => { setChoice({ mode: "tint", tint: parent.tint }); announce(event); }}
+            role="radio"
+            type="button"
+          >
+            Choose a colour
+          </button>
+        </div>
+      )}
+      {display.mode === "choose" && (
+        <div aria-labelledby={labelId} className="colour-swatches" onKeyDown={moveSelection} role="radiogroup">
+          {CATEGORY_TINT_SWATCHES.map((swatch) => {
+            const selected = display.selected === swatch.tint;
+            return (
+              <button
+                aria-checked={selected}
+                aria-label={swatch.label}
+                className="colour-swatch"
+                data-swatch={swatch.tint}
+                key={swatch.tint}
+                onClick={(event) => pick(swatch.tint, event)}
+                role="radio"
+                tabIndex={selected ? 0 : -1}
+                type="button"
+              >
+                <span className="colour-dot" data-tint={swatch.tint}>
+                  {selected && (
+                    <svg aria-hidden="true" fill="none" focusable="false" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.6" viewBox="0 0 24 24">
+                      <path d="M20 6L9 17l-5-5" />
+                    </svg>
+                  )}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {display.submitted !== null && <input name="tint" type="hidden" value={display.submitted} />}
+    </div>
+  );
+}
