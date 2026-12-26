@@ -194,6 +194,12 @@ function defineSuite(label, viewport) {
       await expect(page).toHaveURL(/categorySaved=1/);
       await expect(rowFor(page, name).locator(".cat-tile svg")).toHaveAttribute("data-icon", "luggage");
       await expect(dialog.locator(".cat-tile-lg svg")).toHaveAttribute("data-icon", "luggage");
+      // The drawer covers the list on a phone, so the list is captured with the drawer closed.
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+      await expect(rowFor(page, name).locator(".cat-tile svg")).toHaveAttribute("data-icon", "luggage");
+      await shot(page, `list-${label}`);
+      await openDrawer(page, name);
       // A reload keeps the drawer open over the list, so the list is read again from its own page.
       await page.goto("/categories");
       await expect(rowFor(page, name).locator(".cat-tile svg")).toHaveAttribute("data-icon", "luggage");
@@ -209,6 +215,10 @@ function defineSuite(label, viewport) {
       await expect(rowFor(page, name).locator(".cat-tile")).toHaveAttribute("data-tint", "neutral");
       const dialog = await openDrawer(page, name);
       const form = await openSettings(dialog);
+      // The settings picker starts like Add: Most used first and open, the other groups collapsed.
+      await expect(picker(form).locator(".ip-group-head").first()).toContainText("Most used");
+      await expect(groupHeader(form, "Most used")).toHaveAttribute("aria-expanded", "true");
+      await expect(groupHeader(form, "Travel")).toHaveAttribute("aria-expanded", "false");
       const clay = form.getByRole("radio", { name: "Clay", exact: true });
       await expect(form.getByRole("radio", { name: "Grey", exact: true })).toHaveAttribute("aria-checked", "true");
       await clay.click();
