@@ -1,6 +1,7 @@
 // Period totals shared by the Dashboard Monthly summary and the Transactions period totals (#103), so both read the
 // same figures and wording for one period. Pure: the rows come from monthly_dashboard_totals.
 import { formatMoney } from "../accounts/money.ts";
+import { RATE_MISSING } from "../missing-rate-labels.ts";
 import { summarizeMonthlyCashFlow, type MonthlyCashFlowSummary, type MonthlyKindJpyTotals } from "./monthly-summary.ts";
 import type { MonthlyDashboardTotal } from "./repository.ts";
 
@@ -103,7 +104,7 @@ function netText(summary: MonthlyCashFlowSummary): string {
 // A side's figure. With nothing resolved (or a zero with rates missing) it reads Rate missing, never a zero.
 function totalFigure(amount: string | null, sign: "+" | "−", sides: SideCounts): TotalFigure {
   const { posted, missing } = sides;
-  if (amount === null || (missing > 0 && /^0+$/.test(amount))) return { text: "Rate missing", atLeast: false, posted, missing };
+  if (amount === null || (missing > 0 && /^0+$/.test(amount))) return { text: RATE_MISSING, atLeast: false, posted, missing };
   return { text: signedFigure(amount, sign), atLeast: missing > 0, posted, missing };
 }
 

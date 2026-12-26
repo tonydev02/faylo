@@ -496,20 +496,20 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   await expect(page.getByRole("region", { name: "Monthly summary" }).getByText("1 rate missing", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Monthly summary" }).getByText(/Net cash flow · so far · incomplete/)).toBeVisible();
   // Travel is budgeted, so its unresolved USD expense makes the Budget progress footnote incomplete.
-  const budgetFootnote = "Incomplete · a rate is missing for 1 transaction in budgeted categories.";
+  const budgetFootnote = "Rate missing for 1 transaction in budgeted categories."; // #195 (P-029): was "Incomplete · a rate is missing…"
   await expect(page.getByRole("region", { name: "Budget progress", exact: true }).getByText(budgetFootnote, { exact: true })).toBeVisible();
   await page.getByRole("region", { name: "Monthly summary" }).getByText("Details", { exact: true }).click();
   await expect(page.getByRole("region", { name: "Monthly summary" })).toContainText("in USD");
-  await expect(page.getByText("JPY conversion unavailable · no eligible historical rate", { exact: true })).toBeVisible();
+  await expect(page.getByText("No rate available · no eligible historical rate", { exact: true })).toBeVisible();
   await capture(page, "dashboard-incomplete-fx-desktop.png");
   await captureReview(page, "dashboard-incomplete-fx-desktop");
   await mobile.goto("/");
   await expect(mobile.getByRole("region", { name: "Monthly summary" }).getByText("1 rate missing", { exact: true })).toBeVisible();
-  await expect(mobile.getByRole("region", { name: "Budget progress", exact: true }).getByText("Incomplete · a rate is missing for 1 transaction in budgeted categories.", { exact: true })).toBeVisible();
+  await expect(mobile.getByRole("region", { name: "Budget progress", exact: true }).getByText("Rate missing for 1 transaction in budgeted categories.", { exact: true })).toBeVisible();
   // Phones keep a short marker on the unresolved row (visible and announced) and hide the full JPY note.
   const mobileRecent = mobile.getByRole("region", { name: "Recent activity" });
-  await expect(mobileRecent.getByText(/· rate missing$/)).toBeVisible();
-  await expect(mobileRecent.getByText("JPY conversion unavailable · no eligible historical rate", { exact: true })).toBeHidden();
+  await expect(mobileRecent.getByText(/· No rate available$/)).toBeVisible(); // #195 (P-029): this row has no rate available; was "· rate missing"
+  await expect(mobileRecent.getByText("No rate available · no eligible historical rate", { exact: true })).toBeHidden();
   await capture(mobile, "dashboard-incomplete-fx-mobile.png");
   await captureReview(mobile, "dashboard-incomplete-fx-mobile");
 

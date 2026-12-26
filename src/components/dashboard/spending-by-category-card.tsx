@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { formatMoney } from "@/lib/accounts/money";
+import { RATE_MISSING } from "@/lib/missing-rate-labels";
 import { Amount } from "@/components/dashboard/amount-visibility";
 import { buildSpendingBreakdown, type SpendingBreakdown, type SpendingSlice } from "@/lib/dashboard/month-cards";
 import { compactJpy } from "@/lib/dashboard/presentation";
@@ -77,7 +78,7 @@ export function SpendingByCategoryCard({
                     <span aria-hidden="true" className="size-[9px] shrink-0 rounded-[3px]" style={{ backgroundColor: sliceColor(index, slice) }} />
                     <span className="min-w-0">
                       <span className="block break-words text-ink">{slice.label}</span>
-                      {slice.incomplete && <span className="block text-[11px] text-clay">Incomplete · rate missing</span>}
+                      {slice.incomplete && <span className="block text-[11px] text-amber">{RATE_MISSING}</span>}
                       {slice.categoryCount > 1 && <span className="block text-[11px] text-muted">{slice.categoryCount} categories</span>}
                     </span>
                   </span>

@@ -15,7 +15,8 @@ import {
 import type { ReportingPeriod } from "@/lib/dashboard/reporting-period";
 import { requireOwner } from "@/lib/auth/server";
 import { dateInTimezone } from "@/lib/transactions/presentation";
-import { getUserTimezone, listTransactionSetup, listTransactions, type TransactionFilters } from "@/lib/transactions/repository";
+import { getUserTimezone, listCategoryDisplay, listTransactionSetup, listTransactions, type TransactionFilters } from "@/lib/transactions/repository";
+import type { ListCategory } from "@/lib/transactions/list-rows";
 import { tokyoDateToday } from "@/lib/transactions/fx-types";
 import { isNetWorthAccount } from "@/lib/tracked-assets/conversion.ts";
 import { buildNetWorthView } from "@/lib/tracked-assets/net-worth-view.ts";
@@ -93,7 +94,7 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
   const earliestPromise = currentPeriod === null ? Promise.resolve(null) : listEarliestPeriodKey(owner.id, currentPeriod);
   // The owner's period start day, for the period control's note (#196). One small read, in the same parallel batch.
   const settingsPromise = getReportingPeriodSettings(owner.id);
-  const [periodData, setupResult, historyResult, trackedRates, trackedHistory, investmentResult, investmentGains, goldSummariesResult, earliestResult, periodSettingsResult] = await Promise.all([
+  const [periodData, setupResult, historyResult, trackedRates, trackedHistory, investmentResult, investmentGains, goldSummariesResult, earliestResult, periodSettingsResult, categoriesResult] = await Promise.all([
     periodDataPromise,
     setupPromise,
     listTransactions(owner.id, RECENT_ACTIVITY_FILTERS, 1),
@@ -104,6 +105,8 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
     goldSummariesPromise,
     earliestPromise,
     settingsPromise,
+    // The category icons and parents for the Recent activity tiles (#195, P-016). A failed read falls back to name-based icons.
+    listCategoryDisplay(owner.id),
   ]);
   const totalsResult = periodData?.[0] ?? null;
   const dailyResult = periodData?.[1] ?? null;
@@ -154,6 +157,7 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
     recentFxToday={tokyoDateToday()}
     today={today}
     recentTransactions={historyResult.ok ? historyResult.value.rows : null}
+    recentCategories={categoriesResult.ok ? categoriesResult.value : new Map<string, ListCategory>()}
     timezone={timezone}
   />;
 }

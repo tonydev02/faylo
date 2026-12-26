@@ -72,7 +72,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
           Sign in to Faylo
         </h1>
         <p className="mt-3 text-[14px] leading-6 text-muted">
-          Continue with the Google account approved for this workspace.
+          Only the owner&apos;s Google account can sign in.
         </p>
 
         {error && (
@@ -119,12 +119,6 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
             No valid owner ID is approved yet. Sign-in is denied until the owner configures the approved Supabase user UUID.
           </p>
         )}
-
-        <div className="mt-8 border-t border-border pt-5">
-          <p className="text-[12px] leading-5 text-muted">
-            Access is checked by the Faylo server against one approved Supabase user ID. Google email addresses and browser-provided identity values do not grant access.
-          </p>
-        </div>
       </section>
     </main>
   );

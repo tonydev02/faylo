@@ -15,7 +15,7 @@ const VIEWPORTS = [
 test("the history-unavailable state shows one alert and no list, count or pager", async ({ page }) => {
   await mkdir(SHOTS, { recursive: true });
   await page.goto("/transactions");
-  const alert = page.getByRole("alert").filter({ hasText: "Transaction history is unavailable." });
+  const alert = page.getByRole("alert").filter({ hasText: "Transactions could not be loaded." }); // #195 (P-031): was "Transaction history is unavailable."
   await expect(alert).toBeVisible({ timeout: 15_000 });
   await expect(page.locator(".tx-row")).toHaveCount(0);
   await expect(page.locator(".tx-count")).toHaveCount(0);

@@ -1,16 +1,17 @@
 import { AppShell } from "@/components/app-shell";
 
-// Each view renders its own shell, so the fallback renders one too: the sidebar stays on screen while the route loads (#162).
+// Each view renders its own shell, so the fallback renders one too: the sidebar and top bar stay on screen while the route
+// loads (#162, #173). The shapes follow the page: title, one figure card and one list card (#195, P-033). Radius 12px.
 export default function AccountsLoading() {
   return (
     <AppShell activeSection="accounts" loading wide>
-      <div aria-busy="true" aria-live="polite" className="space-y-6">
+      {/* The offsets follow the page: its header starts 20px lower on desktop and 12px higher on phone. */}
+      <div aria-busy="true" aria-live="polite" className="-mt-3 md:mt-0 md:pt-5">
         <p className="sr-only" role="status">Loading accounts</p>
-        <div className="h-8 w-36 rounded-lg bg-surface motion-safe:animate-pulse" />
-        <div className="h-5 max-w-xl rounded-lg bg-surface motion-safe:animate-pulse" />
-        <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
-          {[0, 1].map((item) => <div aria-hidden="true" className="h-56 rounded-3xl border border-border bg-surface motion-safe:animate-pulse" key={item} />)}
-        </div>
+        <div aria-hidden="true" className="h-7 w-36 rounded-[12px] bg-raised motion-safe:animate-pulse md:h-8" data-loading-shape="title" />
+        <div aria-hidden="true" className="mt-2 h-3 w-52 rounded-[12px] bg-raised motion-safe:animate-pulse" data-loading-shape="subtitle" />
+        <div aria-hidden="true" className="mt-5 h-40 rounded-[12px] border border-border bg-raised motion-safe:animate-pulse" data-loading-shape="figure" />
+        <div aria-hidden="true" className="mt-4 h-80 rounded-[12px] border border-border bg-raised motion-safe:animate-pulse" data-loading-shape="list" />
       </div>
     </AppShell>
   );

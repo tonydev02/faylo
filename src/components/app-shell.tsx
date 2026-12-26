@@ -6,7 +6,7 @@ import { BrandMark } from "@/components/shell/brand-mark";
 import { Icon, type IconName } from "@/components/shell/icons";
 import { SearchForm } from "@/components/shell/search-form";
 import { ShellFrame } from "@/components/shell/shell-frame";
-import { ADD_TRANSACTION_CLASS, AVATAR_BUTTON_CLASS } from "@/components/shell/top-bar-classes";
+import { ADD_TRANSACTION_CLASS, AVATAR_BUTTON_CLASS, SEARCH_FIELD_RADIUS_CLASS } from "@/components/shell/top-bar-classes";
 
 export { Icon };
 
@@ -81,13 +81,26 @@ function MobileNavigation({ activeSection }: { activeSection: AppSection }) {
   );
 }
 
-// The route's loading fallback keeps the top bar's Add transaction and avatar on screen, inert (#173). It carries no ids,
-// no search field and no menu: the page behind it renders those once it arrives.
+// The route's loading fallback keeps the top bar on screen, inert (#173): the phone logo, the search field (on phone its
+// icon button) and the Add transaction and avatar. No ids and no menu: the page behind it renders those once it arrives.
+// The search field is disabled, so it takes no focus or input while the route loads (#195, P-033).
 function LoadingTopBar({ wide }: { wide: boolean }) {
   return (
     <header className="app-header sticky top-0 z-20 border-b border-border bg-chrome">
       <div className={`relative mx-auto flex h-16 ${wide ? "" : "max-w-[1440px] "}items-center gap-2 px-4 sm:px-6 lg:h-[68px] lg:gap-[18px] lg:px-8`}>
-        <div className="ml-auto flex shrink-0 items-center gap-2 lg:gap-[18px]">
+        <div className="mr-auto lg:hidden">
+          <Brand />
+        </div>
+        <div className="flex items-center lg:mr-auto">
+          <button aria-label="Search transactions" className={`inline-flex size-11 items-center justify-center ${SEARCH_FIELD_RADIUS_CLASS} border border-border text-muted sm:hidden`} disabled type="button">
+            <Icon className="size-[18px]" name="search" />
+          </button>
+          <div className={`hidden min-h-11 min-w-0 items-center gap-2.5 ${SEARCH_FIELD_RADIUS_CLASS} border border-border bg-surface px-3 sm:flex sm:w-[min(30vw,348px)]`}>
+            <Icon className="size-[18px] shrink-0 text-muted" name="search" />
+            <input aria-label="Search transactions" className="min-w-0 flex-1 bg-transparent text-[14px] text-ink placeholder:text-muted focus:outline-none" disabled placeholder="Search transactions" type="text" />
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-2 lg:gap-[18px]">
           <span aria-disabled="true" aria-label="Add transaction" className={ADD_TRANSACTION_CLASS} role="link">
             <Icon className="size-4 text-mint" name="plus" />
             <span className="hidden sm:inline">Add transaction</span>
