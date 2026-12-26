@@ -487,6 +487,22 @@ test.describe("Categories two layers", () => {
         assertNoProblems();
       });
 
+      // Opened by a click, so the drawer mounts in the browser; Transport is not the first parent in the Move select.
+      test("an untouched subcategory of a later parent closes without a discard prompt", async ({ page }) => {
+        await openCategories(page, `?open=${ids.transport}`);
+        const messages = [];
+        page.on("dialog", (prompt) => {
+          messages.push(prompt.message());
+          void prompt.accept();
+        });
+        await rowLink(page, "Train").click();
+        const drawer = page.getByRole("dialog", { name: "Train", exact: true });
+        await expect(drawer).toBeVisible();
+        await drawer.getByRole("button", { name: "Close", exact: true }).click();
+        await expect(drawer).toBeHidden();
+        expect(messages).toEqual([]);
+      });
+
       test("the parent drawer shows the subcategory line and Category transactions with the period", async ({ page }) => {
         const assertNoProblems = guardConsole(page);
         await openCategories(page, `?selected=${ids.food}&open=${ids.food}`);
