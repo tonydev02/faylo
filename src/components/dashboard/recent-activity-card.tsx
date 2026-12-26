@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { Icon } from "@/components/shell/icons";
+import { TransactionTile } from "@/components/transactions/transaction-tile";
 import { formatMoney } from "@/lib/accounts/money";
 import { Amount } from "@/components/dashboard/amount-visibility";
 import { activityDateLabel } from "@/lib/dashboard/presentation";
 import { NO_RATE_AVAILABLE, RATE_MISSING, RATE_PENDING } from "@/lib/missing-rate-labels";
+import { tileFor, type ListCategory } from "@/lib/transactions/list-rows";
 import { formatSignedAmount, formatTransactionAmount } from "@/lib/transactions/presentation";
 import type { TransactionRecord } from "@/lib/transactions/repository";
 import { CARD, EMPTY_BOX, TITLE } from "@/components/dashboard/card-chrome";
@@ -60,28 +62,12 @@ function recentFxMarker(record: TransactionRecord, today: string): string | null
   return null;
 }
 
-// No category icon exists in the data model yet, so the icon follows the transaction kind.
-function ActivityTile({ record }: { record: TransactionRecord }) {
-  if (record.kind === "income") {
-    return (
-      <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-[11px] bg-chip-mint text-mint">
-        <svg className="size-[18px]" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.7" viewBox="0 0 24 24"><path d="M17 7 7 17M7 9v8h8" /></svg>
-      </span>
-    );
-  }
-  // Transfers, adjustments and card settlements move money between tracked accounts; they are not spending.
-  const isMove = record.kind === "transfer" || record.kind === "balance_adjustment" || record.kind === "card_settlement";
-  return (
-    <span aria-hidden="true" className={`flex size-10 shrink-0 items-center justify-center rounded-[11px] ${isMove ? "bg-chip-neutral text-chip-neutral-ink" : "bg-chip-sage text-chip-sage-ink"}`}>
-      <Icon className="size-[18px]" name={isMove ? "transfer" : "categories"} />
-    </span>
-  );
-}
-
 export function RecentActivityCard({
+  recentCategories,
   recentFxToday,
   recentTransactions,
 }: {
+  recentCategories: Map<string, ListCategory>;
   recentFxToday: string;
   recentTransactions: TransactionRecord[] | null;
 }) {
@@ -111,7 +97,7 @@ export function RecentActivityCard({
               <li key={record.id}>
                 <Link className="flex min-h-[66px] items-center justify-between gap-3 rounded-xl py-3 transition-colors hover:bg-canvas/70" href={`/transactions/${record.id}`}>
                   <span className="flex min-w-0 flex-1 items-center gap-3">
-                    <ActivityTile record={record} />
+                    <TransactionTile tile={tileFor(record, recentCategories.get(record.categoryId ?? "") ?? null)} />
                     <span className="min-w-0">
                       <span className="block break-words text-[14px] font-medium leading-5 text-ink">{recentTitle(record)}</span>
                       <span className="mt-0.5 block break-words text-[12px] leading-4 text-muted">{activityDateLabel(record.occurredOn, recentFxToday)} · {recentCategory(record)}{fxMarker && <span className="text-amber sm:hidden"> · {fxMarker}</span>}</span>

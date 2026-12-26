@@ -215,3 +215,42 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
     });
   });
 }
+
+// B (P-016): Recent activity on the Dashboard draws each row's tile the way Transactions does (the category icon in the
+// 40px, 10px-radius tile). The check compares the Dashboard tile with the Transactions tile for the same posted row.
+for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
+  test.describe(`B: category icons in Recent activity (${label})`, () => {
+    test.use({ viewport });
+
+    test("a Recent activity row shows the Transactions tile for its category", async ({ page, request }) => {
+      const token = await authToken();
+      const suffix = randomUUID().slice(0, 6);
+      // An account with an opening balance before today: an unassigned posting must not predate the first opening balance.
+      await createAccount(request, token, { name: `B195 account ${suffix}` });
+      const [groceries] = await createCategories(request, token, [["expense", `B195 groceries ${suffix}`, "basket"]]);
+      const merchant = `B195 merchant ${suffix}`;
+      const ids = [
+        await apiJson(request, "/rest/v1/rpc/post_transaction", token, TRANSACTION_POST({ occurredOn: tokyoToday(), amount: "4.20", categoryId: groceries.id, merchant })),
+      ];
+      try {
+        await page.goto(`/transactions?q=${suffix}`);
+        const listTile = page.locator(".tx-row").filter({ hasText: merchant }).locator(".tx-tile");
+        await expect(listTile).toHaveCount(1);
+        const tint = await listTile.getAttribute("data-tint");
+
+        await page.goto("/");
+        const dashboardRow = page.getByRole("region", { name: "Recent activity", exact: true }).locator("li").filter({ hasText: merchant });
+        await expect(dashboardRow).toHaveCount(1);
+        const dashTile = dashboardRow.locator(".tx-tile");
+        await expect(dashTile).toHaveCount(1);
+        await expect(dashTile).toHaveAttribute("data-tint", tint);
+        await expect(dashTile.locator("svg")).toHaveCount(1);
+        await expect(dashTile).toHaveCSS("width", "40px");
+        await expect(dashTile).toHaveCSS("height", "40px");
+        await expect(dashTile).toHaveCSS("border-top-left-radius", "10px");
+      } finally {
+        await voidSyntheticRows(request, token, ids);
+      }
+    });
+  });
+}

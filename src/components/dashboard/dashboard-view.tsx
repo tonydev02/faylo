@@ -21,6 +21,7 @@ import type { MonthlyCategorySpending, MonthlyDashboardTotal } from "@/lib/dashb
 import { CashFlowCard } from "@/components/dashboard/cash-flow-card";
 import type { DailyCashFlowRow } from "@/lib/dashboard/cash-flow";
 import { formatRecordingTime, formatSignedAmount, formatTransactionDate } from "@/lib/transactions/presentation";
+import type { ListCategory } from "@/lib/transactions/list-rows";
 import type { TransactionRecord } from "@/lib/transactions/repository";
 import type { TrackedAssetsView } from "@/lib/tracked-assets/conversion.ts";
 import type { TrackedAssetLine } from "@/lib/tracked-assets/balance-line.ts";
@@ -60,6 +61,8 @@ export type DashboardViewProps = {
   // Tracked Assets line for 7D, 30D and 90D (#70); null when the daily history is unavailable.
   trackedLines: TrackedAssetLine[] | null;
   recentTransactions: TransactionRecord[] | null;
+  // The owner's categories for the Recent activity tiles (#195, P-016); empty when the read failed.
+  recentCategories: Map<string, ListCategory>;
   recentFxToday: string;
 };
 
@@ -624,6 +627,7 @@ export function DashboardView(props: DashboardViewProps) {
     trackedAssets,
     trackedLines,
     recentTransactions,
+    recentCategories,
     recentFxToday,
   } = props;
 
@@ -651,7 +655,7 @@ export function DashboardView(props: DashboardViewProps) {
           <GridCell wide><CashFlowCard currentPeriodKey={currentPeriodKey} dailyRows={dailyCashFlow} period={period} today={today} /></GridCell>
           <GridCell><SpendingByCategoryCard categoryRows={categoryRows} /></GridCell>
 
-          <GridCell wide><RecentActivityCard recentFxToday={recentFxToday} recentTransactions={recentTransactions} /></GridCell>
+          <GridCell wide><RecentActivityCard recentCategories={recentCategories} recentFxToday={recentFxToday} recentTransactions={recentTransactions} /></GridCell>
           <GridCell><BudgetProgressCard categoryRows={categoryRows} periodKey={period?.periodKey ?? null} /></GridCell>
 
           <div className="h-full min-w-0 lg:col-span-12"><AccountsCard accounts={accounts} investmentGains={investmentGains} investments={investments} timezone={timezone} trackedAssets={trackedAssets} /></div>

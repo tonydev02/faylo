@@ -2,11 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { CategoryIcon } from "@/components/categories/category-icon";
-import { Icon } from "@/components/shell/icons";
 import { formatCount } from "@/lib/accounts/money";
-import { categoryIconTint } from "@/lib/categories/tints";
 import { mergeKeptRows, shownItems, type ShownItem } from "@/lib/transactions/kept-rows";
+import { TransactionTile } from "@/components/transactions/transaction-tile";
 import type { TransactionListRow } from "@/lib/transactions/list-rows";
 import { showingLabel } from "@/lib/transactions/pager";
 import { PagerPendingContext } from "./pager-link";
@@ -63,18 +61,6 @@ function countText(serverCount: number, keptCount: number, narrowed: boolean, to
   const total = serverCount + keptCount;
   if (narrowed && totalInRange !== null) return `Showing ${formatCount(total)} of ${formatCount(totalInRange)} transactions`;
   return `${formatCount(total)} ${total === 1 ? "transaction" : "transactions"}`;
-}
-
-// The category or kind tile of a row, also the drawer's header tile (#132).
-export function TransactionTile({ row }: { row: TransactionListRow }) {
-  if (row.tile.kind === "category") {
-    return <span aria-hidden="true" className="tx-tile" data-tint={categoryIconTint(row.tile.icon)}><CategoryIcon className="tx-tile-icon" icon={row.tile.icon} /></span>;
-  }
-  return (
-    <span aria-hidden="true" className="tx-tile" data-tint="neutral">
-      <Icon className="size-5" name={row.tile.name} />
-    </span>
-  );
 }
 
 // Rows the owner resolved here stay in place, marked Resolved, until the list's scope changes or the page reloads.
@@ -161,7 +147,7 @@ export function TransactionList({
                           href={row.href}
                           scroll={false}
                         >
-                          <TransactionTile row={row} />
+                          <TransactionTile tile={row.tile} />
                           <span className="tx-row-main">
                             <span className="transaction-row-title tx-row-title">{row.title}</span>{" "}
                             <span className="tx-row-sub">

@@ -84,7 +84,8 @@ function conversion(record: TransactionRecord, today: string): { secondary: stri
   return { secondary: null, marker: { text: RATE_MISSING, tone: "amber" } };
 }
 
-function tileFor(record: TransactionRecord, category: ListCategory | null): RowTile {
+// The tile a row shows: its category icon, or the event icon for a move, card check or adjustment.
+export function tileFor(record: TransactionRecord, category: ListCategory | null): RowTile {
   if (record.kind === "transfer") return { kind: "event", name: "transfer" };
   if (record.kind === "card_settlement") return { kind: "event", name: "cardcheck" };
   if (record.kind === "balance_adjustment") return { kind: "event", name: "sliders" };

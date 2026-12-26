@@ -12,7 +12,8 @@ import { TransactionFilterToolbar } from "@/components/transactions/transaction-
 import { TransactionPeriodPicker, TransactionPeriodTotals } from "@/components/transactions/transaction-period-bar";
 import { TransactionDrawer } from "@/components/transactions/transaction-drawer";
 import { TransactionForm } from "@/components/transactions/transaction-form";
-import { TransactionList, TransactionTile } from "@/components/transactions/transaction-list";
+import { TransactionList } from "@/components/transactions/transaction-list";
+import { TransactionTile } from "@/components/transactions/transaction-tile";
 import { TransactionPager } from "@/components/transactions/transaction-pager";
 import { TransactionTypeSelect } from "@/components/transactions/transaction-type-select";
 import { CREATE_TYPE_OPTIONS, type CreateTypeValue } from "@/lib/transactions/create-types";
@@ -579,7 +580,7 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
         ? <div className="transaction-inspector-unavailable"><p>Faylo could not load this transaction.</p><Link aria-label="Back to transactions" className="transaction-inspector-unavailable-link" href={transactionHref(filters, effectivePage)} scroll={false}>Back to transactions</Link></div>
         : null;
   const selectedTile = selectedId && selectedRecord && !isCreating && !editing
-    ? <TransactionTile row={listRow(selectedRecord, filters, effectivePage, today, categories)} />
+    ? <TransactionTile tile={listRow(selectedRecord, filters, effectivePage, today, categories).tile} />
     : undefined;
   const drawer = (
     <TransactionDrawer closeHref={drawerClose} kicker={drawerHeading.kicker || undefined} leading={selectedTile} open={inspectorOpen} size={isCreating || editing ? "form" : "default"} title={drawerHeading.title}>
