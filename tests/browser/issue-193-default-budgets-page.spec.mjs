@@ -118,7 +118,7 @@ async function settled(page) {
 async function snap(page, name, { full = false } = {}) {
   await settled(page);
   const viewport = page.viewportSize();
-  await page.screenshot({ path: path.join(SHOT_DIR, `${name}-${viewport.width}x${viewport.height}${full ? "-full" : ""}.png`), fullPage: full });
+  await page.screenshot({ path: path.join(SHOT_DIR, full ? `${name}-full-${viewport.width}.png` : `${name}-${viewport.width}x${viewport.height}.png`), fullPage: full });
 }
 
 function setSetUp(ownerId, isSetUp) {
@@ -265,6 +265,8 @@ async function seedMockup(ownerId, token) {
 // The mockup's defaults for one state: last month's defaults as versions from last month (psql), this month's defaults
 // through the public functions, and no custom values. overall null leaves the overall budget with no default.
 async function mockBudgets(ownerId, { overall = 300000, custom = [] } = {}) {
+  // Pet care is added only by the category-no-default-page state; every other state starts without it.
+  psql(`DELETE FROM public.categories WHERE user_id = '${ownerId}' AND name = 'Pet care' AND parent_id IS NULL`);
   clearBudgets(ownerId);
   setSetUp(ownerId, true);
   for (const category of MOCK_CATEGORIES) {
@@ -653,15 +655,174 @@ test.describe("Default budgets page (#193)", () => {
   });
 });
 
-// Review shots (#193, Phase A): run only with FAYLO_193_SHOTS set. One run per describe, so each gets its own owner.
+// ---- Review shots (#193, Phase A) -------------------------------------------------------------------------------------
+// Run only with FAYLO_193_SHOTS set. Each describe is its own run (grep), so each has its own owner and its own data.
+
+function setDefaultById(categoryId, yen) {
+  return rpc("set_default_budget", { p_category_id: categoryId, p_limit_jpy: yen });
+}
+
+function setCustomById(categoryId, yen, monthStart = `${thisMonth()}-01`) {
+  return rpc("set_budget_override", { p_category_id: categoryId, p_period_key: monthStart, p_limit_jpy: yen });
+}
+
+// The id of a category by its name and its parent's name (null for a parent). Names repeat across parents in the mock.
+function idOf(ownerId, name, parentName = null) {
+  const parent = parentName === null
+    ? "parent_id IS NULL"
+    : `parent_id = (SELECT id FROM public.categories WHERE user_id = '${ownerId}' AND name = '${parentName.replace(/'/g, "''")}' AND parent_id IS NULL)`;
+  return psql(`SELECT id FROM public.categories WHERE user_id = '${ownerId}' AND name = '${name.replace(/'/g, "''")}' AND ${parent}`);
+}
+
+// Makes this month's budget rows that break a rule, with the triggers off for this one session (the state the app must
+// refuse to make worse). Only for review shots and the Phase B tests that name them.
+function brokenThisMonth(ownerId, { overall, gym }) {
+  const month = `${thisMonth()}-01`;
+  const statements = [
+    "SET session_replication_role = replica;",
+    overall === undefined ? "" : `INSERT INTO public.monthly_budgets (user_id, period_key, limit_jpy) VALUES ('${ownerId}', '${month}', ${overall}) ON CONFLICT (user_id, period_key) DO UPDATE SET limit_jpy = EXCLUDED.limit_jpy;`,
+    gym === undefined ? "" : `INSERT INTO public.category_budgets (user_id, category_id, month_start, limit_jpy) VALUES ('${ownerId}', '${idOf(ownerId, "Gym")}', '${month}', ${gym}) ON CONFLICT (user_id, month_start, category_id) DO UPDATE SET limit_jpy = EXCLUDED.limit_jpy;`,
+  ];
+  psql(statements.join(" "));
+}
+
+// Makes the setup state unreadable for this run's owner only (the 192 technique), so the page reads as unavailable.
+function setSetupUnreadable(ownerId, unreadable) {
+  psql("DROP POLICY IF EXISTS test_193_unreadable ON public.category_setups");
+  if (unreadable) {
+    psql(`CREATE POLICY test_193_unreadable ON public.category_setups AS RESTRICTIVE FOR SELECT TO authenticated USING (1 / (CASE WHEN auth.uid() = '${ownerId}'::uuid THEN 0 ELSE 1 END) = 1)`);
+  }
+}
+
+// Opens a drawer's form and waits for its message after a save or a refusal.
+async function refusalShown(drawer) {
+  await expect(drawer.locator(".cat-budget-message")).toBeVisible();
+}
+
+// The mockup's parents and subcategories (artifacts/categories-two-layer, PARENTS and SUB_ICON). Subcategory defaults are
+// the mockup's; a parent without its own default shows the sum of its subcategories. Icons not in the app's list: none.
+const TWO_LAYER = [
+  { name: "Housing & Utilities", icon: "house", tint: "blue", def: 25000, subs: [["Rent", "house"], ["Water", "droplet"], ["Gas", "flame"], ["Electricity", "zap"], ["Internet", "wifi"], ["Phone Bill", "smartphone"], ["Other Housing & Utilities", "house"]] },
+  { name: "Lifestyle", icon: "heart", tint: "violet", def: null, subs: [["Hair & Grooming", "scissors", 3000], ["Dating", "heart"], ["Fitness", "dumbbell", 2500], ["Other Lifestyle", "heart"]] },
+  { name: "Shopping", icon: "bag", tint: "teal", def: 20000, subs: [["Gifts", "gift"], ["Daily Essentials", "package"], ["Clothing & Accessories", "shirt"], ["Electronics", "monitor"], ["Personal Care", "bath"], ["Household Supplies", "spray-can"], ["Other Shopping", "bag"]] },
+  { name: "Food & Drinks", icon: "fork", tint: "green", def: 45000, subs: [["Groceries & Cooking", "shopping-basket", 20000], ["Breakfast", "croissant"], ["Lunch", "sandwich", 8000], ["Dinner", "soup", 10000], ["Drinks & Cafés", "coffee", 3000], ["Snacks & Convenience Food", "cookie", 2000], ["Other Food & Drinks", "fork"]] },
+  { name: "Transport", icon: "train", tint: "blue", def: null, subs: [["Commuting", "train-front", 8000], ["Private Transport", "car", 4000], ["Business Transport", "briefcase"], ["Other Transport", "train"]] },
+  { name: "Entertainment", icon: "gamepad", tint: "gold", def: 15000, subs: [["Tickets & Events", "ticket"], ["Games & Top-ups", "dices"], ["Sports & Activities", "volleyball"], ["Nightlife", "wine"], ["Other Entertainment", "gamepad"]] },
+  { name: "Education", icon: "book", tint: "indigo", def: null, subs: [["Books", "book-open"], ["Courses", "graduation-cap"], ["Certifications", "badge-check"], ["Other Education", "book"]] },
+  { name: "Healthcare", icon: "pulse", tint: "green", def: 10000, subs: [["Medicine", "pill"], ["Health Checkups", "stethoscope"], ["Medical & Dental", "smile"], ["Supplements", "flask-conical"], ["Other Healthcare", "pulse"]] },
+  { name: "Travel", icon: "plane", tint: "clay", def: 20000, subs: [["Flights", "plane"], ["Accommodation", "bed-double"], ["Shopping", "shopping-cart"], ["Food & Drinks", "utensils-crossed"], ["Local Transport", "bus"], ["Tickets & Activities", "ticket"], ["Other Travel", "plane"]] },
+  { name: "Subscriptions", icon: "card", tint: "sky", def: 8000, subs: [["AI Tools", "bot"], ["Software & Cloud", "cloud"], ["Streaming", "tv"], ["Other Subscriptions", "card"]] },
+  { name: "Family & Support", icon: "people", tint: "pink", def: 5000, subs: [["Family Allowance", "hand-coins"], ["Family Purchases", "shopping-cart"], ["Other Support", "people"]] },
+];
+
+// Seeds the two-layer mockup once per run: parents, subcategories with their icons, the defaults. Totals: ¥165,500 of ¥300,000.
+async function seedTwoLayer(ownerId) {
+  for (const parent of TWO_LAYER) {
+    psql(`INSERT INTO public.categories (user_id, kind, name, icon, tint) VALUES ('${ownerId}', 'expense', '${parent.name.replace(/'/g, "''")}', '${parent.icon}', '${parent.tint}')`);
+    for (const [name, icon] of parent.subs) {
+      psql(`INSERT INTO public.categories (user_id, kind, name, icon, parent_id) SELECT '${ownerId}', 'expense', '${name.replace(/'/g, "''")}', '${icon}', id FROM public.categories WHERE user_id = '${ownerId}' AND name = '${parent.name.replace(/'/g, "''")}' AND parent_id IS NULL`);
+    }
+  }
+  psql(`INSERT INTO public.accounts (user_id, name, account_kind, currency_code, opening_balance, opening_as_of, include_in_assets) VALUES ('${ownerId}', 'Synthetic cash', 'cash', 'JPY', 0, current_date - 365, true)`);
+  setSetUp(ownerId, true);
+  await setDefaultById(null, 300000);
+  for (const parent of TWO_LAYER) {
+    if (parent.def !== null) await setDefaultById(idOf(ownerId, parent.name), parent.def);
+    for (const [name, , def] of parent.subs) {
+      if (def !== undefined) await setDefaultById(idOf(ownerId, name, parent.name), def);
+    }
+  }
+}
+
 if (SHOT_DIR) {
-  test.describe("Issue #193 review shots: mockup states", () => {
+  test.describe("review shots: mockup states", () => {
     let ownerId;
 
     test.beforeAll(async () => {
       session = await authSession();
       ownerId = session.user.id;
       await seedMockup(ownerId, session.access_token);
+      ids = idsByName(ownerId);
+    });
+
+    test.afterAll(() => {
+      if (ownerId) {
+        psql(`DELETE FROM public.categories WHERE user_id = '${ownerId}' AND name = 'Pet care' AND parent_id IS NULL`);
+        clearBudgets(ownerId);
+      }
+    });
+
+    for (const [label, viewport] of [["desktop", DESKTOP], ["phone", PHONE], ["wide", WIDE]]) {
+      test.describe(label, () => {
+        test.use({ viewport });
+        test.describe.configure({ mode: "serial" });
+
+        test("defaults-page", async ({ page }) => {
+          await mockBudgets(ownerId, { overall: 300000 });
+          await openDefaults(page);
+          await snap(page, "defaults-page");
+          await snap(page, "defaults-page", { full: true });
+        });
+
+        test("defaults-edit", async ({ page }) => {
+          await mockBudgets(ownerId, { overall: 300000 });
+          await openDefaults(page, `?selected=${ids.Groceries}`);
+          await expect(drawerOf(page, "Groceries")).toBeVisible();
+          await snap(page, "defaults-edit");
+        });
+
+        if (label === "wide") return;
+
+        test("defaults-empty", async ({ page }) => {
+          clearBudgets(ownerId);
+          setSetUp(ownerId, true);
+          await setCustomById(null, 300000);
+          for (const category of MOCK_CATEGORIES) await setCustomById(ids[category.name], category.defaultNow);
+          await openDefaults(page);
+          await snap(page, "defaults-empty");
+          await snap(page, "defaults-empty", { full: true });
+        });
+
+        test("defaults-error-below-sum", async ({ page }) => {
+          await mockBudgets(ownerId, { overall: 300000 });
+          await openDefaults(page, "?selected=monthly");
+          const drawer = drawerOf(page, "Monthly budget");
+          await amountField(drawer).fill("110000");
+          await saveDefaultForm(drawer);
+          await refusalShown(drawer);
+          await snap(page, "defaults-error-below-sum");
+        });
+
+        test("defaults-error-blocked-month", async ({ page }) => {
+          await mockBudgets(ownerId, { overall: 300000 });
+          await setCustomById(null, 120000);
+          await openDefaults(page, `?selected=${ids.Groceries}`);
+          const drawer = drawerOf(page, "Groceries");
+          await amountField(drawer).fill("55000");
+          await saveDefaultForm(drawer);
+          await refusalShown(drawer);
+          await snap(page, "defaults-error-blocked-month");
+        });
+
+        test("category-no-default-page", async ({ page }) => {
+          await mockBudgets(ownerId, { overall: 300000 });
+          psql(`INSERT INTO public.categories (user_id, kind, name, icon) SELECT '${ownerId}', 'expense', 'Pet care', 'tag' WHERE NOT EXISTS (SELECT 1 FROM public.categories WHERE user_id = '${ownerId}' AND name = 'Pet care')`);
+          await openDefaults(page);
+          await expect(defaultRow(page, "Pet care").locator(".cat-default-value")).toHaveText("No default");
+          await snap(page, "category-no-default-page");
+        });
+      });
+    }
+  });
+
+  test.describe("review shots: two-layer", () => {
+    let ownerId;
+
+    test.beforeAll(async () => {
+      session = await authSession();
+      ownerId = session.user.id;
+      await seedTwoLayer(ownerId);
+      ids = idsByName(ownerId);
     });
 
     test.afterAll(() => {
@@ -673,17 +834,162 @@ if (SHOT_DIR) {
         test.use({ viewport });
         test.describe.configure({ mode: "serial" });
 
-        test("defaults-page", async ({ page }) => {
-          await mockBudgets(ownerId, { overall: 300000 });
-          await openDefaults(page);
-          await snap(page, "defaults-page");
+        test("defaults-two-layer", async ({ page }) => {
+          await openDefaults(page, `?open=${idOf(ownerId, "Food & Drinks", null)}`);
+          await expect(page.getByText("¥165,500 of ¥300,000", { exact: true })).toBeVisible();
+          await snap(page, "defaults-two-layer");
+          await snap(page, "defaults-two-layer", { full: true });
         });
 
-        test("defaults-edit", async ({ page }) => {
-          await mockBudgets(ownerId, { overall: 300000 });
-          await openDefaults(page, `?selected=${ids.Groceries}`);
-          await expect(drawerOf(page, "Groceries")).toBeVisible();
-          await snap(page, "defaults-edit");
+        test("drawer-from-subcategories", async ({ page }) => {
+          await openDefaults(page, `?selected=${idOf(ownerId, "Transport", null)}`);
+          await expect(drawerOf(page, "Transport")).toBeVisible();
+          await snap(page, "drawer-from-subcategories");
+        });
+
+        test("drawer-subcategory", async ({ page }) => {
+          await openDefaults(page, `?selected=${idOf(ownerId, "Lunch", "Food & Drinks")}&open=${idOf(ownerId, "Food & Drinks", null)}`);
+          await expect(drawerOf(page, "Lunch")).toBeVisible();
+          await snap(page, "drawer-subcategory");
+        });
+      });
+    }
+  });
+
+  test.describe("review shots: refusals and states", () => {
+    let ownerId;
+
+    test.beforeAll(async () => {
+      session = await authSession();
+      ownerId = session.user.id;
+      await seedOnce(ownerId, session.access_token);
+      ids = idsByName(ownerId);
+    });
+
+    test.beforeEach(() => {
+      clearBudgets(ownerId);
+      setSetUp(ownerId, true);
+      setSetupUnreadable(ownerId, false);
+    });
+
+    test.afterAll(() => {
+      if (ownerId) {
+        setSetupUnreadable(ownerId, false);
+        clearBudgets(ownerId);
+        setSetUp(ownerId, true);
+      }
+    });
+
+    for (const [label, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
+      test.describe(label, () => {
+        test.use({ viewport });
+        test.describe.configure({ mode: "serial" });
+
+        test("refusal-over-monthly", async ({ page }) => {
+          await setDefaultById(null, 10000);
+          await setDefaultById(ids.Gym, 4000);
+          await openDefaults(page, `?selected=${ids.Books}`);
+          const drawer = drawerOf(page, "Books");
+          await amountField(drawer).fill("7000");
+          await saveDefaultForm(drawer);
+          await refusalShown(drawer);
+          await snap(page, "refusal-over-monthly");
+        });
+
+        test("refusal-parent", async ({ page }) => {
+          await setDefaultById(ids.Lunch, 3000);
+          await setDefaultById(ids.Dinner, 2000);
+          await openDefaults(page, `?selected=${idOf(ownerId, "Food & Drinks", null)}`);
+          const drawer = drawerOf(page, "Food & Drinks");
+          await amountField(drawer).fill("4000");
+          await saveDefaultForm(drawer);
+          await refusalShown(drawer);
+          await snap(page, "refusal-parent");
+        });
+
+        test("refusal-subcategory", async ({ page }) => {
+          await setDefaultById(idOf(ownerId, "Food & Drinks", null), 5000);
+          await setDefaultById(ids.Lunch, 3000);
+          await openDefaults(page, `?selected=${ids.Dinner}&open=${idOf(ownerId, "Food & Drinks", null)}`);
+          const drawer = drawerOf(page, "Dinner");
+          await amountField(drawer).fill("3000");
+          await saveDefaultForm(drawer);
+          await refusalShown(drawer);
+          await snap(page, "refusal-subcategory");
+        });
+
+        test("blocked-later-month", async ({ page }) => {
+          psql(`INSERT INTO public.monthly_budgets (user_id, period_key, limit_jpy) VALUES ('${ownerId}', '${nextMonth()}-01', 10000) ON CONFLICT (user_id, period_key) DO UPDATE SET limit_jpy = EXCLUDED.limit_jpy`);
+          await openDefaults(page, `?selected=${ids.Books}`);
+          const drawer = drawerOf(page, "Books");
+          await amountField(drawer).fill("12000");
+          await saveDefaultForm(drawer);
+          await refusalShown(drawer);
+          await snap(page, "blocked-later-month");
+        });
+
+        test("already-broken", async ({ page }) => {
+          brokenThisMonth(ownerId, { overall: 1000, gym: 5000 });
+          await openDefaults(page, "?selected=monthly");
+          const drawer = drawerOf(page, "Monthly budget");
+          await amountField(drawer).fill("100000");
+          await saveDefaultForm(drawer);
+          await refusalShown(drawer);
+          await snap(page, "already-broken");
+        });
+
+        test("copy-refused", async ({ page }) => {
+          brokenThisMonth(ownerId, { overall: 1000, gym: 5000 });
+          await openDefaults(page);
+          await page.getByRole("button", { name: /as the default$/ }).click();
+          await expect(page.locator(".cat-default-copy .cat-budget-message")).toBeVisible();
+          await snap(page, "copy-refused");
+        });
+
+        test("nothing-to-copy", async ({ page }) => {
+          await openDefaults(page);
+          await snap(page, "nothing-to-copy");
+        });
+
+        test("before-setup", async ({ page }) => {
+          setSetUp(ownerId, false);
+          await openDefaults(page);
+          await snap(page, "before-setup");
+        });
+
+        test("copied", async ({ page }) => {
+          await setCustomById(null, 60000);
+          await setCustomById(ids["Food & Drinks"], 20000);
+          await setCustomById(ids.Lunch, 3000);
+          await setCustomById(ids.Gym, 8000);
+          await openDefaults(page);
+          await page.getByRole("button", { name: /as the default$/ }).click();
+          await expect(page.locator(".cat-notice")).toBeVisible();
+          await snap(page, "copied");
+        });
+
+        test("saved", async ({ page }) => {
+          await openDefaults(page, `?selected=${ids.Gym}`);
+          const drawer = drawerOf(page, "Gym");
+          await amountField(drawer).fill("5000");
+          await saveDefaultForm(drawer);
+          await expect(page.locator(".cat-notice")).toBeVisible();
+          await snap(page, "saved");
+        });
+
+        test("categories-link", async ({ page }) => {
+          await setDefaultById(null, 60000);
+          await setDefaultById(ids.Gym, 5000);
+          await openCategories(page, `?month=${thisMonth()}`);
+          await expect(page.locator("a:visible", { hasText: "Edit default budgets" })).toBeVisible();
+          await snap(page, "categories-link");
+        });
+
+        test("unavailable", async ({ page }) => {
+          setSetupUnreadable(ownerId, true);
+          await openDefaults(page);
+          await expect(page.getByRole("alert")).toBeVisible();
+          await snap(page, "unavailable");
         });
       });
     }

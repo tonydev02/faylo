@@ -8378,6 +8378,7 @@ select.reporting-period-select,
   }
 
   .cat-default-name {
+    overflow-wrap: normal;
     hyphens: auto;
   }
 
