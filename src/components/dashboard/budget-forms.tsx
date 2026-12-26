@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useContext, useEffect, useId, useRef, useState } from "react";
+import { useActionState, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { saveCategoryBudgetAction, saveMonthlyBudgetAction } from "@/app/budgets/actions";
 import { BudgetCloseContext } from "@/components/categories/budget-toggle";
-import { formatBudgetInput, submittedBudgetInput } from "@/lib/categories/budget-amount";
+import { caretAfterDigits, formatBudgetInput, nextBudgetInput, submittedBudgetInput } from "@/lib/categories/budget-amount";
 import type { BudgetActionState } from "@/lib/dashboard/validation";
 
 const INITIAL_STATE: BudgetActionState = {};
@@ -58,6 +58,15 @@ export function BudgetEditor({
   // the input shows the saved amount again, without an effect.
   const [draft, setDraft] = useState<{ base: string; text: string } | null>(null);
   const limit = draft !== null && draft.base === limitJpy ? draft.text : formatBudgetInput(limitJpy);
+  // The caret goes back to the owner's place after the input is regrouped (see caretAfterDigits).
+  const amountRef = useRef<HTMLInputElement>(null);
+  const caretRef = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (caretRef.current !== null && amountRef.current) {
+      amountRef.current.setSelectionRange(caretRef.current, caretRef.current);
+      caretRef.current = null;
+    }
+  });
   const inputId = monthly ? "monthly-budget-limit" : `budget-limit-${categoryId}`;
   // The accessible name is the visible label followed by the drawer's title (WCAG 2.5.3), e.g. "Monthly limit · JPY Groceries".
   const labelId = useId();
@@ -70,7 +79,13 @@ export function BudgetEditor({
       <label className="cat-budget-label" htmlFor={inputId} id={labelId}>Monthly limit · JPY</label>
       <div className="cat-budget-yen">
         <span aria-hidden="true">¥</span>
-        <input aria-labelledby={`${labelId} ${titleId}`} autoComplete="off" disabled={!editable || pending} id={inputId} inputMode="numeric" onChange={(event) => setDraft({ base: limitJpy, text: formatBudgetInput(event.target.value) })} type="text" value={limit} />
+        <input aria-labelledby={`${labelId} ${titleId}`} autoComplete="off" disabled={!editable || pending} id={inputId} inputMode="numeric" onChange={(event) => {
+          const target = event.target;
+          const digitsBeforeCaret = target.value.slice(0, target.selectionStart ?? target.value.length).replace(/\D/g, "").length;
+          const text = nextBudgetInput(limit, target.value);
+          caretRef.current = caretAfterDigits(text, digitsBeforeCaret);
+          setDraft({ base: limitJpy, text });
+        }} ref={amountRef} type="text" value={limit} />
       </div>
       <span className="sr-only" id={titleId}>{categoryName}</span>
       <ActionMessage state={state} />
