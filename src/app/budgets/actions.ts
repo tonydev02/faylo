@@ -8,8 +8,8 @@ import { listReportingPeriods, removeCategoryBudget, removeMonthlyBudget, saveCa
 import type { BudgetActionState } from "@/lib/dashboard/validation";
 import { isBudgetablePeriodKey, parseBudgetFormInput, parseBudgetRemovalInput } from "@/lib/dashboard/validation";
 
-function failure(message: string): BudgetActionState {
-  return { kind: "error", message };
+function failure(message: string, field?: "limitJpy"): BudgetActionState {
+  return field ? { kind: "error", message, field } : { kind: "error", message };
 }
 
 // A refused save (#145, #200): the database's own amounts in the approved wording, with the follow-up link the refusal names.
@@ -68,7 +68,9 @@ export async function saveCategoryBudgetAction(
     limitJpy: formData.get("limitJpy"),
   });
   if (!parsed.ok) {
-    return failure(parsed.field === "limitJpy" ? "Enter a non-negative whole-yen budget." : "Choose a valid expense category and reporting period.");
+    return parsed.field === "limitJpy"
+      ? failure("Enter a non-negative whole-yen budget.", "limitJpy")
+      : failure("Choose a valid expense category and reporting period.");
   }
   const result = await saveCategoryBudget(owner.id, parsed.categoryId, parsed.monthStart, parsed.limitJpy);
   if (!result.ok) {
@@ -108,11 +110,11 @@ export async function saveMonthlyBudgetAction(
 
   if (intent !== "save") return failure("Choose a budget action.");
   const limitJpy = formData.get("limitJpy");
-  if (typeof limitJpy !== "string" || !/^(0|[1-9][0-9]*)$/.test(limitJpy)) return failure("Enter a non-negative whole-yen monthly budget.");
+  if (typeof limitJpy !== "string" || !/^(0|[1-9][0-9]*)$/.test(limitJpy)) return failure("Enter a non-negative whole-yen monthly budget.", "limitJpy");
   const result = await saveMonthlyBudget(owner.id, monthStart, limitJpy);
   if (!result.ok) {
     if (result.kind === "refused") return refusal(owner.id, result.refusal, "", monthStart);
-    if (result.field === "limitJpy") return failure("Enter a non-negative whole-yen monthly budget.");
+    if (result.field === "limitJpy") return failure("Enter a non-negative whole-yen monthly budget.", "limitJpy");
     return failure("The monthly budget could not be saved. Reload and try again.");
   }
   revalidatePath("/");

@@ -73,8 +73,8 @@ async function createAccount(page, { name, kind, currency = "JPY", balance, open
 async function createCategory(page, { name, kind = "expense" }) {
   // The type comes from the active tab (#200): the income category is added from the Income tab.
   await page.goto(kind === "income" ? "/categories?tab=income&create=category" : "/categories?create=category");
-  await page.getByLabel("Category name").fill(name);
-  await page.getByRole("button", { name: "Add category" }).click();
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page).toHaveURL(/categoryCreated=1/);
 }
 
@@ -493,8 +493,8 @@ function defineSuite(name, viewport) {
       await page.locator(".page-add-button").click();
       const dialog = page.getByRole("dialog", { name: "Add category", exact: true });
       await expect(dialog).toBeVisible();
-      await dialog.getByLabel("Category name").fill(name);
-      await dialog.getByRole("button", { name: "Add category", exact: true }).click();
+      await dialog.getByLabel("Name", { exact: true }).fill(name);
+      await dialog.getByRole("button", { name: "Save", exact: true }).click();
       await expect(page).toHaveURL(/categoryCreated=1$/);
       await expect(page.getByRole("status").filter({ hasText: "Category added." })).toBeVisible();
       await expect(rowFor(page, name)).toBeVisible();

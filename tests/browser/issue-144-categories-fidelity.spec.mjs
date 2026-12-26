@@ -55,8 +55,8 @@ async function createCategory(page, { name, kind = "expense" }) {
   // Add category opens on Subcategory once the owner has set up (#200); before the setup only a top-level category is offered.
   const categoryChoice = page.getByRole("radio", { name: "Category", exact: true });
   if (await categoryChoice.count()) await categoryChoice.click();
-  await page.getByLabel("Category name").fill(name);
-  await page.getByRole("button", { name: "Add category" }).click();
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page).toHaveURL(/categoryCreated=1/);
 }
 

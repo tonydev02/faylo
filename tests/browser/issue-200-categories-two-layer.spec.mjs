@@ -1,18 +1,27 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, request as playwrightRequest, test } from "@playwright/test";
 import { AUTH_STATE_PATH } from "./constants.mjs";
 
 // Issue #200: the two-layer Categories page. Parents are collapsed by default; the far-left expander is the only expander;
-// the rest of a row opens its drawer. The fixture is synthetic yen, seeded through the local database container (psql), so
-// every expected figure below is written out here. Console errors and page errors fail every test.
+// the rest of a row opens its drawer. The fixture is synthetic yen, seeded through the local database container (psql) and
+// the owner's own transaction RPC, so every expected figure below is written out here. Console errors and page errors fail
+// every test. Transactions are immutable in the database, so the categories they use are never deleted once they exist:
+// the not-set-up describe runs first (no transactions yet), and the main describe seeds once and restores what it changes.
 
+const SUPABASE_URL = process.env.LOCAL_SUPABASE_URL ?? "";
+const PUBLISHABLE_KEY = process.env.LOCAL_SUPABASE_PUBLISHABLE_KEY ?? "";
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
+const VIEWPORTS = [["desktop", DESKTOP], ["phone", PHONE]];
 const FOOD = "Food & Drinks";
 const HOUSING = "Housing & Utilities";
+const TRANSPORT = "Transport";
+const EMPLOYMENT = "Employment";
+const PARENTS = Array.from({ length: 11 }, (_, index) => `Parent ${String(index + 1).padStart(2, "0")}`);
 
 function authSession() {
   return readFile(path.resolve(process.cwd(), AUTH_STATE_PATH), "utf8").then((text) => {
@@ -31,34 +40,170 @@ function psql(sql) {
   return result.stdout.trim();
 }
 
-function currentMonthStart() {
-  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit" }).formatToParts(new Date());
+function tokyoToday() {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
   const get = (type) => parts.find((part) => part.type === type)?.value ?? "";
-  return `${get("year")}-${get("month")}-01`;
+  return `${get("year")}-${get("month")}-${get("day")}`;
 }
 
-// The owner's categories: two parents with subcategories (Food & Drinks has an archived Snacks with a budget), a parent with
-// its own budget, and an income parent. Budgets are written for the current period.
-function seedTwoLayer(ownerId) {
+function currentMonthStart() {
+  return `${tokyoToday().slice(0, 7)}-01`;
+}
+
+function previousMonthKey() {
+  const [year, month] = tokyoToday().slice(0, 7).split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 2, 1));
+  return date.toISOString().slice(0, 7);
+}
+
+function tokyoMidnight(date) {
+  return new Date(Date.parse(`${date}T00:00:00.000Z`) - 9 * 60 * 60 * 1000).toISOString();
+}
+
+async function apiJson(api, pathName, token, body) {
+  const response = await api.fetch(`${SUPABASE_URL}${pathName}`, {
+    method: "POST",
+    headers: { apikey: PUBLISHABLE_KEY, Authorization: `Bearer ${token}`, "Content-Type": "application/json", Prefer: "return=representation" },
+    data: body,
+  });
+  const text = await response.text();
+  if (!response.ok()) throw new Error(`${pathName} failed (${response.status()}): ${text}`);
+  return text.length > 0 ? JSON.parse(text) : null;
+}
+
+// A transaction of the owner, posted through the app's own RPC. A yen amount is converted at 1 (the identity snapshot the app
+// records for yen); a foreign amount without a snapshot stays unconverted.
+async function postTransaction(api, token, { kind, categoryId, amount, currency, merchant, snapshot }) {
+  const occurredOn = tokyoToday();
+  const id = await apiJson(api, "/rest/v1/rpc/post_transaction", token, {
+    p_idempotency_key: randomUUID(),
+    p_transaction_kind: kind,
+    p_occurred_on: occurredOn,
+    p_amount: amount,
+    p_currency_code: currency,
+    p_category_id: categoryId,
+    p_payment_method_id: null,
+    p_entries: [],
+    p_source: "manual",
+    p_merchant: merchant,
+    p_note: "Synthetic Issue 200 browser fixture; not real financial data.",
+    p_adjustment_reason: null,
+    p_occurred_at: tokyoMidnight(occurredOn),
+  });
+  if (snapshot) {
+    await apiJson(api, "/rest/v1/rpc/record_transaction_reporting_fx_snapshot", token, {
+      p_transaction_id: id,
+      p_idempotency_key: randomUUID(),
+      p_status: "resolved",
+      p_rate_to_jpy: "1",
+      p_source_kind: "identity",
+      p_provider_code: null,
+      p_rate_effective_on: occurredOn,
+      p_fetched_at: null,
+      p_provider_metadata: {},
+      p_resolution_reason: null,
+      p_cache_rates: [],
+      p_cache_requested_from: null,
+      p_cache_requested_through: null,
+    });
+  }
+  return id;
+}
+
+// The owner's categories. Parents are collapsed by default. Food & Drinks has its own budget and an archived Snacks with a
+// budget; Housing has no budget; Transport has no budget of its own, so it shows the sum of Train's; Employment is income.
+// Eleven more expense parents, each with one subcategory, make the eleven-parent save (T3). Flat: no subcategories.
+function seedCategories(ownerId, { flat = false } = {}) {
   const month = currentMonthStart();
   psql(`DELETE FROM public.category_budgets WHERE user_id = '${ownerId}'`);
   psql(`DELETE FROM public.categories WHERE user_id = '${ownerId}' AND parent_id IS NOT NULL`);
   psql(`DELETE FROM public.categories WHERE user_id = '${ownerId}'`);
   psql(`DELETE FROM public.category_setups WHERE user_id = '${ownerId}'`);
-  const insert = (kind, name, parentSql, icon, tint) => psql(`INSERT INTO public.categories (user_id, kind, name, parent_id, icon, tint) VALUES ('${ownerId}', '${kind}', '${name}', ${parentSql}, '${icon}', ${tint ? `'${tint}'` : "NULL"}) RETURNING id`);
-  const food = insert("expense", FOOD, "NULL", "fork", "green");
-  const lunch = insert("expense", "Lunch", `'${food}'`, "sandwich", null);
-  const dinner = insert("expense", "Dinner", `'${food}'`, "soup", null);
-  insert("expense", `Other ${FOOD}`, `'${food}'`, "fork", null);
-  const snacks = insert("expense", "Snacks", `'${food}'`, "cookie", null);
-  const housing = insert("expense", HOUSING, "NULL", "house", "blue");
-  insert("expense", "Rent", `'${housing}'`, "house", null);
-  insert("expense", `Other ${HOUSING}`, `'${housing}'`, "house", null);
-  const employment = insert("income", "Employment", "NULL", "briefcase", "green");
-  insert("income", "Salary", `'${employment}'`, "banknote", null);
-  psql(`INSERT INTO public.category_budgets (user_id, category_id, month_start, limit_jpy) VALUES ('${ownerId}', '${food}', '${month}', 50000), ('${ownerId}', '${lunch}', '${month}', 9000), ('${ownerId}', '${dinner}', '${month}', 12000), ('${ownerId}', '${snacks}', '${month}', 2000)`);
-  psql(`UPDATE public.categories SET archived_at = now() WHERE id = '${snacks}'`);
-  return { food, lunch, dinner, snacks, housing };
+  const insert = (kind, name, parentSql, icon, tint) => psql(`INSERT INTO public.categories (user_id, kind, name, parent_id, icon, tint) VALUES ('${ownerId}', '${kind}', '${name}', ${parentSql}, ${icon ? `'${icon}'` : "NULL"}, ${tint ? `'${tint}'` : "NULL"}) RETURNING id`);
+  const ids = {};
+  ids.food = insert("expense", FOOD, "NULL", "fork", "green");
+  ids.lunch = insert("expense", "Lunch", `'${ids.food}'`, "cup", null);
+  ids.dinner = insert("expense", "Dinner", `'${ids.food}'`, "fork", null);
+  ids.otherFood = insert("expense", `Other ${FOOD}`, `'${ids.food}'`, "fork", null);
+  ids.snacks = insert("expense", "Snacks", `'${ids.food}'`, "basket", null);
+  ids.housing = insert("expense", HOUSING, "NULL", "house", "blue");
+  ids.rent = insert("expense", "Rent payment", `'${ids.housing}'`, "house", null);
+  ids.otherHousing = insert("expense", `Other ${HOUSING}`, `'${ids.housing}'`, "house", null);
+  ids.rentParent = insert("expense", "Rent", "NULL", null, null);
+  ids.transport = insert("expense", TRANSPORT, "NULL", null, "sky");
+  ids.train = insert("expense", "Train", `'${ids.transport}'`, "train", null);
+  ids.otherTransport = insert("expense", `Other ${TRANSPORT}`, `'${ids.transport}'`, "train", null);
+  ids.employment = insert("income", EMPLOYMENT, "NULL", "briefcase", "green");
+  ids.salary = insert("income", "Salary", `'${ids.employment}'`, "wallet", null);
+  ids.parents = PARENTS.map((name) => ({ name, id: insert("expense", name, "NULL", "tag", null) }));
+  for (const parent of ids.parents) insert("expense", `Item ${parent.name.slice(-2)}`, `'${parent.id}'`, "tag", null);
+  if (flat) {
+    psql(`DELETE FROM public.categories WHERE user_id = '${ownerId}' AND parent_id IS NOT NULL`);
+    return ids;
+  }
+  psql(`INSERT INTO public.category_budgets (user_id, category_id, month_start, limit_jpy) VALUES ('${ownerId}', '${ids.food}', '${month}', 50000), ('${ownerId}', '${ids.lunch}', '${month}', 9000), ('${ownerId}', '${ids.dinner}', '${month}', 12000), ('${ownerId}', '${ids.snacks}', '${month}', 2000), ('${ownerId}', '${ids.train}', '${month}', 6000)`);
+  return ids;
+}
+
+// The owner's categories by name (the ids a later run needs once the transactions exist).
+function idsFromDatabase(ownerId) {
+  const byName = new Map(psql(`SELECT name, id FROM public.categories WHERE user_id = '${ownerId}'`).split("\n").filter(Boolean).map((row) => row.split("|")));
+  const get = (name) => {
+    assert.ok(byName.has(name), `the seeded category ${name} exists`);
+    return byName.get(name);
+  };
+  return {
+    food: get(FOOD),
+    lunch: get("Lunch"),
+    dinner: get("Dinner"),
+    otherFood: get(`Other ${FOOD}`),
+    snacks: get("Snacks"),
+    housing: get(HOUSING),
+    rent: get("Rent payment"),
+    otherHousing: get(`Other ${HOUSING}`),
+    rentParent: get("Rent"),
+    transport: get(TRANSPORT),
+    train: get("Train"),
+    otherTransport: get(`Other ${TRANSPORT}`),
+    employment: get(EMPLOYMENT),
+    salary: get("Salary"),
+    parents: PARENTS.map((name) => ({ name, id: get(name) })),
+  };
+}
+
+// Undoes what a test changes, so the next test starts from the seeded state. Categories are never deleted here: transactions
+// reference them. Tests that add a category use names of their own, and those are removed here.
+function restoreBaseline(ownerId, ids) {
+  psql(`DELETE FROM public.category_budgets WHERE user_id = '${ownerId}' AND category_id = '${ids.transport}'`);
+  psql(`UPDATE public.categories SET parent_id = '${ids.food}', name = 'Lunch', tint = NULL WHERE id = '${ids.lunch}'`);
+  psql(`UPDATE public.categories SET name = '${PARENTS[0]}' WHERE id = '${ids.parents[0].id}'`);
+  psql(`DELETE FROM public.categories WHERE user_id = '${ownerId}' AND parent_id IN (SELECT id FROM public.categories WHERE user_id = '${ownerId}' AND name LIKE 'Pets %')`);
+  psql(`DELETE FROM public.categories WHERE user_id = '${ownerId}' AND name LIKE 'Pets %'`);
+}
+
+// The period's spending: Lunch 8,400 and a dollar amount with no rate (its row shows the note under the amount), Dinner over
+// its budget, the archived Snacks, Rent, Train 2,000 and Salary.
+async function seedTransactions(ownerId, ids) {
+  // A transaction with no payment method must fall on or after an account's opening date (the posting rule), so the owner
+  // gets one synthetic cash account opened a year back.
+  psql(`INSERT INTO public.accounts (user_id, name, account_kind, currency_code, opening_balance, opening_as_of, include_in_assets) SELECT '${ownerId}', 'Synthetic cash', 'cash', 'JPY', 0, current_date - 365, true WHERE NOT EXISTS (SELECT 1 FROM public.accounts WHERE user_id = '${ownerId}')`);
+  const session = await authSession();
+  assert.equal(session.user.id, ownerId);
+  const token = session.access_token;
+  const api = await playwrightRequest.newContext();
+  try {
+    await postTransaction(api, token, { kind: "expense", categoryId: ids.lunch, amount: "8400", currency: "JPY", merchant: "Synthetic lunch", snapshot: true });
+    await postTransaction(api, token, { kind: "expense", categoryId: ids.lunch, amount: "12.50", currency: "USD", merchant: "Synthetic lunch abroad", snapshot: false });
+    await postTransaction(api, token, { kind: "expense", categoryId: ids.dinner, amount: "13000", currency: "JPY", merchant: "Synthetic dinner", snapshot: true });
+    await postTransaction(api, token, { kind: "expense", categoryId: ids.snacks, amount: "1500", currency: "JPY", merchant: "Synthetic snacks", snapshot: true });
+    await postTransaction(api, token, { kind: "expense", categoryId: ids.rent, amount: "80000", currency: "JPY", merchant: "Synthetic rent", snapshot: true });
+    await postTransaction(api, token, { kind: "expense", categoryId: ids.train, amount: "2000", currency: "JPY", merchant: "Synthetic train", snapshot: true });
+    await postTransaction(api, token, { kind: "income", categoryId: ids.salary, amount: "412000", currency: "JPY", merchant: "Synthetic salary", snapshot: true });
+    // Archived after its spending: an archived category takes no new transaction.
+    psql(`UPDATE public.categories SET archived_at = now() WHERE id = '${ids.snacks}'`);
+  } finally {
+    await api.dispose();
+  }
 }
 
 function setSetUp(ownerId, isSetUp) {
@@ -99,157 +244,571 @@ function expanderFor(page, name) {
   return page.getByRole("button", { name: new RegExp(`^(Expand|Collapse) ${escapeRe(name)}$`) });
 }
 
-test.describe.configure({ mode: "serial" });
+// The names of the subcategories that are shown (a closed parent's list stays in the DOM, hidden).
+function shownSubNames(page) {
+  return page.locator(".cat-subs:not([hidden]) .cat-row-name");
+}
 
-for (const [label, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
-  test.describe(`Categories two layers (${label})`, () => {
-    test.use({ viewport });
+// The left and right edges of a row's columns (the layout tests compare them before and after a drawer).
+async function rowEdges(page, name) {
+  return rowLink(page, name).evaluate((link) => {
+    const edge = (selector) => {
+      const box = link.querySelector(selector)?.getBoundingClientRect();
+      return box ? { left: Math.round(box.left), right: Math.round(box.right) } : null;
+    };
+    return { spent: edge(".cat-row-spent"), budget: edge(".cat-row-budget"), usage: edge(".cat-row-usage") };
+  });
+}
 
-    let ownerId;
-    let ids;
+// One worker runs the tests in file order; they share state, so they are not parallel. A failure does not skip the rest.
 
-    test.beforeAll(async () => {
-      const session = await authSession();
-      ownerId = session.user.id;
-      ids = seedTwoLayer(ownerId);
-      setSetUp(ownerId, true);
-    });
+// Before the one-time setup (#198) the list is flat. This runs first, before any transaction exists, because the flat seed
+// deletes subcategories.
+test.describe("Categories two layers before the one-time setup", () => {
+  let ownerId;
 
-    test("parents are collapsed by default, and the far-left expander is the only expander", async ({ page }) => {
-      const assertNoProblems = guardConsole(page);
-      await openCategories(page);
-      await expect(expanderFor(page, FOOD)).toHaveAttribute("aria-expanded", "false");
-      await expect(nameCell(page, "Lunch")).toBeHidden();
-      // The rest of the row opens the drawer and does not expand the parent.
-      await rowLink(page, FOOD).click();
-      await expect(page).toHaveURL(/selected=/);
-      await expect(page.getByRole("dialog", { name: FOOD, exact: true })).toBeVisible();
-      assertNoProblems();
-    });
+  test.beforeAll(async () => {
+    const session = await authSession();
+    ownerId = session.user.id;
+    seedCategories(ownerId, { flat: true });
+    setSetUp(ownerId, false);
+  });
 
-    test("one expander opens its subcategories, Expand all opens every parent, and Collapse all closes them", async ({ page }) => {
-      const assertNoProblems = guardConsole(page);
-      await openCategories(page);
-      await expanderFor(page, FOOD).click();
-      await expect(page).toHaveURL(new RegExp(`open=${ids.food}`));
-      await expect(expanderFor(page, FOOD)).toHaveAttribute("aria-expanded", "true");
-      await expect(nameCell(page, "Lunch")).toBeVisible();
-      await expect(nameCell(page, "Rent")).toBeHidden();
-      await page.getByRole("link", { name: "Expand all", exact: true }).click();
-      await expect(nameCell(page, "Rent")).toBeVisible();
-      await page.getByRole("link", { name: "Collapse all", exact: true }).click();
-      await expect(nameCell(page, "Rent")).toBeHidden();
-      assertNoProblems();
-    });
+  for (const [label, viewport] of VIEWPORTS) {
+    test.describe(label, () => {
+      test.use({ viewport });
 
-    test("the list columns do not move when a parent expands", async ({ page }) => {
-      const assertNoProblems = guardConsole(page);
-      await openCategories(page);
-      const spentX = () => page.locator(".cat-row-spent").first().evaluate((node) => Math.round(node.getBoundingClientRect().left));
-      const before = await spentX();
-      await expanderFor(page, FOOD).click();
-      await expect(nameCell(page, "Lunch")).toBeVisible();
-      expect(await spentX()).toBe(before);
-      assertNoProblems();
-    });
-
-    test("the expanded state survives a drawer and a close", async ({ page }) => {
-      const assertNoProblems = guardConsole(page);
-      await openCategories(page);
-      await expanderFor(page, FOOD).click();
-      await expect(page).toHaveURL(new RegExp(`open=${ids.food}`));
-      await rowLink(page, "Lunch").click();
-      await expect(page.getByRole("dialog", { name: "Lunch", exact: true })).toBeVisible();
-      await page.getByRole("button", { name: "Close", exact: true }).click();
-      await expect(nameCell(page, "Lunch")).toBeVisible();
-      assertNoProblems();
-    });
-
-    test("the parent drawer shows the subcategory line and Category transactions with the period", async ({ page }) => {
-      const assertNoProblems = guardConsole(page);
-      await openCategories(page, `?selected=${ids.food}&open=${ids.food}`);
-      const drawer = page.getByRole("dialog", { name: FOOD, exact: true });
-      await expect(drawer).toBeVisible();
-      await expect(drawer.getByText("3 subcategories · ¥23,000 budgeted across them")).toBeVisible();
-      const link = drawer.getByRole("link", { name: /Category transactions/ });
-      await expect(link).toHaveAttribute("href", new RegExp(`/transactions\\?category=${ids.food}&period=\\d{4}-\\d{2}$`));
-      assertNoProblems();
-    });
-
-    test("the subcategory drawer offers Move to another category in its settings", async ({ page }) => {
-      const assertNoProblems = guardConsole(page);
-      await openCategories(page, `?selected=${ids.lunch}&open=${ids.food}`);
-      const drawer = page.getByRole("dialog", { name: "Lunch", exact: true });
-      await drawer.getByRole("button", { name: "Category settings" }).click();
-      await expect(drawer.getByLabel("Move to another category")).toBeVisible();
-      assertNoProblems();
-    });
-
-    test("a parent budget below its subcategories is refused with the real numbers on the field", async ({ page }) => {
-      const assertNoProblems = guardConsole(page);
-      await openCategories(page, `?selected=${ids.food}&open=${ids.food}`);
-      const drawer = page.getByRole("dialog", { name: FOOD, exact: true });
-      await drawer.getByRole("button", { name: "Edit budget" }).click();
-      const field = drawer.getByLabel("Monthly limit · JPY").first();
-      await field.fill("15,000");
-      await drawer.getByRole("button", { name: "Save", exact: true }).first().click();
-      await expect(drawer.getByRole("alert")).toContainText("Food & Drinks has ¥23,000 in subcategory budgets. Set at least ¥23,000, or lower a subcategory first.");
-      await expect(field).toBeFocused();
-      await expect(field).toHaveValue("15,000");
-      assertNoProblems();
-    });
-
-    test("a subcategory that takes the sum over its parent is refused with the real numbers", async ({ page }) => {
-      const assertNoProblems = guardConsole(page);
-      await openCategories(page, `?selected=${ids.lunch}&open=${ids.food}`);
-      const drawer = page.getByRole("dialog", { name: "Lunch", exact: true });
-      await drawer.getByRole("button", { name: "Edit budget" }).click();
-      await drawer.getByLabel("Monthly limit · JPY").first().fill("40,000");
-      await drawer.getByRole("button", { name: "Save", exact: true }).first().click();
-      // Lunch 40,000 + Dinner 12,000 + archived Snacks 2,000 = 54,000, which is 4,000 over the parent's 50,000.
-      await expect(drawer.getByRole("alert")).toContainText("Food & Drinks’ subcategory budgets would add up to ¥54,000, more than its ¥50,000 budget.");
-      await expect(drawer.getByRole("alert")).toContainText("Lower another subcategory by ¥4,000");
-      assertNoProblems();
-    });
-
-    test("a subcategory is added under a parent, and a name already used there is refused on its field", async ({ page }) => {
-      const assertNoProblems = guardConsole(page);
-      await openCategories(page, `?create=category&open=${ids.food}`);
-      const drawer = page.getByRole("dialog", { name: "Add category", exact: true });
-      await expect(drawer.getByRole("radio", { name: "Subcategory", exact: true })).toHaveAttribute("aria-checked", "true");
-      await drawer.getByLabel("Under").selectOption({ label: FOOD });
-      await drawer.getByLabel("Name").fill("lunch");
-      await drawer.getByRole("button", { name: "Add subcategory", exact: true }).click();
-      await expect(drawer.getByRole("alert")).toContainText("already used");
-      await expect(drawer.getByLabel("Name")).toBeFocused();
-      assertNoProblems();
-    });
-
-    test("the income tab lists parents with Received at the right and no budgets", async ({ page }) => {
-      const assertNoProblems = guardConsole(page);
-      await openCategories(page, "?tab=income");
-      await expect(page.getByRole("tab", { name: /Income/ })).toHaveAttribute("aria-selected", "true");
-      await expect(nameCell(page, "Employment")).toBeVisible();
-      await expect(page.getByText("Received", { exact: true }).first()).toBeVisible();
-      assertNoProblems();
-    });
-
-    test("before the one-time setup a quiet line says subcategories come later, and the list has no expander", async ({ page }) => {
-      const assertNoProblems = guardConsole(page);
-      // Before the one-time setup an owner has no subcategories (setup creates them), so the not-set-up fixture is flat.
-      psql(`DELETE FROM public.category_budgets WHERE user_id = '${ownerId}'`);
-      psql(`DELETE FROM public.categories WHERE user_id = '${ownerId}' AND parent_id IS NOT NULL`);
-      setSetUp(ownerId, false);
-      try {
+      test("a quiet line says subcategories come later, the list has no expander, and every row has a separator except the last", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
         await openCategories(page);
         await expect(page.getByText("Subcategories are available once your categories are set up.")).toBeVisible();
         // The shell's "Collapse sidebar" button shares the wording, so the check is on the list's own expander class.
         await expect(page.locator(".cat-expander")).toHaveCount(0);
-      } finally {
-        ids = seedTwoLayer(ownerId);
-        setSetUp(ownerId, true);
-      }
-      assertNoProblems();
+        const borders = await page.locator(".cat-rows > li > .cat-row").evaluateAll((rows) => rows.map((row) => getComputedStyle(row).borderBottomWidth));
+        assert.ok(borders.length > 2, "the flat seed lists several parents");
+        expect(borders.slice(0, -1).every((width) => width === "1px")).toBe(true);
+        expect(borders.at(-1)).toBe("0px");
+        assertNoProblems();
+      });
+
+      test("before the setup, Add category offers no Subcategory choice and no Under field", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        await openCategories(page, "?create=category");
+        const drawer = page.getByRole("dialog", { name: "Add category", exact: true });
+        await expect(drawer).toBeVisible();
+        await expect(drawer.getByRole("radio", { name: "Subcategory", exact: true })).toHaveCount(0);
+        await expect(drawer.getByLabel("Under")).toHaveCount(0);
+        assertNoProblems();
+      });
     });
+  }
+});
+
+// The main describe seeds once, before its first test: the categories, then the period's spending.
+test.describe("Categories two layers", () => {
+  let ownerId;
+  let ids;
+
+  // Playwright runs this again in a new worker after a failed test, so the seed runs only while the owner has no transactions.
+  test.beforeAll(async () => {
+    const session = await authSession();
+    ownerId = session.user.id;
+    const seeded = psql(`SELECT count(*) FROM public.transactions WHERE user_id = '${ownerId}'`) !== "0";
+    if (seeded) {
+      ids = idsFromDatabase(ownerId);
+      restoreBaseline(ownerId, ids);
+    } else {
+      ids = seedCategories(ownerId);
+      await seedTransactions(ownerId, ids);
+    }
+    setSetUp(ownerId, true);
   });
-}
+
+  for (const [label, viewport] of VIEWPORTS) {
+    test.describe(label, () => {
+      test.use({ viewport });
+
+      test("parents are collapsed by default, and the far-left expander is the only expander", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        await openCategories(page);
+        await expect(expanderFor(page, FOOD)).toHaveAttribute("aria-expanded", "false");
+        await expect(nameCell(page, "Lunch")).toBeHidden();
+        // The rest of the row opens the drawer and does not expand the parent.
+        await rowLink(page, FOOD).click();
+        await expect(page).toHaveURL(/selected=/);
+        await expect(page.getByRole("dialog", { name: FOOD, exact: true })).toBeVisible();
+        assertNoProblems();
+      });
+
+      test("one expander opens its subcategories, Expand all opens every parent, and Collapse all closes them", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        await openCategories(page);
+        await expanderFor(page, FOOD).click();
+        await expect(page).toHaveURL(new RegExp(`open=${ids.food}`));
+        await expect(expanderFor(page, FOOD)).toHaveAttribute("aria-expanded", "true");
+        await expect(nameCell(page, "Lunch")).toBeVisible();
+        await expect(nameCell(page, "Rent payment")).toBeHidden();
+        await page.getByRole("link", { name: "Expand all", exact: true }).click();
+        await expect(nameCell(page, "Rent payment")).toBeVisible();
+        await page.getByRole("link", { name: "Collapse all", exact: true }).click();
+        await expect(nameCell(page, "Rent payment")).toBeHidden();
+        assertNoProblems();
+      });
+
+      test("the list columns do not move when a parent expands or a drawer opens, and the page width stays the same", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        await openCategories(page);
+        const foodBefore = await rowEdges(page, FOOD);
+        const housingBefore = await rowEdges(page, HOUSING);
+        const widthBefore = await page.evaluate(() => document.documentElement.scrollWidth);
+        await expanderFor(page, FOOD).click();
+        await expect(nameCell(page, "Lunch")).toBeVisible();
+        expect(await rowEdges(page, FOOD)).toEqual(foodBefore);
+        expect(await rowEdges(page, HOUSING)).toEqual(housingBefore);
+        await rowLink(page, HOUSING).click();
+        await expect(page.getByRole("dialog", { name: HOUSING, exact: true })).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(widthBefore);
+        expect(await rowEdges(page, FOOD)).toEqual(foodBefore);
+        assertNoProblems();
+      });
+
+      test("the expanded state survives a drawer, a close and a period change", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        await openCategories(page);
+        await expanderFor(page, FOOD).click();
+        await expect(page).toHaveURL(new RegExp(`open=${ids.food}`));
+        await rowLink(page, "Lunch").click();
+        await expect(page.getByRole("dialog", { name: "Lunch", exact: true })).toBeVisible();
+        await page.getByRole("button", { name: "Close", exact: true }).click();
+        await expect(nameCell(page, "Lunch")).toBeVisible();
+        // The period changes through its own month parameter; the open list must come with it.
+        const url = new URL(page.url());
+        url.searchParams.set("month", previousMonthKey());
+        await page.goto(url.pathname + url.search);
+        await expect(expanderFor(page, FOOD)).toHaveAttribute("aria-expanded", "true");
+        assertNoProblems();
+      });
+
+      test("the parent drawer shows the subcategory line and Category transactions with the period", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        await openCategories(page, `?selected=${ids.food}&open=${ids.food}`);
+        const drawer = page.getByRole("dialog", { name: FOOD, exact: true });
+        await expect(drawer).toBeVisible();
+        await expect(drawer.getByText("3 subcategories · ¥23,000 budgeted across them")).toBeVisible();
+        const link = drawer.getByRole("link", { name: /Category transactions/ });
+        await expect(link).toHaveAttribute("href", new RegExp(`/transactions\\?category=${ids.food}&period=\\d{4}-\\d{2}$`));
+        assertNoProblems();
+      });
+
+      test("the subcategory drawer offers Move to another category in its settings", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        await openCategories(page, `?selected=${ids.lunch}&open=${ids.food}`);
+        const drawer = page.getByRole("dialog", { name: "Lunch", exact: true });
+        await drawer.getByRole("button", { name: "Category settings" }).click();
+        await expect(drawer.getByLabel("Move to another category")).toBeVisible();
+        assertNoProblems();
+      });
+
+      test("a parent budget below its subcategories is refused with the real numbers on the field", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        await openCategories(page, `?selected=${ids.food}&open=${ids.food}`);
+        const drawer = page.getByRole("dialog", { name: FOOD, exact: true });
+        await drawer.getByRole("button", { name: "Edit budget" }).click();
+        const field = drawer.getByLabel("Monthly limit · JPY").first();
+        await field.fill("15,000");
+        await drawer.getByRole("button", { name: "Save", exact: true }).first().click();
+        await expect(drawer.getByRole("alert")).toContainText("Food & Drinks has ¥23,000 in subcategory budgets. Set at least ¥23,000, or lower a subcategory first.");
+        await expect(field).toBeFocused();
+        await expect(field).toHaveValue("15,000");
+        assertNoProblems();
+      });
+
+      test("a refused budget keeps the other parents open, and the review link lands on the parent's expander with no dialog", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        await openCategories(page, `?open=${ids.housing}`);
+        await rowLink(page, FOOD).click();
+        const drawer = page.getByRole("dialog", { name: FOOD, exact: true });
+        await drawer.getByRole("button", { name: "Edit budget" }).click();
+        await drawer.getByLabel("Monthly limit · JPY").first().fill("15,000");
+        await drawer.getByRole("button", { name: "Save", exact: true }).first().click();
+        await drawer.getByRole("link", { name: "Review subcategory budgets", exact: true }).click();
+        await expect(page.getByRole("dialog", { name: FOOD, exact: true })).toHaveCount(0);
+        await expect(expanderFor(page, FOOD)).toHaveAttribute("aria-expanded", "true");
+        await expect(expanderFor(page, HOUSING)).toHaveAttribute("aria-expanded", "true");
+        await expect(expanderFor(page, FOOD)).toBeFocused();
+        assertNoProblems();
+      });
+
+      test("a subcategory that takes the sum over its parent is refused with the real numbers, and the link opens the parent", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        await openCategories(page, `?selected=${ids.lunch}&open=${ids.food}`);
+        const drawer = page.getByRole("dialog", { name: "Lunch", exact: true });
+        await drawer.getByRole("button", { name: "Edit budget" }).click();
+        const field = drawer.getByLabel("Monthly limit · JPY").first();
+        await field.fill("40,000");
+        await drawer.getByRole("button", { name: "Save", exact: true }).first().click();
+        // Lunch 40,000 + Dinner 12,000 + archived Snacks 2,000 = 54,000, which is 4,000 over the parent's 50,000.
+        await expect(drawer.getByRole("alert")).toContainText("Food & Drinks’ subcategory budgets would add up to ¥54,000, more than its ¥50,000 budget.");
+        await expect(drawer.getByRole("alert")).toContainText("Lower another subcategory by ¥4,000");
+        await expect(field).toBeFocused();
+        await expect(field).toHaveValue("40,000");
+        await drawer.getByRole("link", { name: "Open Food & Drinks", exact: true }).click();
+        await expect(page.getByRole("dialog", { name: FOOD, exact: true })).toBeVisible();
+        assertNoProblems();
+      });
+
+      test("the budget form focuses its field, Cancel returns focus to its button, and an empty amount is a field error", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        await openCategories(page, `?selected=${ids.food}&open=${ids.food}`);
+        const drawer = page.getByRole("dialog", { name: FOOD, exact: true });
+        const edit = drawer.getByRole("button", { name: "Edit budget", exact: true });
+        await edit.click();
+        const field = drawer.getByLabel("Monthly limit · JPY").first();
+        await expect(field).toBeFocused();
+        await expect(edit).toBeHidden();
+        await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
+        await expect(edit).toBeVisible();
+        await expect(edit).toBeFocused();
+        await edit.click();
+        await drawer.getByLabel("Monthly limit · JPY").first().fill("");
+        await drawer.getByRole("button", { name: "Save", exact: true }).first().click();
+        await expect(drawer.getByRole("alert")).toContainText("Enter a non-negative whole-yen budget.");
+        await expect(drawer.getByLabel("Monthly limit · JPY").first()).toHaveAttribute("aria-invalid", "true");
+        await expect(drawer.getByLabel("Monthly limit · JPY").first()).toBeFocused();
+        assertNoProblems();
+      });
+
+      test("a subcategory is added under a parent, and a name already used there is refused on its field", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        await openCategories(page, `?create=category&open=${ids.food}`);
+        const drawer = page.getByRole("dialog", { name: "Add category", exact: true });
+        await expect(drawer.getByRole("radio", { name: "Subcategory", exact: true })).toHaveAttribute("aria-checked", "true");
+        await drawer.getByLabel("Under").selectOption({ label: FOOD });
+        await drawer.getByLabel("Name", { exact: true }).fill("lunch");
+        await drawer.getByRole("button", { name: "Save", exact: true }).click();
+        await expect(drawer.getByRole("alert")).toContainText("already used");
+        await expect(drawer.getByLabel("Name", { exact: true })).toBeFocused();
+        assertNoProblems();
+      });
+
+      test("a refused name keeps the chosen parent in Under, the name and its focus", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        await openCategories(page, `?create=category&open=${ids.housing}`);
+        const drawer = page.getByRole("dialog", { name: "Add category", exact: true });
+        const under = drawer.getByLabel("Under");
+        await under.selectOption({ label: HOUSING });
+        await drawer.getByLabel("Name", { exact: true }).fill("rent payment");
+        await drawer.getByRole("button", { name: "Save", exact: true }).click();
+        await expect(drawer.getByRole("alert")).toHaveText("This name is already used here. Names ignore capitals.");
+        await expect(under).toHaveValue(ids.housing);
+        await expect(drawer.getByLabel("Name", { exact: true })).toHaveValue("rent payment");
+        await expect(drawer.getByLabel("Name", { exact: true })).toBeFocused();
+        assertNoProblems();
+      });
+
+      test("a new subcategory starts with the icon of its parent, even when the parent has no stored icon", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        await openCategories(page, `?create=category&open=${ids.rentParent}`);
+        const drawer = page.getByRole("dialog", { name: "Add category", exact: true });
+        await drawer.getByLabel("Under").selectOption({ label: "Rent" });
+        await expect(drawer.getByRole("button", { name: "Home", exact: true })).toHaveAttribute("aria-pressed", "true");
+        assertNoProblems();
+      });
+
+      test("adding a category creates its Other subcategory with it", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        const name = `Pets ${label}`;
+        await openCategories(page, "?create=category");
+        const drawer = page.getByRole("dialog", { name: "Add category", exact: true });
+        await drawer.getByRole("radio", { name: "Category", exact: true }).click();
+        await drawer.getByLabel("Name", { exact: true }).fill(name);
+        await drawer.getByRole("button", { name: "Save", exact: true }).click();
+        await expect(page.getByText("Category added.", { exact: true })).toBeVisible();
+        await expanderFor(page, name).click();
+        await expect(shownSubNames(page)).toHaveText([`Other ${name}`]);
+        const counts = psql(`SELECT count(*), count(DISTINCT kind) FROM public.categories WHERE user_id = '${ownerId}' AND (name = '${name}' OR parent_id = (SELECT id FROM public.categories WHERE user_id = '${ownerId}' AND name = '${name}' AND parent_id IS NULL))`);
+        expect(counts).toBe("2|1");
+        assertNoProblems();
+      });
+
+      test("the Lunch subcategory moves under Transport: Move is disabled until a change, and the new parent opens", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        await openCategories(page, `?selected=${ids.lunch}&open=${ids.food}`);
+        const drawer = page.getByRole("dialog", { name: "Lunch", exact: true });
+        await drawer.getByRole("button", { name: "Category settings" }).click();
+        const move = drawer.getByRole("button", { name: "Move", exact: true });
+        await expect(move).toBeDisabled();
+        await drawer.getByLabel("Move to another category").selectOption({ label: TRANSPORT });
+        await expect(move).toBeEnabled();
+        await move.click();
+        await expect(page.getByText("Subcategory moved. Past months’ totals for both categories change.", { exact: true })).toBeVisible();
+        await expect(expanderFor(page, TRANSPORT)).toHaveAttribute("aria-expanded", "true");
+        await expect(nameCell(page, "Lunch")).toBeVisible();
+        // Put Lunch back under Food for the tests that follow.
+        psql(`UPDATE public.categories SET parent_id = '${ids.food}' WHERE id = '${ids.lunch}'`);
+        assertNoProblems();
+      });
+
+      test("a move refused by the parent's budget names the amount needed, and the field keeps its choice", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        const month = currentMonthStart();
+        // Transport has its own budget of 6,000 (Train holds 6,000), so Lunch (9,000) cannot join it: 15,000 is needed.
+        psql(`INSERT INTO public.category_budgets (user_id, category_id, month_start, limit_jpy) VALUES ('${ownerId}', '${ids.transport}', '${month}', 6000)`);
+        try {
+          await openCategories(page, `?selected=${ids.lunch}&open=${ids.food}`);
+          const drawer = page.getByRole("dialog", { name: "Lunch", exact: true });
+          await drawer.getByRole("button", { name: "Category settings" }).click();
+          const select = drawer.getByLabel("Move to another category");
+          await select.selectOption({ label: TRANSPORT });
+          await drawer.getByRole("button", { name: "Move", exact: true }).click();
+          await expect(drawer.getByRole("alert")).toContainText("Set at least ¥15,000");
+          await expect(select).toBeFocused();
+          await expect(select).toHaveValue(ids.transport);
+          await openCategories(page, `?open=${ids.food}`);
+          await expect(nameCell(page, "Lunch")).toBeVisible();
+          await expect(page.locator(".cat-subs:not([hidden])").filter({ has: nameCell(page, "Lunch") })).toHaveCount(1);
+        } finally {
+          psql(`DELETE FROM public.category_budgets WHERE user_id = '${ownerId}' AND category_id = '${ids.transport}'`);
+        }
+        assertNoProblems();
+      });
+
+      test("a subcategory's name change saves and keeps the list state", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        await openCategories(page, `?selected=${ids.lunch}&open=${ids.food}`);
+        const drawer = page.getByRole("dialog", { name: "Lunch", exact: true });
+        await drawer.getByRole("button", { name: "Category settings" }).click();
+        await drawer.getByLabel("Name", { exact: true }).fill("Lunch out");
+        await drawer.getByRole("button", { name: "Save", exact: true }).click();
+        await expect(page.getByText("Category name updated.", { exact: true })).toBeVisible();
+        await expect(nameCell(page, "Lunch out")).toBeVisible();
+        await expect(page).toHaveURL(new RegExp(`open=${ids.food}`));
+        psql(`UPDATE public.categories SET name = 'Lunch' WHERE id = '${ids.lunch}'`);
+        assertNoProblems();
+      });
+
+      test("the subcategory colour preview changes the header tile before saving, and a discarded pick is not kept", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        await openCategories(page, `?selected=${ids.lunch}&open=${ids.food}`);
+        const drawer = page.getByRole("dialog", { name: "Lunch", exact: true });
+        await drawer.getByRole("button", { name: "Category settings" }).click();
+        await drawer.getByRole("radio", { name: "Blue", exact: true }).click();
+        await expect(page.locator(".cat-tile-lg").first()).toHaveAttribute("data-tint", "blue");
+        page.once("dialog", (dialog) => dialog.accept());
+        await drawer.getByRole("button", { name: "Close", exact: true }).click();
+        await openCategories(page, `?selected=${ids.lunch}&open=${ids.food}`);
+        await expect(page.locator(".cat-tile-lg").first()).toHaveAttribute("data-tint", "green");
+        assertNoProblems();
+      });
+
+      test("an unsaved budget draft asks before Category transactions leaves the page, and a clean form goes to the period's transactions", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        await openCategories(page, `?selected=${ids.lunch}&open=${ids.food}`);
+        const drawer = page.getByRole("dialog", { name: "Lunch", exact: true });
+        await drawer.getByRole("button", { name: "Edit budget", exact: true }).click();
+        await drawer.getByLabel("Monthly limit · JPY").first().fill("7,000");
+        let asked = false;
+        page.once("dialog", (dialog) => {
+          asked = true;
+          dialog.dismiss();
+        });
+        await drawer.getByRole("link", { name: /Category transactions/ }).click();
+        await expect.poll(() => asked).toBe(true);
+        await expect(page).toHaveURL(new RegExp(`/categories\\?selected=${ids.lunch}`));
+        await expect(drawer.getByLabel("Monthly limit · JPY").first()).toHaveValue("7,000");
+        await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
+        await openCategories(page, `?selected=${ids.food}&open=${ids.food}`);
+        await page.getByRole("dialog", { name: FOOD, exact: true }).getByRole("link", { name: /Category transactions/ }).click();
+        await expect(page).toHaveURL(new RegExp(`/transactions\\?category=${ids.food}&period=\\d{4}-\\d{2}$`));
+        await expect(page.getByText("Synthetic lunch", { exact: true }).first()).toBeVisible();
+        await expect(page.getByText("Synthetic dinner", { exact: true }).first()).toBeVisible();
+        assertNoProblems();
+      });
+
+      test("search finds a subcategory, shows its parent with it, and hides it again when cleared", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        await openCategories(page);
+        const search = page.getByRole("searchbox", { name: "Search categories" });
+        await search.fill("lunch");
+        await expect(nameCell(page, "Lunch")).toBeVisible();
+        await expect(nameCell(page, "Dinner")).toHaveCount(0);
+        await search.fill("");
+        await expect(nameCell(page, "Lunch")).toBeHidden();
+        assertNoProblems();
+      });
+
+      test("the Transport budget is the sum of its subcategories and has no Remove; Food's own budget has one", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        await openCategories(page, `?selected=${ids.transport}&open=${ids.transport}`);
+        const transport = page.getByRole("dialog", { name: TRANSPORT, exact: true });
+        await transport.getByRole("button", { name: "Edit budget", exact: true }).click();
+        await expect(transport.getByLabel("Monthly limit · JPY").first()).toHaveValue("6,000");
+        await expect(transport.getByRole("button", { name: "Remove budget", exact: true })).toHaveCount(0);
+        await openCategories(page, `?selected=${ids.food}&open=${ids.food}`);
+        const food = page.getByRole("dialog", { name: FOOD, exact: true });
+        await food.getByRole("button", { name: "Edit budget", exact: true }).click();
+        await expect(food.getByRole("button", { name: "Remove budget", exact: true })).toHaveCount(1);
+        assertNoProblems();
+      });
+
+      test("the archive note counts the income parent's subcategories", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        await openCategories(page, `?selected=${ids.employment}&tab=income&open=${ids.employment}`);
+        const drawer = page.getByRole("dialog", { name: EMPLOYMENT, exact: true });
+        await drawer.getByRole("button", { name: "Category settings" }).click();
+        await expect(drawer.getByText("Archiving this also archives its 1 subcategory.", { exact: false })).toBeVisible();
+        await expect(drawer.getByText("0 subcategories", { exact: false })).toHaveCount(0);
+        assertNoProblems();
+      });
+
+      test("the income tab lists parents with Received in the right-hand column and no budgets, and Expand all opens Employment", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        await openCategories(page, "?tab=income");
+        await expect(page.getByRole("tab", { name: /Income/ })).toHaveAttribute("aria-selected", "true");
+        await expect(nameCell(page, EMPLOYMENT)).toBeVisible();
+        const head = page.locator(".cat-table-head");
+        await expect(head.getByText("Received", { exact: true })).toBeVisible();
+        if (label === "desktop") {
+          const card = await page.locator(".cat-list-card").boundingBox();
+          const received = await head.getByText("Received", { exact: true }).boundingBox();
+          const amount = await rowLink(page, EMPLOYMENT).locator(".cat-row-amount").boundingBox();
+          expect(Math.abs(received.x + received.width - (amount.x + amount.width))).toBeLessThanOrEqual(4);
+          expect(card.x + card.width - (received.x + received.width)).toBeLessThanOrEqual(30);
+          await expect(page.locator(".cat-row-budget")).toHaveCount(0);
+          await expect(head.getByText("Budget", { exact: true })).toHaveCount(0);
+          await page.getByRole("link", { name: "Expand all", exact: true }).click();
+          await expect(nameCell(page, "Salary")).toBeVisible();
+        }
+        assertNoProblems();
+      });
+
+      test("a phone row shows its budget as of the amount, from subcategories, and No budget where there is none", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        await openCategories(page);
+        if (label === "phone") {
+          await expect(rowLink(page, TRANSPORT).locator(".cat-row-src-phone")).toHaveText("from subcategories");
+          await expect(rowLink(page, TRANSPORT)).toContainText("of ¥6,000");
+          await expect(rowLink(page, HOUSING)).toContainText("No budget");
+          await expect(page.locator(".cat-row").filter({ hasText: "of No budget" })).toHaveCount(0);
+        } else {
+          await expect(rowLink(page, HOUSING).locator(".cat-row-budget")).toContainText("No budget");
+          await expect(rowLink(page, TRANSPORT).locator(".cat-row-src")).toHaveText("from subcategories");
+        }
+        assertNoProblems();
+      });
+
+      test("a subcategory row and its amount note have their own styles, and match the parent's surface", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        await openCategories(page, `?open=${ids.food}`);
+        const lunch = rowLink(page, "Lunch");
+        await expect(lunch.locator(".cat-row-sub")).toBeVisible();
+        const noteMinHeight = await lunch.locator(".cat-row-sub").evaluate((node) => getComputedStyle(node).minHeight);
+        expect(noteMinHeight).not.toBe("52px");
+        const surfaces = await page.evaluate(() => {
+          const child = [...document.querySelectorAll(".cat-row-child")].find((item) => item.querySelector(".cat-row-name")?.textContent === "Lunch");
+          const parent = [...document.querySelectorAll(".cat-row")].find((item) => item.querySelector(".cat-row-name")?.textContent === "Food & Drinks");
+          return {
+            child: child ? getComputedStyle(child).backgroundColor : null,
+            parent: parent ? getComputedStyle(parent).backgroundColor : null,
+          };
+        });
+        expect(surfaces.child).not.toBeNull();
+        expect(surfaces.child).toBe(surfaces.parent);
+        assertNoProblems();
+      });
+
+      test("the Other catch-all is listed last under its parent", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        await openCategories(page, `?open=${ids.food}`);
+        const names = await shownSubNames(page).allTextContents();
+        expect(names.at(-1)).toBe(`Other ${FOOD}`);
+        assertNoProblems();
+      });
+
+      test("the last parent's subcategory list has a separator line above it when it is open", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        await openCategories(page);
+        const lastParent = PARENTS[PARENTS.length - 1];
+        await expanderFor(page, lastParent).click();
+        const border = await page.locator(".cat-rows > li:last-child > .cat-subs").evaluate((node) => getComputedStyle(node).borderTopWidth);
+        expect(border).toBe("1px");
+        assertNoProblems();
+      });
+
+      test("keyboard: Tab from the expander reaches its row, Enter toggles and keeps focus on the expander, Escape returns focus to the row", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        await openCategories(page);
+        await expanderFor(page, FOOD).focus();
+        await page.keyboard.press("Tab");
+        await expect(rowLink(page, FOOD)).toBeFocused();
+        await expanderFor(page, FOOD).focus();
+        await page.keyboard.press("Enter");
+        await expect(expanderFor(page, FOOD)).toHaveAttribute("aria-expanded", "true");
+        await expect(expanderFor(page, FOOD)).toBeFocused();
+        await rowLink(page, "Lunch").click();
+        await expect(page.getByRole("dialog", { name: "Lunch", exact: true })).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(page.getByRole("dialog", { name: "Lunch", exact: true })).toHaveCount(0);
+        await expect(rowLink(page, "Lunch")).toBeFocused();
+        assertNoProblems();
+      });
+
+      test("Add category, the budget form and the settings keep their Save button on screen on a phone", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        await openCategories(page, `?create=category&open=${ids.food}`);
+        const drawer = page.getByRole("dialog", { name: "Add category", exact: true });
+        await expect(drawer).toBeVisible();
+        const addSave = await drawer.getByRole("button", { name: "Save", exact: true }).boundingBox();
+        if (label === "phone") expect(addSave.y + addSave.height).toBeLessThanOrEqual(PHONE.height);
+        await openCategories(page, `?selected=${ids.food}&open=${ids.food}`);
+        const food = page.getByRole("dialog", { name: FOOD, exact: true });
+        await food.getByRole("button", { name: "Edit budget", exact: true }).click();
+        const budgetSave = await food.getByRole("button", { name: "Save", exact: true }).first().boundingBox();
+        if (label === "phone") expect(budgetSave.y + budgetSave.height).toBeLessThanOrEqual(PHONE.height);
+        await openCategories(page, `?selected=${ids.lunch}&open=${ids.food}`);
+        const lunch = page.getByRole("dialog", { name: "Lunch", exact: true });
+        await lunch.getByRole("button", { name: "Category settings" }).click();
+        const settingsSave = await lunch.getByRole("button", { name: "Save", exact: true }).boundingBox();
+        if (label === "phone") expect(settingsSave.y + settingsSave.height).toBeLessThanOrEqual(PHONE.height);
+        assertNoProblems();
+      });
+
+      if (label === "desktop") {
+        test("a save keeps the list state with eleven parents open", async ({ page }) => {
+          const assertNoProblems = guardConsole(page);
+          await openCategories(page);
+          await page.getByRole("link", { name: "Expand all", exact: true }).click();
+          await expect(nameCell(page, "Item 11")).toBeVisible();
+          const before = new URL(page.url()).searchParams;
+          const beforeIds = (before.get("open") ?? "").split(",");
+          expect(beforeIds.length).toBeGreaterThanOrEqual(11);
+          await rowLink(page, "Parent 01").click();
+          const drawer = page.getByRole("dialog", { name: "Parent 01", exact: true });
+          await drawer.getByRole("button", { name: "Category settings" }).click();
+          await drawer.getByLabel("Name", { exact: true }).fill("Parent 01 renamed");
+          await drawer.getByRole("button", { name: "Save", exact: true }).click();
+          await expect(page).toHaveURL(/categorySaved=1/);
+          const after = new URL(page.url()).searchParams;
+          expect(after.get("month")).toBe(before.get("month"));
+          expect(after.get("selected")).toBe(ids.parents[0].id);
+          const afterIds = (after.get("open") ?? "").split(",");
+          for (const id of beforeIds) expect(afterIds).toContain(id);
+          psql(`UPDATE public.categories SET name = '${PARENTS[0]}' WHERE id = '${ids.parents[0].id}'`);
+          assertNoProblems();
+        });
+
+        test("Category transactions from the parent drawer goes to the period's transactions with no date chip", async ({ page }) => {
+          const assertNoProblems = guardConsole(page);
+          await openCategories(page, `?selected=${ids.food}&open=${ids.food}`);
+          const drawer = page.getByRole("dialog", { name: FOOD, exact: true });
+          await drawer.getByRole("link", { name: /Category transactions/ }).click();
+          await expect(page).toHaveURL(/\/transactions\?/);
+          const params = new URL(page.url()).searchParams;
+          expect(params.get("from")).toBeNull();
+          expect(params.get("to")).toBeNull();
+          assertNoProblems();
+        });
+      }
+    });
+  }
+});

@@ -14,3 +14,15 @@ export function parseOpenParents(value: string): string[] {
   }
   return ids;
 }
+
+// A refusal's link (#200, W14) keeps the parents already open and adds the parent it names: the open ids of the page first,
+// then the new ones, no duplicates. The href is returned unchanged when it names no open parent.
+export function mergeOpenParents(href: string, currentOpen: string): string {
+  const url = new URL(href, "https://faylo.invalid");
+  const added = parseOpenParents(url.searchParams.get("open") ?? "");
+  if (added.length === 0) return href;
+  const merged = parseOpenParents(currentOpen);
+  for (const id of added) if (!merged.includes(id)) merged.push(id);
+  url.searchParams.set("open", merged.slice(0, MAX_OPEN).join(","));
+  return `${url.pathname}${url.search.replace(/%2C/gi, ",")}`;
+}

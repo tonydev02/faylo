@@ -324,18 +324,19 @@ function BudgetItem({ id, name, archived, figures, rowsAvailable, monthStart, fr
           <span className="cat-drawer-row-value" data-muted={budget === null ? "true" : undefined}>{budget === null ? "No budget" : yen(budget)}</span>
         </div>
         <p className="cat-drawer-note">Archived categories cannot receive a new budget. Existing budgets remain removable.</p>
-        {budget !== null && <BudgetEditor categoryId={id} categoryName={name} editable={false} key={`${id}:${monthStart}`} limitJpy={budget} monthStart={monthStart} />}
+        {budget !== null && !fromSubcategories && <BudgetEditor categoryId={id} categoryName={name} editable={false} key={`${id}:${monthStart}`} limitJpy={budget} monthStart={monthStart} />}
       </li>
     );
   }
   return (
     <li className="cat-drawer-item">
       <BudgetToggle
+        hideButtonWhileOpen
         openLabel={budget === null ? "Set budget" : "Edit budget"}
         valueMuted={budget === null}
         valueText={budget === null ? "No budget" : yen(budget)}
       >
-        <BudgetEditor categoryId={id} categoryName={name} editable key={`${id}:${monthStart}`} limitJpy={budget ?? ""} monthStart={monthStart} />
+        <BudgetEditor categoryId={id} categoryName={name} editable key={`${id}:${monthStart}`} limitJpy={budget ?? ""} monthStart={monthStart} removable={!fromSubcategories} />
       </BudgetToggle>
       {fromSubcategories && <p className="cat-drawer-note">From subcategories: the sum of their budgets, until this category gets its own.</p>}
     </li>
@@ -422,6 +423,7 @@ function CategoryDrawerBody({
   rowsAvailable,
   transactionsHref,
   moveTargets,
+  activeSubcategoryCount,
 }: {
   category: TransactionCategory;
   row: ExpenseTreeRow | null;
@@ -432,6 +434,8 @@ function CategoryDrawerBody({
   rowsAvailable: boolean;
   transactionsHref: string;
   moveTargets: TransactionCategory[];
+  // The active subcategories of this category, counted from the category records (income rows have none in the expense tree).
+  activeSubcategoryCount: number;
 }) {
   const figures = category.kind === "expense" ? expenseFiguresFor(row ? row.spend : emptySpend(), rowsAvailable) : null;
   const summary = row ? subcategorySummary(row) : null;
@@ -454,7 +458,7 @@ function CategoryDrawerBody({
             </ul>
             <ul className="cat-drawer-list">
               <li className="cat-drawer-item">
-                <Link className="cat-drawer-link" href={transactionsHref} scroll={false}>
+                <Link className="cat-drawer-link" href={transactionsHref}>
                   <span>Category transactions</span>
                   <Icon className="size-4" name="arrow" />
                 </Link>
@@ -467,7 +471,7 @@ function CategoryDrawerBody({
             <section className="cat-drawer-section"><p className="cat-drawer-note">Income categories are not budgeted.</p></section>
             <ul className="cat-drawer-list">
               <li className="cat-drawer-item">
-                <Link className="cat-drawer-link" href={transactionsHref} scroll={false}>
+                <Link className="cat-drawer-link" href={transactionsHref}>
                   <span>Category transactions</span>
                   <Icon className="size-4" name="arrow" />
                 </Link>
@@ -476,7 +480,7 @@ function CategoryDrawerBody({
           </>
         )}
       <ul className="cat-drawer-list">
-        <SettingsItem category={category} moveTargets={moveTargets} parent={parent} returnTo={returnTo} subcategoryCount={row ? row.subcategories.filter((sub) => !sub.archived).length : 0} />
+        <SettingsItem category={category} moveTargets={moveTargets} parent={parent} returnTo={returnTo} subcategoryCount={activeSubcategoryCount} />
       </ul>
     </>
   );
@@ -720,7 +724,10 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
       ? `${subcategoryPath(parent.name, selected.name)} · ${selected.kind === "expense" ? "Expense" : "Income"} · ${periodText}${selected.archivedAt ? " · Archived" : ""}`
       : `${selected.kind === "expense" ? "Expense" : "Income"} · ${periodText}${selected.archivedAt ? " · Archived" : ""}`;
     drawerSubtitle = <span className="cat-drawer-meta">{drawerTextMeta}</span>;
+    // Counted from the category records, so an income parent's subcategories are counted too (#200 W7).
+    const activeSubcategoryCount = (categories ?? []).filter((item) => item.parentId === selected.id && item.archivedAt === null).length;
     drawerBody = <CategoryDrawerBody
+      activeSubcategoryCount={activeSubcategoryCount}
       category={selected}
       monthStart={monthStart}
       notice={props.notice}
@@ -745,7 +752,9 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
   const expenseGroupsArchived = expenseGroups(expenseArchived, state, selectedId, rowsAvailable, appearances);
   const incomeGroupsActive = incomeGroups(incomeActive, state, selectedId, appearances);
   const incomeGroupsArchived = incomeGroups(incomeArchived, state, selectedId, appearances);
-  const parentsWithSubs = [...expenseActive, ...expenseArchived].filter((row) => row.subcategories.length > 0).map((row) => row.id);
+  // Expand all covers the tab's own parents: the expense parents, or the income parents (W15).
+  const listedParents = tab === "income" ? [...incomeActive, ...incomeArchived] : [...expenseActive, ...expenseArchived];
+  const parentsWithSubs = listedParents.filter((row) => row.subcategories.length > 0).map((row) => row.id);
   const allOpen = parentsWithSubs.length > 0 && parentsWithSubs.every((id) => props.open.includes(id));
   const expandAllHref = listHref({ ...state, open: allOpen ? [] : parentsWithSubs });
 
@@ -789,7 +798,7 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
             {!props.setUp && <p className="cat-section-note">Subcategories are available once your categories are set up.</p>}
             <CategoryLists
               addHref={listHref(state, { creating: true })}
-              expandAll={tab === "expense" && parentsWithSubs.length > 0 ? { href: expandAllHref, allOpen } : null}
+              expandAll={parentsWithSubs.length > 0 ? { href: expandAllHref, allOpen } : null}
               expense={expenseList}
               expenseUnavailable={!rowsAvailable}
               income={incomeList}

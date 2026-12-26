@@ -72,13 +72,17 @@ function rowMatches(row: ListRowView, query: string): boolean {
 }
 
 // A group is shown when its parent matches, or one of its subcategories does. A parent that matches shows all its subcategories.
-function filterGroups(groups: ListGroupView[], query: string): ListGroupView[] {
-  if (query === "") return groups;
-  const result: ListGroupView[] = [];
+// A parent shown only for a matching subcategory opens itself, so the match is visible (#200 W5).
+type ShownGroup = ListGroupView & { forceOpen: boolean };
+function filterGroups(groups: ListGroupView[], query: string): ShownGroup[] {
+  if (query === "") return groups.map((group) => ({ ...group, forceOpen: false }));
+  const result: ShownGroup[] = [];
   for (const group of groups) {
     const parentHit = rowMatches(group.parent, query);
     const subHits = group.subcategories.filter((sub) => parentHit || rowMatches(sub, query));
-    if (parentHit || subHits.length > 0) result.push({ parent: group.parent, subcategories: parentHit ? group.subcategories : subHits });
+    if (parentHit || subHits.length > 0) {
+      result.push({ parent: group.parent, subcategories: parentHit ? group.subcategories : subHits, forceOpen: !parentHit && subHits.length > 0 });
+    }
   }
   return result;
 }
@@ -88,6 +92,8 @@ function countRows(groups: ListGroupView[]): number {
 }
 
 function ListRowLink({ row }: { row: ListRowView }) {
+  // The phone line reads "of ¥6,000" for an amount, and "No budget" or "Unavailable" as they are (#200 W11).
+  const phoneBudget = row.budgetText?.startsWith("¥") ? `of ${row.budgetText}` : row.budgetText;
   return (
     <Link
       aria-current={row.selected ? "true" : undefined}
@@ -136,8 +142,9 @@ function ListRowLink({ row }: { row: ListRowView }) {
                 <span className="cat-percent" data-band={row.usage?.percentLabel ? row.usage.band : "none"}>
                   {row.usage?.percentLabel ? `${row.usage.percentLabel}%` : "—"}
                 </span>
-                <span className="cat-row-budget-inline">{row.budgetText ? `of ${row.budgetText}` : "—"}</span>
+                <span className="cat-row-budget-inline">{phoneBudget ?? ""}</span>
               </span>
+              {row.budgetFromSubcategories && <span className="cat-row-src cat-row-src-phone">from subcategories</span>}
               {row.note && <span className="cat-row-note" data-band={row.usage?.band}>{row.note}</span>}
             </span>
           </>
@@ -167,6 +174,7 @@ function Expander({ row, expander }: { row: ListRowView; expander: NonNullable<L
     <button
       aria-controls={expander.controls}
       aria-expanded={expander.expanded}
+      id={`cat-expander-${row.id}`}
       aria-label={`${expander.expanded ? "Collapse" : "Expand"} ${row.name}`}
       className="cat-expander"
       onClick={() => router.push(expander.href, { scroll: false })}
@@ -179,17 +187,18 @@ function Expander({ row, expander }: { row: ListRowView; expander: NonNullable<L
   );
 }
 
-function ListGroup({ group }: { group: ListGroupView }) {
+function ListGroup({ group, forceOpen = false }: { group: ListGroupView; forceOpen?: boolean }) {
   const { parent, subcategories } = group;
   const expander = parent.expander;
+  // A search match opens the parent, so its expander would do nothing visible: the slot stands in for it.
   return (
     <li className="cat-group">
       <div className="cat-row" data-depth={0} data-archived={parent.archived ? "true" : undefined}>
-        {expander ? <Expander expander={expander} row={parent} /> : <span aria-hidden="true" className="cat-expander-slot" />}
+        {expander && !forceOpen ? <Expander expander={expander} row={parent} /> : <span aria-hidden="true" className="cat-expander-slot" />}
         <ListRowLink row={parent} />
       </div>
       {expander && subcategories.length > 0 && (
-        <ul className="cat-subs" hidden={!expander.expanded} id={expander.controls}>
+        <ul className="cat-subs" hidden={!(expander.expanded || forceOpen)} id={expander.controls}>
           {subcategories.map((sub) => (
             <li key={sub.id}>
               <div className="cat-row cat-row-child" data-depth={1} data-archived={sub.archived ? "true" : undefined}>
@@ -266,7 +275,7 @@ export function CategoryLists({ tab, tabHrefs, expense, income, expenseUnavailab
           </svg>
           <input autoComplete="off" onChange={(event) => setSearch(event.target.value)} placeholder="Search categories" type="search" value={search} />
         </label>
-        {tab === "expense" && expandAll && list.active.length > 0 && (
+        {expandAll && list.active.length > 0 && (
           <Link className="cat-secondary-button cat-expand-all" href={expandAll.href} scroll={false}>{expandAll.allOpen ? "Collapse all" : "Expand all"}</Link>
         )}
       </div>
@@ -282,7 +291,7 @@ export function CategoryLists({ tab, tabHrefs, expense, income, expenseUnavailab
       <div aria-labelledby={TAB_ID[tab]} className="cat-list-card" id={PANEL_ID} role="tabpanel">
         {tab === "expense" && expenseUnavailable && <p className="cat-section-note">Spending and budgets could not be loaded for this period.</p>}
         {(shown.length > 0 || shownArchived.length > 0) && <TableHead kind={tab} />}
-        {shown.length > 0 && <ul className="cat-rows">{shown.map((group) => <ListGroup group={group} key={group.parent.id} />)}</ul>}
+        {shown.length > 0 && <ul className="cat-rows">{shown.map((group) => <ListGroup forceOpen={group.forceOpen} group={group} key={group.parent.id} />)}</ul>}
         {shown.length === 0 && list.active.length === 0 && list.archived.length === 0 && query === "" && (
           <div className="cat-empty-state cat-empty-panel">
             <h2>{tab === "income" ? "No income categories yet" : "No categories yet"}</h2>
@@ -303,7 +312,7 @@ export function CategoryLists({ tab, tabHrefs, expense, income, expenseUnavailab
           <Disclosure className="cat-archived" count={list.archived.length} key={query ? "searching" : "browsing"} defaultOpen={query !== "" && shownArchived.length > 0} title="Archived">
             {shownArchived.length === 0
               ? <p className="cat-section-empty">No archived matches.</p>
-              : <ul className="cat-rows">{shownArchived.map((group) => <ListGroup group={group} key={group.parent.id} />)}</ul>}
+              : <ul className="cat-rows">{shownArchived.map((group) => <ListGroup forceOpen={group.forceOpen} group={group} key={group.parent.id} />)}</ul>}
           </Disclosure>
         )}
       </div>

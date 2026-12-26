@@ -1028,8 +1028,12 @@ button:disabled {
 .cat-row-src {
   display: block;
   color: var(--color-muted);
-  font-size: 11px;
-  line-height: 14px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.cat-row-src-phone {
+  display: none;
 }
 
 /* Expand all / Collapse all is a bordered button, as in the approved mockup (#200): the secondary button, sized by it. */
@@ -2004,6 +2008,10 @@ button:disabled {
 
 /* Under 960px (phone and small tablet): no table header; each row is the compact two-line layout of the mockup. */
 @media (max-width: 959px) {
+  .cat-row-src-phone {
+    display: block;
+  }
+
   .cat-table-head {
     display: none;
   }
@@ -7273,4 +7281,9 @@ button:disabled {
 .cat-form-scope .cat-settings-disclosure summary:focus-visible {
   outline: 2px solid var(--color-mint);
   outline-offset: 2px;
+}
+
+/* The add form uses the shared drawer form rhythm, with the mockup's 14px between blocks (#200 B1). */
+.cat-form-scope .transaction-drawer-form {
+  gap: 14px;
 }

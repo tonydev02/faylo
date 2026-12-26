@@ -1,23 +1,34 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useActionState, useContext, useEffect, useId, useRef, useState } from "react";
 import { saveCategoryBudgetAction, saveMonthlyBudgetAction } from "@/app/budgets/actions";
 import { BudgetCloseContext } from "@/components/categories/budget-toggle";
 import { formatBudgetInput, submittedBudgetInput } from "@/lib/categories/budget-amount";
+import { mergeOpenParents, parseOpenParents } from "@/lib/categories/open-parents";
 import type { BudgetActionState } from "@/lib/dashboard/validation";
 
 const INITIAL_STATE: BudgetActionState = {};
 
 // A refusal can carry one follow-up link (#145): "Raise the monthly budget first." opens the monthly budget drawer.
 // The message sits under the input, above the action row (#152).
+// The link keeps the parents the owner has open (#200 W14), and when it does not select a drawer, focus moves to the
+// expander of the parent it names once the drawer closes.
 function ActionMessage({ state, id }: { state: BudgetActionState; id: string }) {
+  const searchParams = useSearchParams();
   if (!state.message) return null;
+  const action = state.action;
+  const href = action ? mergeOpenParents(action.href, searchParams.get("open") ?? "") : null;
+  const named = action ? parseOpenParents(new URL(action.href, "https://faylo.invalid").searchParams.get("open") ?? "")[0] : undefined;
+  const focusAfterClose = action && !new URL(action.href, "https://faylo.invalid").searchParams.has("selected") && named ? `cat-expander-${named}` : undefined;
   return (
-    <p className={state.kind === "success" ? "cat-budget-message cat-budget-message-success" : "cat-budget-message cat-budget-message-refusal"} id={id} role={state.kind === "success" ? "status" : "alert"}>
-      {state.message}
-      {state.action && <>{" "}<Link className="cat-link" data-confirm-discard="true" href={state.action.href} scroll={false}>{state.action.label}</Link></>}
-    </p>
+    <>
+      <p className={state.kind === "success" ? "cat-budget-message cat-budget-message-success" : "cat-budget-message cat-budget-message-refusal"} id={id} role={state.kind === "success" ? "status" : "alert"}>
+        {state.message}
+      </p>
+      {action && href && <Link className="cat-link" data-confirm-discard="true" data-focus-after-close={focusAfterClose} href={href}>{action.label}</Link>}
+    </>
   );
 }
 
@@ -43,6 +54,7 @@ export function BudgetEditor({
   limitJpy,
   editable,
   monthly = false,
+  removable = true,
 }: {
   categoryId?: string;
   categoryName: string;
@@ -50,6 +62,8 @@ export function BudgetEditor({
   limitJpy: string;
   editable: boolean;
   monthly?: boolean;
+  // False for a budget that is only the sum of a parent's subcategories: there is no row of its own to remove (#200 W6).
+  removable?: boolean;
 }) {
   const closeForm = useContext(BudgetCloseContext);
   const [state, formAction, pending] = useActionState(monthly ? saveMonthlyBudgetAction : saveCategoryBudgetAction, INITIAL_STATE);
@@ -82,7 +96,7 @@ export function BudgetEditor({
       <span className="sr-only" id={titleId}>{categoryName}</span>
       <ActionMessage id={messageId} state={state} />
       <div className="cat-budget-actions">
-        {limitJpy !== "" && <button className="cat-budget-remove" disabled={pending} formNoValidate name="intent" type="submit" value="remove">Remove budget</button>}
+        {removable && limitJpy !== "" && <button className="cat-budget-remove" disabled={pending} formNoValidate name="intent" type="submit" value="remove">Remove budget</button>}
         {closeForm && <button className="cat-secondary-button" onClick={closeForm} type="button">Cancel</button>}
         <button className="cat-primary-button" disabled={!editable || pending} name="intent" type="submit" value="save">{pending ? "Saving…" : "Save"}</button>
       </div>

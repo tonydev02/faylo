@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useId, useState, type ReactNode } from "react";
+import { createContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 // The close action of the open budget form, for its Cancel button. A context, not a prop: the form is rendered by a
 // server component, so a function cannot be passed to this client component as a prop.
@@ -13,15 +13,31 @@ export function BudgetToggle({
   valueText,
   valueMuted,
   openLabel,
+  hideButtonWhileOpen = false,
   children,
 }: {
   valueText: string;
   valueMuted: boolean;
   openLabel: string;
+  // A category's drawer hides its button while the form is open, as the mockup does (#200 B4).
+  hideButtonWhileOpen?: boolean;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const wasOpen = useRef(false);
+
+  // Opening the form focuses its amount; closing it returns focus to the button. Nothing moves on the first render.
+  useEffect(() => {
+    if (open) {
+      panelRef.current?.querySelector<HTMLElement>("input:not([type=hidden])")?.focus();
+    } else if (wasOpen.current) {
+      buttonRef.current?.focus();
+    }
+    wasOpen.current = open;
+  }, [open]);
 
   return (
     <div className="cat-budget-toggle">
@@ -32,13 +48,15 @@ export function BudgetToggle({
           aria-controls={panelId}
           aria-expanded={open}
           className="cat-budget-toggle-button"
+          hidden={hideButtonWhileOpen && open}
           onClick={() => setOpen((value) => !value)}
+          ref={buttonRef}
           type="button"
         >
           {openLabel}
         </button>
       </div>
-      <div hidden={!open} id={panelId}>
+      <div hidden={!open} id={panelId} ref={panelRef}>
         <BudgetCloseContext value={() => setOpen(false)}>{open ? children : null}</BudgetCloseContext>
       </div>
     </div>

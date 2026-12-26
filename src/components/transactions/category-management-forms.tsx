@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useId, useRef, useState } from "react";
+import { useActionState, useId, useRef, useState } from "react";
 import {
   archiveCategoryAction,
   createCategoryAction,
@@ -10,6 +10,8 @@ import {
 } from "@/app/transactions/actions";
 import { CategoryColourPicker } from "@/components/categories/category-colour-picker";
 import { CategoryIconPicker } from "@/components/categories/category-icon-picker";
+import { DrawerActionRow } from "@/components/ui/drawer-action-row";
+import { drawerFormSubmit, useRefusalFocus } from "@/components/ui/refusal-focus";
 import { categoryIconFor, defaultCategoryIcon, type CategoryIconKey } from "@/lib/categories/icons";
 import { categoryIconTint, categoryTintFor } from "@/lib/categories/tints";
 import type { TransactionCategory } from "@/lib/transactions/repository";
@@ -45,76 +47,73 @@ export function CategoryCreateForm({
   const nameErrorId = useId();
   const parent = mode === "subcategory" ? activeParents.find((category) => category.id === parentId) ?? activeParents[0] ?? null : null;
   // A subcategory starts with its parent's icon selected (#200, mockup); a top-level category starts with the name's icon.
-  const iconValue = icon ?? (mode === "subcategory" && parent ? parent.icon : null);
+  const iconValue = icon ?? (mode === "subcategory" && parent ? categoryIconFor(parent) : null);
   const shownIcon = iconValue ?? defaultCategoryIcon(name);
   const nameError = state.errors?.name;
-
-  useEffect(() => {
-    if (nameError) nameRef.current?.focus();
-  }, [state, nameError]);
+  // A refused save returns the focus to the first invalid field, and the selects keep the chosen values (#200 W4, P-001).
+  const formRef = useRef<HTMLFormElement>(null);
+  useRefusalFocus(formRef, state);
 
   return (
-    <form action={formAction} className="space-y-4" data-draft-guard="true" data-draft-submit="true">
+    <form className="transaction-drawer-form" data-draft-guard="true" data-draft-submit="true" onSubmit={drawerFormSubmit(formAction)} ref={formRef}>
       <input name="returnTo" type="hidden" value={returnTo} />
       <input name="returnScrollTop" type="hidden" value="0" />
       <input name="kind" type="hidden" value={kind} />
       <input name="parentId" type="hidden" value={mode === "subcategory" && parent ? parent.id : ""} />
-      {state.message && !nameError && <p className="account-form-message" role="alert">{state.message}</p>}
-      <div className="grid gap-3 sm:grid-cols-2">
-        {subcategories && <div className="sm:col-span-2">
-          <div aria-label="What to add" className="cat-kind-seg" role="radiogroup">
-            <button aria-checked={mode === "subcategory"} className="cat-kind-option" onClick={() => setMode("subcategory")} role="radio" type="button">Subcategory</button>
-            <button aria-checked={mode === "category"} className="cat-kind-option" onClick={() => setMode("category")} role="radio" type="button">Category</button>
-          </div>
-        </div>}
-        {mode === "subcategory" && (
-          <div className="sm:col-span-2">
-            <label className="cat-field-label" htmlFor="new-category-parent">Under</label>
-            <select className="account-field-control" disabled={activeParents.length === 0} id="new-category-parent" onChange={(event) => setParentId(event.currentTarget.value)} value={parent?.id ?? ""}>
-              {activeParents.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
-            </select>
-            {activeParents.length === 0 && <p className="text-[11px] leading-4 text-muted">Add a {kind === "expense" ? "expense" : "income"} category first.</p>}
-          </div>
-        )}
-        <div className="sm:col-span-2">
-          <label className="cat-field-label" htmlFor="new-category-name">{mode === "subcategory" ? "Name" : "Category name"}</label>
-          <input
-            aria-describedby={nameError ? nameErrorId : undefined}
-            aria-invalid={nameError ? true : undefined}
-            autoComplete="off"
-            className="account-field-control"
-            id="new-category-name"
-            maxLength={120}
-            name="name"
-            onChange={(event) => setName(event.currentTarget.value)}
-            placeholder={mode === "subcategory" ? "For example, Coffee" : "For example, Food"}
-            ref={nameRef}
-            required
-            value={name}
-          />
-          {nameError && <p className="account-form-message" id={nameErrorId} role="alert">{nameError}</p>}
+      {state.message && !nameError && <p className="account-form-message" data-refusal-message role="alert" tabIndex={-1}>{state.message}</p>}
+      {subcategories && (
+        <div aria-label="What to add" className="cat-kind-seg" role="radiogroup">
+          <button aria-checked={mode === "subcategory"} className="cat-kind-option" onClick={() => setMode("subcategory")} role="radio" type="button">Subcategory</button>
+          <button aria-checked={mode === "category"} className="cat-kind-option" onClick={() => setMode("category")} role="radio" type="button">Category</button>
         </div>
-        <div className="sm:col-span-2">
-          <CategoryIconPicker icon={iconValue} labelId="new-category-icon-label" name={name} onChange={setIcon} />
+      )}
+      {mode === "subcategory" && (
+        <div>
+          <label className="cat-field-label" htmlFor="new-category-parent">Under</label>
+          <select className="account-field-control" disabled={activeParents.length === 0} id="new-category-parent" onChange={(event) => setParentId(event.currentTarget.value)} value={parent?.id ?? ""}>
+            {activeParents.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+          </select>
+          {activeParents.length === 0 && <p className="cat-settings-note">Add a {kind === "expense" ? "expense" : "income"} category first.</p>}
         </div>
-        <div className="sm:col-span-2">
-          <CategoryColourPicker
-            fixedTint={categoryIconTint(shownIcon)}
-            labelId="new-category-colour-label"
-            parent={mode === "subcategory" && parent ? { name: parent.name, tint: categoryTintFor(parent) } : null}
-            storedTint={null}
-          />
-        </div>
+      )}
+      <div>
+        <label className="cat-field-label" htmlFor="new-category-name">Name</label>
+        <input
+          aria-describedby={nameError ? nameErrorId : undefined}
+          aria-invalid={nameError ? true : undefined}
+          autoComplete="off"
+          className="account-field-control"
+          id="new-category-name"
+          maxLength={120}
+          name="name"
+          onChange={(event) => setName(event.currentTarget.value)}
+          placeholder={mode === "subcategory" ? "For example, Coffee" : "For example, Food"}
+          ref={nameRef}
+          required
+          value={name}
+        />
+        {nameError && <p className="account-form-message" id={nameErrorId} role="alert">{nameError}</p>}
       </div>
-      <p className="text-[11px] leading-4 text-muted">
-        {mode === "subcategory" ? "It starts with no budget. Set one later from the subcategory." : "Income and expense categories stay separate. Archiving leaves transaction history unchanged."}
-      </p>
-      <div className="cat-settings-actions">
+      <div>
+        <CategoryIconPicker icon={iconValue} labelId="new-category-icon-label" name={name} onChange={setIcon} />
+      </div>
+      <div>
+        <CategoryColourPicker
+          fixedTint={categoryIconTint(shownIcon)}
+          labelId="new-category-colour-label"
+          parent={mode === "subcategory" && parent ? { name: parent.name, tint: categoryTintFor(parent) } : null}
+          storedTint={null}
+        />
+      </div>
+      {mode === "subcategory" && <p className="cat-settings-note">It starts with no budget. Set one later from the subcategory.</p>}
+      {mode === "category" && subcategories && <p className="cat-settings-note">Subcategories use this colour unless you choose another.</p>}
+      {mode === "category" && subcategories && name.trim() !== "" && <p className="cat-settings-note">{`An ‘Other ${name.trim()}’ subcategory is created with it.`}</p>}
+      <DrawerActionRow>
         <Link className="cat-secondary-button" data-confirm-discard="true" href={returnTo} scroll={false}>Cancel</Link>
         <button className="cat-primary-button" disabled={pending || (mode === "subcategory" && activeParents.length === 0)} type="submit">
-          {pending ? "Saving category…" : mode === "subcategory" ? "Add subcategory" : "Add category"}
+          {pending ? "Saving…" : "Save"}
         </button>
-      </div>
+      </DrawerActionRow>
     </form>
   );
 }
@@ -144,6 +143,10 @@ export function CategoryRow({
   const [name, setName] = useState(category.name);
   const [icon, setIcon] = useState<CategoryIconKey | null>(category.icon);
   const [moveTo, setMoveTo] = useState(moveTargets[0]?.id ?? "");
+  const renameRef = useRef<HTMLFormElement>(null);
+  const moveRef = useRef<HTMLFormElement>(null);
+  useRefusalFocus(renameRef, renameState);
+  useRefusalFocus(moveRef, moveState);
 
   if (category.archivedAt) {
     return <li className="cat-settings"><p className="cat-settings-note">Archived. Its name and icon are fixed.</p></li>;
@@ -153,7 +156,7 @@ export function CategoryRow({
   const nameError = renameState.errors?.name;
   return (
     <li className="cat-settings">
-      <form action={renameAction} className="cat-settings-form" data-draft-guard="true" data-draft-submit="true">
+      <form className="cat-settings-form" data-draft-guard="true" data-draft-submit="true" onSubmit={drawerFormSubmit(renameAction)} ref={renameRef}>
         {renameState.message && <p className="account-form-message" role="alert">{renameState.message}</p>}
         <input name="categoryId" type="hidden" value={category.id} />
         <input name="returnTo" type="hidden" value={returnTo} />
@@ -183,7 +186,7 @@ export function CategoryRow({
         </div>
       </form>
       {isSubcategory && moveTargets.length > 0 && (
-        <form action={moveAction} className="cat-settings-move" data-draft-guard="true" data-draft-submit="true">
+        <form className="cat-settings-move" data-draft-guard="true" data-draft-submit="true" onSubmit={drawerFormSubmit(moveAction)} ref={moveRef}>
           <input name="categoryId" type="hidden" value={category.id} />
           <input name="returnTo" type="hidden" value={returnTo} />
           <input name="returnScrollTop" type="hidden" value="0" />
@@ -209,7 +212,7 @@ export function CategoryRow({
         <p className="cat-settings-note">
           {isSubcategory
             ? `Archiving leaves ${parent?.name ?? "its category"} and its other subcategories in place.`
-            : `Archiving this also archives its ${subcategoryCount} ${subcategoryCount === 1 ? "subcategory" : "subcategories"}.`}
+            : subcategoryCount > 0 && `Archiving this also archives its ${subcategoryCount} ${subcategoryCount === 1 ? "subcategory" : "subcategories"}.`}
           {" "}Its spending and budget stay in this month’s totals.
         </p>
         {archiveState.message && <p className="account-form-message" role="alert">{archiveState.message}</p>}
