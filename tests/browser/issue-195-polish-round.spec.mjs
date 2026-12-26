@@ -111,6 +111,15 @@ function pathAndSearch(page) {
   return url.pathname + url.search;
 }
 
+// Presses Tab until the locator's element has focus, so a control is reached the way the owner reaches it (no script focus).
+async function tabUntil(page, locator, limit = 80) {
+  for (let presses = 0; presses < limit; presses += 1) {
+    if (await locator.evaluate((element) => element === document.activeElement)) return;
+    await page.keyboard.press("Tab");
+  }
+  throw new Error(`the Tab key did not reach the element in ${limit} presses`);
+}
+
 async function openAdd(page, query = "create=expense") {
   await page.goto(`/transactions?${query}`);
   await expect(page.locator("header.app-header")).toHaveCount(1);
@@ -256,7 +265,7 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
       const name = `B2 groceries ${suffix}`;
       const [category] = await createCategories(request, token, [["expense", name, "basket"]]);
       await page.goto("/categories");
-      await page.locator(".cat-row").filter({ has: page.locator(".cat-row-name", { hasText: name }) }).click();
+      await page.locator(".cat-row-open").filter({ has: page.locator(".cat-row-name", { hasText: name }) }).click();
       const dialog = page.getByRole("dialog", { name, exact: true });
       await expect(dialog).toBeVisible();
       await dialog.getByRole("button", { name: "Set budget", exact: true }).click();
@@ -291,7 +300,7 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
       const name = `B2 groceries caret ${suffix}`;
       const [category] = await createCategories(request, token, [["expense", name, "basket"]]);
       await page.goto("/categories");
-      await page.locator(".cat-row").filter({ has: page.locator(".cat-row-name", { hasText: name }) }).click();
+      await page.locator(".cat-row-open").filter({ has: page.locator(".cat-row-name", { hasText: name }) }).click();
       const dialog = page.getByRole("dialog", { name, exact: true });
       await expect(dialog).toBeVisible();
       await dialog.getByRole("button", { name: "Set budget", exact: true }).click();
@@ -321,6 +330,31 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
         await expect(dialog.getByRole("status").filter({ hasText: "Budget saved." })).toBeVisible();
         const saved = await apiJson(request, `/rest/v1/category_budgets?select=limit_jpy&category_id=eq.${category.id}`, token);
         assert.equal(Number(saved[0].limit_jpy), 1200);
+      } finally {
+        await clearB2CategoryBudgets(request, token);
+      }
+    });
+
+    test("a subcategory budget typed as 12000 in its drawer saves 12000", async ({ page, request }) => {
+      const token = await authToken();
+      const suffix = randomUUID().slice(0, 6);
+      const [parent] = await createCategories(request, token, [["expense", `B2 groceries parent ${suffix}`, "basket"]]);
+      const name = `B2 groceries sub ${suffix}`;
+      const [sub] = await apiJson(request, "/rest/v1/categories", token, [{ user_id: OWNER_ID, kind: "expense", name, parent_id: parent.id }]);
+      try {
+        await page.goto(`/categories?selected=${sub.id}&open=${parent.id}`);
+        const dialog = page.getByRole("dialog", { name, exact: true });
+        await expect(dialog).toBeVisible();
+        await dialog.getByRole("button", { name: "Set budget", exact: true }).click();
+        const input = dialog.locator(".cat-budget-yen input");
+        await expect(input).toBeVisible();
+        await input.click();
+        await input.pressSequentially("12000");
+        await expect(input).toHaveValue("12,000");
+        await dialog.getByRole("button", { name: "Save", exact: true }).click();
+        await expect(dialog.getByRole("status").filter({ hasText: "Budget saved." })).toBeVisible();
+        const saved = await apiJson(request, `/rest/v1/category_budgets?select=limit_jpy&category_id=eq.${sub.id}`, token);
+        assert.equal(Number(saved[0].limit_jpy), 12000);
       } finally {
         await clearB2CategoryBudgets(request, token);
       }
@@ -704,14 +738,19 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
       await createAccount(request, token, { name: `B195 account ${suffix}` });
       const [groceries] = await createCategories(request, token, [["expense", `B195 groceries ${suffix}`, "basket"]]);
       const merchant = `B195 merchant ${suffix}`;
+      // A second category with another icon, so the variety of icons is checked and not only one icon's rendering.
+      const [trains] = await createCategories(request, token, [["expense", `B195 trains ${suffix}`, "train"]]);
+      const otherMerchant = `B195 merchant two ${suffix}`;
       const ids = [
         await apiJson(request, "/rest/v1/rpc/post_transaction", token, TRANSACTION_POST({ occurredOn: tokyoToday(), amount: "4.20", categoryId: groceries.id, merchant })),
       ];
+      ids.push(await apiJson(request, "/rest/v1/rpc/post_transaction", token, TRANSACTION_POST({ occurredOn: tokyoToday(), amount: "7.30", categoryId: trains.id, merchant: otherMerchant })));
       try {
         await page.goto(`/transactions?q=${suffix}`);
         const listTile = page.locator(".tx-row").filter({ hasText: merchant }).locator(".tx-tile");
         await expect(listTile).toHaveCount(1);
         const tint = await listTile.getAttribute("data-tint");
+        const listIcon = await listTile.locator("svg").innerHTML();
 
         await page.goto("/");
         const dashboardRow = page.getByRole("region", { name: "Recent activity", exact: true }).locator("li").filter({ hasText: merchant });
@@ -720,6 +759,12 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
         await expect(dashTile).toHaveCount(1);
         await expect(dashTile).toHaveAttribute("data-tint", tint);
         await expect(dashTile.locator("svg")).toHaveCount(1);
+        // The same icon as the Transactions tile of the same row.
+        expect(await dashTile.locator("svg").innerHTML()).toBe(listIcon);
+        // The other category's row draws its own icon.
+        const otherTile = page.getByRole("region", { name: "Recent activity", exact: true }).locator("li").filter({ hasText: otherMerchant }).locator(".tx-tile");
+        await expect(otherTile).toHaveCount(1);
+        expect(await otherTile.locator("svg").innerHTML()).not.toBe(listIcon);
         await expect(dashTile).toHaveCSS("width", "40px");
         await expect(dashTile).toHaveCSS("height", "40px");
         await expect(dashTile).toHaveCSS("border-top-left-radius", "10px");
@@ -778,6 +823,14 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
       await expect(drawer).toBeVisible();
       await expect(drawer.locator(".settings-archive")).toHaveCount(1);
       await expect(drawer.locator(".settings-archive")).toHaveCSS("margin-top", "20px");
+      // The drawer slides in on phone; the boxes are read once its animations have finished (as openAdd does).
+      await drawer.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)).catch(() => {}));
+      // The distance is measured between the boxes: from the Rename button's bottom to the archive's top, 20px.
+      const rename = await drawer.getByRole("button", { name: "Rename", exact: true }).boundingBox();
+      const archive = await drawer.locator(".settings-archive").boundingBox();
+      assert.ok(rename && archive, "the Rename button and the archive disclosure are drawn");
+      const gap = archive.y - (rename.y + rename.height);
+      assert.ok(Math.abs(gap - 20) <= 1, `the archive sits ${gap}px below the Rename button, not 20px`);
     });
 
     test("P-028: the reporting period in Settings has a top rule in the border colour", async ({ page }) => {
@@ -983,30 +1036,63 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
       assert.ok(Math.abs(geometry.closeCentre - geometry.firstLineCentre) <= 3, `close centre ${geometry.closeCentre} sits on the first title line ${geometry.firstLineCentre}`);
     });
 
-    test("P-009: a textarea and a summary show the mint focus ring when focused from the keyboard", async ({ page }) => {
+    test("T12: the drawer title is 20px and its close button is centred on the title's first line in Add transaction, Add account and an account's drawer; the account tile is 40x40", async ({ page, request }) => {
+      const token = await authToken();
+      const account = await createAccount(request, token, { name: `T12 account ${randomUUID().slice(0, 6)}` });
+      const checkHeader = async (dialog, where) => {
+        await expect(dialog.locator(".app-drawer-head h2"), where).toHaveCSS("font-size", "20px");
+        const geometry = await dialog.evaluate((element) => {
+          const h2 = element.querySelector(".app-drawer-head h2").getBoundingClientRect();
+          const close = element.querySelector(".app-drawer-close").getBoundingClientRect();
+          const lineHeight = Number.parseFloat(getComputedStyle(element.querySelector(".app-drawer-head h2")).lineHeight);
+          return { closeCentre: close.top + close.height / 2, firstLineCentre: h2.top + lineHeight / 2 };
+        });
+        assert.ok(Math.abs(geometry.closeCentre - geometry.firstLineCentre) <= 3, `${where}: close centre ${geometry.closeCentre} sits on the first title line ${geometry.firstLineCentre}`);
+      };
       await openAdd(page);
-      const mint = await cssColor(page, "var(--color-mint)");
-      const note = page.locator("#transaction-note");
-      await page.keyboard.press("Tab");
-      await note.focus();
-      await expect(note).toBeFocused();
-      await expect(note).toHaveCSS("outline-style", "solid");
-      await expect(note).toHaveCSS("outline-width", "2px");
-      await expect(note).toHaveCSS("outline-color", mint);
+      await checkHeader(drawer(page), "Add transaction");
+      await page.goto("/accounts?create=account");
+      await expect(drawer(page)).toBeVisible();
+      await checkHeader(drawer(page), "Add account");
+      await page.goto(`/accounts?selected=${account.id}`);
+      await expect(drawer(page)).toBeVisible();
+      await checkHeader(drawer(page), "account drawer");
+      const tile = drawer(page).locator(".app-drawer-head > .account-tile");
+      await expect(tile).toHaveCount(1);
+      await expect(tile).toHaveCSS("width", "40px");
+      await expect(tile).toHaveCSS("height", "40px");
+    });
 
-      // The drawer is modal and traps focus, so it closes before the test's own disclosure is added.
-      await page.keyboard.press("Escape");
-      await expect(drawer(page)).toBeHidden();
-      await page.evaluate(() => {
-        document.querySelector("main")?.insertAdjacentHTML("beforeend", '<details id="a195-disclosure"><summary id="a195-summary">Synthetic summary</summary><p>Synthetic</p></details>');
-      });
-      const summary = page.locator("#a195-summary");
-      await page.keyboard.press("Tab");
-      await summary.focus();
-      await expect(summary).toBeFocused();
-      await expect(summary).toHaveCSS("outline-style", "solid");
-      await expect(summary).toHaveCSS("outline-width", "2px");
-      await expect(summary).toHaveCSS("outline-color", mint);
+    test("P-009: the Note box and the Dashboard's Monthly summary Details show the mint focus ring when reached with Tab", async ({ page, request }) => {
+      // Details shows only when the period has a figure that needs a note: a USD expense today with no rate.
+      const token = await authToken();
+      const suffix = randomUUID().slice(0, 6);
+      await createAccount(request, token, { name: `P009 account ${suffix}` });
+      const [groceries] = await createCategories(request, token, [["expense", `P009 groceries ${suffix}`, "basket"]]);
+      const ids = [await apiJson(request, "/rest/v1/rpc/post_transaction", token, TRANSACTION_POST({ occurredOn: tokyoToday(), amount: "9.99", categoryId: groceries.id, merchant: `P009 usd ${suffix}` }))];
+      try {
+        await openAdd(page);
+        const mint = await cssColor(page, "var(--color-mint)");
+        // Tab only: the note is one of the drawer's fields, reached from the keyboard, not focused by script.
+        await tabUntil(page, page.locator("#transaction-note"));
+        const note = page.locator("#transaction-note");
+        await expect(note).toHaveCSS("outline-style", "solid");
+        await expect(note).toHaveCSS("outline-width", "2px");
+        await expect(note).toHaveCSS("outline-color", mint);
+
+        // The drawer is modal and traps focus, so it closes before the Dashboard is opened.
+        await page.keyboard.press("Escape");
+        await expect(drawer(page)).toBeHidden();
+        await page.goto("/");
+        const details = page.locator('[aria-labelledby="monthly-summary-title"] summary', { hasText: "Details" });
+        await expect(details).toHaveCount(1);
+        await tabUntil(page, details);
+        await expect(details).toHaveCSS("outline-style", "solid");
+        await expect(details).toHaveCSS("outline-width", "2px");
+        await expect(details).toHaveCSS("outline-color", mint);
+      } finally {
+        await voidSyntheticRows(request, token, ids);
+      }
     });
   });
 }

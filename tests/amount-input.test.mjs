@@ -146,3 +146,25 @@ test("U1: the same fields refuse badly placed commas, spaces and signs, and gold
   assert.equal(validateGoldEntryInput({ kind: "price", occurredOn: U1_DATE, pricePerGram: "1,200.50" }, U1_TODAY).ok, false);
   assert.equal(validateGoldEntryInput({ kind: "buy", occurredOn: U1_DATE, grams: "2", totalPaid: "1,200.50" }, U1_TODAY).ok, false);
 });
+
+// U2 (#195, H, review 2): text that is not a correctly grouped amount is never guessed at. Fullwidth digits and commas, a
+// yen sign, a leading or trailing space and an apostrophe stay as typed, so every validator refuses them.
+test("U2: fullwidth, yen-signed, spaced and apostrophe amounts are returned unchanged and refused by the transaction validator", () => {
+  const base = { transactionKind: "expense", currencyCode: "JPY", occurredOn: "2026-06-01", categoryId: UUID, paymentMethodId: null, idempotencyKey: UUID };
+  for (const text of ["１，２００", "¥1,200", " 1,200", "1,200 ", "1'200"]) {
+    assert.equal(removeGroupingSeparators(text), text, JSON.stringify(text));
+    const result = validateTransactionInput({ ...base, amount: text });
+    assert.equal(result.ok, false, JSON.stringify(text));
+    assert.ok(result.errors.amount, JSON.stringify(text));
+  }
+});
+
+test("U2: an adjustment of +1,200 is refused, an opening balance of +1,200 is accepted, and a settlement of 1,200.50 in JPY is refused", () => {
+  const adjustment = validateBalanceAdjustmentInput({ accountId: UUID, amount: "+1,200", occurredOn: "2026-06-01", reason: "Counted", idempotencyKey: UUID });
+  assert.equal(adjustment.ok, false);
+  assert.equal(validateOpeningBalance("+1,200", "JPY"), null);
+  const settlement = validateCardSettlementInput({
+    amount: "1,200.50", currencyCode: "JPY", occurredOn: "2026-06-01", paymentMethodId: UUID, accountId: UUID, idempotencyKey: UUID,
+  });
+  assert.equal(settlement.ok, false);
+});
