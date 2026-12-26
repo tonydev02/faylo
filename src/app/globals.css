@@ -893,8 +893,15 @@ button:disabled {
   list-style: none;
 }
 
-.cat-group > .cat-row:last-child,
 .cat-rows > li:last-child > .cat-row {
+  border-bottom: 0;
+}
+
+.cat-rows > li:last-child > .cat-subs {
+  border-top: 1px solid var(--color-border);
+}
+
+.cat-rows > li:last-child > .cat-subs > li:last-child > .cat-row {
   border-bottom: 0;
 }
 
@@ -992,29 +999,29 @@ button:disabled {
   display: none;
 }
 
-.cat-row-sub {
+.cat-row-child {
   min-height: 52px;
   background: var(--color-canvas);
 }
 
-.cat-row-sub .cat-row-open {
+.cat-row-child .cat-row-open {
   min-height: 52px;
 }
 
 /* The mockup's subcategory tile is the small tile (28px, 16px icon, tile-sm) in the parent tile's column, with the name indented. */
-.cat-row-sub .cat-tile {
+.cat-row-child .cat-tile {
   width: 28px;
   height: 28px;
   border-radius: 8px;
   justify-self: start;
 }
 
-.cat-row-sub .cat-tile svg {
+.cat-row-child .cat-tile svg {
   width: 16px;
   height: 16px;
 }
 
-.cat-row-sub .cat-row-name {
+.cat-row-child .cat-row-name {
   padding-left: 16px;
 }
 
@@ -2053,7 +2060,7 @@ button:disabled {
     grid-area: chevron;
   }
 
-  .cat-row-sub .cat-tile {
+  .cat-row-child .cat-tile {
     margin-left: 0;
   }
 

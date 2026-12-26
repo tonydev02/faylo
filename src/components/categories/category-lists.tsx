@@ -192,7 +192,7 @@ function ListGroup({ group }: { group: ListGroupView }) {
         <ul className="cat-subs" hidden={!expander.expanded} id={expander.controls}>
           {subcategories.map((sub) => (
             <li key={sub.id}>
-              <div className="cat-row cat-row-sub" data-depth={1} data-archived={sub.archived ? "true" : undefined}>
+              <div className="cat-row cat-row-child" data-depth={1} data-archived={sub.archived ? "true" : undefined}>
                 <span aria-hidden="true" className="cat-expander-slot" />
                 <ListRowLink row={sub} />
               </div>
