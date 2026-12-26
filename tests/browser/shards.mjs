@@ -46,6 +46,7 @@ export const BROWSER_SHARDS = Object.freeze({
     "tracked-assets.spec.mjs",
   ]),
   3: Object.freeze([
+    "issue-200-categories-two-layer.spec.mjs",
     "issue-131-transactions-list.spec.mjs",
     "issue-145-monthly-budget.spec.mjs",
     "issue-162-sidebar.spec.mjs",
