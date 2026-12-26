@@ -227,8 +227,9 @@ test.describe("Default budgets on Categories and the Dashboard", () => {
       await expect(progress(page).getByRole("listitem")).toHaveCount(3);
       await expect(progressItem(page, "Groceries")).toContainText("30.00%");
       await expect(progressItem(page, "Groceries")).toContainText("¥3,000 of ¥10,000");
-      await expect(progressItem(page, "Travel / Flights")).toContainText("50.00%");
-      await expect(progressItem(page, "Travel / Flights")).toContainText("¥2,000 of ¥4,000");
+      // Parents only (#201): the Dashboard lists the parent Travel, with its subcategory Flights rolled up.
+      await expect(progressItem(page, "Travel")).toContainText("50.00%");
+      await expect(progressItem(page, "Travel")).toContainText("¥2,000 of ¥4,000");
       await expect(progressItem(page, "Gym")).toContainText("50.00%");
       await expect(progressItem(page, "Gym")).toContainText("¥500 of ¥1,000");
     });
