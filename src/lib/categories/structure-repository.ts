@@ -66,6 +66,20 @@ export async function setUpCategories(ownerId: string, entries: readonly Categor
   }
 }
 
+// Whether the owner has run the one-time setup (#198): a category_setups row exists. Null when the read fails, so the page
+// does not claim either state.
+export async function isCategorySetUp(ownerId: string): Promise<boolean | null> {
+  if (!UUID_PATTERN.test(ownerId)) return null;
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.from("category_setups").select("user_id").eq("user_id", ownerId).maybeSingle();
+    if (error) return null;
+    return data !== null;
+  } catch {
+    return null;
+  }
+}
+
 // The name of a category and its parent, for the texts of a budget refusal (#200). Null when the owner has no such category.
 export async function getCategoryWithParent(ownerId: string, categoryId: string): Promise<{ name: string; parentId: string | null; parentName: string | null } | null> {
   if (!UUID_PATTERN.test(ownerId) || !UUID_PATTERN.test(categoryId)) return null;

@@ -125,7 +125,7 @@ export function CategoryDrawer({
   }
 
   return (
-    <div onChangeCapture={handleChangeCapture} onInputCapture={handleChangeCapture} onSubmitCapture={handleSubmitCapture} ref={frameRef}>
+    <div className="cat-form-scope" onChangeCapture={handleChangeCapture} onInputCapture={handleChangeCapture} onSubmitCapture={handleSubmitCapture} ref={frameRef}>
       <Drawer leading={leading} onClose={requestClose} open={open} size={size} subtitle={subtitle} title={title}>{children}</Drawer>
     </div>
   );

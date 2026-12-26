@@ -7218,3 +7218,40 @@ button:disabled {
   outline: 2px solid var(--color-mint);
   outline-offset: 2px;
 }
+
+/* Issue #200 (polish P-006, P-008, P-009): the Categories drawers use the one field standard: 44px, 10px radius, stone
+   border, canvas fill, 13px label; a native select with one drawn chevron; a visible focus ring on summaries and notes. */
+.cat-form-scope .account-field-control {
+  min-height: 44px;
+  border: 1px solid var(--color-stone);
+  border-radius: 10px;
+  background: var(--color-canvas);
+  padding: 0 12px;
+  font-size: 14px;
+}
+
+.cat-form-scope .account-field-control:hover {
+  border-color: var(--color-haze);
+}
+
+.cat-form-scope select.account-field-control {
+  appearance: none;
+  padding-right: 36px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a3aaa6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-position: right 12px center;
+  background-repeat: no-repeat;
+  background-size: 16px 16px;
+}
+
+@media (max-width: 700px) {
+  .cat-form-scope .account-field-control {
+    font-size: 16px;
+  }
+}
+
+.cat-form-scope summary:focus-visible,
+.cat-form-scope textarea:focus-visible,
+.cat-form-scope .cat-settings-disclosure summary:focus-visible {
+  outline: 2px solid var(--color-mint);
+  outline-offset: 2px;
+}

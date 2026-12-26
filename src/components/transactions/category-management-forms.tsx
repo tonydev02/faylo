@@ -29,13 +29,16 @@ const KIND_OPTIONS: ReadonlyArray<{ value: TransactionKind; label: string }> = [
 export function CategoryCreateForm({
   categories,
   returnTo = DEFAULT_RETURN_TO,
+  subcategories = true,
 }: {
   categories: TransactionCategory[];
   returnTo?: string;
+  // False before the one-time setup (#198): only a top-level category can be added then.
+  subcategories?: boolean;
 }) {
   const [state, formAction, pending] = useActionState(createCategoryAction, INITIAL_CATEGORY_STATE);
   const [kind, setKind] = useState<TransactionKind>("expense");
-  const [mode, setMode] = useState<"subcategory" | "category">("subcategory");
+  const [mode, setMode] = useState<"subcategory" | "category">(subcategories ? "subcategory" : "category");
   const activeParents = categories.filter((category) => category.kind === kind && category.parentId === null && category.archivedAt === null);
   const [parentId, setParentId] = useState("");
   const [name, setName] = useState("");
@@ -58,13 +61,13 @@ export function CategoryCreateForm({
       <input name="parentId" type="hidden" value={mode === "subcategory" && parent ? parent.id : ""} />
       {state.message && !nameError && <p className="account-form-message" role="alert">{state.message}</p>}
       <div className="grid gap-3 sm:grid-cols-2">
-        <div className="sm:col-span-2">
+        {subcategories && <div className="sm:col-span-2">
           <p className="cat-field-label" id="new-category-what-label">What to add</p>
           <div aria-labelledby="new-category-what-label" className="cat-kind-seg" role="radiogroup">
             <button aria-checked={mode === "subcategory"} className="cat-kind-option" onClick={() => setMode("subcategory")} role="radio" type="button">Subcategory</button>
             <button aria-checked={mode === "category"} className="cat-kind-option" onClick={() => setMode("category")} role="radio" type="button">Category</button>
           </div>
-        </div>
+        </div>}
         <div className="sm:col-span-2">
           <p className="cat-field-label" id="new-category-kind-label">Type</p>
           <div aria-labelledby="new-category-kind-label" className="cat-kind-seg" role="radiogroup">

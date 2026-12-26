@@ -76,6 +76,9 @@ type CategoriesWorkspaceProps = {
   notice: "categoryCreated" | "categorySaved" | "categoryArchived" | "categoryMoved" | null;
   // The selected tab (#144), from the URL: Expenses unless ?tab=income.
   tab: CategoryTab;
+  // Whether the owner has run the one-time setup (#198). Before it, the list is the flat categories and only a top-level
+  // category can be added; the setup itself (#202) is not built yet, so the page says only that subcategories come after it.
+  setUp: boolean;
   // The parents that are expanded, from the URL (#200 ?open=id,id). Kept in every link so it survives drawers and periods.
   open: string[];
   // The period's overall monthly budget (#145), null when none is set. Unavailable when its read failed.
@@ -694,7 +697,7 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
       ? <p className="cat-unavailable-note" role="alert">Categories are unavailable. Reload before creating a category.</p>
       : <>
         {props.notice && <p className="cat-notice" role="status">{NOTICE_TEXT[props.notice]}</p>}
-        <CategoryCreateForm categories={categories} key={monthStart} returnTo={closeHref} />
+        <CategoryCreateForm categories={categories} key={monthStart} returnTo={closeHref} subcategories={props.setUp} />
       </>;
   } else if (monthlySelected) {
     drawerTitle = "Monthly budget";
@@ -783,6 +786,7 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
         ) : (
           <>
             {!rowsAvailable && <p className="cat-reporting-alert" role="alert">Monthly category spending and budgets are unavailable. Category management remains available.</p>}
+            {!props.setUp && <p className="cat-section-note">Subcategories are available once your categories are set up.</p>}
             <CategoryLists
               addHref={listHref(state, { creating: true })}
               expandAll={tab === "expense" && parentsWithSubs.length > 0 ? { href: expandAllHref, allOpen } : null}

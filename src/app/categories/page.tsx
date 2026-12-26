@@ -8,7 +8,7 @@ import { listTransactionSetup } from "@/lib/transactions/repository";
 import { validateTransactionId } from "@/lib/transactions/validation";
 import { parseCategoryTab } from "@/lib/categories/tabs";
 import { MONTHLY_SELECTION } from "@/lib/categories/figures";
-import { listMonthlyCategoryRollup } from "@/lib/categories/structure-repository";
+import { isCategorySetUp, listMonthlyCategoryRollup } from "@/lib/categories/structure-repository";
 import { parseOpenParents } from "@/lib/categories/open-parents";
 
 export const dynamic = "force-dynamic";
@@ -31,9 +31,10 @@ function categoryNotice(query: Record<string, string | string[] | undefined>): "
 
 export default async function CategoriesPage({ searchParams }: { searchParams: SearchParams }) {
   const [owner, query] = await Promise.all([requireOwner(), searchParams]);
-  const [setupResult, periodsResult] = await Promise.all([
+  const [setupResult, periodsResult, setUp] = await Promise.all([
     listTransactionSetup(owner.id),
     listReportingPeriods(owner.id, 12),
+    isCategorySetUp(owner.id),
   ]);
   const periods = periodsResult.ok ? periodsResult.value : [];
   const currentPeriod = periods[0] ?? null;
@@ -78,6 +79,7 @@ export default async function CategoriesPage({ searchParams }: { searchParams: S
     categoryIncome={categoryIncomeResult !== null && categoryIncomeResult.ok ? categoryIncomeResult.value : null}
     categoryRows={categoryRowsResult !== null && categoryRowsResult.ok ? categoryRowsResult.value : null}
     open={parseOpenParents(scalar(query, "open"))}
+    setUp={setUp !== false}
     creating={creating}
     currentPeriodKey={currentPeriod?.periodKey ?? null}
     email={owner.email}
