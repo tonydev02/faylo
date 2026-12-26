@@ -88,6 +88,7 @@ function startFakeSupabase() {
   });
 }
 
+// The runner is a process-group leader, as it is under `timeout`, which signals the whole group (not only the runner).
 function startRunner(fixture, apiPort, { args, mode = "hold" }) {
   const env = {
     ...process.env,
@@ -101,7 +102,7 @@ function startRunner(fixture, apiPort, { args, mode = "hold" }) {
     "FAYLO_BROWSER_MISSING_FILTER_ERROR", "FAYLO_BROWSER_TEST_OWNER_ID", "FAYLO_BROWSER_TEST_EMAIL"]) {
     delete env[key];
   }
-  const child = spawn(process.execPath, [RUNNER, ...args], { cwd: fixture, env, stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(process.execPath, [RUNNER, ...args], { cwd: fixture, env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
   let output = "";
   child.stdout.on("data", (data) => { output += data; });
   child.stderr.on("data", (data) => { output += data; });
@@ -145,7 +146,9 @@ function invocationCount(fixture) {
 }
 
 function cleanUp(fixture, fakeSupabase, run) {
-  if (run && run.child.exitCode === null && run.child.signalCode === null) run.child.kill("SIGKILL");
+  if (run && run.child.exitCode === null && run.child.signalCode === null) {
+    try { process.kill(-run.child.pid, "SIGKILL"); } catch {}
+  }
   // Leftovers of a failed run: each web server's own group, and each stub Playwright that a failed runner left behind.
   for (const name of readdirSync(fixture)) {
     if (!name.startsWith("pid-") && !name.startsWith("stub-pid-")) continue;
@@ -170,7 +173,7 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
     const port = await waitFor(() => listenerPort(fixture, 1), 30_000, "the web server to listen");
     await waitFor(() => accepts(port), 10_000, "the web server to accept connections");
 
-    run.child.kill(signal);
+    process.kill(-run.child.pid, signal);
     const result = await Promise.race([run.exited, sleep(EXIT_LIMIT_MS).then(() => "timeout")]);
     assert.notEqual(result, "timeout", `runner did not exit within ${EXIT_LIMIT_MS} ms after ${signal}\n${run.output()}`);
     assert.equal(result.code, 130, run.output());
@@ -189,7 +192,7 @@ test("a stopped run does not start the next spec file", { timeout: 60_000 }, asy
   const port = await waitFor(() => listenerPort(fixture, 1), 30_000, "the first file's web server to listen");
   await waitFor(() => accepts(port), 10_000, "the first file's web server to accept connections");
 
-  run.child.kill("SIGTERM");
+  process.kill(-run.child.pid, "SIGTERM");
   const result = await Promise.race([run.exited, sleep(EXIT_LIMIT_MS).then(() => "timeout")]);
   assert.notEqual(result, "timeout", run.output());
   assert.equal(result.code, 130, run.output());

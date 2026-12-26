@@ -11,11 +11,14 @@ let interrupted = false;
 
 // Playwright stops its web server and runs its teardown only on SIGINT, so every stop signal the runner receives is
 // passed on to Playwright as SIGINT. Playwright is started directly, not through npx, because npx does not forward it.
+// It gets its own process group (detached): `timeout` signals the whole group, and that would otherwise hit Playwright
+// with SIGTERM before the forwarded SIGINT, so Playwright would die without stopping its web server.
 function runPlaywright(args, env) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, ["node_modules/@playwright/test/cli.js", "test", ...args], {
       cwd: process.cwd(),
       env,
+      detached: true,
       stdio: "inherit",
     });
     const stop = () => {
