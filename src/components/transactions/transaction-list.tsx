@@ -115,10 +115,13 @@ export function TransactionList({
 
   return (
     <div className="tx-page">
-      <h1 className="tx-title">Transactions</h1>
+      {/* The title row (#209): the period control sits at the right, centred on the title, as on the Dashboard (#196). */}
+      <div className="period-row flex flex-wrap items-center justify-between gap-3">
+        <h1 className="tx-title">Transactions</h1>
+        {picker}
+      </div>
       {summary}
       <div className="tx-toolbar">
-        {picker}
         {filters}
         {count !== null && count + keptItems.length > 0 && <p className="tx-count" data-count>{countText(count, keptItems.length, narrowed, totalInRange, showing)}</p>}
       </div>

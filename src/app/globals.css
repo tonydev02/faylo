@@ -1992,10 +1992,11 @@ button:disabled {
   }
 }
 
-/* Period control in the Monthly summary header (#196). The header row is a container: the title and the control share its row
-   while the row is wide enough. The full name needs about 497px beside the title, the short name ("Sep 2027 · so far")
-   about 425px. Below that the control takes its own full-width row, with the arrows at the two ends. Other pages keep the full
-   name at its fixed width, because their control is not inside a period-row. */
+/* Period control on a title row: the Monthly summary header (#196) and the Transactions title row (#209). The row is a
+   container: the title and the control share its row while the row is wide enough. The full name needs about 497px beside
+   the title, the short name ("Sep 2027 · so far") about 425px. Below that the control takes its own full-width row, with the
+   arrows at the two ends. Other pages keep the full name at its fixed width, because their control is not inside a
+   period-row. */
 .period-row {
   container: period-row / inline-size;
 }
@@ -2306,7 +2307,7 @@ button:disabled {
   color: var(--color-muted);
 }
 
-/* Toolbar: period, Filters, chips and the count on one line; chips and count wrap under on a phone. */
+/* Toolbar: Filters, chips and the count on one line (the period control is on the title row, #209); chips and count wrap under on a phone. */
 .tx-toolbar {
   position: relative;
   z-index: 4;
@@ -2315,27 +2316,6 @@ button:disabled {
   align-items: center;
   gap: 10px 12px;
   margin-top: 20px;
-}
-
-.tx-period {
-  min-width: 0;
-}
-
-.tx-period select {
-  min-width: 200px;
-  min-height: 44px;
-  border-color: var(--color-stone);
-  border-radius: 10px;
-  background: var(--color-canvas);
-  padding-left: 14px;
-  font-size: 14px;
-  font-weight: 400;
-  color: var(--color-ink);
-  color-scheme: dark;
-}
-
-.tx-period select:hover {
-  border-color: var(--color-haze);
 }
 
 /* The form only groups the controls for submission; its children lay out in the toolbar line. */
@@ -3267,22 +3247,6 @@ button:disabled {
   .tx-toolbar {
     margin-top: 10px;
     gap: 8px;
-  }
-
-  .tx-period {
-    flex: 1 1 190px;
-  }
-
-  /* The shared month select's wrapper is inline; on phone it fills the picker so the picker takes the width beside Filters. */
-  .tx-period span {
-    display: flex;
-    width: 100%;
-    min-width: 0;
-  }
-
-  .tx-period select {
-    width: 100%;
-    min-width: 0;
   }
 
   .tx-filter-pop {
