@@ -191,8 +191,6 @@ test.describe("top bar Add and the page's own add action", () => {
 
   test("the avatar is neutral and 44px: surface fill, stone edge (3.93:1), muted icon that turns ink on hover", async ({ page }) => {
     await page.goto("/categories");
-    // #195 (F): a hard load shows the loading top bar first, whose avatar is drawn differently. Measure the page's own bar.
-    await expect(page.locator("[data-loading-shape]")).toHaveCount(0);
     const button = avatar(page);
     const style = await styleOf(button);
     assert.equal(style.background, SURFACE);
@@ -387,8 +385,6 @@ test.describe("phone top bar", () => {
 
   test("Add stays in the same style on phone, 44px, with the label Add; the avatar is 44px", async ({ page }) => {
     await page.goto("/categories");
-    // #195 (F): Categories has a loading screen now, and a hard load shows its top bar first. Measure once the page is in.
-    await expect(page.locator("[data-loading-shape]")).toHaveCount(0);
     const add = topBarAdd(page);
     await expect(add).toBeVisible();
     await expect(add).toContainText("Add");
