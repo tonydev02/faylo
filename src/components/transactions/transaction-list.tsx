@@ -5,7 +5,6 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CategoryIcon } from "@/components/categories/category-icon";
 import { Icon } from "@/components/shell/icons";
 import { formatCount } from "@/lib/accounts/money";
-import { categoryIconTint } from "@/lib/categories/tints";
 import { mergeKeptRows, shownItems, type ShownItem } from "@/lib/transactions/kept-rows";
 import type { TransactionListRow } from "@/lib/transactions/list-rows";
 import { showingLabel } from "@/lib/transactions/pager";
@@ -68,7 +67,7 @@ function countText(serverCount: number, keptCount: number, narrowed: boolean, to
 // The category or kind tile of a row, also the drawer's header tile (#132).
 export function TransactionTile({ row }: { row: TransactionListRow }) {
   if (row.tile.kind === "category") {
-    return <span aria-hidden="true" className="tx-tile" data-tint={categoryIconTint(row.tile.icon)}><CategoryIcon className="tx-tile-icon" icon={row.tile.icon} /></span>;
+    return <span aria-hidden="true" className="tx-tile" data-tint={row.tile.tint}><CategoryIcon className="tx-tile-icon" icon={row.tile.icon} /></span>;
   }
   return (
     <span aria-hidden="true" className="tx-tile" data-tint="neutral">
