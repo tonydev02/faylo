@@ -22,6 +22,10 @@ export type ExpenseTreeRow = {
   // The figures the row and its drawer read (see figures.ts). budgetLimitJpy is the budget in effect.
   spend: SpendInput;
   budgetSource: "own" | "subcategories" | null;
+  // Whether the month has its own value (#191). False for a default, for a parent's subcategory sum and for no budget.
+  budgetIsCustom: boolean;
+  // The default for the month, also beside a custom value. Null when there is none.
+  defaultBudgetJpy: string | null;
   // The subcategories (expense rows only). Empty for a subcategory and for a parent with none.
   subcategories: ExpenseTreeRow[];
 };
@@ -100,12 +104,14 @@ export function buildExpenseTree(categories: TreeCategory[], rollup: MonthlyCate
       archived: category.archived,
       spend: row ? spendFromRollup(row) : emptySpend(),
       budgetSource: row?.budgetSource ?? null,
+      budgetIsCustom: row?.budgetIsCustom ?? false,
+      defaultBudgetJpy: row?.defaultBudgetJpy ?? null,
       subcategories,
     };
   };
   const parents = expense.filter((category) => category.parentId === null);
   return parents.map((parent) => {
-    // An archived subcategory shows only in a period where the roll-up has a row for it (a budget row or spending), #200 decision 16.
+    // An archived subcategory shows only in a period where the roll-up has a row for it (a budget in effect or spending), #200 decision 16.
     const shown = (subsByParent.get(parent.id) ?? []).filter((sub) => !sub.archived || rowById.has(sub.id));
     const subs = sortSubcategories(shown.map((sub) => toRow(sub, [])));
     return toRow(parent, subs);

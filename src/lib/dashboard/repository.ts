@@ -15,6 +15,7 @@ import {
   type ReportingPeriod,
   type ReportingPeriodCandidate,
 } from "@/lib/dashboard/reporting-period";
+import { parseMonthlyBudgetInEffect, type MonthlyBudgetInEffect } from "@/lib/categories/budget-in-effect";
 import { parseBudgetRefusal, type BudgetRefusal } from "@/lib/categories/budget-refusal";
 import { listTransactions } from "@/lib/transactions/repository";
 import { CALENDAR_DATE_PATTERN, MONTH_START_PATTERN } from "@/lib/validation-patterns";
@@ -71,6 +72,7 @@ export type MonthlyCategoryTotal = {
   asOf: string;
 };
 
+// budgetLimitJpy is the category's own budget in effect (#191): the month's custom value, else its default.
 export type MonthlyCategorySpending = MonthlyCategoryTotal & { budgetLimitJpy: string | null };
 
 // Income per category (#130) has no budget.
@@ -355,22 +357,17 @@ export async function saveCategoryBudget(
   }
 }
 
-export type MonthlyBudget = { periodKey: string; limitJpy: string };
-
-// The owner's monthly budget for one period, or null when none is set (#145).
-export async function getMonthlyBudget(ownerId: string, periodKey: string): Promise<DashboardServiceResult<MonthlyBudget | null>> {
+// The owner's overall monthly budget in effect for one period, or null when there is none (#145). It is the month's own
+// value, else the default for the month (#191).
+export async function getMonthlyBudget(ownerId: string, periodKey: string): Promise<DashboardServiceResult<MonthlyBudgetInEffect | null>> {
   if (!UUID_PATTERN.test(ownerId) || !isMonthStart(periodKey)) return { ok: false, kind: "rejected" };
   try {
     const supabase = await createSupabaseServerClient();
-    const { data, error } = await supabase.from("monthly_budgets").select("period_key, limit_jpy")
-      .eq("user_id", ownerId).eq("period_key", periodKey).maybeSingle();
+    const { data, error } = await supabase.rpc("budgets_in_effect", { p_period_key: periodKey });
     if (error) return { ok: false, kind: "unavailable" };
-    if (data === null) return { ok: true, value: null };
-    // A table read returns a numeric column as a JSON number, not the text the RPCs return.
-    const limitJpy = typeof data.limit_jpy === "number" && Number.isSafeInteger(data.limit_jpy) ? String(data.limit_jpy) : data.limit_jpy;
-    if (typeof data.period_key !== "string" || !isMonthStart(data.period_key)
-      || typeof limitJpy !== "string" || !INTEGER_PATTERN.test(limitJpy)) return { ok: false, kind: "unavailable" };
-    return { ok: true, value: { periodKey: data.period_key, limitJpy } };
+    const budget = parseMonthlyBudgetInEffect(data, periodKey);
+    if (budget === undefined) return { ok: false, kind: "unavailable" };
+    return { ok: true, value: budget };
   } catch {
     return { ok: false, kind: "unavailable" };
   }
