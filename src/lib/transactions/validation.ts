@@ -1,4 +1,7 @@
+import { removeGroupingSeparators } from "../amount-input.ts";
 import { currencyFractionDigits } from "../accounts/money.ts";
+import { parseCategoryIconField, type CategoryIconKey } from "../categories/icons.ts";
+import { parseCategoryTintField, type CategoryTint } from "../categories/tints.ts";
 
 export type TransactionKind = "income" | "expense";
 export type TransactionEventKind = TransactionKind | "card_settlement" | "transfer" | "balance_adjustment";
@@ -6,8 +9,8 @@ export type TransactionStatus = "posted" | "voided";
 export type PaymentMethodKind = "cash" | "debit_card" | "credit_card" | "bank_transfer" | "other";
 export type TransactionField = "transactionKind" | "amount" | "currencyCode" | "occurredOn" | "categoryId" | "paymentMethodId" | "merchant" | "note";
 export type TransactionFormState = { message?: string; errors?: Partial<Record<TransactionField, string>> };
-export type CategoryFormState = { message?: string; errors?: Partial<Record<"kind" | "name" | "parentId", string>> };
-export type PaymentMethodFormState = { message?: string; errors?: Partial<Record<"name" | "methodKind" | "linkedAccountId", string>> };
+export type CategoryFormState = { message?: string; errors?: Partial<Record<"kind" | "name" | "parentId" | "icon" | "tint", string>> };
+export type PaymentMethodFormState = { message?: string; errors?: Partial<Record<"name" | "methodKind" | "linkedAccountId" | "confirmArchive", string>> };
 export type CardSettlementField = "amount" | "currencyCode" | "occurredOn" | "paymentMethodId" | "accountId" | "note";
 export type CardSettlementFormState = { message?: string; errors?: Partial<Record<CardSettlementField, string>> };
 export type AccountTransferField = "sourceAccountId" | "destinationAccountId" | "sentAmount" | "receivedAmount" | "occurredOn" | "note";
@@ -94,12 +97,12 @@ export function validateTransactionInput(fields: Record<string, unknown>): Trans
     errors.transactionKind = "Choose income or expense.";
   }
 
-  const amount = typeof fields.amount === "string" ? fields.amount : "";
+  const amount = typeof fields.amount === "string" ? removeGroupingSeparators(fields.amount) : "";
   const amountMatch = AMOUNT_PATTERN.exec(amount);
   const currencyCode = typeof fields.currencyCode === "string" ? fields.currencyCode : "";
   const fractionDigits = currencyFractionDigits(currencyCode);
   if (!amountMatch || !hasNonzeroDigit(amount)) {
-    errors.amount = "Enter a positive decimal amount without commas or exponent notation.";
+    errors.amount = "Enter a positive amount with digits, such as 1,200 or 1,200.50.";
   } else {
     const whole = amount.split(".", 1)[0] ?? "0";
     const fraction = amountMatch[2] ?? "";
@@ -154,13 +157,13 @@ export function validateTransactionInput(fields: Record<string, unknown>): Trans
 
 export function validateCardSettlementInput(fields: Record<string, unknown>): CardSettlementValidation {
   const errors: Partial<Record<CardSettlementField, string>> = {};
-  const amount = typeof fields.amount === "string" ? fields.amount : "";
+  const amount = typeof fields.amount === "string" ? removeGroupingSeparators(fields.amount) : "";
   const amountMatch = AMOUNT_PATTERN.exec(amount);
   const currencyCode = typeof fields.currencyCode === "string" ? fields.currencyCode : "";
   const fractionDigits = currencyFractionDigits(currencyCode);
 
   if (!amountMatch || !hasNonzeroDigit(amount)) {
-    errors.amount = "Enter a positive decimal amount without commas or exponent notation.";
+    errors.amount = "Enter a positive amount with digits, such as 1,200 or 1,200.50.";
   } else {
     const whole = amount.split(".", 1)[0] ?? "0";
     const fraction = amountMatch[2] ?? "";
@@ -202,8 +205,8 @@ function movementAmountError(value: string, signed: boolean): string | null {
   const pattern = signed ? /^(-?)(0|[1-9][0-9]*)(?:\.([0-9]+))?$/ : AMOUNT_PATTERN;
   const match = pattern.exec(value);
   if (!match || !hasNonzeroDigit(value)) return signed
-    ? "Enter a non-zero signed decimal amount without commas or exponent notation."
-    : "Enter a positive decimal amount without commas or exponent notation.";
+    ? "Enter a non-zero amount with digits, such as 1,200 or -1,200."
+    : "Enter a positive amount with digits, such as 1,200 or 1,200.50.";
   const whole = value.replace(/^-/, "").split(".", 1)[0] ?? "0";
   if (whole.length > MAX_NUMERIC_INTEGER_DIGITS) return "This amount is too large for the database.";
   return null;
@@ -217,10 +220,10 @@ export function validateAccountTransferInput(fields: Record<string, unknown>): A
   if (!UUID_PATTERN.test(destinationAccountId)) errors.destinationAccountId = "Choose an active destination account.";
   else if (destinationAccountId === sourceAccountId) errors.destinationAccountId = "Choose a different destination account.";
 
-  const sentAmount = typeof fields.sentAmount === "string" ? fields.sentAmount : "";
+  const sentAmount = typeof fields.sentAmount === "string" ? removeGroupingSeparators(fields.sentAmount) : "";
   const sentAmountError = movementAmountError(sentAmount, false);
   if (sentAmountError) errors.sentAmount = sentAmountError;
-  const receivedAmount = typeof fields.receivedAmount === "string" ? fields.receivedAmount : "";
+  const receivedAmount = typeof fields.receivedAmount === "string" ? removeGroupingSeparators(fields.receivedAmount) : "";
   const receivedAmountError = movementAmountError(receivedAmount, false);
   if (receivedAmountError) errors.receivedAmount = receivedAmountError;
 
@@ -244,7 +247,7 @@ export function validateBalanceAdjustmentInput(fields: Record<string, unknown>):
   const accountId = typeof fields.accountId === "string" ? fields.accountId : "";
   if (!UUID_PATTERN.test(accountId)) errors.accountId = "Choose an active account.";
 
-  const amount = typeof fields.amount === "string" ? fields.amount : "";
+  const amount = typeof fields.amount === "string" ? removeGroupingSeparators(fields.amount, { signed: true }) : "";
   const amountError = movementAmountError(amount, true);
   if (amountError) errors.amount = amountError;
 
@@ -271,10 +274,14 @@ export function validateVoidReason(value: unknown): string | null {
   return null;
 }
 
-export function validateCategoryInput(fields: { kind: unknown; name: unknown; parentId: unknown }):
-  | { ok: true; value: { kind: TransactionKind; name: string; parentId: string | null } }
-  | { ok: false; errors: Partial<Record<"kind" | "name" | "parentId", string>> } {
-  const errors: Partial<Record<"kind" | "name" | "parentId", string>> = {};
+export function validateCategoryInput(fields: { kind: unknown; name: unknown; parentId: unknown; icon?: unknown; tint?: unknown }):
+  | { ok: true; value: { kind: TransactionKind; name: string; parentId: string | null; icon: CategoryIconKey | null; tint?: CategoryTint | null } }
+  | { ok: false; errors: Partial<Record<"kind" | "name" | "parentId" | "icon" | "tint", string>> } {
+  const errors: Partial<Record<"kind" | "name" | "parentId" | "icon" | "tint", string>> = {};
+  const icon = parseCategoryIconField(fields.icon);
+  if (!icon.ok) errors.icon = "Choose an icon from the list.";
+  const tint = parseCategoryTintField(fields.tint);
+  if (!tint.ok) errors.tint = "Choose a colour from the list.";
   const kind = fields.kind;
   if (kind !== "income" && kind !== "expense") errors.kind = "Choose income or expense.";
   const name = typeof fields.name === "string" ? fields.name.trim() : "";
@@ -283,7 +290,9 @@ export function validateCategoryInput(fields: { kind: unknown; name: unknown; pa
   const parentId = parentValue === "" || parentValue === null ? null : typeof parentValue === "string" ? parentValue : "invalid";
   if (parentId !== null && !UUID_PATTERN.test(parentId)) errors.parentId = "Choose a category of the same kind.";
   if (Object.keys(errors).length > 0) return { ok: false, errors };
-  return { ok: true, value: { kind: kind as TransactionKind, name, parentId } };
+  // The tint key is present only when the form sent a colour: an untouched colour is not written (see colour-choice.ts).
+  const tintValue = tint.ok && tint.value !== undefined ? { tint: tint.value } : {};
+  return { ok: true, value: { kind: kind as TransactionKind, name, parentId, icon: icon.ok ? icon.value : null, ...tintValue } };
 }
 
 export function validatePaymentMethodInput(fields: { name: unknown; methodKind: unknown; linkedAccountId: unknown }):
@@ -310,6 +319,12 @@ export function validatePaymentMethodInput(fields: { name: unknown; methodKind: 
   }
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return { ok: true, value: { name, methodKind: methodKind as PaymentMethodKind, linkedAccountId } };
+}
+
+// The message for a failed create (#165, C1). A database failure is not an account choice, so it gets its own copy.
+export function createPaymentMethodFailureMessage(result: { kind: "unavailable" | "not-found" | "rejected"; message?: string }): string {
+  if (result.kind === "unavailable") return "The payment method could not be saved. Try again.";
+  return result.message ?? "Choose an active bank or cash account for this method.";
 }
 
 export function isValidTransactionDate(value: string): boolean {

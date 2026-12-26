@@ -4,6 +4,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE_PATH } from "./constants.mjs";
+import { openAddPaymentMethod } from "./payment-method-drawer.mjs";
 
 const SUPABASE_URL = process.env.LOCAL_SUPABASE_URL ?? "";
 const PUBLISHABLE_KEY = process.env.LOCAL_SUPABASE_PUBLISHABLE_KEY ?? "";
@@ -130,19 +131,20 @@ async function createAccount(page, { name, kind, currency = "JPY", balance, open
 }
 
 async function createCategory(page, { name, kind = "expense" }) {
-  await page.goto("/categories?create=category");
-  await page.getByLabel("Kind").selectOption(kind);
-  await page.getByLabel("Category name").fill(name);
-  await page.getByRole("button", { name: "Add category" }).click();
+    // The type comes from the active tab (#200): an income category is added from the Income tab.
+  await page.goto(kind === "income" ? "/categories?tab=income&create=category" : "/categories?create=category");
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page).toHaveURL(/categoryCreated=1/);
 }
 
 async function createPaymentMethod(page, { name, accountName, currency }) {
   await page.goto("/settings");
-  await page.getByLabel("Method type").selectOption("debit_card");
-  await page.getByLabel("Method name").fill(name);
-  await page.getByLabel("Linked bank or cash account").selectOption({ label: `${accountName} · ${currency}` });
-  await page.getByRole("button", { name: "Add payment method" }).click();
+  const drawer = await openAddPaymentMethod(page);
+  await drawer.getByLabel("Method type").selectOption("debit_card");
+  await drawer.getByLabel("Method name").fill(name);
+  await drawer.getByLabel("Linked bank or cash account").selectOption({ label: `${accountName} · ${currency}` });
+  await drawer.getByRole("button", { name: "Add payment method", exact: true }).click();
   await expect(page).toHaveURL(/methodCreated=1/);
 }
 
@@ -171,8 +173,8 @@ async function createBudget(page, { categoryId, month, name, limit }) {
   await expect(drawer).toBeVisible();
   await drawer.getByRole("button", { name: "Set budget", exact: true }).click();
   await drawer.getByLabel("Monthly limit · JPY").fill(limit);
-  await drawer.getByRole("button", { name: "Add budget", exact: true }).click();
-  await expect(drawer.getByLabel(`${name} monthly limit in JPY`)).toHaveValue(limit);
+  await drawer.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(drawer.getByLabel("Monthly limit · JPY")).toHaveValue(Number(limit).toLocaleString("en-US"));
 }
 
 async function postUnavailableFxExpense(request, token, { categoryId, occurredOn }) {
@@ -256,6 +258,11 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   const token = session.access_token;
   const today = tokyoToday();
   const currentMonth = `${today.slice(0, 7)}-01`;
+  // Rows of the current month are never dated after today, so the totals hold on every day of the month.
+  const soFar = (day) => {
+    const date = dayInMonth(currentMonth, day);
+    return date > today ? today : date;
+  };
   const openingDate = shiftMonthStart(currentMonth, -8);
 
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -297,12 +304,12 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
     { kind: "expense", amount: "132000", category: "Housing", method: "Everyday debit", merchant: "Apartment rent", date: dayInMonth(october, 2) },
     { kind: "income", amount: "420000", category: "Salary", method: "Everyday debit", merchant: "Monthly salary", date: dayInMonth(november, 5) },
     { kind: "expense", amount: "18400", category: "Food", method: "Everyday debit", merchant: "Neighbourhood grocer", date: dayInMonth(november, 8) },
-    { kind: "expense", amount: "132000", category: "Housing", method: "Everyday debit", merchant: "Apartment rent", date: dayInMonth(currentMonth, 2) },
-    { kind: "income", amount: "425000", category: "Salary", method: "Everyday debit", merchant: "Monthly salary", date: dayInMonth(currentMonth, 3) },
-    { kind: "expense", amount: "22460", category: "Food", method: "Everyday debit", merchant: "Market and groceries", date: dayInMonth(currentMonth, 5) },
-    { kind: "expense", amount: "9800", category: "Transport", method: "Everyday debit", merchant: "Rail pass", date: dayInMonth(currentMonth, 7) },
-    { kind: "expense", amount: "14200", category: "Health", method: "Everyday debit", merchant: "Clinic visit", date: dayInMonth(currentMonth, 9) },
-    { kind: "expense", amount: "385000", category: longCategoryName, method: "Everyday debit", merchant: "Large appliance and apartment maintenance payment", date: dayInMonth(currentMonth, 10) },
+    { kind: "expense", amount: "132000", category: "Housing", method: "Everyday debit", merchant: "Apartment rent", date: soFar(2) },
+    { kind: "income", amount: "425000", category: "Salary", method: "Everyday debit", merchant: "Monthly salary", date: soFar(3) },
+    { kind: "expense", amount: "22460", category: "Food", method: "Everyday debit", merchant: "Market and groceries", date: soFar(5) },
+    { kind: "expense", amount: "9800", category: "Transport", method: "Everyday debit", merchant: "Rail pass", date: soFar(7) },
+    { kind: "expense", amount: "14200", category: "Health", method: "Everyday debit", merchant: "Clinic visit", date: soFar(9) },
+    { kind: "expense", amount: "385000", category: longCategoryName, method: "Everyday debit", merchant: "Large appliance and apartment maintenance payment", date: soFar(10) },
   ];
   for (const transaction of transactions) await createTransaction(page, transaction);
 
@@ -452,21 +459,22 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   for (const surface of reviewSurfaces) {
     await page.goto(surface.path);
     await expect(page.locator("h1")).toHaveText(surface.heading);
-    if (surface.name === "transactions") await expect(page.locator(".transaction-list-row").first()).toBeVisible();
+    if (surface.name === "transactions") await expect(page.locator(".tx-row").first()).toBeVisible();
     if (surface.name === "accounts") await expect(page.locator(".account-workspace-row").first()).toBeVisible();
     if (surface.name === "categories") await expect(categoryRow(page, longCategoryName)).toBeVisible();
     await captureReview(page, `${surface.name}-populated-desktop`);
     await mobile.goto(surface.path);
     await expect(mobile.locator("h1")).toHaveText(surface.heading);
     if (surface.name === "transactions") {
-      await expect(mobile.locator(".transaction-list-row").first()).toBeVisible();
-      const longTransaction = mobile.locator(".transaction-list-row").filter({ hasText: "Large appliance and apartment maintenance payment" });
+      await expect(mobile.locator(".tx-row").first()).toBeVisible();
+      const longTransaction = mobile.locator(".tx-row").filter({ hasText: "Large appliance and apartment maintenance payment" });
       await expect(longTransaction).toHaveAccessibleName(/Large appliance and apartment maintenance payment/);
     }
     if (surface.name === "categories") {
       const longCategory = categoryRow(mobile, longCategoryName);
       await expect(longCategory).toBeVisible();
-      await expect(longCategory).toHaveAccessibleName(new RegExp(longCategoryName));
+      // The row's name lives on its link (the expander is a separate control, #200), so the name is checked there.
+      await expect(longCategory.locator(".cat-row-open")).toHaveAccessibleName(new RegExp(longCategoryName));
     }
     if (surface.name === "accounts") {
       const investmentRow = mobile.locator(".account-workspace-row").filter({ hasText: longInvestmentAccountName });
@@ -493,20 +501,20 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   await expect(page.getByRole("region", { name: "Monthly summary" }).getByText("1 rate missing", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Monthly summary" }).getByText(/Net cash flow · so far · incomplete/)).toBeVisible();
   // Travel is budgeted, so its unresolved USD expense makes the Budget progress footnote incomplete.
-  const budgetFootnote = "Incomplete · a rate is missing for 1 transaction in budgeted categories.";
+  const budgetFootnote = "Rate missing for 1 transaction in budgeted categories."; // #195 (P-029): was "Incomplete · a rate is missing…"
   await expect(page.getByRole("region", { name: "Budget progress", exact: true }).getByText(budgetFootnote, { exact: true })).toBeVisible();
   await page.getByRole("region", { name: "Monthly summary" }).getByText("Details", { exact: true }).click();
   await expect(page.getByRole("region", { name: "Monthly summary" })).toContainText("in USD");
-  await expect(page.getByText("JPY conversion unavailable · no eligible historical rate", { exact: true })).toBeVisible();
+  await expect(page.getByText("No rate available · no eligible historical rate", { exact: true })).toBeVisible();
   await capture(page, "dashboard-incomplete-fx-desktop.png");
   await captureReview(page, "dashboard-incomplete-fx-desktop");
   await mobile.goto("/");
   await expect(mobile.getByRole("region", { name: "Monthly summary" }).getByText("1 rate missing", { exact: true })).toBeVisible();
-  await expect(mobile.getByRole("region", { name: "Budget progress", exact: true }).getByText("Incomplete · a rate is missing for 1 transaction in budgeted categories.", { exact: true })).toBeVisible();
+  await expect(mobile.getByRole("region", { name: "Budget progress", exact: true }).getByText("Rate missing for 1 transaction in budgeted categories.", { exact: true })).toBeVisible();
   // Phones keep a short marker on the unresolved row (visible and announced) and hide the full JPY note.
   const mobileRecent = mobile.getByRole("region", { name: "Recent activity" });
-  await expect(mobileRecent.getByText(/· rate missing$/)).toBeVisible();
-  await expect(mobileRecent.getByText("JPY conversion unavailable · no eligible historical rate", { exact: true })).toBeHidden();
+  await expect(mobileRecent.getByText(/· No rate available$/)).toBeVisible(); // #195 (P-029): this row has no rate available; was "· rate missing"
+  await expect(mobileRecent.getByText("No rate available · no eligible historical rate", { exact: true })).toBeHidden();
   await capture(mobile, "dashboard-incomplete-fx-mobile.png");
   await captureReview(mobile, "dashboard-incomplete-fx-mobile");
 
@@ -535,16 +543,16 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
     for (const surface of responsiveSurfaces) {
       await page.goto(surface.path);
       await expect(page.locator("h1")).toHaveText(surface.heading);
-      if (surface.path === "/transactions") await expect(page.locator(".transaction-list-row").first()).toBeVisible();
+      if (surface.path === "/transactions") await expect(page.locator(".tx-row").first()).toBeVisible();
       const dimensionsAtWidth = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, viewportWidth: window.innerWidth }));
       assert.ok(dimensionsAtWidth.scrollWidth <= dimensionsAtWidth.viewportWidth, `${surface.path} overflows at ${width}px by ${dimensionsAtWidth.scrollWidth - dimensionsAtWidth.viewportWidth}px`);
       if (surface.path === "/") await assertDashboardAmountsFit(page, `Dashboard at ${width}px`);
       if (width === 390) {
         const mobileNav = page.locator(".mobile-nav-shell");
-        if (surface.path.startsWith("/categories")) {
-          // The categories page (#128) is normal flow, so its wrapper is taller than the viewport. At the bottom of the scroll, its last element must clear the fixed navigation.
-          const lastElement = page.locator(".cat-page > :last-child");
-          await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        if (surface.path.startsWith("/categories") || surface.path === "/transactions") {
+          // The categories (#128) and Transactions (#131) pages are normal flow: the page is taller than the viewport. At the bottom of the scroll, the page's last element must clear the fixed navigation.
+          const lastElement = page.locator(surface.path === "/transactions" ? ".tx-page > :last-child" : ".cat-page > :last-child");
+          await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
           if (await lastElement.isVisible() && await mobileNav.isVisible()) {
             const [lastBox, navBox] = await Promise.all([lastElement.boundingBox(), mobileNav.boundingBox()]);
             assert.ok(lastBox && navBox, `${surface.path} last element and navigation must have measurable bounds`);
@@ -554,13 +562,19 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
             );
           }
         } else {
-          const frame = page.locator(".master-detail-frame");
-          if (await frame.isVisible() && await mobileNav.isVisible()) {
-            const [frameBox, navBox] = await Promise.all([frame.boundingBox(), mobileNav.boundingBox()]);
-            assert.ok(frameBox && navBox, `${surface.path} visible frame and navigation must have measurable bounds`);
+          // Accounts with no account open scrolls with the page since #135: at the bottom of the scroll its last
+          // content element must clear the fixed navigation, like the other normal-flow pages above.
+          const measured = page.locator(surface.path === "/accounts" ? ".account-workspace-scroll > :last-child" : ".master-detail-frame");
+          if (surface.path === "/accounts") {
+            await expect(measured).toBeVisible();
+            await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
+          }
+          if (await measured.isVisible() && await mobileNav.isVisible()) {
+            const [measuredBox, navBox] = await Promise.all([measured.boundingBox(), mobileNav.boundingBox()]);
+            assert.ok(measuredBox && navBox, `${surface.path} visible frame and navigation must have measurable bounds`);
             assert.ok(
-              frameBox.y + frameBox.height <= navBox.y + 1,
-              `${surface.path} page frame bottom ${frameBox.y + frameBox.height} overlaps mobile navigation starting at ${navBox.y}`,
+              measuredBox.y + measuredBox.height <= navBox.y + 1,
+              `${surface.path} page bottom ${measuredBox.y + measuredBox.height} overlaps mobile navigation starting at ${navBox.y}`,
             );
           }
         }

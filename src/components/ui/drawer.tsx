@@ -11,10 +11,17 @@ import { isPointOutsideRect, nextTrappedFocusIndex } from "@/lib/ui/focus-trap";
 // call onClose so the parent resyncs. Children mount only while open, so a form starts empty each time.
 const FOCUSABLE = "a[href], button, input:not([type='hidden']), select, textarea, summary, [contenteditable='true'], [tabindex]";
 
+// Content of a closed <details> cannot take focus, though a browser may still lay it out, so the trap must skip it.
+function insideClosedDisclosure(element: HTMLElement): boolean {
+  const details = element.closest("details");
+  return details !== null && !details.open && !element.closest("summary");
+}
+
 function focusableWithin(container: HTMLElement): HTMLElement[] {
   return [...container.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((element) => (
     (element.tabIndex >= 0 || element.isContentEditable)
     && !element.matches(":disabled")
+    && !insideClosedDisclosure(element)
     && getComputedStyle(element).visibility !== "hidden"
     && element.getClientRects().length > 0
   ));
@@ -23,12 +30,13 @@ function focusableWithin(container: HTMLElement): HTMLElement[] {
 // Shared by every drawer on the page, so stacked or sibling drawers release the page scroll only once.
 let documentScrollLock: ScrollLock | null = null;
 
-function lockDocumentScroll() {
+// Exported so Settings and the phone sheets hold the same lock: stacked layers release the page scroll only once.
+export function lockDocumentScroll() {
   documentScrollLock ??= createScrollLock(document.documentElement);
   documentScrollLock.lock();
 }
 
-function unlockDocumentScroll() {
+export function unlockDocumentScroll() {
   documentScrollLock?.unlock();
 }
 
@@ -50,6 +58,8 @@ export function Drawer({
   onClose,
   title,
   size = "default",
+  leading,
+  subtitle,
   children,
 }: {
   open: boolean;
@@ -58,6 +68,10 @@ export function Drawer({
   onClose: () => boolean | void;
   title: string;
   size?: "default" | "form";
+  // Optional content before the title, such as a category's icon (#129).
+  leading?: ReactNode;
+  // Optional line under the title, such as "Expense · December 2026" (#144).
+  subtitle?: ReactNode;
   children: ReactNode;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -157,8 +171,14 @@ export function Drawer({
       role="dialog"
     >
       <div className="app-drawer-head">
-        <h2 id={titleId} ref={headingRef} tabIndex={-1}>{title}</h2>
-        <button aria-label="Close" className="app-drawer-close" onClick={() => onCloseRef.current()} type="button"><span aria-hidden="true">×</span></button>
+        {leading}
+        <div className="app-drawer-title">
+          <h2 id={titleId} ref={headingRef} tabIndex={-1}>{title}</h2>
+          {subtitle ? <p className="app-drawer-sub">{subtitle}</p> : null}
+        </div>
+        <button aria-label="Close" className="app-drawer-close" onClick={() => onCloseRef.current()} type="button">
+          <svg aria-hidden="true" fill="none" focusable="false" height="20" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" viewBox="0 0 24 24" width="20"><path d="M6 6l12 12M18 6 6 18" /></svg>
+        </button>
       </div>
       <div className="app-drawer-body">{open ? children : null}</div>
     </dialog>

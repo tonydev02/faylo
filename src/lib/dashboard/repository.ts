@@ -3,16 +3,20 @@ import "server-only";
 import { createSupabaseServerClient } from "@/lib/auth/server";
 import type { DailyCashFlowRow } from "@/lib/dashboard/cash-flow";
 import { unresolvedCurrencyCodes, type UnresolvedRow } from "@/lib/dashboard/monthly-summary";
+import { nextPeriodKey, previousPeriodKey } from "@/lib/dashboard/period-navigation";
 import {
   DEFAULT_PERIOD_START_DAY,
   DEFAULT_PERIOD_START_SHIFT,
   PERIOD_START_DAY_MAX,
   PERIOD_START_DAY_MIN,
   parsePeriodStartShift,
+  periodForLocalDate,
   type PeriodStartShift,
   type ReportingPeriod,
   type ReportingPeriodCandidate,
 } from "@/lib/dashboard/reporting-period";
+import { parseMonthlyBudgetInEffect, type MonthlyBudgetInEffect } from "@/lib/categories/budget-in-effect";
+import { parseBudgetRefusal, type BudgetRefusal } from "@/lib/categories/budget-refusal";
 import { listTransactions } from "@/lib/transactions/repository";
 import { CALENDAR_DATE_PATTERN, MONTH_START_PATTERN } from "@/lib/validation-patterns";
 
@@ -28,7 +32,15 @@ const COVERAGE_STATUSES: Record<"fully_tracked" | "partial_account_coverage" | "
 
 export type DashboardServiceResult<T> =
   | { ok: true; value: T }
-  | { ok: false; kind: "unavailable" | "rejected"; field?: string };
+  | { ok: false; kind: "unavailable" | "rejected"; field?: string }
+  // The database refused a budget that would break the monthly budget rule (#145); the refusal carries the amounts.
+  | { ok: false; kind: "refused"; refusal: BudgetRefusal };
+
+// A save that the database refused for the rule, or that failed for another reason.
+function budgetWriteFailure(error: unknown): DashboardServiceResult<null> {
+  const refusal = parseBudgetRefusal(error as { code?: unknown; message?: unknown; details?: unknown });
+  return refusal ? { ok: false, kind: "refused", refusal } : { ok: false, kind: "unavailable" };
+}
 
 export type MonthlyDashboardTotal = {
   monthStart: string;
@@ -45,7 +57,8 @@ export type MonthlyDashboardTotal = {
   asOf: string;
 };
 
-export type MonthlyCategorySpending = {
+// One category's totals for a period, per currency (the fields monthly_category_spending and monthly_category_income share).
+export type MonthlyCategoryTotal = {
   categoryId: string;
   categoryName: string;
   parentCategoryName: string | null;
@@ -56,9 +69,11 @@ export type MonthlyCategorySpending = {
   resolvedTransactionCount: number;
   unresolvedTransactionCount: number;
   includedTransactionCount: number;
-  budgetLimitJpy: string | null;
   asOf: string;
 };
+
+// Income per category (#130) has no budget.
+export type MonthlyCategoryIncome = MonthlyCategoryTotal;
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -115,7 +130,7 @@ function parseMonthlyDashboardTotal(value: unknown): MonthlyDashboardTotal | nul
   };
 }
 
-function parseMonthlyCategorySpending(value: unknown): MonthlyCategorySpending | null {
+function parseMonthlyCategoryTotal(value: unknown): MonthlyCategoryTotal | null {
   if (!isObject(value)) return null;
   const row = value;
   if (typeof row.category_id !== "string" || !UUID_PATTERN.test(row.category_id)
@@ -124,7 +139,6 @@ function parseMonthlyCategorySpending(value: unknown): MonthlyCategorySpending |
     || (row.currency_code !== null && (typeof row.currency_code !== "string" || !/^[A-Z]{3}$/.test(row.currency_code)))
     || (row.native_total !== null && (typeof row.native_total !== "string" || !DECIMAL_PATTERN.test(row.native_total)))
     || (row.resolved_total_jpy !== null && (typeof row.resolved_total_jpy !== "string" || !INTEGER_PATTERN.test(row.resolved_total_jpy)))
-    || (row.budget_limit_jpy !== null && (typeof row.budget_limit_jpy !== "string" || !INTEGER_PATTERN.test(row.budget_limit_jpy)))
     || !isTimestamp(row.as_of)) return null;
 
   const transactionCount = safeCount(row.transaction_count);
@@ -146,9 +160,12 @@ function parseMonthlyCategorySpending(value: unknown): MonthlyCategorySpending |
     resolvedTransactionCount,
     unresolvedTransactionCount,
     includedTransactionCount,
-    budgetLimitJpy: row.budget_limit_jpy as string | null,
     asOf: row.as_of,
   };
+}
+
+function parseMonthlyCategoryIncome(value: unknown): MonthlyCategoryIncome | null {
+  return parseMonthlyCategoryTotal(value);
 }
 
 export async function listMonthlyDashboardTotals(
@@ -174,18 +191,19 @@ export async function listMonthlyDashboardTotals(
   }
 }
 
-export async function listMonthlyCategorySpending(
+// The income each income category received in the period (#130), read with the same reporting rules as spending.
+export async function listMonthlyCategoryIncome(
   ownerId: string,
   monthStart: string,
-): Promise<DashboardServiceResult<MonthlyCategorySpending[]>> {
+): Promise<DashboardServiceResult<MonthlyCategoryIncome[]>> {
   if (!UUID_PATTERN.test(ownerId) || !isMonthStart(monthStart)) return { ok: false, kind: "rejected" };
   try {
     const supabase = await createSupabaseServerClient();
-    const { data, error } = await supabase.rpc("monthly_category_spending", { p_month_start: monthStart });
+    const { data, error } = await supabase.rpc("monthly_category_income", { p_month_start: monthStart });
     if (error || !Array.isArray(data)) return { ok: false, kind: "unavailable" };
-    const rows = data.map(parseMonthlyCategorySpending);
+    const rows = data.map(parseMonthlyCategoryIncome);
     if (rows.some((row) => row === null)) return { ok: false, kind: "unavailable" };
-    return { ok: true, value: rows as MonthlyCategorySpending[] };
+    return { ok: true, value: rows as MonthlyCategoryIncome[] };
   } catch {
     return { ok: false, kind: "unavailable" };
   }
@@ -305,7 +323,77 @@ export async function saveCategoryBudget(
       month_start: monthStart,
       limit_jpy: limitJpy,
     }, { onConflict: "user_id,month_start,category_id" });
+    if (error) return budgetWriteFailure(error);
+    return { ok: true, value: null };
+  } catch {
+    return { ok: false, kind: "unavailable" };
+  }
+}
+
+// The owner's overall monthly budget in effect for one period, or null when there is none (#145). It is the month's own
+// value, else the default for the month (#191).
+export async function getMonthlyBudget(ownerId: string, periodKey: string): Promise<DashboardServiceResult<MonthlyBudgetInEffect | null>> {
+  if (!UUID_PATTERN.test(ownerId) || !isMonthStart(periodKey)) return { ok: false, kind: "rejected" };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc("budgets_in_effect", { p_period_key: periodKey });
     if (error) return { ok: false, kind: "unavailable" };
+    const budget = parseMonthlyBudgetInEffect(data, periodKey);
+    if (budget === undefined) return { ok: false, kind: "unavailable" };
+    return { ok: true, value: budget };
+  } catch {
+    return { ok: false, kind: "unavailable" };
+  }
+}
+
+export async function saveMonthlyBudget(
+  ownerId: string,
+  periodKey: string,
+  limitJpy: string,
+): Promise<DashboardServiceResult<null>> {
+  if (!UUID_PATTERN.test(ownerId) || !isMonthStart(periodKey)) return { ok: false, kind: "rejected" };
+  if (!INTEGER_PATTERN.test(limitJpy)) return { ok: false, kind: "rejected", field: "limitJpy" };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { error } = await supabase.from("monthly_budgets").upsert({
+      user_id: ownerId,
+      period_key: periodKey,
+      limit_jpy: limitJpy,
+    }, { onConflict: "user_id,period_key" });
+    if (error) return budgetWriteFailure(error);
+    return { ok: true, value: null };
+  } catch {
+    return { ok: false, kind: "unavailable" };
+  }
+}
+
+// "This month and later months" (#192): the default from this period on, and this period's own value removed, in one database
+// call. A null categoryId is the overall budget. The function checks the owner and the category; P0002 is a category that is
+// missing, archived or not an expense.
+export async function saveBudgetThisAndLater(ownerId: string, categoryId: string | null, limitJpy: string): Promise<DashboardServiceResult<null>> {
+  if (!UUID_PATTERN.test(ownerId) || (categoryId !== null && !UUID_PATTERN.test(categoryId))) return { ok: false, kind: "rejected" };
+  if (!INTEGER_PATTERN.test(limitJpy)) return { ok: false, kind: "rejected", field: "limitJpy" };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { error } = await supabase.rpc("set_budget_this_and_later", { p_category_id: categoryId, p_limit_jpy: limitJpy });
+    if (error) {
+      if (error.code === "P0002") return { ok: false, kind: "rejected", field: "categoryId" };
+      return budgetWriteFailure(error);
+    }
+    return { ok: true, value: null };
+  } catch {
+    return { ok: false, kind: "unavailable" };
+  }
+}
+
+// "Reset to default" and "Remove budget" (#192): the function removes the month's own value and returns whether there was one.
+// Nothing to remove is a success. It filters by the signed-in owner and accepts archived categories.
+export async function removeMonthlyBudget(ownerId: string, periodKey: string): Promise<DashboardServiceResult<null>> {
+  if (!UUID_PATTERN.test(ownerId) || !isMonthStart(periodKey)) return { ok: false, kind: "rejected" };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { error } = await supabase.rpc("remove_budget_override", { p_category_id: null, p_period_key: periodKey });
+    if (error) return budgetWriteFailure(error);
     return { ok: true, value: null };
   } catch {
     return { ok: false, kind: "unavailable" };
@@ -322,9 +410,8 @@ export async function removeCategoryBudget(
   }
   try {
     const supabase = await createSupabaseServerClient();
-    const { error } = await supabase.from("category_budgets").delete()
-      .eq("user_id", ownerId).eq("category_id", categoryId).eq("month_start", monthStart);
-    if (error) return { ok: false, kind: "unavailable" };
+    const { error } = await supabase.rpc("remove_budget_override", { p_category_id: categoryId, p_period_key: monthStart });
+    if (error) return budgetWriteFailure(error);
     return { ok: true, value: null };
   } catch {
     return { ok: false, kind: "unavailable" };
@@ -343,7 +430,7 @@ export async function listUnresolvedMonthlyCurrencies(
   const rows: UnresolvedRow[] = [];
   const maxPages = 20;
   for (let page = 1; page <= maxPages; page += 1) {
-    const result = await listTransactions(ownerId, { search: "", kind: "all", status: "posted", occurredFrom: period.startOn, occurredThrough: period.endOn, missingJpyConversion: false }, page);
+    const result = await listTransactions(ownerId, { search: "", kind: "all", status: "posted", occurredFrom: period.startOn, occurredThrough: period.endOn, categoryId: "", accountId: "", missingJpyConversion: false }, page);
     if (!result.ok) return { ok: false, kind: "unavailable" };
     for (const record of result.value.rows) {
       rows.push({
@@ -428,6 +515,58 @@ export async function getHolidayDataMissingYears(ownerId: string): Promise<Dashb
     const { data, error } = await supabase.rpc("holiday_data_missing_years");
     if (error || !Array.isArray(data) || !data.every((year) => Number.isSafeInteger(year))) return { ok: false, kind: "unavailable" };
     return { ok: true, value: data as number[] };
+  } catch {
+    return { ok: false, kind: "unavailable" };
+  }
+}
+
+// The period key of the owner's earliest transaction (#196): the period control cannot go back further. A transaction
+// date is mapped to its period by the start-day rule, then checked against the database bounds (reporting_period), so
+// the business-day shift is respected. No transaction, or one in the current period or later, gives the current period.
+export async function listEarliestPeriodKey(ownerId: string, currentPeriod: ReportingPeriod): Promise<DashboardServiceResult<string>> {
+  if (!UUID_PATTERN.test(ownerId) || !isMonthStart(currentPeriod.periodKey)) return { ok: false, kind: "rejected" };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.from("transactions").select("occurred_on")
+      .eq("user_id", ownerId).order("occurred_on", { ascending: true }).limit(1);
+    if (error || !Array.isArray(data)) return { ok: false, kind: "unavailable" };
+    const first = data[0]?.occurred_on;
+    if (first === undefined) return { ok: true, value: currentPeriod.periodKey };
+    if (typeof first !== "string" || !CALENDAR_DATE_PATTERN.test(first)) return { ok: false, kind: "unavailable" };
+    if (first >= currentPeriod.startOn) return { ok: true, value: currentPeriod.periodKey };
+    const settings = await getReportingPeriodSettings(ownerId);
+    if (!settings.ok) return { ok: false, kind: "unavailable" };
+    let key = periodForLocalDate(first, settings.value.startDay).periodKey;
+    // The start-day mapping can be one period off with the business-day shift; the database bounds decide.
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const bounds = await getReportingPeriod(ownerId, key);
+      if (!bounds.ok) return { ok: false, kind: "unavailable" };
+      if (first < bounds.value.startOn) key = previousPeriodKey(key);
+      else if (first > bounds.value.endOn) key = nextPeriodKey(key);
+      else return { ok: true, value: key };
+    }
+    return { ok: false, kind: "unavailable" };
+  } catch {
+    return { ok: false, kind: "unavailable" };
+  }
+}
+
+// The keys, among the given period keys, that hold at least one transaction in their database bounds (#196). Any kind and
+// status counts, so the same notion of "has transactions" as the earliest period. Each key is one bounds read and one count.
+export async function listPeriodKeysWithTransactions(ownerId: string, periodKeys: readonly string[]): Promise<DashboardServiceResult<string[]>> {
+  if (!UUID_PATTERN.test(ownerId) || periodKeys.some((key) => !isMonthStart(key))) return { ok: false, kind: "rejected" };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const checks = await Promise.all(periodKeys.map(async (key): Promise<{ key: string; hasTransactions: boolean } | null> => {
+      const bounds = await getReportingPeriod(ownerId, key);
+      if (!bounds.ok) return null;
+      const { count, error } = await supabase.from("transactions").select("id", { count: "exact", head: true })
+        .eq("user_id", ownerId).gte("occurred_on", bounds.value.startOn).lte("occurred_on", bounds.value.endOn);
+      if (error || count === null) return null;
+      return { key, hasTransactions: count > 0 };
+    }));
+    if (checks.some((check) => check === null)) return { ok: false, kind: "unavailable" };
+    return { ok: true, value: checks.flatMap((check) => check?.hasTransactions ? [check.key] : []) };
   } catch {
     return { ok: false, kind: "unavailable" };
   }

@@ -1,5 +1,7 @@
 import { MONTH_START_PATTERN } from "../validation-patterns.ts";
-export type BudgetActionState = { kind?: "success" | "error"; message?: string };
+// A refusal can carry one follow-up link, for example to the monthly budget that must be raised first (#145).
+// field: a refusal of the amount names the limit field, which the form focuses (#200).
+export type BudgetActionState = { kind?: "success" | "error"; message?: string; action?: { href: string; label: string }; field?: "limitJpy" };
 
 const WHOLE_YEN_PATTERN = /^(0|[1-9][0-9]*)$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -32,4 +34,15 @@ export function parseBudgetRemovalInput(input: {
 // from the database (public.reporting_periods), so a start day other than 1 is honoured.
 export function isBudgetablePeriodKey(monthStart: string, currentPeriodKey: string): boolean {
   return MONTH_START_PATTERN.test(monthStart) && MONTH_START_PATTERN.test(currentPeriodKey) && monthStart <= currentPeriodKey;
+}
+
+// What a budget save applies to (#192). A form without the field saves this month.
+export function parseApplyTo(value: unknown): "month" | "later" | null {
+  if (value === null || value === undefined || value === "month") return "month";
+  return value === "later" ? "later" : null;
+}
+
+// A whole-yen amount as the budget forms submit it (#193): digits only, no sign, comma, space, decimals or leading zero.
+export function parseWholeYen(value: unknown): string | null {
+  return typeof value === "string" && WHOLE_YEN_PATTERN.test(value) ? value : null;
 }

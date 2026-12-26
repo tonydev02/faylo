@@ -2,25 +2,35 @@ import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { AppShell, Icon } from "@/components/app-shell";
+import { AppShell } from "@/components/app-shell";
+import { listAccounts } from "@/lib/accounts/repository";
 import { MasterDetailFrame } from "@/components/master-detail-frame";
 import { AccountMovementForm } from "@/components/transactions/account-movement-form";
 import { CardSettlementForm } from "@/components/transactions/card-settlement-form";
 import { ReportingConversionLoading, ReportingConversionSection } from "@/components/transactions/reporting-conversion-section";
 import { TransactionFilterToolbar } from "@/components/transactions/transaction-filter-toolbar";
-import { TransactionPeriodBar } from "@/components/transactions/transaction-period-bar";
+import { TransactionPeriodPicker, TransactionPeriodTotals } from "@/components/transactions/transaction-period-bar";
+import { TransactionDrawer } from "@/components/transactions/transaction-drawer";
 import { TransactionForm } from "@/components/transactions/transaction-form";
-import { TransactionList, type TransactionListRow } from "@/components/transactions/transaction-list";
+import { TransactionList } from "@/components/transactions/transaction-list";
+import { TransactionTile } from "@/components/transactions/transaction-tile";
+import { TransactionPager } from "@/components/transactions/transaction-pager";
+import { TransactionTypeSelect } from "@/components/transactions/transaction-type-select";
+import { CREATE_TYPE_OPTIONS, type CreateTypeValue } from "@/lib/transactions/create-types";
 import { VoidTransactionForm } from "@/components/transactions/void-transaction-form";
-import { supportedCurrencies, formatMoney } from "@/lib/accounts/money";
-import { periodLabel } from "@/lib/dashboard/period-label";
-import { periodCashFlow, periodTotalsFilterNote, transactionPeriodEmptyLabel } from "@/lib/dashboard/period-totals";
-import { getReportingPeriod, listMonthlyDashboardTotals, listReportingPeriods } from "@/lib/dashboard/repository";
+import { supportedCurrencies } from "@/lib/accounts/money";
+import { periodCashFlow, periodTotalsFilterNote } from "@/lib/dashboard/period-totals";
+import { getReportingPeriod, getReportingPeriodSettings, listEarliestPeriodKey, listMonthlyDashboardTotals, listReportingPeriods } from "@/lib/dashboard/repository";
 import { matchPeriodToRange } from "@/lib/dashboard/reporting-period";
+import { clampPage, pageCount, pageItems, pageSpan, parsePageParam, TRANSACTION_LIST_PAGE_SIZE } from "@/lib/transactions/pager";
 import { dateInTimezone, formatRecordingTime, formatSignedAmount, formatTransactionAmount, formatTransactionDate } from "@/lib/transactions/presentation";
 import { tokyoDateToday } from "@/lib/transactions/fx-types";
-import { getUserTimezone, listTransactionSetup, listTransactions, type TransactionFilters, type TransactionRecord, type TransactionSetup } from "@/lib/transactions/repository";
+import { isWarningNotice, parseSuccessNotice, successMessage } from "@/lib/transactions/drawer-notice";
+import { recordCategoryPath, transactionListRow, transactionTitle, fundingLabel, type ListCategory, type TransactionListRow } from "@/lib/transactions/list-rows";
+import { getUserTimezone, listCategoryDisplay, listTransactionSetup, listTransactions, type TransactionFilters, type TransactionRecord, type TransactionSetup } from "@/lib/transactions/repository";
 import { isValidTransactionDate, validateTransactionId, type TransactionEventKind, type TransactionStatus } from "@/lib/transactions/validation";
+import { categoryFilterOptions, filterCategoryLabel, filterOptionList, unavailableFilterMessage, unknownFilterReferenceKind } from "@/lib/transactions/filter-references";
+import { isCategorySetUp } from "@/lib/categories/structure-repository";
 import { postAccountTransferAction, postBalanceAdjustmentAction, recordCardSettlementAction, createTransactionAction, correctTransactionAction } from "@/app/transactions/actions";
 
 const EMPTY_FILTERS: TransactionFilters = {
@@ -29,6 +39,8 @@ const EMPTY_FILTERS: TransactionFilters = {
   status: "all",
   occurredFrom: "",
   occurredThrough: "",
+  categoryId: "",
+  accountId: "",
   missingJpyConversion: false,
 };
 
@@ -59,6 +71,8 @@ function transactionHref(
   if (filters.status !== "all") query.set("status", filters.status);
   if (filters.occurredFrom) query.set("from", filters.occurredFrom);
   if (filters.occurredThrough) query.set("to", filters.occurredThrough);
+  if (filters.categoryId) query.set("category", filters.categoryId);
+  if (filters.accountId) query.set("account", filters.accountId);
   if (filters.missingJpyConversion) query.set("missingJpy", "1");
   if (page > 1) query.set("page", String(page));
   if (state.selected) query.set("selected", state.selected);
@@ -78,6 +92,9 @@ function parseFilters(query: SearchParams): TransactionFilters {
     status: requestedStatus === "posted" || requestedStatus === "voided" ? requestedStatus as TransactionStatus : "all",
     occurredFrom: scalar(query, "from"),
     occurredThrough: scalar(query, "to"),
+    // Ids are compared in lowercase. A malformed one is kept as typed and is then unknown, so the page reports it invalid.
+    categoryId: scalar(query, "category").trim().toLowerCase(),
+    accountId: scalar(query, "account").trim().toLowerCase(),
     missingJpyConversion: scalar(query, "missingJpy") === "1",
   };
 }
@@ -86,44 +103,8 @@ function parseCreateMode(value: string): CreateMode | null {
   return CREATE_MODES.includes(value as CreateMode) ? value as CreateMode : null;
 }
 
-const FX_NOTICE_VALUES = ["updated", "retry", "suggested", "changed", "unconfirmed", "already", "not-applicable", "save-failed"];
-
 function parseSuccess(query: SearchParams): string | null {
-  const notice = scalar(query, "notice");
-  if (["created", "settled", "transferred", "adjusted", "corrected", "voided"].includes(notice)) return notice;
-  const fx = scalar(query, "fx");
-  return FX_NOTICE_VALUES.includes(fx) ? `fx-${fx}` : null;
-}
-
-function transactionTitle(record: TransactionRecord): string {
-  if (record.kind === "transfer") {
-    const [source, destination] = record.accountMovements;
-    return source && destination ? `${source.accountName} → ${destination.accountName}` : "Own-account transfer";
-  }
-  if (record.kind === "balance_adjustment") return "Balance adjustment";
-  return record.merchant ?? record.categoryName;
-}
-
-function fundingLabel(record: TransactionRecord): string {
-  if (record.kind === "card_settlement") return `Paid from ${record.fundingAccountName ?? "tracked account"} · ${record.paymentMethodName ?? "credit card"}`;
-  if (record.kind === "transfer") {
-    const [source, destination] = record.accountMovements;
-    return source && destination ? `${source.accountName} → ${destination.accountName}` : "Two account movements";
-  }
-  if (record.kind === "balance_adjustment") return record.accountMovements[0]?.accountName ?? "Tracked account";
-  if (record.fundingStatus === "unassigned") return "Unassigned · reconcile";
-  if (record.fundingStatus === "credit_card") return `${record.paymentMethodName ?? "Credit card"} · no card balance tracked`;
-  return `${record.fundingAccountName ?? "Tracked account"}${record.paymentMethodName ? ` · ${record.paymentMethodName}` : ""}`;
-}
-
-function reportingFxText(record: TransactionRecord, today: string): string | null {
-  if ((record.kind !== "income" && record.kind !== "expense") || !record.currencyCode || record.currencyCode === "JPY") return null;
-  if (record.reportingFx?.status === "resolved" && record.reportingFx.convertedAmountJpy !== null) {
-    return `JPY reference · ${formatMoney(record.reportingFx.convertedAmountJpy, "JPY")}`;
-  }
-  if (record.occurredOn > today) return "JPY conversion pending";
-  if (record.reportingFx?.status === "unavailable") return "JPY conversion unavailable";
-  return "JPY conversion unresolved";
+  return parseSuccessNotice(scalar(query, "notice"), scalar(query, "fx"));
 }
 
 function eventLabel(record: TransactionRecord): string {
@@ -133,51 +114,18 @@ function eventLabel(record: TransactionRecord): string {
   return record.kind === "expense" ? "Expense" : "Income";
 }
 
-// Notices where the rate was not saved are warnings. A saved rate, a lookup-only retry and other notices stay success-toned.
-const NOTHING_SAVED_NOTICES = new Set(["fx-changed", "fx-unconfirmed", "fx-already", "fx-not-applicable", "fx-save-failed"]);
-
-function successMessage(success: string | null): string | null {
-  switch (success) {
-    case "created": return "Transaction posted. The native amount and economic date are unchanged.";
-    case "settled": return "Card settlement recorded. The selected account balance reflects it from the payment date; spending totals are unchanged.";
-    case "transferred": return "Transfer posted. Both actual account movements are recorded; income and spending totals are unchanged.";
-    case "adjusted": return "Balance adjustment posted with its explanation. The opening balance remains unchanged.";
-    case "corrected": return "Correction saved. The original remains in history as a voided event.";
-    case "voided": return "Transaction voided. Its audit details remain in history.";
-    case "fx-updated": return "Manual reporting rate saved as a new immutable FX revision. The native transaction is unchanged.";
-    case "fx-retry": return "Historical lookup retried. Nothing was saved; the native amount remains unchanged.";
-    case "fx-suggested": return "Suggested rate saved as an automatic Frankfurter reporting rate. The native transaction is unchanged.";
-    case "fx-changed": return "Frankfurter's rate changed before you confirmed, so nothing was saved. Review the new suggested rate below.";
-    case "fx-unconfirmed": return "Couldn't confirm the rate with Frankfurter. Nothing was saved.";
-    case "fx-already": return "This transaction already has a rate. Nothing was saved.";
-    case "fx-not-applicable": return "This transaction no longer needs a suggested rate. Nothing was saved.";
-    case "fx-save-failed": return "Couldn't save the rate. Nothing was saved.";
-    default: return null;
-  }
-}
-
-// The list receives only what each row shows; the client list keeps just-resolved rows in place.
-function listRow(record: TransactionRecord, filters: TransactionFilters, page: number, today: string): TransactionListRow {
-  const amountLines = record.kind === "transfer"
-    ? record.accountMovements.map((movement, index) => `${index === 0 ? "Sent" : "Received"} ${formatSignedAmount(movement.amount, movement.currencyCode)}`)
-    : record.amount !== null && record.currencyCode !== null
-      ? [formatTransactionAmount(record.amount, record.currencyCode, record.kind)]
-      : [];
-  return {
-    id: record.id,
+// The list receives only what each row shows (#131): the row view model comes from the pure list-rows module.
+function listRow(record: TransactionRecord, filters: TransactionFilters, page: number, today: string, categories: Map<string, ListCategory>): TransactionListRow {
+  return transactionListRow(record, {
     href: transactionHref(filters, page, { selected: record.id }),
-    dateLabel: formatTransactionDate(record.occurredOn),
-    occurredOn: record.occurredOn,
-    title: transactionTitle(record),
-    subtitle: `${record.categoryName}${record.categoryName && " · "}${fundingLabel(record)}`,
-    statusLabel: record.status === "posted" ? "Posted" : record.correctedByTransactionId ? "Voided · corrected" : "Voided",
-    reportingText: reportingFxText(record, today),
-    amountLines,
-    income: record.kind === "income",
-  };
+    today,
+    category: record.categoryId ? categories.get(record.categoryId) ?? null : null,
+  });
 }
 
-function TransactionInspector({
+// The drawer body for one transaction (#132). The drawer supplies the title, the kicker and the close control.
+function TransactionDetails({
+  categoryLabel,
   record,
   ownerId,
   filters,
@@ -186,43 +134,26 @@ function TransactionInspector({
   today,
   success,
 }: {
-  record: TransactionRecord | null;
+  record: TransactionRecord;
   ownerId: string;
   filters: TransactionFilters;
   page: number;
   timezone: string | null;
   today: string;
   success: string | null;
+  // "Food & Drinks › Lunch", or the recorded name (#201).
+  categoryLabel: string;
 }) {
-  if (!record) {
-    return <div className="transaction-inspector-empty"><div className="transaction-inspector-empty-mark"><Icon className="size-5" name="activity" /></div><p>Transaction details</p><h2 tabIndex={-1} data-inspector-heading>Select a transaction</h2><span>Choose a row to review its account impact and history.</span></div>;
-  }
-
-  const closeHref = transactionHref(filters, page);
   const editHref = transactionHref(filters, page, { selected: record.id, editing: true });
-  const title = transactionTitle(record);
   const statusLabel = record.status === "posted" ? "Posted" : record.correctedByTransactionId ? "Voided · corrected" : "Voided";
   const accountMovements = record.accountMovements;
   const hasCorrection = (record.kind === "income" || record.kind === "expense") && record.status === "posted" && record.source === "manual";
   const canShowFx = (record.kind === "income" || record.kind === "expense") && record.amount !== null && record.currencyCode !== null && record.currencyCode !== "JPY";
+  const notice = successMessage(success);
 
   return (
     <div className="transaction-inspector-scroll">
-      <Link aria-label="Back to transactions" className="transaction-inspector-back" data-confirm-discard="true" href={closeHref} scroll={false}>
-        <svg aria-hidden="true" fill="none" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" /></svg>
-        Back
-      </Link>
-      <header className="transaction-inspector-header">
-        <div className="transaction-inspector-heading">
-          <p>{eventLabel(record)}<span aria-hidden="true"> · </span>{formatTransactionDate(record.occurredOn)}</p>
-          <h2 tabIndex={-1} data-inspector-heading>{title}</h2>
-        </div>
-        <Link aria-label="Close transaction inspector" className="transaction-inspector-close" data-confirm-discard="true" href={closeHref} scroll={false}>
-          <svg aria-hidden="true" fill="none" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" /></svg>
-        </Link>
-      </header>
-
-      {successMessage(success) && <p className={success && NOTHING_SAVED_NOTICES.has(success) ? "transaction-success-note is-warning" : "transaction-success-note"} role="status">{successMessage(success)}</p>}
+      {notice && <p className={isWarningNotice(success) ? "transaction-success-note is-warning" : "transaction-success-note"} role="status">{notice}</p>}
 
       <div className="transaction-inspector-primary">
         <div className="transaction-inspector-amount-row">
@@ -241,7 +172,7 @@ function TransactionInspector({
       </div>
 
       <dl className="transaction-inspector-facts">
-        <div><dt>Category</dt><dd>{record.kind === "transfer" || record.kind === "balance_adjustment" || record.kind === "card_settlement" ? "Not applicable" : record.categoryName}</dd></div>
+        <div><dt>Category</dt><dd>{record.kind === "transfer" || record.kind === "balance_adjustment" || record.kind === "card_settlement" ? "Not applicable" : categoryLabel}</dd></div>
           <div><dt>Account / method</dt><dd>{record.kind === "card_settlement" ? `Paid from ${record.fundingAccountName ?? "tracked account"} · one debit in ${record.currencyCode ?? "the account currency"}` : fundingLabel(record)}</dd></div>
           <div><dt>Economic date</dt><dd>{formatTransactionDate(record.occurredOn)}</dd></div>
           <div><dt>{timezone ? `Recorded at · ${timezone}` : "Recorded at"}</dt><dd>{timezone ? formatRecordingTime(record.recordedAt, timezone) : "Unavailable"}</dd></div>
@@ -278,7 +209,17 @@ function TransactionInspector({
   );
 }
 
+// The drawer's title and kicker for the add and correction forms (#132). The form body keeps its own type links.
+function createHeading(mode: CreateMode | null, selectedRecord: TransactionRecord | null): { kicker: string; title: string } {
+  const editing = mode === null && selectedRecord !== null;
+  if (editing) return { kicker: "Correction", title: "Correct transaction" };
+  const kind = mode ?? "expense";
+  const title = kind === "settlement" ? "Settle a credit card" : kind === "transfer" ? "Transfer between accounts" : kind === "adjustment" ? "Adjust account balance" : kind === "income" ? "Add income" : "Add expense";
+  return { kicker: "New transaction", title };
+}
+
 function TransactionCreateInspector({
+  categoriesSetUp,
   mode,
   selectedRecord,
   setup,
@@ -286,6 +227,7 @@ function TransactionCreateInspector({
   page,
   timezone,
 }: {
+  categoriesSetUp: boolean;
   mode: CreateMode | null;
   selectedRecord: TransactionRecord | null;
   setup: TransactionSetup | null;
@@ -307,23 +249,12 @@ function TransactionCreateInspector({
   const cancelHref = editing && selectedRecord
     ? transactionHref(filters, page, { selected: selectedRecord.id })
     : transactionHref(filters, page);
+  const typeHrefs = Object.fromEntries(CREATE_TYPE_OPTIONS.map((option) => [option.value, transactionHref(filters, page, { create: option.value })])) as Record<CreateTypeValue, string>;
   const canEdit = editing && selectedRecord && (selectedRecord.kind === "income" || selectedRecord.kind === "expense") && selectedRecord.status === "posted" && selectedRecord.source === "manual";
 
   return (
     <div className="transaction-inspector-scroll transaction-create-inspector">
-      <header className="transaction-create-header">
-        <div>
-          <p>{editing ? "Correction" : "New transaction"}</p>
-          <h2 tabIndex={-1} data-inspector-heading>{editing ? "Correct transaction" : kind === "settlement" ? "Settle a credit card" : kind === "transfer" ? "Transfer between accounts" : kind === "adjustment" ? "Adjust account balance" : kind === "income" ? "Add income" : "Add expense"}</h2>
-        </div>
-        <Link aria-label="Close transaction inspector" className="transaction-inspector-close" data-confirm-discard="true" href={cancelHref} scroll={false}>
-          <svg aria-hidden="true" fill="none" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" /></svg>
-        </Link>
-      </header>
-
-      {!editing && <nav aria-label="New transaction type" className="transaction-create-types">
-        {CREATE_MODES.map((option) => <Link aria-current={createMode === option ? "page" : undefined} className={createMode === option ? "is-active" : ""} data-confirm-discard="true" href={transactionHref(filters, page, { create: option })} key={option} scroll={false}>{option === "settlement" ? "Card payment" : option === "adjustment" ? "Adjustment" : option.charAt(0).toUpperCase() + option.slice(1)}</Link>)}
-      </nav>}
+      {!editing && <TransactionTypeSelect hrefs={typeHrefs} value={createMode} />}
 
       {!setup ? (
         <p className="transaction-list-alert" role="alert">Accounts, categories, and payment methods are unavailable. Try again after the transaction database migration is deployed.</p>
@@ -356,19 +287,29 @@ function TransactionCreateInspector({
               transactionKind,
               currencyCode: defaultAccount?.currencyCode ?? "JPY",
               occurredOn: dateInTimezone(new Date(), timezone),
-              categoryId: matchingCategories[0]?.id ?? "",
+              categoryId: "",
               paymentMethodId: defaultMethod?.id ?? "",
             };
             const paymentMethods = methodChoices.map((method) => {
               const account = activeAccounts.find((candidate) => candidate.id === method.linkedAccountId);
               return { ...method, accountName: account?.name ?? null, accountCurrency: account?.currencyCode ?? null, accountKind: account?.accountKind ?? null };
             });
-            return matchingCategories.length === 0 ? (
-              <div className="transaction-inline-notice"><h3>Add an {transactionKind} category first</h3><Link data-confirm-discard="true" href="/categories?create=category">Create a category</Link></div>
-            ) : (
+            const setupLinks = (
+              <div className="transaction-setup-links" key="manage-links">
+                <Link className="transaction-setup-link" data-confirm-discard="true" href="/categories">Manage categories</Link>
+                <Link className="transaction-setup-link" data-confirm-discard="true" href="/settings#transactions">Manage payment methods</Link>
+              </div>
+            );
+            // The mockup keeps the form under the notice; the empty category select stops a save until a category exists.
+            return (
+              <>
+                {matchingCategories.length === 0 && (
+                  <div className="transaction-inline-notice"><h3>Add an {transactionKind} category first</h3><Link data-confirm-discard="true" href="/categories?create=category">Create a category</Link></div>
+                )}
               <TransactionForm
                 action={editing ? correctTransactionAction : createTransactionAction}
                 categories={setup.categories}
+                categoriesSetUp={categoriesSetUp}
                 correcting={editing}
                 currencies={supportedCurrencies()}
                 defaultDate={dateInTimezone(new Date(), timezone)}
@@ -376,11 +317,12 @@ function TransactionCreateInspector({
                 initialValues={initialValues}
                 key={editing ? `correct-${selectedRecord!.id}` : createMode}
                 paymentMethods={paymentMethods}
-                showKindSelector={false}
                 cancelHref={cancelHref}
+                setupLinks={setupLinks}
                 returnTo={transactionHref(filters, page)}
                 transactionId={editing ? selectedRecord!.id : undefined}
               />
+              </>
             );
           })()}
         </>
@@ -394,7 +336,6 @@ function TransactionCreateInspector({
       ) : (
         <AccountMovementForm action={postBalanceAdjustmentAction} accounts={activeAccounts} cancelHref={cancelHref} defaultDate={dateInTimezone(new Date(), timezone)} idempotencyKey={randomUUID()} mode="adjustment" returnTo={transactionHref(filters, page)} />
       )}
-      {kind === "expense" || kind === "income" ? <div className="flex flex-wrap gap-x-4"><Link className="transaction-setup-link" data-confirm-discard="true" href="/categories">Manage categories</Link><Link className="transaction-setup-link" data-confirm-discard="true" href="/settings">Manage payment methods</Link></div> : null}
     </div>
   );
 }
@@ -407,6 +348,21 @@ function periodPickerHiddenFields(filters: TransactionFilters): Record<string, s
   if (filters.search) fields.q = filters.search;
   if (filters.kind !== "all") fields.kind = filters.kind;
   if (filters.status !== "all") fields.status = filters.status;
+  if (filters.categoryId) fields.category = filters.categoryId;
+  if (filters.accountId) fields.account = filters.accountId;
+  if (filters.missingJpyConversion) fields.missingJpy = "1";
+  return fields;
+}
+
+// The top-bar search applies its text and keeps the other filters (#131). The period range is kept as the list shows it.
+function searchHiddenFields(filters: TransactionFilters): Record<string, string> {
+  const fields: Record<string, string> = {};
+  if (filters.kind !== "all") fields.kind = filters.kind;
+  if (filters.status !== "all") fields.status = filters.status;
+  if (filters.occurredFrom) fields.from = filters.occurredFrom;
+  if (filters.occurredThrough) fields.to = filters.occurredThrough;
+  if (filters.categoryId) fields.category = filters.categoryId;
+  if (filters.accountId) fields.account = filters.accountId;
   if (filters.missingJpyConversion) fields.missingJpy = "1";
   return fields;
 }
@@ -428,13 +384,32 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
 
   // Phase one: the listed periods, a picked period's bounds and the setup queries run together. A picked period that is
   // in the future is refused by the database, so it resolves to null here.
-  const [periodsResult, pickedResult, selectedResult, setupResult, timezone] = await Promise.all([
+  const [periodsResult, pickedResult, selectedResult, setupResult, timezone, categoriesResult, accountsResult, categoriesSetUp] = await Promise.all([
     listReportingPeriods(owner.id, 12),
     pickedKey !== null ? getReportingPeriod(owner.id, pickedKey) : Promise.resolve(null),
     selectedId ? listTransactions(owner.id, EMPTY_FILTERS, 1, selectedId) : Promise.resolve(null),
     needsSetup ? listTransactionSetup(owner.id) : Promise.resolve(null),
     needsTimezone ? getUserTimezone(owner.id) : Promise.resolve(null),
+    // The category icons and parents for the list rows. A failed read leaves the rows to their name-based icons.
+    listCategoryDisplay(owner.id),
+    // The account names for the Account filter and its chip. Archived accounts stay listed, so their history can be filtered.
+    listAccounts(owner.id),
+    // Whether the two-layer setup has run (#201). A failed read (null) keeps the native select.
+    needsSetup ? isCategorySetUp(owner.id) : Promise.resolve(false),
   ]);
+  const categories: Map<string, ListCategory> = categoriesResult.ok ? categoriesResult.value : new Map();
+  // The owner's categories and accounts for the Category and Account filters. Archived ones stay selectable, listed after the
+  // active ones and marked "(archived)", so older transactions can still be filtered by them.
+  // #201: a parent with subcategories reads "All of …" and its subcategories follow it, indented.
+  const categoryOptions = categoriesResult.ok
+    ? categoryFilterOptions([...categoriesResult.value.entries()].map(([id, category]) => ({ id, ...category })))
+    : [];
+  const accountOptions = accountsResult.ok
+    ? filterOptionList(accountsResult.value.map((account) => ({ id: account.id, label: account.name, archived: account.status === "archived" })))
+    : [];
+  // A category or account the URL names must be one of the owner's. With a failed lookup nothing can be verified.
+  const referenceLookupFailed = (parsedFilters.categoryId !== "" && !categoriesResult.ok)
+    || (parsedFilters.accountId !== "" && !accountsResult.ok);
   const periods = periodsResult.ok ? periodsResult.value : [];
   const currentPeriod = periods[0] ?? null;
   // A picked period (?period=YYYY-MM) sets the From/To range to its bounds. Without one, the selected period is the listed
@@ -447,100 +422,194 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
   const filters: TransactionFilters = pickedPeriod !== null
     ? { ...parsedFilters, occurredFrom: pickedPeriod.startOn, occurredThrough: pickedPeriod.endOn }
     : parsedFilters;
+  // Owner decision 14 (#196): a chosen period is the control's, not a filter. Its dates are not shown as a chip, counted, or
+  // cleared; only custom From/To dates are. This changes presentation only: the list, the totals and the queries use `filters`.
+  const chipFilters: TransactionFilters = pickedPeriod !== null ? { ...filters, occurredFrom: "", occurredThrough: "" } : filters;
 
-  const requestedPage = Number(scalar(query, "page") || "1");
-  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 && requestedPage <= 20_000 ? requestedPage : 1;
-  const invalidFilters = filters.search.length > 120
+  const page = parsePageParam(scalar(query, "page"));
+  // A category or account the URL names but the owner does not have: the list is withheld, with its own message.
+  const unavailableReference = categoriesResult.ok && accountsResult.ok ? unknownFilterReferenceKind(filters, {
+    categoryIds: new Set(categories.keys()),
+    accountIds: new Set(accountsResult.ok ? accountsResult.value.map((account) => account.id) : []),
+  }) : null;
+  const invalidDateOrSearch = filters.search.length > 120
     || (filters.occurredFrom !== "" && !isValidTransactionDate(filters.occurredFrom))
     || (filters.occurredThrough !== "" && !isValidTransactionDate(filters.occurredThrough))
     || Boolean(filters.occurredFrom && filters.occurredThrough && filters.occurredFrom > filters.occurredThrough);
+  const invalidFilters = invalidDateOrSearch || unavailableReference !== null;
 
   // Phase two: the history list needs the range the filters resolved to, and the totals need the selected period.
-  const [requestedHistoryResult, periodTotalsResult] = await Promise.all([
-    invalidFilters ? Promise.resolve(null) : listTransactions(owner.id, filters, page),
+  const narrowed = Boolean(filters.search || filters.kind !== "all" || filters.status !== "all" || filters.categoryId || filters.accountId || filters.missingJpyConversion);
+  // The earliest period the period control reaches (#196), from the owner's earliest transaction.
+  const earliestPromise = currentPeriod === null ? Promise.resolve(null) : listEarliestPeriodKey(owner.id, currentPeriod);
+  // The period start day for the control's note (#196), read in this batch.
+  const periodSettingsPromise = getReportingPeriodSettings(owner.id);
+  const [requestedHistoryResult, periodTotalsResult, rangeResult, earliestResult, periodSettingsResult] = await Promise.all([
+    invalidFilters || referenceLookupFailed ? Promise.resolve(null) : listTransactions(owner.id, filters, page, null, TRANSACTION_LIST_PAGE_SIZE),
     // The same monthly rows as the Dashboard Monthly summary, so the two agree for one period.
     selectedPeriod !== null ? listMonthlyDashboardTotals(owner.id, selectedPeriod.periodKey, 1) : Promise.resolve(null),
+    // "Showing N of M" counts the period range alone, so the total is read with the other filters cleared.
+    narrowed && !invalidFilters
+      ? listTransactions(owner.id, { ...EMPTY_FILTERS, occurredFrom: filters.occurredFrom, occurredThrough: filters.occurredThrough }, 1, null, TRANSACTION_LIST_PAGE_SIZE)
+      : Promise.resolve(null),
+    earliestPromise,
+    periodSettingsPromise,
   ]);
+  const totalInRange = rangeResult?.ok ? rangeResult.value.totalCount : null;
   const periodCashFlowResult = selectedPeriod !== null && periodTotalsResult?.ok
     ? periodCashFlow(periodTotalsResult.value, selectedPeriod.periodKey)
     : null;
-  const periodTotals = periodCashFlowResult === null ? null : { summary: periodCashFlowResult.summary, coverageStatus: periodCashFlowResult.coverageStatus };
+  const periodTotals = periodCashFlowResult === null ? null : {
+    summary: periodCashFlowResult.summary,
+    coverageStatus: periodCashFlowResult.coverageStatus,
+    sides: {
+      income: { posted: periodCashFlowResult.income?.includedTransactionCount ?? 0, missing: periodCashFlowResult.income?.unresolvedTransactionCount ?? 0 },
+      expense: { posted: periodCashFlowResult.expense?.includedTransactionCount ?? 0, missing: periodCashFlowResult.expense?.unresolvedTransactionCount ?? 0 },
+    },
+  };
   if (selectedId && selectedResult?.ok && selectedResult.value.rows.length === 0) notFound();
-  const pageFallback = filters.missingJpyConversion
-    && page > 1
-    && requestedHistoryResult?.ok === true
-    && requestedHistoryResult.value.rows.length === 0;
-  const effectivePage = pageFallback ? 1 : page;
-  const historyResult = pageFallback
-    ? await listTransactions(owner.id, filters, effectivePage)
-    : requestedHistoryResult;
+  // A page past the last one comes back empty, and its total is then unknown. The total is read from page 1 and the last
+  // page is shown instead (#161). If that read fails, the page stays as requested with Previous and Next only.
+  const pastLastPage = !invalidFilters && page > 1 && requestedHistoryResult?.ok === true && requestedHistoryResult.value.rows.length === 0;
+  const firstPageResult = pastLastPage ? await listTransactions(owner.id, filters, 1, null, TRANSACTION_LIST_PAGE_SIZE) : null;
+  const lastPageCount = firstPageResult?.ok ? pageCount(firstPageResult.value.totalCount, TRANSACTION_LIST_PAGE_SIZE) : null;
+  const effectivePage = pastLastPage && lastPageCount !== null ? clampPage(page, lastPageCount) : page;
+  const historyResult = effectivePage === page
+    ? requestedHistoryResult
+    : effectivePage === 1
+      ? firstPageResult
+      : await listTransactions(owner.id, filters, effectivePage, null, TRANSACTION_LIST_PAGE_SIZE);
   const history = historyResult?.ok ? historyResult.value : null;
+  // The page count is known whenever the history loaded, except past the last page when the total read failed.
+  const pageTotal = history !== null && !(pastLastPage && lastPageCount === null) ? pageCount(history.totalCount, TRANSACTION_LIST_PAGE_SIZE) : null;
+  const pagerItems = pageTotal !== null && pageTotal > 1 ? pageItems(effectivePage, pageTotal) : null;
   const selectedRecord = selectedResult?.ok ? selectedResult.value.rows[0] ?? null : null;
   const setup = setupResult?.ok ? setupResult.value : null;
   const isCreating = createMode !== null;
   const inspectorOpen = Boolean(selectedId || isCreating);
   const addHref = transactionHref(filters, effectivePage, { create: "expense" });
-  const hasActiveFilters = Boolean(filters.search || filters.kind !== "all" || filters.status !== "all" || filters.occurredFrom || filters.occurredThrough || filters.missingJpyConversion);
+  const hasActiveFilters = Boolean(chipFilters.search || chipFilters.kind !== "all" || chipFilters.status !== "all" || chipFilters.occurredFrom || chipFilters.occurredThrough || chipFilters.categoryId || chipFilters.accountId || chipFilters.missingJpyConversion);
   // Only the list's own state carries a just-resolved row: a Missing JPY conversion list redirected here after a save.
   const resolvedId = filters.missingJpyConversion && selectedId && (success === "fx-suggested" || success === "fx-updated") ? selectedId : null;
-  const pagedHistory = history && (history.hasPrevious || history.hasMore) ? history : null;
+  const summary = (
+    <TransactionPeriodTotals
+      filterNote={periodTotalsFilterNote(parsedFilters)}
+      missingHref={transactionHref({ ...filters, missingJpyConversion: true }, 1)}
+      selected={selectedPeriod}
+      totals={periodTotals}
+      totalsUnavailable={selectedPeriod !== null && periodTotals === null}
+    />
+  );
+  const picker = (
+    <TransactionPeriodPicker
+      currentPeriodKey={currentPeriod?.periodKey ?? null}
+      customRange={selectedPeriod === null && (parsedFilters.occurredFrom !== "" || parsedFilters.occurredThrough !== "")}
+      earliestKey={earliestResult !== null && earliestResult.ok ? earliestResult.value : null}
+      hiddenFields={periodPickerHiddenFields(parsedFilters)}
+      periodStartDay={periodSettingsResult.ok ? periodSettingsResult.value.startDay : null}
+      selected={selectedPeriod}
+    />
+  );
+  // The chip names of the applied category and account. A null name is an id the owner does not have (the page is invalid then).
+  // Chips name the category and account without the "(archived)" mark. An id the owner does not have has no name.
+  const categoryChipName = filters.categoryId ? categories.get(filters.categoryId) ? filterCategoryLabel(categories.get(filters.categoryId)!) : null : undefined;
+  const accountChipName = filters.accountId ? accountsResult.ok ? accountsResult.value.find((account) => account.id === filters.accountId)?.name ?? null : null : undefined;
+  const filterToolbar = (
+    <TransactionFilterToolbar
+      accountOptions={accountOptions}
+      categoryOptions={categoryOptions}
+      chipNames={{ category: categoryChipName, account: accountChipName }}
+      nestedCategories={categoriesResult.ok && [...categoriesResult.value.values()].some((category) => category.parentId !== null)}
+      createMode={createMode}
+      filters={chipFilters}
+      key={`${selectedId ?? ""}|${createMode ?? ""}`}
+      period={pickedPeriod !== null ? periodParameter : null}
+    />
+  );
+  // A chosen period is kept by Clear search and Clear all: they clear the search, the filters and custom dates (#195, P-039).
+  const clearedHref = pickedPeriod !== null ? `/transactions?period=${encodeURIComponent(periodParameter)}` : "/transactions";
   const list = (
     <TransactionList
       alerts={(
         <>
-          {invalidFilters && <p className="transaction-list-alert" role="alert">Search or date range is invalid. Use real calendar dates and keep the start date on or before the end date.</p>}
-          {!invalidFilters && history === null && <p className="transaction-list-alert" role="alert">Transaction history is unavailable. Try again after the transaction-history migration is deployed.</p>}
+          {invalidDateOrSearch && <p className="tx-notice" role="alert">Search or date range is invalid. Use real calendar dates and keep the start date on or before the end date.</p>}
+          {!invalidDateOrSearch && unavailableReference !== null && <p className="tx-notice" role="alert">{unavailableFilterMessage(unavailableReference)}</p>}
+          {!invalidFilters && history === null && <div className="tx-notice" role="alert"><p>Transactions could not be loaded. Your data has not changed.</p><Link className="tx-notice-retry" href={transactionHref(filters, effectivePage)} scroll={false}>Try again</Link></div>}
         </>
       )}
       count={history ? history.totalCount : null}
       emptyState={history ? (
-        <div className="transaction-empty-state">
-          <span className="transaction-empty-icon"><Icon className="size-[18px]" name="activity" /></span>
-          <h2>{hasActiveFilters ? "No matching transactions" : "No transactions yet"}</h2>
-          <p>{hasActiveFilters ? "Change or clear the filters to see other activity." : "Record an income, expense, transfer, or account adjustment."}</p>
-          {!hasActiveFilters && <div className="transaction-empty-links"><Link data-confirm-discard="true" href={transactionHref(filters, effectivePage, { create: "transfer" })} scroll={false}>Transfer</Link><Link data-confirm-discard="true" href={transactionHref(filters, effectivePage, { create: "adjustment" })} scroll={false}>Adjust balance</Link></div>}
+        <div className="tx-empty">
+          {/* #195 (P-039): an empty search names the search; its way out is Clear search, or Clear all when other filters are on. */}
+          <h2>{filters.search !== "" ? `No transactions match “${filters.search}”` : hasActiveFilters ? "No matching transactions" : "No transactions yet"}</h2>
+          {filters.search !== "" && (() => {
+            const otherFilters = chipFilters.kind !== "all" || chipFilters.status !== "all" || chipFilters.occurredFrom !== "" || chipFilters.occurredThrough !== "" || chipFilters.categoryId !== "" || chipFilters.accountId !== "" || chipFilters.missingJpyConversion;
+            return (
+              <>
+                {!otherFilters && <p>Clear the search to see all transactions in this period.</p>}
+                <div className="tx-empty-links">
+                  {otherFilters
+                    ? <Link data-confirm-discard="true" href={clearedHref} scroll={false}>Clear all</Link>
+                    : <Link data-confirm-discard="true" href={clearedHref} scroll={false}>Clear search</Link>}
+                </div>
+              </>
+            );
+          })()}
+          {filters.search === "" && <p>{hasActiveFilters ? "Change or clear the filters to see other activity." : "Record an income, expense, transfer, or account adjustment."}</p>}
+          {!hasActiveFilters && <div className="tx-empty-links"><Link data-confirm-discard="true" href={transactionHref(filters, effectivePage, { create: "transfer" })} scroll={false}>Transfer</Link><Link data-confirm-discard="true" href={transactionHref(filters, effectivePage, { create: "adjustment" })} scroll={false}>Adjust balance</Link></div>}
         </div>
       ) : null}
-      pageNumber={pagedHistory?.page ?? null}
-      pagination={pagedHistory ? (
-        <nav aria-label="Transaction history pages" className="transaction-list-pagination">
-          {pagedHistory.hasPrevious ? <Link data-confirm-discard="true" href={transactionHref(filters, effectivePage - 1)} scroll={false}>Previous</Link> : <span />}
-          {pagedHistory.hasMore ? <Link data-confirm-discard="true" href={transactionHref(filters, effectivePage + 1)} scroll={false}>Next</Link> : <span />}
-        </nav>
+      pagination={history && (pagerItems !== null || history.hasPrevious || history.hasMore) ? (
+        <TransactionPager
+          count={pageTotal}
+          current={effectivePage}
+          items={pagerItems?.map((item) => item.type === "page" ? { ...item, href: transactionHref(filters, item.page) } : item) ?? null}
+          nextHref={history.hasMore ? transactionHref(filters, effectivePage + 1) : null}
+          previousHref={effectivePage > 1 && (pagerItems !== null || history.hasPrevious) ? transactionHref(filters, effectivePage - 1) : null}
+        />
       ) : null}
+      page={effectivePage}
+      showing={history && pageTotal !== null && pageTotal > 1 ? pageSpan(effectivePage, TRANSACTION_LIST_PAGE_SIZE, history.rows.length) : null}
       resolvedId={resolvedId}
-      rows={history ? history.rows.map((record) => listRow(record, filters, effectivePage, today)) : []}
+      rows={history ? history.rows.map((record) => listRow(record, filters, effectivePage, today, categories)) : []}
       scope={transactionHref(filters, effectivePage)}
       selectedId={selectedId}
-      toolbar={(
-        <>
-          <TransactionPeriodBar
-            currentPeriodKey={currentPeriod?.periodKey ?? null}
-            emptyLabel={transactionPeriodEmptyLabel(selectedPeriod !== null, parsedFilters.occurredFrom !== "" || parsedFilters.occurredThrough !== "")}
-            filterNote={periodTotalsFilterNote(parsedFilters)}
-            hiddenFields={periodPickerHiddenFields(parsedFilters)}
-            periodLabelText={selectedPeriod !== null && currentPeriod !== null ? periodLabel(selectedPeriod, currentPeriod.periodKey) : null}
-            periods={periods}
-            selected={selectedPeriod}
-            totals={periodTotals}
-            totalsUnavailable={selectedPeriod !== null && periodTotals === null}
-          />
-          <TransactionFilterToolbar createMode={createMode} filters={filters} key={`${selectedId ?? ""}|${createMode ?? ""}`} />
-        </>
-      )}
+      summary={summary}
+      picker={picker}
+      filters={filterToolbar}
+      totalInRange={totalInRange}
     />
   );
-  const inspector = isCreating || editing
-    ? <TransactionCreateInspector mode={isCreating ? createMode : null} selectedRecord={selectedRecord} setup={setup} filters={filters} page={page} timezone={timezone ?? "Asia/Tokyo"} />
-      : selectedId && selectedResult && !selectedResult.ok
-      ? <div className="transaction-inspector-unavailable"><p>Transaction details</p><h2 tabIndex={-1} data-inspector-heading>Transaction unavailable</h2><span>Faylo could not load this transaction.</span><Link aria-label="Back to transactions" className="transaction-inspector-unavailable-link" href={transactionHref(filters, effectivePage)} scroll={false}>Back to transactions</Link></div>
+  // The details, the add form and the correction form open in one drawer (#132). Closing returns to the list, or to the
+  // transaction from a correction form, as the side inspector did.
+  const createTitles = createHeading(isCreating ? createMode : null, selectedRecord);
+  const drawerClose = editing && selectedId ? transactionHref(filters, effectivePage, { selected: selectedId }) : transactionHref(filters, effectivePage);
+  const drawerHeading = isCreating || editing
+    ? createTitles
+    : selectedId && selectedRecord
+      ? { kicker: `${eventLabel(selectedRecord)} · ${formatTransactionDate(selectedRecord.occurredOn)}`, title: transactionTitle(selectedRecord) }
       : selectedId
-        ? <TransactionInspector record={selectedRecord} filters={filters} ownerId={owner.id} page={effectivePage} timezone={timezone} today={today} success={success} />
-        : <div className="transaction-inspector-empty"><div className="transaction-inspector-empty-mark"><Icon className="size-5" name="activity" /></div><p>Transaction details</p><h2 tabIndex={-1} data-inspector-heading>Select a transaction</h2><span>Choose a row to review its account impact and history.</span></div>;
+        ? { kicker: "", title: "Transaction unavailable" }
+        : { kicker: "", title: "Transaction details" };
+  const drawerBody = isCreating || editing
+    ? <TransactionCreateInspector categoriesSetUp={categoriesSetUp === true} mode={isCreating ? createMode : null} selectedRecord={selectedRecord} setup={setup} filters={filters} page={effectivePage} timezone={timezone ?? "Asia/Tokyo"} />
+    : selectedId && selectedRecord
+      ? <TransactionDetails categoryLabel={recordCategoryPath(selectedRecord, categories.get(selectedRecord.categoryId ?? "") ?? null)} record={selectedRecord} filters={filters} ownerId={owner.id} page={effectivePage} timezone={timezone} today={today} success={success} />
+      : selectedId
+        ? <div className="transaction-inspector-unavailable"><p>Faylo could not load this transaction.</p><Link aria-label="Back to transactions" className="transaction-inspector-unavailable-link" href={transactionHref(filters, effectivePage)} scroll={false}>Back to transactions</Link></div>
+        : null;
+  const selectedTile = selectedId && selectedRecord && !isCreating && !editing
+    ? <TransactionTile tile={listRow(selectedRecord, filters, effectivePage, today, categories).tile} />
+    : undefined;
+  const drawer = (
+    <TransactionDrawer closeHref={drawerClose} kicker={drawerHeading.kicker || undefined} leading={selectedTile} open={inspectorOpen} size={isCreating || editing ? "form" : "default"} title={drawerHeading.title}>
+      {drawerBody}
+    </TransactionDrawer>
+  );
 
   return (
-    <AppShell activeSection="transactions" addTransactionHref={addHref}>
-      <MasterDetailFrame inspector={inspector} inspectorLabel="Transaction inspector" inspectorOpen={inspectorOpen} list={list} listLabel="Transaction list" />
+    <AppShell activeSection="transactions" addTransactionHref={addHref} search={{ query: filters.search, hiddenFields: searchHiddenFields(filters) }} wide>
+      <MasterDetailFrame className="transactions-frame" inspector={drawer} inspectorOpen={inspectorOpen} list={list} listLabel="Transaction list" />
     </AppShell>
   );
 }

@@ -1,8 +1,10 @@
 "use client";
 
-import { type RefObject, useActionState, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { deleteGoldEntryAction, saveGoldEntryAction } from "@/app/accounts/actions";
+import { Amount } from "@/components/dashboard/amount-visibility";
+import { drawerFormSubmit, useRefusalFocus } from "@/components/ui/refusal-focus";
 import { formatMoney } from "@/lib/accounts/money";
 import { formatOpeningDate } from "@/lib/accounts/presentation";
 import type { GoldEntryRecord } from "@/lib/gold/repository";
@@ -11,6 +13,7 @@ import { formatGrams, type GoldEntryKind } from "@/lib/gold/ledger";
 import { goldPaidText, goldSellPreviewText } from "@/lib/gold/summary";
 import type { GoldEntryFormState } from "@/lib/gold/validation";
 import { isValidLocalDate } from "@/lib/investments/validation";
+import { FieldError } from "@/components/ui/field-error";
 
 // Gold entry forms (#110): a starting holding, Buy, Sell and Price update, and the Entries list with Edit and Delete.
 // Each form posts to a server action that repeats the rules; the database refuses an oversell and a bad shape.
@@ -22,23 +25,6 @@ const ICON_BUTTON_CLASS = "inline-flex min-h-11 min-w-11 items-center justify-ce
 const SEGMENT_BUTTON = "inline-flex min-h-11 flex-1 items-center justify-center rounded-xl px-3 text-[13px] font-medium transition-colors";
 
 const KIND_NAMES: Record<GoldEntryKind, string> = { starting: "Starting holding", buy: "Buy", sell: "Sell", price: "Price update" };
-
-function FieldError({ id, message }: { id: string; message?: string }) {
-  if (!message) return null;
-  return <p className="account-field-error" id={id}>{message}</p>;
-}
-
-// React clears uncontrolled fields after an action, so a rejected entry is put back as the owner typed it.
-function useKeepEntriesOnError(formRef: RefObject<HTMLFormElement | null>, submitted: FormData | null, state: GoldEntryFormState) {
-  useLayoutEffect(() => {
-    const form = formRef.current;
-    if (!form || !submitted || (!state.message && !state.errors)) return;
-    for (const [name, value] of submitted.entries()) {
-      const field = form.elements.namedItem(name);
-      if (field instanceof HTMLInputElement && field.type !== "hidden" && typeof value === "string") field.value = value;
-    }
-  }, [formRef, submitted, state]);
-}
 
 // One entry form. A new entry sends its kind; an edit (entry given) keeps the stored kind and sends the entry id. A sell
 // also shows the cost it removes (#111), worked out from the account's entries (the entry being edited is left out).
@@ -59,10 +45,9 @@ export function GoldEntryForm({
 }) {
   const [state, formAction, pending] = useActionState(saveGoldEntryAction, INITIAL_STATE);
   const formRef = useRef<HTMLFormElement>(null);
-  const [submitted, setSubmitted] = useState<FormData | null>(null);
   // The sell's date and grams as typed, so the preview follows them (the inputs stay uncontrolled).
   const [sellDraft, setSellDraft] = useState({ occurredOn: entry?.occurredOn ?? defaultDate, grams: entry?.grams ?? "" });
-  useKeepEntriesOnError(formRef, submitted, state);
+  useRefusalFocus(formRef, state);
   const idPrefix = entry ? `gold-edit-${entry.id}` : `gold-${kind}`;
   const errors = state.errors;
   const showsGrams = kind !== "price";
@@ -78,20 +63,22 @@ export function GoldEntryForm({
 
   return (
     <form
-      action={(formData) => {
-        setSubmitted(formData);
-        if (isSell) setSellDraft({ occurredOn: String(formData.get("occurredOn") ?? ""), grams: String(formData.get("grams") ?? "") });
-        formAction(formData);
-      }}
       className="space-y-5"
       data-draft-guard="true"
       data-draft-submit="true"
+      onSubmit={(event) => {
+        if (isSell) {
+          const formData = new FormData(event.currentTarget);
+          setSellDraft({ occurredOn: String(formData.get("occurredOn") ?? ""), grams: String(formData.get("grams") ?? "") });
+        }
+        drawerFormSubmit(formAction)(event);
+      }}
       ref={formRef}
     >
       <input name="returnScrollTop" type="hidden" value="0" />
       <input name="accountId" type="hidden" value={accountId} />
       {entry ? <input name="entryId" type="hidden" value={entry.id} /> : <input name="kind" type="hidden" value={kind} />}
-      {state.message && <p className="account-form-message" role="alert">{state.message}</p>}
+      {state.message && <p className="account-form-message" data-refusal-message role="alert" tabIndex={-1}>{state.message}</p>}
 
       <div className="grid gap-5 sm:grid-cols-2">
         <div>
@@ -154,7 +141,7 @@ export function GoldEntryForm({
           </div>
         )}
       </div>
-      {sellPreview && <p className="account-field-help" id={`${idPrefix}-cost`}>{sellPreview}</p>}
+      {sellPreview && <p className="account-field-help" id={`${idPrefix}-cost`}><Amount>{sellPreview}</Amount></p>}
       {showsTotal && (
         <div>
           <label className="account-field-label" htmlFor={`${idPrefix}-paid`}>Total paid (¥), optional</label>
@@ -238,6 +225,8 @@ export function GoldEntryRow({ accountId, entry, entries, currencyCode, archived
     router.replace(query ? `${window.location.pathname}?${query}` : window.location.pathname, { scroll: false });
   }
   const [deleteState, deleteAction, deletePending] = useActionState(deleteGoldEntryAction, INITIAL_STATE);
+  const deleteFormRef = useRef<HTMLFormElement>(null);
+  useRefusalFocus(deleteFormRef, deleteState);
   const dateLabel = formatOpeningDate(entry.occurredOn);
   const title = KIND_NAMES[entry.kind];
   const grams = entry.grams === null ? "" : `${formatGrams(entry.grams)} g`;
@@ -253,11 +242,11 @@ export function GoldEntryRow({ accountId, entry, entries, currencyCode, archived
   if (mode === "delete") {
     return (
       <li className="investment-history-edit" ref={rowRef}>
-        <form action={deleteAction} className="space-y-4" data-draft-guard="true" data-draft-submit="true">
+        <form className="space-y-4" data-draft-guard="true" data-draft-submit="true" onSubmit={drawerFormSubmit(deleteAction)} ref={deleteFormRef}>
           <input name="returnScrollTop" type="hidden" value="0" />
           <input name="accountId" type="hidden" value={accountId} />
           <input name="entryId" type="hidden" value={entry.id} />
-          {deleteState.message && <p className="account-form-message" role="alert">{deleteState.message}</p>}
+          {deleteState.message && <p className="account-form-message" data-refusal-message role="alert" tabIndex={-1}>{deleteState.message}</p>}
           <label className="flex min-h-11 cursor-pointer items-start gap-3 text-[13px] leading-6 text-muted">
             <input className="account-checkbox mt-1" name="confirmDelete" required type="checkbox" value="on" />
             <span>Delete the {title.toLowerCase()} of {dateLabel}. The holding and value are recalculated from the remaining entries.</span>
@@ -278,10 +267,16 @@ export function GoldEntryRow({ accountId, entry, entries, currencyCode, archived
           {title}
           {noPrice && <>{" "}<span className="investment-stale-chip gold-no-price-chip">No price</span></>}
         </strong>
-        <span>{[dateLabel, entry.kind === "price" ? null : grams, goldPaidText(entry.kind, entry.totalPaid)].filter(Boolean).join(" · ")}</span>
+        {/* The paid amount goes through Amount, so the amount toggle hides it (#135); "no total paid" is not an amount. */}
+        <span>
+          {[dateLabel, entry.kind === "price" ? null : grams].filter(Boolean).join(" · ")}
+          {entry.totalPaid !== null && (entry.kind === "starting" || entry.kind === "buy")
+            ? <> · paid <Amount>{formatMoney(entry.totalPaid, "JPY")}</Amount></>
+            : goldPaidText(entry.kind, entry.totalPaid) ? <> · {goldPaidText(entry.kind, entry.totalPaid)}</> : null}
+        </span>
       </div>
       <div className="account-movement-value">
-        <strong>{entry.kind === "price" ? `${formatMoney(entry.pricePerGram ?? "0", currencyCode)} per g` : grams}</strong>
+        <strong>{entry.kind === "price" ? <><Amount>{formatMoney(entry.pricePerGram ?? "0", currencyCode)}</Amount> per g</> : grams}</strong>
         {!archived && (
           <span className="investment-history-actions">
             <button aria-label={`Edit ${title.toLowerCase()} of ${dateLabel}`} className={ICON_BUTTON_CLASS} onClick={() => setMode("edit")} type="button">Edit</button>

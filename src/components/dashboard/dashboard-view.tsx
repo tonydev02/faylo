@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Amount, AmountVisibilityRoot } from "@/components/dashboard/amount-visibility";
-import { MonthSelect } from "@/components/dashboard/month-select";
+import { PeriodControl } from "@/components/period-control";
 import { TrackedAssetsCard } from "@/components/dashboard/tracked-assets-card";
 import { AccountShareBar } from "@/components/dashboard/account-share-bar";
 import { formatEffectiveBalance, formatOpeningDate } from "@/lib/accounts/presentation";
@@ -12,25 +12,23 @@ import type { InvestmentAccountState } from "@/lib/investments/repository";
 import { investmentGroupGainFor, type AccountGain, type GainAmount } from "@/lib/investments/gain";
 import { goldAddPriceHref, goldGramsLabel } from "@/lib/gold/summary";
 import { AddPriceGainLine, DashboardGainLine } from "@/components/investments/gain-text";
-import {
-  compareNativeTotals,
-  previousMonthStart,
-  sumByCurrency,
-  type CurrencyAmount,
-} from "@/lib/dashboard/presentation";
-import { periodCashFlow, rowsForMonth, summarizeMonth } from "@/lib/dashboard/period-totals";
-import { periodOptions, periodRangeText } from "@/lib/dashboard/period-label";
+import { previousMonthStart, sumByCurrency } from "@/lib/dashboard/presentation";
+import { periodCashFlow, rowsForMonth } from "@/lib/dashboard/period-totals";
+import { periodLabel, periodRangeText } from "@/lib/dashboard/period-label";
+import { monthlyCardComparison, type ComparisonLine, type MonthlyCardComparison } from "@/lib/dashboard/period-comparison";
 import type { ReportingPeriod } from "@/lib/dashboard/reporting-period";
-import type { MonthlyCategorySpending, MonthlyDashboardTotal } from "@/lib/dashboard/repository";
+import type { MonthlyCategoryRollupRow } from "@/lib/categories/rollup";
+import type { MonthlyDashboardTotal } from "@/lib/dashboard/repository";
 import { CashFlowCard } from "@/components/dashboard/cash-flow-card";
 import type { DailyCashFlowRow } from "@/lib/dashboard/cash-flow";
 import { formatRecordingTime, formatSignedAmount, formatTransactionDate } from "@/lib/transactions/presentation";
+import type { ListCategory } from "@/lib/transactions/list-rows";
 import type { TransactionRecord } from "@/lib/transactions/repository";
 import type { TrackedAssetsView } from "@/lib/tracked-assets/conversion.ts";
 import type { TrackedAssetLine } from "@/lib/tracked-assets/balance-line.ts";
 import { buildAccountTableGroups, formatRateDecimal, type AccountTableGroup, type AccountTableRow } from "@/lib/tracked-assets/account-table.ts";
 import { BudgetProgressCard } from "@/components/dashboard/budget-progress-card";
-import { CARD, EMPTY_BOX, LINK_ACTION, TITLE, percentTextTone, percentTone } from "@/components/dashboard/card-chrome";
+import { CARD, EMPTY_BOX, LINK_ACTION, TITLE } from "@/components/dashboard/card-chrome";
 import { RecentActivityCard } from "@/components/dashboard/recent-activity-card";
 import { SpendingByCategoryCard } from "@/components/dashboard/spending-by-category-card";
 
@@ -38,9 +36,14 @@ export type DashboardViewProps = {
   // The per-device amount preference, read from its cookie on the server so the first paint is already hidden.
   amountsHidden: boolean;
   email: string | null;
-  // The selected reporting period (#101) and the owner's recent periods for the picker; null when unavailable.
+  // The selected reporting period (#101); null when unavailable.
   period: ReportingPeriod | null;
-  periods: ReportingPeriod[];
+  // The earliest period the period control reaches (#196); null when the owner's history could not be read.
+  earliestKey: string | null;
+  // The owner's period start day (#196 note); null when the settings could not be read.
+  periodStartDay: number | null;
+  // The query parameters the period control keeps when the period changes.
+  keptParams: Record<string, string>;
   currentPeriodKey: string | null;
   today: string;
   timezone: string;
@@ -48,7 +51,9 @@ export type DashboardViewProps = {
   dailyCashFlow: DailyCashFlowRow[] | null;
   // Currencies with an unresolved conversion this month: [] when none (or not needed), null when unavailable.
   unresolvedCurrencies: string[] | null;
-  categoryRows: MonthlyCategorySpending[] | null;
+  categoryRows: MonthlyCategoryRollupRow[] | null;
+  // Whether the category setup has run (#201): parents with links, else the flat cards.
+  twoLayer: boolean;
   accounts: TrackedAccount[] | null;
   // Estimated net worth view (#68, investments #108); null when account balances are unavailable.
   trackedAssets: TrackedAssetsView | null;
@@ -59,51 +64,12 @@ export type DashboardViewProps = {
   // Tracked Assets line for 7D, 30D and 90D (#70); null when the daily history is unavailable.
   trackedLines: TrackedAssetLine[] | null;
   recentTransactions: TransactionRecord[] | null;
+  // The owner's categories for the Recent activity tiles (#195, P-016); empty when the read failed.
+  recentCategories: Map<string, ListCategory>;
   recentFxToday: string;
 };
 
-function monthComparison(
-  currentRows: MonthlyDashboardTotal[],
-  previousRows: MonthlyDashboardTotal[],
-): { status: "insufficient" | "coverage" | "ready"; changes: CurrencyAmount[] } {
-  const current = summarizeMonth(currentRows);
-  const previous = summarizeMonth(previousRows);
-  if (!current || !previous || current.coverageStatus === "insufficient_history" || previous.coverageStatus === "insufficient_history") {
-    return { status: "insufficient", changes: [] };
-  }
-  if (!current.comparableToPrevious) return { status: "coverage", changes: [] };
-  return { status: "ready", changes: compareNativeTotals(currentRows, previousRows) };
-}
-
-function formatDelta(amount: string, currencyCode: string): string {
-  const formatted = formatMoney(amount, currencyCode);
-  return amount.startsWith("-") ? formatted : `+${formatted}`;
-}
-
 type DetailLine = { key: string; content: ReactNode };
-
-// Change against the previous month, one line per kind and currency. Lives inside the Monthly summary Details.
-// Only a completed period (its end is before today) is compared; a period still open is not.
-function comparisonLines(totals: MonthlyDashboardTotal[], periodKey: string, completed: boolean): DetailLine[] {
-  if (!completed) return [];
-  const kinds = [{ kind: "income", label: "Income" }, { kind: "expense", label: "Spending" }] as const;
-  const lines: DetailLine[] = [];
-  for (const { kind, label } of kinds) {
-    const comparison = monthComparison(
-      rowsForMonth(totals, periodKey, kind),
-      rowsForMonth(totals, previousMonthStart(periodKey), kind),
-    );
-    if (comparison.status === "insufficient") return [{ key: "insufficient", content: "No direct comparison with last period · insufficient tracking history." }];
-    if (comparison.status === "coverage") return [{ key: "coverage", content: "No direct comparison with last period · account coverage differs." }];
-    for (const change of comparison.changes) {
-      lines.push({
-        key: `${kind}-${change.currencyCode}`,
-        content: <>vs last period · {label} {change.currencyCode} <Amount>{formatDelta(change.amount, change.currencyCode)}</Amount></>,
-      });
-    }
-  }
-  return lines;
-}
 
 // Posted income and spending in original currencies, for the Details note. JPY is already the card's basis.
 function originalCurrencyLines(incomeRows: MonthlyDashboardTotal[], expenseRows: MonthlyDashboardTotal[]): DetailLine[] {
@@ -122,88 +88,38 @@ function originalCurrencyLines(incomeRows: MonthlyDashboardTotal[], expenseRows:
   });
 }
 
-function TrendIcon({ name, className }: { name: "down-left" | "up-right" | "percent"; className: string }) {
-  const paths = {
-    "down-left": <path d="M17 7 7 17M7 9v8h8" />,
-    "up-right": <path d="M7 17 17 7M9 7h8v8" />,
-    percent: <path d="M19 5 5 19M6.5 9a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM17.5 20a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z" />,
-  } as const;
-  return (
-    <svg aria-hidden="true" className={`size-4 shrink-0 ${className}`} fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24">
-      {paths[name]}
-    </svg>
-  );
-}
-
-function MetricRow({
-  icon,
-  iconClassName,
-  label,
-  value,
-  tone,
-  width,
-  barClassName,
-  showBar = true,
-}: {
-  icon: "down-left" | "up-right" | "percent";
-  iconClassName: string;
-  label: string;
-  value: string;
-  tone?: string;
-  width: number;
-  barClassName: string;
-  showBar?: boolean;
-}) {
-  return (
-    <div>
-      <div className="flex items-center justify-between gap-3">
-        <dt className="flex items-center gap-2 text-[15px] text-fog"><TrendIcon className={iconClassName} name={icon} />{label}</dt>
-        <dd className={`whitespace-nowrap text-[20px] font-medium tabular-nums sm:text-[22px] ${tone ?? "text-ink"}`}>{value === "—" ? value : <Amount>{value}</Amount>}</dd>
-      </div>
-      {showBar && <div aria-hidden="true" className="mt-2 h-[7px] overflow-hidden rounded-full bg-meter"><div className={`h-full rounded-full ${barClassName}`} style={{ width: `${width}%` }} /></div>}
-    </div>
-  );
-}
-
-function figureText(amount: string | null): string {
-  return amount === null ? "—" : formatMoney(amount, "JPY");
-}
-
-function barWidth(amount: string | null, maximum: number): number {
-  if (amount === null || maximum <= 0) return 0;
-  return Math.min(100, (Number(amount) / maximum) * 100);
-}
-
-function currencyList(codes: string[]): string {
-  return codes.length === 0 ? "" : codes.join(", ");
-}
-
-// Picker options: each recent period with its name and range, plus the selected period when it is older than the list.
+// The Monthly summary (#196): the period control, the exact range under the title, Income and Expenses as plain rows,
+// one Income spent bar and the change against the previous period in the free space. Every figure comes from
+// periodCashFlow, the same function the Transactions totals read.
 function MonthlySummaryCard({
   currentPeriodKey,
+  earliestKey,
+  keptParams,
+  periodStartDay,
   period,
-  periods,
   timezone,
   today,
   totals,
   unresolvedCurrencies,
 }: {
   currentPeriodKey: string | null;
+  earliestKey: string | null;
+  keptParams: Record<string, string>;
+  periodStartDay: number | null;
   period: ReportingPeriod | null;
-  periods: ReportingPeriod[];
   timezone: string;
   today: string;
   totals: MonthlyDashboardTotal[] | null;
   unresolvedCurrencies: string[] | null;
 }) {
   const picker = period !== null && currentPeriodKey !== null
-    ? <MonthSelect options={periodOptions(periods, period, currentPeriodKey)} value={period.periodKey.slice(0, 7)} />
+    ? <PeriodControl align="end" currentKey={currentPeriodKey} earliestKey={earliestKey ?? currentPeriodKey} keptParams={keptParams} param="month" pathname="/" periodStartDay={periodStartDay} selectedBounds={period} selectedKey={period.periodKey} />
     : null;
   const heading = <h2 className={TITLE} id="monthly-summary-title">Monthly summary</h2>;
   if (period === null || totals === null || currentPeriodKey === null) {
     return (
       <section aria-labelledby="monthly-summary-title" className={`${CARD} gap-4`}>
-        <div className="flex flex-wrap items-center justify-between gap-3">{heading}{picker}</div>
+        <div className="period-row flex flex-wrap items-center justify-between gap-3">{heading}{picker}</div>
         <p className="text-[13px] text-muted" role="alert">Monthly totals could not be loaded. Try reloading the Dashboard.</p>
       </section>
     );
@@ -217,26 +133,28 @@ function MonthlySummaryCard({
   const expenseRows = rowsForMonth(totals, periodKey, "expense");
   const { income: incomeSummary, expense: expenseSummary, summary } = periodCashFlow(totals, periodKey);
   const coverage = (expenseSummary ?? incomeSummary)?.coverageStatus ?? "fully_tracked";
-  const scale = Math.max(Number(summary.income.amount ?? 0), Number(summary.expense.amount ?? 0));
-  const percent = summary.incomeSpent.kind === "percent" ? Number.parseFloat(summary.incomeSpent.label) : 0;
-  const netTone = summary.net.amount === null ? "text-muted" : summary.net.amount.startsWith("-") ? "text-clay" : "text-mint";
   const missing = summary.missingRateCount;
   const currencies = unresolvedCurrencies === null ? null : currencyList(unresolvedCurrencies);
   const netNote = [isCurrent ? "so far" : null, summary.net.complete ? null : "incomplete"].filter((note): note is string => note !== null);
-
-  const comparison = comparisonLines(totals, periodKey, completed);
+  const netTone = summary.net.amount === null ? "text-muted" : summary.net.amount.startsWith("-") ? "text-clay" : "text-mint";
+  const percent = summary.incomeSpent.kind === "percent" ? summary.incomeSpent.label : null;
+  const comparison = monthlyCardComparison({
+    totals,
+    periodKey,
+    previousKey: previousMonthStart(periodKey),
+    completed,
+    earliest: periodKey === (earliestKey ?? currentPeriodKey),
+  });
   const native = originalCurrencyLines(incomeRows, expenseRows);
-  // Details only when it has something to say; a fully tracked JPY-only month shows none.
-  const hasDetails = missing > 0 || coverage !== "fully_tracked" || native.length > 0 || comparison.length > 0;
-  // The range runs to today for the current period, so the footer never names a day that has not happened.
-  const reportedEnd = today < period.endOn ? today : period.endOn;
+  const hasDetails = missing > 0 || coverage !== "fully_tracked" || native.length > 0;
 
   return (
     <section aria-labelledby="monthly-summary-title" className={`${CARD} gap-4`}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="period-row flex flex-wrap items-center justify-between gap-3">
         {heading}
         {picker}
       </div>
+      <p className="-mt-2 text-[13px] tabular-nums text-muted">{periodRangeText(period.startOn, period.endOn)}</p>
       {summary.isEmpty ? (
         <div className={`flex flex-1 flex-col items-center justify-center gap-3 ${EMPTY_BOX} py-8 text-center`}>
           {coverage === "insufficient_history" ? (
@@ -271,21 +189,23 @@ function MonthlySummaryCard({
               {summary.net.amount === null ? "—" : <Amount>{formatSignedAmount(summary.net.amount, "JPY")}</Amount>}
             </p>
           </div>
-          <dl className="grid gap-4">
-            <MetricRow barClassName="bg-mint" icon="down-left" iconClassName="text-mint" label="Income" value={figureText(summary.income.amount)} width={barWidth(summary.income.amount, scale)} />
-            <MetricRow barClassName="bg-peach" icon="up-right" iconClassName="text-peach" label="Expenses" value={figureText(summary.expense.amount)} width={barWidth(summary.expense.amount, scale)} />
-            {summary.incomeSpent.kind !== "hidden" && (
-              <MetricRow
-                barClassName={percentTone(percent)}
-                icon="percent"
-                iconClassName={percentTextTone(percent)}
-                label="Income spent"
-                showBar={summary.incomeSpent.kind === "percent"}
-                value={summary.incomeSpent.kind === "percent" ? summary.incomeSpent.label : "—"}
-                width={Math.min(100, percent)}
-              />
-            )}
-          </dl>
+          <div className="grid gap-1">
+            <dl className="grid">
+              <PlainRow label="Income" value={figureText(summary.income.amount)} />
+              <PlainRow label="Expenses" value={figureText(summary.expense.amount)} />
+            </dl>
+            <div className="border-t border-border pt-2">
+              <dl>
+                <SpentRow value={percent ?? "—"} fillPercent={percent === null ? null : Math.min(100, Number.parseFloat(percent))} />
+              </dl>
+              {summary.incomeSpent.kind === "hidden" && (
+                <p className="mt-2 text-[13px] text-muted">{isCurrent ? "No income yet this period" : "No income in this period"}</p>
+              )}
+            </div>
+          </div>
+          <div className="mt-auto border-t border-border pt-3">
+            <ComparisonBlock comparison={comparison} />
+          </div>
           {hasDetails && <details className="text-[12px] leading-5 text-muted">
             <summary className="inline-flex min-h-11 cursor-pointer items-center font-medium text-mint underline underline-offset-4">Details</summary>
             <div className="mt-2 grid gap-2">
@@ -298,17 +218,99 @@ function MonthlySummaryCard({
               {coverage === "partial_account_coverage" && <p>Not every tracked account was open for the full period. Valid historical transactions remain included.</p>}
               {coverage === "insufficient_history" && <p>Tracking history is insufficient to treat this period as a complete zero-activity period.</p>}
               {native.map((line) => <p key={line.key}>{line.content}</p>)}
-              {comparison.map((line) => <p className="text-ink" key={line.key}>{line.content}</p>)}
             </div>
           </details>}
         </>
       )}
       <div className="mt-auto flex items-center justify-between gap-3 border-t border-border pt-3 text-[13px] text-muted">
-        <span>{periodRangeText(period.startOn, reportedEnd)}</span>
         <span>JPY · {timezone}</span>
       </div>
     </section>
   );
+}
+
+// Income spent (#195, P-037): one row, its value and bar in the one dd, the bar aria-hidden, so the list is a plain definition list.
+function SpentRow({ value, fillPercent }: { value: string; fillPercent: number | null }) {
+  return (
+    // The bar sits 4px under the 44px label row, across the full row width: it is absolute to this row, so the dd is not positioned.
+    <div className={`relative grid grid-cols-[1fr_auto] grid-rows-[44px] items-center gap-x-3 ${fillPercent === null ? "min-h-11" : "h-[55px]"}`}>
+      <dt className="text-[15px] text-fog">Income spent</dt>
+      <dd className="whitespace-nowrap text-[17px] font-semibold tabular-nums text-ink">
+        {value === "—" ? value : <Amount>{value}</Amount>}
+        {fillPercent !== null && (
+          <span aria-hidden="true" className="absolute inset-x-0 bottom-0 block h-[7px] overflow-hidden rounded-full bg-meter">
+            <span className="block h-full rounded-full bg-mint" style={{ width: `${fillPercent}%` }} />
+          </span>
+        )}
+      </dd>
+    </div>
+  );
+}
+
+function PlainRow({ label, value }: { label: string; value: string }) {
+  const amount = value === "—" ? value : <Amount>{value}</Amount>;
+  return (
+    <div className="flex min-h-11 items-center justify-between gap-3">
+      <dt className="text-[15px] text-fog">{label}</dt>
+      <dd className="whitespace-nowrap text-[17px] font-semibold tabular-nums text-ink">{amount}</dd>
+    </div>
+  );
+}
+
+// The comparison with the previous period. Only a finished, comparable period shows the difference; each difference
+// carries its sign, an arrow and a spoken direction, so the colour is never the only signal.
+function ComparisonBlock({ comparison }: { comparison: MonthlyCardComparison }) {
+  if (comparison.kind === "pending") return <p className="text-[14px] text-muted">Compared when this period ends</p>;
+  if (comparison.kind === "earliest") return <p className="text-[14px] text-muted">No earlier period to compare</p>;
+  if (comparison.kind === "insufficient") return <p className="text-[14px] text-muted">No direct comparison with last period · insufficient tracking history.</p>;
+  if (comparison.kind === "coverage") return <p className="text-[14px] text-muted">No direct comparison with last period · account coverage differs.</p>;
+  return (
+    <dl className="grid gap-1">
+      {comparison.lines.map((line) => <ComparisonRow key={line.key} line={line} />)}
+    </dl>
+  );
+}
+
+function ComparisonRow({ line }: { line: ComparisonLine }) {
+  if (line.difference === null) {
+    return (
+      <div className="flex min-h-11 items-center justify-between gap-3">
+        <dt className="text-[15px] text-fog">{line.label}</dt>
+        <dd className="whitespace-nowrap text-[17px] font-medium text-muted"><span className="sr-only">Not compared: </span>—</dd>
+      </div>
+    );
+  }
+  const up = line.difference !== "0" && !line.difference.startsWith("-");
+  const zero = /^0+$/.test(line.difference);
+  // Income going up is good (mint); spending going up is the warning colour (peach); down is neutral.
+  const tone = zero ? "text-ink" : up ? (line.key === "income" ? "text-mint" : "text-peach") : "text-fog";
+  const formatted = zero ? formatMoney("0", "JPY") : formatSignedAmount(line.difference, "JPY");
+  return (
+    <div className="flex min-h-11 items-center justify-between gap-3">
+      <dt className="text-[15px] text-fog">{line.label}</dt>
+      <dd className={`inline-flex items-center gap-1.5 whitespace-nowrap text-[17px] font-semibold tabular-nums ${tone}`}>
+        {!zero && <DirectionIcon up={up} />}
+        <span className="sr-only">{zero ? "No change, " : up ? "Up " : "Down "}</span>
+        <Amount>{formatted}</Amount>
+      </dd>
+    </div>
+  );
+}
+
+function DirectionIcon({ up }: { up: boolean }) {
+  return (
+    <svg aria-hidden="true" className="size-3.5 shrink-0" fill="none" focusable="false" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" viewBox="0 0 24 24">
+      <path d={up ? "M12 19V5M5 12l7-7 7 7" : "M12 5v14M5 12l7 7 7-7"} />
+    </svg>
+  );
+}
+
+function figureText(amount: string | null): string {
+  return amount === null ? "—" : formatMoney(amount, "JPY");
+}
+
+function currencyList(codes: string[]): string {
+  return codes.length === 0 ? "" : codes.join(", ");
 }
 
 const ACCOUNT_GRID = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] sm:gap-x-6";
@@ -625,7 +627,9 @@ export function DashboardView(props: DashboardViewProps) {
   const {
     amountsHidden,
     period,
-    periods,
+    earliestKey,
+    periodStartDay,
+    keptParams,
     currentPeriodKey,
     today,
     timezone,
@@ -639,8 +643,12 @@ export function DashboardView(props: DashboardViewProps) {
     trackedAssets,
     trackedLines,
     recentTransactions,
+    recentCategories,
     recentFxToday,
+    twoLayer,
   } = props;
+  // The period the two-layer cards name in their titles (#201).
+  const cardPeriod = period !== null && currentPeriodKey !== null ? periodLabel(period, currentPeriodKey) : null;
 
   return (
     <AmountVisibilityRoot initialHidden={amountsHidden}>
@@ -652,8 +660,10 @@ export function DashboardView(props: DashboardViewProps) {
           <GridCell>
             <MonthlySummaryCard
               currentPeriodKey={currentPeriodKey}
+              earliestKey={earliestKey}
+              keptParams={keptParams}
+              periodStartDay={periodStartDay}
               period={period}
-              periods={periods}
               timezone={timezone}
               today={today}
               totals={monthlyTotals}
@@ -662,10 +672,10 @@ export function DashboardView(props: DashboardViewProps) {
           </GridCell>
 
           <GridCell wide><CashFlowCard currentPeriodKey={currentPeriodKey} dailyRows={dailyCashFlow} period={period} today={today} /></GridCell>
-          <GridCell><SpendingByCategoryCard categoryRows={categoryRows} /></GridCell>
+          <GridCell><SpendingByCategoryCard categories={recentCategories} categoryRows={categoryRows} periodKey={period?.periodKey ?? null} periodName={cardPeriod} twoLayer={twoLayer} /></GridCell>
 
-          <GridCell wide><RecentActivityCard recentFxToday={recentFxToday} recentTransactions={recentTransactions} /></GridCell>
-          <GridCell><BudgetProgressCard categoryRows={categoryRows} periodKey={period?.periodKey ?? null} /></GridCell>
+          <GridCell wide><RecentActivityCard recentCategories={recentCategories} recentFxToday={recentFxToday} recentTransactions={recentTransactions} /></GridCell>
+          <GridCell><BudgetProgressCard categoryRows={categoryRows} periodKey={period?.periodKey ?? null} periodName={cardPeriod} twoLayer={twoLayer} /></GridCell>
 
           <div className="h-full min-w-0 lg:col-span-12"><AccountsCard accounts={accounts} investmentGains={investmentGains} investments={investments} timezone={timezone} trackedAssets={trackedAssets} /></div>
         </div>

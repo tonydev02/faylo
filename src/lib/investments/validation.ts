@@ -1,5 +1,6 @@
 // Form validation for investment valuations (#107). The database is the authority on dates, currency scale and
 // ownership; this layer gives the owner a field-level message before the request is sent.
+import { removeGroupingSeparators } from "../amount-input.ts";
 
 export type InvestmentValueField = "valuedOn" | "value" | "investedSoFar" | "investedSoFarOn";
 export type InvestmentValueErrors = Partial<Record<InvestmentValueField, string>>;
@@ -26,9 +27,10 @@ export function isValidLocalDate(value: string): boolean {
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
 
-// Commas and spaces are typed by people; they are removed before the digits are checked.
+// The same separators as every other amount field (#195, P-003). Only outer spaces are dropped; "1,5" and "1 200" stay as
+// typed, so the field's check refuses them.
 export function normalizeAmountInput(value: string): string {
-  return value.replace(/[,\s]/g, "");
+  return removeGroupingSeparators(value.trim());
 }
 
 export function validateInvestmentValueInput(

@@ -1,5 +1,8 @@
+import { cookies } from "next/headers";
 import { AccountsWorkspace } from "@/components/accounts/accounts-workspace";
+import { readAccountsListModel } from "@/lib/accounts/list-read";
 import { dateInTokyo } from "@/lib/accounts/validation";
+import { AMOUNT_VISIBILITY_COOKIE, amountsHiddenFromCookie } from "@/lib/dashboard/amount-visibility-cookie";
 import { listAccountMovements } from "@/lib/accounts/movement-history";
 import { listAccounts } from "@/lib/accounts/repository";
 import { getUserTimezone } from "@/lib/transactions/repository";
@@ -13,8 +16,8 @@ import { dateInTimezone } from "@/lib/transactions/presentation";
 export const dynamic = "force-dynamic";
 
 type SearchParams = Record<string, string | string[] | undefined>;
-type Notice = "created" | "saved" | "archived" | "deleted" | "value-saved" | "value-deleted" | "invested-saved" | "gold-saved" | "gold-deleted";
-const NOTICES: string[] = ["created", "saved", "archived", "deleted", "value-saved", "value-deleted", "invested-saved", "gold-saved", "gold-deleted"];
+type Notice = "created" | "saved" | "archived" | "deleted" | "value-saved" | "value-deleted" | "invested-saved" | "gold-saved" | "gold-deleted" | "included" | "include-failed" | "excluded" | "exclude-failed";
+const NOTICES: string[] = ["created", "saved", "archived", "deleted", "value-saved", "value-deleted", "invested-saved", "gold-saved", "gold-deleted", "included", "include-failed", "excluded", "exclude-failed"];
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function scalar(query: SearchParams, key: string): string {
@@ -32,6 +35,14 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
     timezonePromise,
     timezonePromise.then((tz) => listGoldAccountSummaries(owner.id, dateInTimezone(new Date(), tz))),
   ]);
+  // The Estimated net worth and the list rows (#135): the Dashboard's rules, from the same reads.
+  const today = dateInTimezone(new Date(), timezone);
+  const investmentRows = investmentStates.ok ? investmentStates.value : null;
+  const goldRows = goldSummaries.ok ? goldSummaries.value : null;
+  const listModel = result.ok ? await readAccountsListModel({ accounts: result.value, investmentStates: investmentRows, goldSummaries: goldRows, timezone, today }) : null;
+  const cookieStore = await cookies();
+  const amountsHidden = amountsHiddenFromCookie(cookieStore.get(AMOUNT_VISIBILITY_COOKIE)?.value);
+
   const requestedId = scalar(query, "selected");
   const selectedId = requestedId && UUID_PATTERN.test(requestedId) ? requestedId : null;
   const creating = scalar(query, "create") === "account";
@@ -62,6 +73,8 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
     goldEntries={goldEntries?.ok ? goldEntries.value : null}
     openGoldEntryId={openGoldEntryId}
     goldSummaries={goldSummaries.ok ? goldSummaries.value : null}
+    amountsHidden={amountsHidden}
+    listModel={listModel}
     investments={investmentStates.ok ? investmentStates.value : null}
     notice={NOTICES.includes(scalar(query, "notice")) ? scalar(query, "notice") as Notice : null}
     ownerId={owner.id}

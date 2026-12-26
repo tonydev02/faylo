@@ -176,7 +176,7 @@ test("the summary counts N of M budgeted, where M is active or budgeted expense 
     entry({ archived: true }),
     entry({}),
   ]);
-  assert.equal(model.budget.foot, "2 of 3 budgeted");
+  assert.equal(model.budget.foot, "Sum of category budgets · 2 of 3 budgeted");
   assert.equal(model.budget.value, "¥15,000");
 });
 
@@ -204,7 +204,8 @@ test("summary missing rate: At least the resolved spend, the rate note, no remai
   assert.equal(model.spent.footTone, "amber");
   assert.equal(model.spent.bar, null);
   assert.equal(model.remaining.value, "—");
-  assert.equal(model.remaining.foot, "Rate missing outside budgets");
+  // #155: the category line comes first, then the outside-budgets figure (the card's foot ends with it).
+  assert.equal(model.remaining.foot, "No category known over budget · 1 rate missing · Rate missing outside budgets");
   assert.equal(model.remaining.footTone, "amber");
 });
 
@@ -225,13 +226,15 @@ test("summary zero-only: a full red bar and Over by on zero budgets, and zero-bu
   assert.equal(spent.spent.bar.band, "red");
   assert.equal(spent.remaining.label, "Over budget");
   assert.equal(spent.remaining.value, "¥300");
-  assert.equal(spent.remaining.foot, "Over by ¥300 on ¥0 budgets");
-  assert.equal(spent.remaining.footTone, "red");
+  // #155: the line replaces the old "Over by" foot; the over amount is the card's rose figure.
+  assert.equal(spent.remaining.foot, "1 of 1 category over budget");
+  assert.equal(spent.remaining.footTone, "default");
 
   const none = budgetSummaryModel([entry({ budgetLimitJpy: "0" })]);
   assert.equal(none.remaining.label, "Remaining");
   assert.equal(none.remaining.value, "¥0");
-  assert.equal(none.remaining.foot, "Zero budget");
+  // #155: a zero budget with nothing spent is Healthy (not over, not near), so the line replaces "Zero budget".
+  assert.equal(none.remaining.foot, "All 1 category within budget");
   assert.equal(none.spent.bar.fillHundredths, 0);
 });
 
@@ -262,7 +265,7 @@ test("summary large amounts: the whole-yen totals are exact and carry no separat
 test("summary with no budgets: the budget reads zero of the count, spend is not defined, the outside foot stays", () => {
   const model = budgetSummaryModel([entry({}), entry({ resolvedJpyTotal: "700", resolvedTransactionCount: 1, includedTransactionCount: 1 })]);
   assert.equal(model.budget.value, "¥0");
-  assert.equal(model.budget.foot, "0 of 2 budgeted");
+  assert.equal(model.budget.foot, "Sum of category budgets · 0 of 2 budgeted");
   assert.equal(model.spent.value, "—");
   assert.equal(model.spent.foot, "No budgeted categories yet.");
   assert.equal(model.remaining.value, "—");

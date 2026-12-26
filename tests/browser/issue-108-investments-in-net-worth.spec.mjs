@@ -145,11 +145,12 @@ for (const viewport of VIEWPORTS) {
       await expect(accountsRegion.getByText("Other accounts · excluded from net worth", { exact: true })).toBeVisible();
       await expect(accountRow(accountsRegion, excludedName)).toContainText(yen(300000));
 
-      // Turning inclusion on in the account settings puts its value into the total and its group.
-      await page.goto(`/accounts?selected=${excludedId}&edit=1`);
-      await page.getByLabel("Include in net worth").check();
-      await page.getByRole("button", { name: "Save account changes" }).click();
-      await expect(page).toHaveURL(/notice=saved/);
+      // Turning inclusion on with the drawer's Include switch puts its value into the total and its group (#136).
+      await page.goto(`/accounts?selected=${excludedId}`);
+      const includeSwitch = page.getByRole("switch", { name: "Include in net worth", exact: true });
+      await expect(includeSwitch).toHaveAttribute("aria-checked", "false");
+      await includeSwitch.click();
+      await expect(page).toHaveURL(/notice=included/);
       await page.goto("/");
       await expect(card.getByTestId("tracked-assets-total")).toHaveText(yen(before + 300000));
       await expect(accountRow(investmentsGroup(page), excludedName)).toContainText(yen(300000));
@@ -162,6 +163,9 @@ for (const viewport of VIEWPORTS) {
       await saveFirstValue(page, accountId, { valuedOn, value: "1000000" });
 
       await page.goto(`/accounts?selected=${accountId}`);
+      // Value history is collapsed by default (#136): open it before its Edit control.
+      const valueHistoryToggle = page.getByRole("region", { name: "Value history" }).getByRole("button", { name: /^Value history/ });
+      if ((await valueHistoryToggle.getAttribute("aria-expanded")) === "false") await valueHistoryToggle.click();
       await page.getByRole("button", { name: `Edit value of ${longDate(valuedOn)}` }).click();
       const editForm = page.locator("li.investment-history-edit");
       await expect(editForm).toHaveCount(1);

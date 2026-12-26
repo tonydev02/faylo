@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { isSearchShortcut } from "@/lib/shell/search-shortcut";
 import { Icon } from "@/components/shell/icons";
+import { SEARCH_FIELD_RADIUS_CLASS } from "@/components/shell/top-bar-classes";
 
 // Header search. Submits a plain GET form to /transactions?q=, so it works without JavaScript.
 // Below sm the field collapses to an icon that opens the same form as a row under the header.
@@ -16,10 +17,14 @@ function readShortcutLabel() {
   return readIsMac() ? "⌘ K" : "Ctrl K";
 }
 
-export function SearchForm() {
+// The applied search text and the other filters a search keeps (#131). Typing does not apply the text: Enter does, and the
+// Enter hint shows while the field differs from what the list is showing.
+export function SearchForm({ applied = "", hiddenFields = {} }: { applied?: string; hiddenFields?: Record<string, string> }) {
   const [open, setOpen] = useState(false);
   const [focusRequest, setFocusRequest] = useState(0);
-    const shortcutLabel = useSyncExternalStore(noopSubscribe, readShortcutLabel, () => "Ctrl K");
+  const [draft, setDraft] = useState(applied);
+  const dirty = draft.trim() !== applied.trim();
+  const shortcutLabel = useSyncExternalStore(noopSubscribe, readShortcutLabel, () => "Ctrl K");
   const inputRef = useRef<HTMLInputElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
 
@@ -51,7 +56,7 @@ export function SearchForm() {
         aria-expanded={open}
         aria-label="Search transactions"
         ref={toggleRef}
-        className="inline-flex size-11 items-center justify-center rounded-xl border border-border text-muted transition-colors hover:bg-raised hover:text-ink sm:hidden"
+        className={`inline-flex size-11 items-center justify-center ${SEARCH_FIELD_RADIUS_CLASS} border border-border text-muted transition-colors hover:bg-raised hover:text-ink sm:hidden`}
         onClick={() => (open ? setOpen(false) : openSearch())}
         type="button"
       >
@@ -66,7 +71,7 @@ export function SearchForm() {
         onSubmit={() => setOpen(false)}
         role="search"
       >
-        <div className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-lg border border-border bg-surface px-3 transition-colors focus-within:border-mint/60">
+        <div className={`flex min-h-11 min-w-0 flex-1 items-center gap-2.5 ${SEARCH_FIELD_RADIUS_CLASS} border border-border bg-surface px-3 transition-colors focus-within:border-mint/60`}>
           <Icon className="size-[18px] shrink-0 text-muted" name="search" />
           <label className="sr-only" htmlFor="header-search-input">Search transactions</label>
           <input
@@ -81,11 +86,15 @@ export function SearchForm() {
               setOpen(false);
               toggleRef.current?.focus();
             }}
+            onChange={(event) => setDraft(event.target.value)}
             placeholder="Search transactions"
             ref={inputRef}
             type="search"
+            value={draft}
           />
-          <kbd aria-hidden="true" className="hidden shrink-0 rounded border border-border bg-raised px-1.5 py-0.5 text-[12px] text-muted lg:inline-block">{shortcutLabel}</kbd>
+          {dirty && <span aria-hidden="true" className="shrink-0 rounded border border-mint px-1.5 py-0.5 text-[11px] text-mint">Enter</span>}
+          {!dirty && <kbd aria-hidden="true" className="hidden shrink-0 rounded border border-border bg-raised px-1.5 py-0.5 text-[12px] text-muted lg:inline-block">{shortcutLabel}</kbd>}
+          {Object.entries(hiddenFields).map(([name, value]) => <input key={name} name={name} type="hidden" value={value} />)}
         </div>
       </form>
     </div>

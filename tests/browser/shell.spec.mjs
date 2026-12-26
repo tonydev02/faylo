@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 test.describe("desktop shell", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("icon-only sidebar, keyboard search, avatar menu, and no runtime Google font requests", async ({ page }) => {
+  test("sidebar, keyboard search, avatar menu, and no runtime Google font requests", async ({ page }) => {
     const googleRequests = [];
     page.on("request", (request) => {
       if (new URL(request.url()).hostname.includes("google")) googleRequests.push(request.url());
@@ -23,20 +23,21 @@ test.describe("desktop shell", () => {
     await expect(sidebar.getByText("Bank & cash")).toHaveCount(0);
     const activeLink = sidebar.getByRole("link", { name: "Transactions", exact: true });
     await expect(activeLink).toHaveAttribute("aria-current", "page");
-    await expect(activeLink).toHaveCSS("background-color", "rgb(23, 74, 57)");
+    await expect(activeLink).toHaveCSS("background-color", "rgb(34, 43, 39)");
 
-    const toggle = sidebar.getByRole("button", { name: "Expand sidebar" });
-    await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    const collapsedLabel = await sidebar.locator(".sidebar-label", { hasText: "Transactions" }).boundingBox();
-    assert.ok(collapsedLabel && collapsedLabel.width <= 2, "labels are visually hidden while the sidebar is collapsed");
+    // A first visit starts expanded (owner decision 2026-12-24).
+    const toggle = sidebar.getByRole("button", { name: "Collapse sidebar" });
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const expandedLabel = await sidebar.locator(".sidebar-label", { hasText: "Transactions" }).boundingBox();
+    assert.ok(expandedLabel && expandedLabel.width > 40, "labels are shown while the sidebar is expanded");
     // Keyboard activation: the Next.js dev indicator sits over the bottom-left corner in development.
     await toggle.focus();
     await page.keyboard.press("Enter");
-    await expect(sidebar.getByRole("button", { name: "Collapse sidebar" })).toHaveAttribute("aria-expanded", "true");
-    const expandedLabel = await sidebar.locator(".sidebar-label", { hasText: "Transactions" }).boundingBox();
-    assert.ok(expandedLabel && expandedLabel.width > 40, "labels are shown once the sidebar is expanded");
-    await page.keyboard.press("Enter");
     await expect(sidebar.getByRole("button", { name: "Expand sidebar" })).toHaveAttribute("aria-expanded", "false");
+    const collapsedLabel = await sidebar.locator(".sidebar-label", { hasText: "Transactions" }).boundingBox();
+    assert.ok(collapsedLabel && collapsedLabel.width <= 2, "labels are visually hidden once the sidebar is collapsed");
+    await page.keyboard.press("Enter");
+    await expect(sidebar.getByRole("button", { name: "Collapse sidebar" })).toHaveAttribute("aria-expanded", "true");
 
     await page.keyboard.press("Control+k");
     await expect(page.locator("#header-search-input")).toBeFocused();
@@ -78,14 +79,17 @@ test.describe("desktop shell", () => {
   });
 
   test("Sign out from the avatar menu asks before discarding a dirty draft", async ({ page }) => {
-    // The accounts create form needs no seeded setup, so a fresh test owner can dirty it.
-    await page.goto("/accounts?create=account");
-    const accountName = page.getByLabel("Account name");
-    await expect(accountName).toBeVisible();
-    await accountName.fill("Draft account");
+    // #137: the Add account drawer is modal and covers the header, so its draft cannot be left through the avatar menu. The
+    // dirty draft here is the reporting period on Settings, whose Edit form is not modal. The sign-out asks once and stays.
+    await page.goto("/settings");
+    const editPeriod = page.getByRole("button", { name: "Edit reporting period", exact: true });
+    await expect(editPeriod).toBeVisible();
+    const startDay = page.locator("#period-start-day");
+    // The Edit button does nothing until React hydrates, so the test waits for it before clicking (test readiness only).
+    await expect.poll(() => editPeriod.evaluate((element) => Object.keys(element).some((key) => key.startsWith("__reactProps"))), { timeout: 90_000 }).toBe(true);
+    await editPeriod.click();
+    await startDay.selectOption("17");
 
-    // The avatar trigger does nothing until React hydrates, so the test waits for it before clicking. This is test
-    // readiness, not a guard case: the menu renders only when open, and its Sign out submit is checked by SignOutForm (#154).
     const accountMenu = page.getByRole("button", { name: "Account menu" });
     await expect.poll(() => accountMenu.evaluate((element) => Object.keys(element).some((key) => key.startsWith("__reactProps"))), { timeout: 90_000 }).toBe(true);
     await accountMenu.click();
@@ -93,12 +97,12 @@ test.describe("desktop shell", () => {
     // The confirm blocks the page, so the click is not awaited until the prompt is answered.
     const signOutClick = page.locator("#account-menu").getByRole("button", { name: "Sign out" }).click();
     const dialog = await dialogPromise;
-    expect(dialog.message()).toBe("Discard your unsaved changes and continue?");
+    expect(dialog.message()).toBe("Discard your unsaved reporting period change and continue?");
     await dialog.dismiss();
     await signOutClick;
 
-    await expect(page).toHaveURL(/create=account/);
-    await expect(accountName).toHaveValue("Draft account");
+    await expect(page).toHaveURL(/\/settings$/);
+    await expect(startDay).toHaveValue("17");
   });
 });
 

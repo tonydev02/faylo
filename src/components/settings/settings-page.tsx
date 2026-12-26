@@ -61,7 +61,7 @@ export async function SettingsPage({ presentation, searchParams }: { presentatio
   const draftResetKey = resetDraftKey(query);
 
   if (presentation === "dialog") {
-    return <SettingsDialog resetDraftKey={draftResetKey}><SettingsContent {...content} /></SettingsDialog>;
+    return <SettingsDialog resetDraftKey={draftResetKey}><SettingsContent {...content} resetDraftKey={draftResetKey} /></SettingsDialog>;
   }
 
   return <SettingsWorkspace {...content} resetDraftKey={draftResetKey} />;

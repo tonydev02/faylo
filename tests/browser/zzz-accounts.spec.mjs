@@ -3,6 +3,7 @@ import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE_PATH } from "./constants.mjs";
+import { openAddPaymentMethod } from "./payment-method-drawer.mjs";
 
 const artifacts = path.resolve(process.cwd(), "artifacts/issue-38");
 
@@ -12,6 +13,8 @@ async function capture(page, filename) {
 }
 
 async function createAccount(page, { name, kind, currency = "JPY", balance }) {
+  // From the list: an open account drawer is modal and covers the Add account button (#136).
+  await page.goto("/accounts");
   await page.getByRole("link", { name: "Add account" }).click();
   await expect(page.getByRole("heading", { name: "Add an account", exact: true })).toBeVisible();
   await page.getByLabel("Account name").fill(name);
@@ -89,23 +92,25 @@ test("Accounts workspace preserves native balances, real movements, account edit
   assert.ok(investmentId);
 
   await page.goto("/categories");
-  await page.getByRole("link", { name: "Add category", exact: true }).click();
+  // The page header button; the empty list has its own Add category action in the panel (#144).
+  await page.locator("a.page-add-button:not(.cat-empty-add)", { hasText: "Add category" }).click();
   // The header link opens the Add category form as a dialog; its controls are scoped to that dialog.
   const addCategoryForm = page.getByRole("dialog", { name: "Add category", exact: true });
   await expect(addCategoryForm).toBeVisible();
-  await addCategoryForm.getByLabel("Kind").selectOption("expense");
-  await addCategoryForm.getByLabel("Category name").fill("Accounts movement");
-  await addCategoryForm.getByRole("button", { name: "Add category", exact: true }).click();
+  // The type comes from the active tab (#200); the Expenses tab is the default.
+  await addCategoryForm.getByLabel("Name", { exact: true }).fill("Accounts movement");
+  await addCategoryForm.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page).toHaveURL(/categoryCreated=1/);
   await page.goto("/settings");
-  await page.getByLabel("Method type").selectOption("debit_card");
-  await page.getByLabel("Method name").fill("USD debit");
-  await page.getByLabel("Linked bank or cash account").selectOption({ label: "Travel cash · USD" });
-  await page.getByRole("button", { name: "Add payment method" }).click();
+  const usdDebitDrawer = await openAddPaymentMethod(page);
+  await usdDebitDrawer.getByLabel("Method type").selectOption("debit_card");
+  await usdDebitDrawer.getByLabel("Method name").fill("USD debit");
+  await usdDebitDrawer.getByLabel("Linked bank or cash account").selectOption({ label: "Travel cash · USD" });
+  await usdDebitDrawer.getByRole("button", { name: "Add payment method", exact: true }).click();
   await expect(page).toHaveURL(/\/settings\?methodCreated=1(?:&|$)/);
 
   await createUsdExpense(page, { amount: "12.34", merchant: "Fractional USD movement" });
-  await expect(page.getByRole("complementary", { name: "Transaction inspector" }).getByText("−$12.34", { exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog").getByText("−$12.34", { exact: true })).toBeVisible();
 
   const futureDate = new Date();
   futureDate.setUTCDate(futureDate.getUTCDate() + 3);
@@ -152,7 +157,7 @@ test("Accounts workspace preserves native balances, real movements, account edit
   await page.goto("/accounts");
   const accountList = page.getByRole("region", { name: "Accounts" });
   await expect(accountList.getByRole("heading", { name: "Bank & cash" })).toBeVisible();
-  await expect(accountList.getByRole("heading", { name: "Investment ledgers" })).toBeVisible();
+  await expect(accountList.getByRole("heading", { name: "Investments" })).toBeVisible();
   await expect(accountList.getByRole("link", { name: /Everyday bank.*¥86,234/ })).toBeVisible();
   await expect(accountList.getByRole("link", { name: /Travel cash.*\$225\.32/ })).toBeVisible();
   await expect(accountList.getByRole("link", { name: /Long-term ledger.*¥65,000/ })).toBeVisible();
@@ -160,20 +165,25 @@ test("Accounts workspace preserves native balances, real movements, account edit
   assert.ok(populatedDimensions.scrollWidth <= populatedDimensions.viewportWidth, `desktop Accounts layout overflows by ${populatedDimensions.scrollWidth - populatedDimensions.viewportWidth}px`);
   await capture(page, "accounts-populated-desktop.png");
 
+  // #136: the account drawer is a dialog named by the account. Actual movements and Account settings are collapsed by default.
   await page.goto(`/accounts?selected=${bankId}`);
-  const inspector = page.getByRole("complementary", { name: "Account inspector" });
-  await expect(inspector.getByRole("heading", { name: "Everyday bank" })).toBeVisible();
-  await expect(inspector.getByRole("heading", { name: "Actual movements" })).toBeVisible();
+  const inspector = page.getByRole("dialog");
+  await expect(inspector.getByRole("heading", { name: "Everyday bank", exact: true })).toBeVisible();
+  const movementsToggle = inspector.getByRole("button", { name: /^Actual movements\b/ });
+  await expect(movementsToggle).toHaveAttribute("aria-expanded", "false");
+  await movementsToggle.click();
   await expect(inspector.getByText("Recorded history may include voided or future-dated entries excluded from the current balance. A later investment valuation can supersede earlier ledger entries.", { exact: true })).toBeVisible();
-  await expect(inspector.getByText("To Long-term ledger · +¥15,000", { exact: true })).toBeVisible();
+  // The counterpart amount sits in its own Amount span (#135), so the line is checked as one contiguous text.
+  await expect(inspector).toContainText("To Long-term ledger · +¥15,000");
   await expect(inspector.getByText("From Travel cash · −$12.34", { exact: true })).toBeVisible();
   await expect(inspector.getByText("¥86,234", { exact: true })).toBeVisible();
-  const collapsedSettings = inspector.locator("details.account-inspector-settings");
-  await expect(collapsedSettings).not.toHaveAttribute("open", "");
-  await expect(collapsedSettings.getByRole("link", { name: "Edit account details" })).toBeHidden();
+  const collapsedSettings = inspector.getByRole("button", { name: /^Account settings\b/ });
+  await expect(collapsedSettings).toHaveAttribute("aria-expanded", "false");
+  await expect(inspector.getByLabel("Account name")).toBeHidden();
   await capture(page, "accounts-selected-desktop.png");
   await page.goto(`/accounts?selected=${cashId}`);
-  const usdInspector = page.getByRole("complementary", { name: "Account inspector" });
+  const usdInspector = page.getByRole("dialog");
+  await usdInspector.getByRole("button", { name: /^Actual movements\b/ }).click();
   const fractionalExpenseRow = usdInspector.locator(".account-movement-list li").filter({ hasText: "Fractional USD movement" });
   await expect(fractionalExpenseRow.getByText("−$12.34", { exact: true })).toBeVisible();
   await expect(usdInspector.getByText("To Everyday bank · +¥1,234", { exact: true })).toBeVisible();
@@ -181,35 +191,35 @@ test("Accounts workspace preserves native balances, real movements, account edit
   await expect(futureVoidedRow.getByText(/Voided · Future-dated · Excluded from current balance/)).toBeVisible();
   await expect(usdInspector.getByText("$225.32", { exact: true })).toBeVisible();
   await page.goto(`/accounts/${bankId}`);
-  await expect(page.getByRole("complementary", { name: "Account inspector" }).getByRole("heading", { name: "Everyday bank" })).toBeVisible();
-  await page.goto(`/accounts?selected=${bankId}`);
+  await expect(page).toHaveURL(new RegExp(`/accounts\\?selected=${bankId}$`));
+  await expect(page.getByRole("dialog").getByRole("heading", { name: "Everyday bank", exact: true })).toBeVisible();
 
-  await page.getByText("Account settings", { exact: true }).click();
-  await page.getByRole("link", { name: "Edit account details" }).click();
+  await page.goto(`/accounts?selected=${bankId}`);
+  await page.getByRole("dialog").getByRole("button", { name: /^Account settings\b/ }).click();
   await expect(page.getByLabel("Account name")).toHaveValue("Everyday bank");
   await capture(page, "accounts-edit-desktop.png");
   await page.getByLabel("Account name").fill("Everyday checking");
   await page.getByRole("button", { name: "Save account changes" }).click();
   await expect(page).toHaveURL(new RegExp(`/accounts\\?selected=${bankId}&notice=saved`));
-  await expect(page.getByRole("heading", { name: "Everyday checking" })).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("heading", { name: "Everyday checking", exact: true })).toBeVisible();
 
-  await page.goto(`/accounts?selected=${bankId}`);
-  await page.getByText("Account settings", { exact: true }).click();
-  await page.getByRole("link", { name: "Edit account details" }).click();
+  // An unsaved rename is confirmed before the drawer closes; declining keeps it open with the draft.
+  await page.goto(`/accounts?selected=${bankId}&edit=1`);
   await page.getByLabel("Account name").fill("Unsaved checking draft");
   const canceledDesktopClose = page.waitForEvent("dialog");
-  const canceledDesktopCloseClick = page.getByRole("link", { name: "Close account editor" }).click();
+  const canceledDesktopCloseClick = page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
   const canceledDesktopCloseDialog = await canceledDesktopClose;
   assert.match(canceledDesktopCloseDialog.message(), /unsaved changes/);
   await canceledDesktopCloseDialog.dismiss();
   await canceledDesktopCloseClick;
   await expect(page.getByLabel("Account name")).toHaveValue("Unsaved checking draft");
   const acceptedDesktopClose = page.waitForEvent("dialog");
-  const acceptedDesktopCloseClick = page.getByRole("link", { name: "Close account editor" }).click();
+  const acceptedDesktopCloseClick = page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
   const acceptedDesktopCloseDialog = await acceptedDesktopClose;
   await acceptedDesktopCloseDialog.accept();
   await acceptedDesktopCloseClick;
-  await expect(page.getByRole("heading", { name: "Everyday checking" })).toBeVisible();
+  await expect(page).toHaveURL(/\/accounts$/);
+  await expect(page.getByRole("heading", { name: "Accounts", exact: true, level: 1 })).toBeVisible();
 
   await mobile.goto("/accounts");
   await expect(mobile.getByRole("heading", { name: "Bank & cash" })).toBeVisible();
@@ -217,42 +227,42 @@ test("Accounts workspace preserves native balances, real movements, account edit
   assert.ok(mobileDimensions.scrollWidth <= mobileDimensions.viewportWidth, `populated Accounts layout overflows by ${mobileDimensions.scrollWidth - mobileDimensions.viewportWidth}px`);
   await capture(mobile, "accounts-populated-mobile.png");
   await mobile.goto(`/accounts?selected=${bankId}`);
-  const mobileInspector = mobile.getByRole("complementary", { name: "Account inspector" });
+  const mobileInspector = mobile.getByRole("dialog");
   await expect(mobileInspector).toBeVisible();
-  const accountCloseBox = await mobile.getByRole("link", { name: "Close account inspector" }).boundingBox();
-  assert.ok(accountCloseBox && accountCloseBox.width >= 44 && accountCloseBox.height >= 44, "mobile account inspector close target must be at least 44×44px");
-  await expect(mobileInspector.getByRole("heading", { name: "Everyday checking" })).toBeVisible();
+  const accountCloseBox = await mobileInspector.getByRole("button", { name: "Close", exact: true }).boundingBox();
+  assert.ok(accountCloseBox && accountCloseBox.width >= 44 && accountCloseBox.height >= 44, "mobile account drawer close target must be at least 44×44px");
+  await expect(mobileInspector.getByRole("heading", { name: "Everyday checking", exact: true })).toBeVisible();
+  await mobileInspector.getByRole("button", { name: /^Actual movements\b/ }).click();
   await expect(mobileInspector.getByText("¥86,234", { exact: true })).toBeVisible();
-  await expect(mobileInspector.getByText("To Long-term ledger · +¥15,000", { exact: true })).toBeVisible();
+  await expect(mobileInspector).toContainText("To Long-term ledger · +¥15,000");
   await expect(mobileInspector.getByText("From Travel cash · −$12.34", { exact: true })).toBeVisible();
-  await expect(mobile.locator("details.account-inspector-settings")).not.toHaveAttribute("open", "");
+  await expect(mobileInspector.getByRole("button", { name: /^Account settings\b/ })).toHaveAttribute("aria-expanded", "false");
   await capture(mobile, "accounts-selected-mobile.png");
-  await mobile.getByRole("link", { name: "Close account inspector" }).click();
+  await mobileInspector.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(mobile).toHaveURL(/\/accounts$/);
   await expect(mobile.getByRole("heading", { name: "Bank & cash" })).toBeVisible();
   await mobile.goBack();
-  await expect(mobile.getByRole("complementary", { name: "Account inspector" }).getByRole("heading", { name: "Everyday checking" })).toBeVisible();
-  await mobile.getByRole("link", { name: "Close account inspector" }).click();
+  await expect(mobile.getByRole("dialog").getByRole("heading", { name: "Everyday checking", exact: true })).toBeVisible();
+  await mobile.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
   await expect(mobile.getByRole("heading", { name: "Bank & cash" })).toBeVisible();
   await mobile.goto(`/accounts?selected=${bankId}`);
-  await mobile.getByText("Account settings", { exact: true }).click();
-  await mobile.getByRole("link", { name: "Edit account details" }).click();
+  await mobile.getByRole("dialog").getByRole("button", { name: /^Account settings\b/ }).click();
   await expect(mobile.getByLabel("Account name")).toHaveValue("Everyday checking");
   await capture(mobile, "accounts-edit-mobile.png");
   await mobile.getByLabel("Account name").fill("Uncommitted mobile rename");
   const canceledMobileClose = mobile.waitForEvent("dialog");
-  const canceledMobileCloseClick = mobile.getByRole("link", { name: "Close account editor" }).click();
+  const canceledMobileCloseClick = mobile.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
   const canceledMobileCloseDialog = await canceledMobileClose;
   assert.match(canceledMobileCloseDialog.message(), /unsaved changes/);
   await canceledMobileCloseDialog.dismiss();
   await canceledMobileCloseClick;
   await expect(mobile.getByLabel("Account name")).toHaveValue("Uncommitted mobile rename");
   const acceptedMobileClose = mobile.waitForEvent("dialog");
-  const acceptedMobileCloseClick = mobile.getByRole("link", { name: "Close account editor" }).click();
+  const acceptedMobileCloseClick = mobile.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
   const acceptedMobileCloseDialog = await acceptedMobileClose;
   await acceptedMobileCloseDialog.accept();
   await acceptedMobileCloseClick;
-  await expect(mobile.getByRole("complementary", { name: "Account inspector" }).getByRole("heading", { name: "Everyday checking" })).toBeVisible();
-  await expect(mobile.locator("details.account-inspector-settings")).not.toHaveAttribute("open", "");
+  await expect(mobile).toHaveURL(/\/accounts$/);
   await mobile.goto("/accounts?create=account");
   await expect(mobile.getByRole("heading", { name: "Add an account", exact: true })).toBeVisible();
   await capture(mobile, "accounts-create-mobile-populated.png");
@@ -268,19 +278,20 @@ test("Accounts workspace preserves native balances, real movements, account edit
   await expect(page.getByLabel("Account name")).toHaveValue(" ");
   await expect(page.getByLabel("Account name")).toHaveAttribute("aria-invalid", "true");
   const discardInvalidDraft = page.waitForEvent("dialog");
-  const discardInvalidDraftClick = page.getByRole("link", { name: "Close account editor" }).click();
+  const discardInvalidDraftClick = page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
   const discardInvalidDraftDialog = await discardInvalidDraft;
   assert.match(discardInvalidDraftDialog.message(), /unsaved changes/);
   await discardInvalidDraftDialog.accept();
   await discardInvalidDraftClick;
-  await expect(page.getByRole("heading", { name: "Archive target" })).toBeVisible();
-  await page.getByText("Account settings", { exact: true }).click();
-  await page.getByRole("link", { name: "Edit account details" }).click();
+  await expect(page).toHaveURL(/\/accounts$/);
+
+  await page.goto(`/accounts?selected=${archiveId}`);
+  await page.getByRole("dialog").getByRole("button", { name: /^Account settings\b/ }).click();
   await page.getByRole("checkbox", { name: /I understand Archive target/ }).check();
   await page.getByRole("button", { name: "Archive account" }).click();
   await expect(page).toHaveURL(new RegExp(`/accounts\\?selected=${archiveId}&notice=archived`));
-  const archivedInspector = page.getByRole("complementary", { name: "Account inspector" });
-  await expect(archivedInspector.getByRole("heading", { name: "Archive target" })).toBeVisible();
+  const archivedInspector = page.getByRole("dialog");
+  await expect(archivedInspector.getByRole("heading", { name: "Archive target", exact: true })).toBeVisible();
   await expect(archivedInspector.getByRole("region", { name: "Current account balance" }).getByText("¥50", { exact: true })).toBeVisible();
   await expect(archivedInspector.getByText("This account is archived and cannot receive new activity.", { exact: true })).toBeVisible();
 
@@ -291,7 +302,7 @@ test("Accounts workspace preserves native balances, real movements, account edit
   await page.locator("#delete-account-confirmation").fill("Incorrect name");
   await page.getByRole("button", { name: "Delete account permanently" }).click();
   await expect(page.getByText("The account name did not match. Enter the current account name exactly and try again.", { exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Edit account" })).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("heading", { name: "Unused deletion", exact: true })).toBeVisible();
   await page.locator("#delete-account-confirmation").fill("Unused deletion");
   await page.getByRole("button", { name: "Delete account permanently" }).click();
   await expect(page).toHaveURL(/\/accounts\?notice=deleted/);

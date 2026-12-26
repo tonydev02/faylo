@@ -6,7 +6,8 @@ const THREE_FRACTION_CURRENCIES: Record<string, true> = {
   BHD: true, IQD: true, JOD: true, KWD: true, LYD: true, OMR: true, TND: true,
 };
 const FOUR_FRACTION_CURRENCIES: Record<string, true> = { CLF: true, UYW: true };
-const PRIMARY_CURRENCY_CODES: Record<string, true> = { JPY: true, VND: true, USD: true };
+// The currency list starts with these three (#137), then the rest in alphabetical order.
+const PRIMARY_CURRENCY_ORDER: readonly string[] = ["JPY", "VND", "USD"];
 const ISO_CURRENCIES = new Set(Intl.supportedValuesOf("currency"));
 
 export type CurrencyOption = { code: string; fractionDigits: number };
@@ -26,16 +27,18 @@ for (const code of ISO_CURRENCIES) {
   if (intlScale === fractionDigits) SUPPORTED_CURRENCY_SCALES.set(code, fractionDigits);
 }
 
-const CURRENCY_OPTIONS: readonly CurrencyOption[] = [
-  ...Object.keys(PRIMARY_CURRENCY_CODES).flatMap((code) => {
-    const fractionDigits = SUPPORTED_CURRENCY_SCALES.get(code);
-    return fractionDigits === undefined ? [] : [{ code, fractionDigits }];
-  }),
-  ...[...SUPPORTED_CURRENCY_SCALES]
-    .filter(([code]) => !Object.hasOwn(PRIMARY_CURRENCY_CODES, code))
-    .sort(([left], [right]) => left.localeCompare(right))
-    .map(([code, fractionDigits]) => ({ code, fractionDigits })),
-];
+// Pure: the order of the currency list. JPY, VND and USD come first (when present), then every other code alphabetically.
+export function orderCurrencyCodes(codes: readonly string[]): string[] {
+  const unique = [...new Set(codes)];
+  const primary = PRIMARY_CURRENCY_ORDER.filter((code) => unique.includes(code));
+  const rest = unique.filter((code) => !PRIMARY_CURRENCY_ORDER.includes(code)).sort((left, right) => left.localeCompare(right));
+  return [...primary, ...rest];
+}
+
+const CURRENCY_OPTIONS: readonly CurrencyOption[] = orderCurrencyCodes([...SUPPORTED_CURRENCY_SCALES.keys()]).map((code) => ({
+  code,
+  fractionDigits: SUPPORTED_CURRENCY_SCALES.get(code) ?? 2,
+}));
 
 export function currencyFractionDigits(code: string): number | null {
   if (!/^[A-Z]{3}$/.test(code)) return null;
@@ -58,7 +61,13 @@ const INTEGER_FORMATTER = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 0,
 });
 
-function currencyPattern(currencyCode: string, fractionDigits: number) {
+// Whole counts (transactions, pages) in the app's pinned locale.
+export function formatCount(value: number): string {
+  return INTEGER_FORMATTER.format(value);
+}
+
+// The text before and after the digits in the currency's own symbol format, such as "$" for USD (#137 input prefix).
+export function currencyAffixes(currencyCode: string, fractionDigits: number) {
   const cached = CURRENCY_PATTERNS.get(currencyCode);
   if (cached) return cached;
 
@@ -95,7 +104,7 @@ export function formatMoney(amount: string, currencyCode: string): string {
   displayFraction = displayFraction.padEnd(fractionDigits, "0");
 
   const isNegative = sign === "-" && /[1-9]/.test(`${whole}${fraction}`);
-  const pattern = currencyPattern(currencyCode, fractionDigits);
+  const pattern = currencyAffixes(currencyCode, fractionDigits);
   const groupedWhole = INTEGER_FORMATTER.format(BigInt(whole));
   return `${isNegative ? "−" : ""}${pattern.prefix}${groupedWhole}${fractionDigits > 0 ? `${pattern.decimalSeparator}${displayFraction}` : ""}${pattern.suffix}`;
 }

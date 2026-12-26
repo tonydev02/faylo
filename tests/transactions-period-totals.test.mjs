@@ -5,10 +5,11 @@ import {
   PERIOD_TOTALS_FILTER_NOTE,
   periodTotalsDisplay,
   periodTotalsFilterNote,
-  transactionPeriodEmptyLabel,
 } from "../src/lib/dashboard/period-totals.ts";
 
 const complete = (resolvedJpyTotal, includedCount) => ({ resolvedJpyTotal, includedCount, unresolvedCount: 0 });
+// [posted, missing] per side.
+const sides = ({ income, expense }) => ({ income: { posted: income[0], missing: income[1] }, expense: { posted: expense[0], missing: expense[1] } });
 const none = { search: "", kind: "all", status: "all", missingJpyConversion: false };
 
 test("the period totals note appears when the list also filters by search, kind, status or missing rates", () => {
@@ -16,6 +17,11 @@ test("the period totals note appears when the list also filters by search, kind,
   assert.equal(periodTotalsFilterNote({ ...none, kind: "transfer" }), PERIOD_TOTALS_FILTER_NOTE);
   assert.equal(periodTotalsFilterNote({ ...none, status: "voided" }), PERIOD_TOTALS_FILTER_NOTE);
   assert.equal(periodTotalsFilterNote({ ...none, missingJpyConversion: true }), PERIOD_TOTALS_FILTER_NOTE);
+});
+
+test("the period totals note also appears when the list filters by category or account", () => {
+  assert.equal(periodTotalsFilterNote({ ...none, categoryId: "6f1c2a4e-1b2c-4d5e-8f90-a1b2c3d4e5f6" }), PERIOD_TOTALS_FILTER_NOTE);
+  assert.equal(periodTotalsFilterNote({ ...none, accountId: "0a9b8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d" }), PERIOD_TOTALS_FILTER_NOTE);
 });
 
 test("the period totals note is absent when only the period's own range is set", () => {
@@ -38,35 +44,55 @@ test("an empty fully tracked period reads that no posted income or spending was 
   });
 });
 
-test("a figure that is not known reads as a dash, never as zero", () => {
-  const summary = summarizeMonthlyCashFlow({ resolvedJpyTotal: null, includedCount: 1, unresolvedCount: 1 }, complete("0", 1));
-  const display = periodTotalsDisplay(summary, "fully_tracked");
-  assert.equal(display.kind, "figures");
-  assert.equal(display.income, "—");
-  assert.equal(display.expense, "¥0");
-  assert.equal(display.net, "—");
-});
-
-test("partial coverage and missing rates are shown as markers on a period with figures", () => {
+test("a side with some rates missing reads At least with its resolved part, and Net reads a dash", () => {
   const summary = summarizeMonthlyCashFlow(
     { resolvedJpyTotal: "425000", includedCount: 3, unresolvedCount: 1 },
     complete("271000", 4),
   );
-  const display = periodTotalsDisplay(summary, "partial_account_coverage");
+  const display = periodTotalsDisplay(summary, "fully_tracked", sides({ income: [3, 1], expense: [4, 0] }));
   assert.equal(display.kind, "figures");
-  assert.deepEqual(display.markers, ["Partial account coverage.", "1 rate missing"]);
-  assert.equal(display.income, "¥425,000");
-  assert.equal(display.net, "+¥154,000");
+  assert.deepEqual(display.income, { text: "+¥425,000", atLeast: true, posted: 3, missing: 1 });
+  assert.deepEqual(display.expense, { text: "−¥271,000", atLeast: false, posted: 4, missing: 0 });
+  assert.deepEqual(display.net, { text: "—", missing: 1 });
+});
+
+test("a side with no resolved rate reads Rate missing, never a zero, and Net stays a dash", () => {
+  const summary = summarizeMonthlyCashFlow({ resolvedJpyTotal: null, includedCount: 1, unresolvedCount: 1 }, complete("0", 1));
+  const display = periodTotalsDisplay(summary, "fully_tracked", sides({ income: [1, 1], expense: [1, 0] }));
+  assert.equal(display.kind, "figures");
+  assert.deepEqual(display.income, { text: "Rate missing", atLeast: false, posted: 1, missing: 1 });
+  assert.equal(display.expense.text, "¥0");
+  assert.equal(display.net.text, "—");
+  assert.equal(display.net.missing, 1);
+});
+
+test("a complete period shows a signed net and no missing count", () => {
+  const summary = summarizeMonthlyCashFlow(complete("425000", 1), complete("271000", 1));
+  const display = periodTotalsDisplay(summary, "fully_tracked", sides({ income: [1, 0], expense: [1, 0] }));
+  assert.equal(display.net.text, "+¥154,000");
+  assert.equal(display.net.missing, 0);
+  assert.equal(display.income.missing, 0);
+});
+
+test("a complete period with spending above income shows a negative net with a minus sign and no missing count", () => {
+  const summary = summarizeMonthlyCashFlow(complete("100000", 1), complete("271000", 1));
+  const display = periodTotalsDisplay(summary, "fully_tracked", sides({ income: [1, 0], expense: [1, 0] }));
+  assert.equal(display.net.text, "−¥171,000");
+  assert.equal(display.net.missing, 0);
+});
+
+test("partial coverage stays a marker on a period with figures; missing rates are counted on each figure", () => {
+  const summary = summarizeMonthlyCashFlow(
+    { resolvedJpyTotal: "425000", includedCount: 3, unresolvedCount: 1 },
+    complete("271000", 4),
+  );
+  const display = periodTotalsDisplay(summary, "partial_account_coverage", sides({ income: [3, 1], expense: [4, 0] }));
+  assert.equal(display.kind, "figures");
+  assert.deepEqual(display.markers, ["Partial account coverage."]);
 });
 
 test("a fully tracked period with every rate resolved shows no markers", () => {
   const summary = summarizeMonthlyCashFlow(complete("425000", 1), complete("271000", 1));
-  assert.deepEqual(periodTotalsDisplay(summary, "fully_tracked").markers, []);
+  assert.deepEqual(periodTotalsDisplay(summary, "fully_tracked", sides({ income: [1, 0], expense: [1, 0] })).markers, []);
 });
 
-test("the picker's empty option reads All dates with a period selected and Custom dates only for a range with no period", () => {
-  assert.equal(transactionPeriodEmptyLabel(true, true), "All dates");
-  assert.equal(transactionPeriodEmptyLabel(true, false), "All dates");
-  assert.equal(transactionPeriodEmptyLabel(false, true), "Custom dates");
-  assert.equal(transactionPeriodEmptyLabel(false, false), "All dates");
-});

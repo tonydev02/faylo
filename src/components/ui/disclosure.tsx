@@ -11,19 +11,22 @@ export function Disclosure({
   count,
   defaultOpen = false,
   headingLevel = 3,
+  className,
   children,
 }: {
   title: string;
   count?: number;
   defaultOpen?: boolean;
   headingLevel?: 2 | 3 | 4 | 5 | 6;
+  // Extra classes on the section, so a page can style its own disclosures (#144).
+  className?: string;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const panelId = useId();
 
   return (
-    <div className="app-disclosure">
+    <div className={className ? `app-disclosure ${className}` : "app-disclosure"}>
       {createElement(disclosureHeadingTag(headingLevel), { className: "app-disclosure-heading" },
         <button
           aria-controls={panelId}
