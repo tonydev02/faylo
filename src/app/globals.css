@@ -6167,9 +6167,9 @@ button:disabled {
   margin: 0;
 }
 
-.reporting-period-warning-title {
+.reporting-period-warning .reporting-period-warning-title {
   font-weight: 600;
-  margin-bottom: 4px !important;
+  margin-bottom: 4px;
 }
 
 .reporting-period-actions {
