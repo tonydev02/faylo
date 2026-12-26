@@ -563,6 +563,35 @@ test("Issue 94 Use this rate, then Edit rate and Save, makes exactly one more re
   assert.equal(revisions[1].rate_to_jpy, "11.35");
 });
 
+// Wrap-up S12: a refused override describes its refused field, so the error is read with the field.
+test("Issue 94 a refused override describes the explanation field's error", async ({ page, request }) => {
+  const { token, categoryId } = await setup(request);
+  const occurredOn = dayInCurrentMonth(8);
+  await seedCachedRates(request, token, {
+    categoryId,
+    currency: "SEK",
+    occurredOn,
+    rows: [{ effectiveOn: shiftDate(occurredOn, -2), rate: "11.20" }],
+  });
+  const targetId = await postSyntheticExpense(request, token, { categoryId, currency: "SEK", amount: "12.00", occurredOn, merchant: "Issue 94 refused override" });
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/transactions?selected=${targetId}`);
+  const panel = page.getByRole("region", { name: "Reporting conversion" });
+  await clickHydrated(panel.getByRole("button", { name: "Use this rate", exact: true }));
+  await expect(page).toHaveURL(/fx=suggested/, { timeout: 30_000 });
+  await clickHydrated(panel.getByRole("button", { name: "Edit rate", exact: true }));
+  // The browser's required check is lifted for the explanation only, so the server's own rule answers.
+  const explanation = panel.getByLabel("Explanation · required");
+  await explanation.evaluate((element) => element.removeAttribute("required"));
+  await panel.getByLabel(/^Rate · JPY per/).fill("11.35");
+  await panel.getByLabel("Rate effective date").fill(shiftDate(occurredOn, -1));
+  await clickHydrated(panel.getByRole("button", { name: "Save rate", exact: true }));
+  await expect(explanation).toHaveAttribute("aria-invalid", "true", { timeout: 30_000 });
+  await expect(explanation).toHaveAccessibleDescription(/^Explain the manual reporting rate/);
+  assert.equal((await listSnapshots(request, token, targetId)).length, 1, "a refused override saves no revision");
+});
+
 test("Issue 94 a stored unavailable conversion whose rate changed shows the new suggestion and saves nothing", async ({ page, request }) => {
   const { token, categoryId } = await setup(request);
   const occurredOn = dayInCurrentMonth(10);

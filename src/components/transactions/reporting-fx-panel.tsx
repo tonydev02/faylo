@@ -179,18 +179,18 @@ export function ReportingFxPanel({
           <input name="idempotencyKey" type="hidden" value={overrideIdempotencyKey} />
           <div>
             <label className="account-field-label" htmlFor={`fx-rate-${transactionId}`}>Rate · JPY per {unit}1</label>
-            <input aria-invalid={Boolean(state.errors?.rate)} className="account-field-control" id={`fx-rate-${transactionId}`} inputMode="decimal" name="rate" onChange={(event) => setRate(event.target.value)} placeholder="For example, 150.25" required type="text" value={rate} />
-            {state.errors?.rate && <p className="account-field-error">{state.errors.rate}</p>}
+            <input aria-describedby={state.errors?.rate ? `fx-rate-error-${transactionId}` : undefined} aria-invalid={Boolean(state.errors?.rate)} className="account-field-control" id={`fx-rate-${transactionId}`} inputMode="decimal" name="rate" onChange={(event) => setRate(event.target.value)} placeholder="For example, 150.25" required type="text" value={rate} />
+            {state.errors?.rate && <p className="account-field-error" id={`fx-rate-error-${transactionId}`}>{state.errors.rate}</p>}
           </div>
           <div>
             <label className="account-field-label" htmlFor={`fx-date-${transactionId}`}>Rate effective date</label>
-            <input aria-invalid={Boolean(state.errors?.effectiveOn)} className="account-field-control" id={`fx-date-${transactionId}`} max={occurredOn} min={earliestEligibleRateDate(occurredOn)} name="effectiveOn" required type="date" />
-            {state.errors?.effectiveOn && <p className="account-field-error">{state.errors.effectiveOn}</p>}
+            <input aria-describedby={state.errors?.effectiveOn ? `fx-date-error-${transactionId}` : undefined} aria-invalid={Boolean(state.errors?.effectiveOn)} className="account-field-control" id={`fx-date-${transactionId}`} max={occurredOn} min={earliestEligibleRateDate(occurredOn)} name="effectiveOn" required type="date" />
+            {state.errors?.effectiveOn && <p className="account-field-error" id={`fx-date-error-${transactionId}`}>{state.errors.effectiveOn}</p>}
           </div>
           <div className="reporting-conversion-form-wide">
             <label className="account-field-label" htmlFor={`fx-note-${transactionId}`}>Explanation · required</label>
-            <textarea aria-invalid={Boolean(state.errors?.note)} className="account-field-control" id={`fx-note-${transactionId}`} maxLength={500} name="note" placeholder="Reason for the override" required />
-            {state.errors?.note && <p className="account-field-error">{state.errors.note}</p>}
+            <textarea aria-describedby={state.errors?.note ? `fx-note-error-${transactionId}` : undefined} aria-invalid={Boolean(state.errors?.note)} className="account-field-control" id={`fx-note-${transactionId}`} maxLength={500} name="note" placeholder="Reason for the override" required />
+            {state.errors?.note && <p className="account-field-error" id={`fx-note-error-${transactionId}`}>{state.errors.note}</p>}
           </div>
           {preview !== null && <p aria-live="polite" className="reporting-conversion-preview reporting-conversion-form-wide">Preview · {amount} {currencyCode} × {rate} = <span>{formatMoney(preview, "JPY")}</span> JPY, rounded per transaction</p>}
           {state.message && <p className="account-form-message reporting-conversion-form-wide" role="alert">{state.message}</p>}
