@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -19,6 +19,14 @@ import {
 const durations = loadShardDurations();
 const diskSpecs = listSpecNames();
 const shardNumbers = Array.from({ length: SHARD_COUNT }, (_, index) => String(index + 1));
+
+test("the CI matrix runs exactly the shards that the assignment fills", () => {
+  const workflow = readFileSync(new URL("../.github/workflows/checks.yml", import.meta.url), "utf8");
+  const matrix = /^\s+shard: \[([\d, ]+)\]$/m.exec(workflow);
+  assert.ok(matrix, "checks.yml has a shard matrix");
+  assert.deepEqual(matrix[1].split(",").map((value) => value.trim()), shardNumbers);
+  assert.ok(workflow.includes(`name: Browser suite shard \${{ matrix.shard }} of ${SHARD_COUNT}`));
+});
 
 test("every browser spec file on disk runs in exactly one CI shard", () => {
   assert.deepEqual(checkShardCoverage(diskSpecs), []);
