@@ -10,6 +10,7 @@ import { defaultBudgetsHref } from "@/lib/categories/default-budgets-link";
 import { MONTHLY_SELECTION } from "@/lib/categories/figures";
 import { parseOpenParents } from "@/lib/categories/open-parents";
 import { getCategoryWithParent, isCategorySetUp } from "@/lib/categories/structure-repository";
+import { nextPeriodKey } from "@/lib/dashboard/period-navigation";
 import { listReportingPeriods } from "@/lib/dashboard/repository";
 import { parseWholeYen, type BudgetActionState } from "@/lib/dashboard/validation";
 import { validateTransactionId } from "@/lib/transactions/validation";
@@ -117,6 +118,10 @@ export async function copyMonthToDefaultsAction(_previous: BudgetActionState, fo
   const rows = await listDefaultBudgetRows(owner.id, currentKey);
   if (rows === null) return failure(UNAVAILABLE);
   if (rows.some((row) => !row.archived && row.defaultJpy !== null)) return failure("Defaults are already set. Reload to see them.");
+  // Defaults can start next month when the period start day was moved back; the copy would delete them.
+  const nextRows = await listDefaultBudgetRows(owner.id, nextPeriodKey(currentKey));
+  if (nextRows === null) return failure(UNAVAILABLE);
+  if (nextRows.some((row) => !row.archived && row.defaultJpy !== null)) return failure("Defaults already start next month. Set a value below to start it this month.");
 
   const result = await copyMonthToDefaults(owner.id, currentKey);
   if (!result.ok) {
