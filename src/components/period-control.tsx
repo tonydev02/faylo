@@ -322,9 +322,9 @@ export function PeriodControl(props: PeriodControlProps) {
                     tabIndex={tabbable ? 0 : -1}
                     type="button"
                   >
-                    <span className={tile.dimmed ? "text-ash" : undefined}>{shortMonthName(key)}</span>
-                    {tile.current && <span className="text-[12px] leading-[14px] text-fog aria-[pressed=true]:text-canvas">so far</span>}
-                    {!tile.current && tile.dimmed && <span className="text-center text-[12px] leading-[14px] whitespace-normal text-slate">No activity</span>}
+                    <span className={tile.dimmed && !tile.selected ? "text-ash" : undefined}>{shortMonthName(key)}</span>
+                    {tile.current && <span className={`text-[12px] leading-[14px] ${tile.selected ? "text-canvas" : "text-fog"}`}>so far</span>}
+                    {!tile.current && tile.dimmed && <span className={`text-center text-[12px] leading-[14px] whitespace-normal ${tile.selected ? "text-canvas" : "text-slate"}`}>No activity</span>}
                   </button>
                 );
               })}
