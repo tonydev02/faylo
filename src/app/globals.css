@@ -74,7 +74,7 @@
 
 :root {
   color-scheme: dark;
-  background: #0b0b0c;
+  background: var(--color-canvas);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -93,8 +93,8 @@ html {
 body {
   min-height: 100vh;
   margin: 0;
-  background: #0b0b0c;
-  color: #f1f3f2;
+  background: var(--color-canvas);
+  color: var(--color-ink);
 }
 
 button,
@@ -108,7 +108,7 @@ input:focus-visible,
 select:focus-visible,
 summary:focus-visible,
 textarea:focus-visible {
-  outline: 2px solid #80c7a2;
+  outline: 2px solid var(--color-mint);
   outline-offset: 3px;
 }
 
@@ -118,7 +118,7 @@ button:disabled {
 
 ::selection {
   background: rgb(128 199 162 / 28%);
-  color: #f1f3f2;
+  color: var(--color-ink);
 }
 
 /* Phone bottom navigation (#162): the active item is a chip-sage tile with a 24x3px mint bar at its top edge. */
@@ -132,7 +132,7 @@ button:disabled {
   gap: 3px;
   border-radius: 10px;
   padding: 4px 2px;
-  color: #a3aaa6;
+  color: var(--color-muted);
   font-size: 12px;
   font-weight: 500;
   line-height: 1.1;
@@ -143,25 +143,25 @@ button:disabled {
 
 .nav-item-mobile svg {
   flex: none;
-  color: #909e98;
+  color: var(--color-slate);
 }
 
 .nav-item-mobile:hover {
-  background: #202020;
-  color: #c6cbc8;
+  background: var(--color-raised);
+  color: var(--color-mist);
 }
 
 .nav-item-mobile:hover svg {
-  color: #c6cbc8;
+  color: var(--color-mist);
 }
 
 .nav-item-active {
-  background: #222b27;
-  color: #f1f3f2;
+  background: var(--color-chip-sage);
+  color: var(--color-ink);
 }
 
 .nav-item-active svg {
-  color: #80c7a2;
+  color: var(--color-mint);
 }
 
 .nav-item-active::before {
@@ -173,7 +173,7 @@ button:disabled {
   height: 3px;
   margin-left: -12px;
   border-radius: 0 0 2px 2px;
-  background: #80c7a2;
+  background: var(--color-mint);
 }
 
 .skip-link {
@@ -182,11 +182,11 @@ button:disabled {
   left: 8px;
   z-index: 50;
   transform: translateY(-150%);
-  border: 1px solid #80c7a2;
+  border: 1px solid var(--color-mint);
   border-radius: 8px;
-  background: #171717;
+  background: var(--color-surface);
   padding: 10px 14px;
-  color: #f1f3f2;
+  color: var(--color-ink);
   font-size: 14px;
   text-decoration: none;
 }
@@ -241,7 +241,7 @@ button:disabled {
   position: relative;
   margin: 0 0 6px;
   padding: 0 12px;
-  color: #8c948d;
+  color: var(--color-ash);
   font-size: 11px;
   font-weight: 500;
   line-height: 16px;
@@ -255,7 +255,7 @@ button:disabled {
   height: 1px;
   margin: 8px auto 13px;
   padding: 0;
-  background: #292929;
+  background: var(--color-border);
   font-size: 0;
 }
 
@@ -289,7 +289,7 @@ button:disabled {
   gap: 12px;
   border-radius: 10px;
   padding: 0 12px;
-  color: #a3aaa6;
+  color: var(--color-muted);
   font-size: 15px;
   font-weight: 500;
   line-height: 1;
@@ -300,25 +300,25 @@ button:disabled {
 
 .sidebar-link svg {
   flex: none;
-  color: #909e98;
+  color: var(--color-slate);
 }
 
 .sidebar-link:hover {
-  background: #202020;
-  color: #c6cbc8;
+  background: var(--color-raised);
+  color: var(--color-mist);
 }
 
 .sidebar-link:hover svg {
-  color: #c6cbc8;
+  color: var(--color-mist);
 }
 
 .sidebar-link[aria-current="page"] {
-  background: #222b27;
-  color: #f1f3f2;
+  background: var(--color-chip-sage);
+  color: var(--color-ink);
 }
 
 .sidebar-link[aria-current="page"] svg {
-  color: #80c7a2;
+  color: var(--color-mint);
 }
 
 .sidebar-link[aria-current="page"]::before {
@@ -330,7 +330,7 @@ button:disabled {
   height: 20px;
   margin-top: -10px;
   border-radius: 2px;
-  background: #80c7a2;
+  background: var(--color-mint);
 }
 
 .app-sidebar[data-expanded="false"] .sidebar-link {
@@ -351,7 +351,7 @@ button:disabled {
   border-radius: 10px;
   background: transparent;
   padding: 0 12px;
-  color: #909e98;
+  color: var(--color-slate);
   font-size: 15px;
   font-weight: 500;
   line-height: 1;
@@ -363,8 +363,8 @@ button:disabled {
 }
 
 .sidebar-toggle:hover {
-  background: #202020;
-  color: #c6cbc8;
+  background: var(--color-raised);
+  color: var(--color-mist);
 }
 
 .sidebar-toggle-chevron {
@@ -404,11 +404,11 @@ button:disabled {
   z-index: 40;
   display: none;
   transform: translateY(-50%);
-  border: 1px solid #414843;
+  border: 1px solid var(--color-tooltip-border);
   border-radius: 8px;
-  background: #101211;
+  background: var(--color-tooltip);
   padding: 6px 10px;
-  color: #f1f3f2;
+  color: var(--color-ink);
   font-size: 13px;
   font-weight: 500;
   line-height: 1.2;
@@ -463,7 +463,7 @@ button:disabled {
   border-radius: 10px;
   background-color: var(--color-canvas);
   padding: 0 14px;
-  color: #f1f3f2;
+  color: var(--color-ink);
   font-size: 15px;
 }
 
@@ -478,12 +478,12 @@ button:disabled {
 }
 
 .account-field-control:focus-visible {
-  border-color: #80c7a2;
+  border-color: var(--color-mint);
 }
 
 .account-field-help {
   margin-top: 7px;
-  color: #a3aaa6;
+  color: var(--color-muted);
   font-size: 13px;
   line-height: 1.55;
 }
@@ -496,11 +496,11 @@ button:disabled {
 }
 
 .account-form-message {
-  border: 1px solid #633f3f;
+  border: 1px solid var(--color-danger-line);
   border-radius: 14px;
-  background: #251919;
+  background: var(--color-danger-surface);
   padding: 12px 14px;
-  color: #f2c5c5;
+  color: var(--color-danger-ink);
   font-size: 14px;
   line-height: 1.5;
 }
@@ -509,7 +509,7 @@ button:disabled {
   width: 20px;
   height: 20px;
   flex-shrink: 0;
-  accent-color: #80c7a2;
+  accent-color: var(--color-mint);
 }
 .master-detail-frame {
   display: grid;
@@ -517,7 +517,7 @@ button:disabled {
   height: min(760px, calc(100dvh - 168px));
   min-height: 540px;
   overflow: hidden;
-  border: 1px solid #292929;
+  border: 1px solid var(--color-border);
   border-radius: 18px;
   background: #121313;
 }
@@ -525,11 +525,11 @@ button:disabled {
 .master-detail-list {
   min-width: 0;
   min-height: 0;
-  border-right: 1px solid #292929;
+  border-right: 1px solid var(--color-border);
 }
 
 .master-detail-list:focus-visible {
-  outline: 2px solid #80c7a2;
+  outline: 2px solid var(--color-mint);
   outline-offset: -4px;
   border-radius: 17px;
 }
@@ -3758,9 +3758,9 @@ button:disabled {
 
 .transaction-list-alert {
   margin: 16px;
-  border: 1px solid #633f3f;
+  border: 1px solid var(--color-danger-line);
   border-radius: 10px;
-  background: #251919;
+  background: var(--color-danger-surface);
   padding: 12px;
   color: #f0c4c4;
   font-size: 12px;
@@ -5340,7 +5340,7 @@ button:disabled {
   border: 1px solid #315644;
   border-radius: 13px;
   background: #17241c;
-  color: #80c7a2;
+  color: var(--color-mint);
 }
 
 /* The unavailable error block is a bordered card with a danger mark and a text "Try again" link, as the mockup draws it (#135). */
@@ -5362,13 +5362,13 @@ button:disabled {
 .account-workspace-state.is-unavailable > a {
   min-height: 44px;
   background: none;
-  color: #80c7a2;
+  color: var(--color-mint);
   text-decoration: underline;
 }
 
 .account-workspace-state h2 {
   margin-top: 16px;
-  color: #f1f3f2;
+  color: var(--color-ink);
   font-size: 17px;
   font-weight: 600;
 }
@@ -5376,7 +5376,7 @@ button:disabled {
 .account-workspace-state p {
   max-width: 360px;
   margin-top: 8px;
-  color: #a3aaa6;
+  color: var(--color-muted);
   font-size: 14px;
   line-height: 1.65;
 }
@@ -5388,9 +5388,9 @@ button:disabled {
   justify-content: center;
   margin-top: 14px;
   border-radius: 10px;
-  background: #80c7a2;
+  background: var(--color-mint);
   padding: 0 14px;
-  color: #0b0b0c;
+  color: var(--color-canvas);
   font-size: 12px;
   font-weight: 650;
   text-decoration: none;
@@ -5476,7 +5476,7 @@ button:disabled {
 
 .account-movements-empty,
 .account-movements-alert {
-  border: 1px solid #292929;
+  border: 1px solid var(--color-border);
   border-radius: 11px;
   margin-top: 12px;
   background: #151616;
@@ -5492,7 +5492,7 @@ button:disabled {
 .account-movements-empty p,
 .account-movements-alert,
 .account-movements-history-note {
-  color: #a3aaa6;
+  color: var(--color-muted);
   font-size: 11px;
   line-height: 1.6;
 }
@@ -5506,7 +5506,7 @@ button:disabled {
 }
 
 .account-movements-alert {
-  border-color: #633f3f;
+  border-color: var(--color-danger-line);
   background: #1d1717;
 }
 
@@ -5599,7 +5599,7 @@ button:disabled {
 .settings-page {
   max-width: 880px;
   margin: 0 auto;
-  color: #f1f3f2;
+  color: var(--color-ink);
 }
 
 .settings-page-header {
@@ -5615,14 +5615,14 @@ button:disabled {
 
 .settings-page-header > p:last-child {
   margin: 8px 0 0;
-  color: #a3aaa6;
+  color: var(--color-muted);
   font-size: 14px;
   line-height: 1.6;
 }
 
 .settings-kicker {
   margin: 0;
-  color: #a3aaa6;
+  color: var(--color-muted);
   font-size: 12px;
   font-weight: 600;
 }
@@ -5631,7 +5631,7 @@ button:disabled {
   display: flex;
   gap: 8px;
   overflow-x: auto;
-  border-bottom: 1px solid #292929;
+  border-bottom: 1px solid var(--color-border);
   padding: 0 0 16px;
 }
 
@@ -5650,21 +5650,21 @@ button:disabled {
 }
 
 .settings-section-nav a {
-  border: 1px solid #292929;
-  background: #171717;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
   white-space: nowrap;
 }
 
 .settings-section-nav a:hover,
 .settings-shortcut:hover {
-  background: #202020;
-  color: #f1f3f2;
+  background: var(--color-raised);
+  color: var(--color-ink);
 }
 
 .settings-section {
   display: grid;
   gap: 20px;
-  border-bottom: 1px solid #292929;
+  border-bottom: 1px solid var(--color-border);
   padding: 28px 0;
 }
 
@@ -5685,15 +5685,15 @@ button:disabled {
 .settings-section-heading > div > p:last-child {
   max-width: 570px;
   margin: 8px 0 0;
-  color: #a3aaa6;
+  color: var(--color-muted);
   font-size: 13px;
   line-height: 1.55;
 }
 
 .settings-shortcut {
   flex: none;
-  border: 1px solid #292929;
-  background: #171717;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
 }
 
 .settings-readonly-list {
@@ -5710,15 +5710,15 @@ button:disabled {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  border: 1px solid #292929;
+  border: 1px solid var(--color-border);
   border-radius: 14px;
-  background: #171717;
+  background: var(--color-surface);
   padding: 14px 16px;
 }
 
 .settings-readonly-list dt,
 .settings-value-label {
-  color: #a3aaa6;
+  color: var(--color-muted);
   font-size: 12px;
 }
 
@@ -5765,15 +5765,15 @@ button:disabled {
 }
 
 .settings-notice {
-  border: 1px solid #174a39;
+  border: 1px solid var(--color-forest);
   background: #11221b;
   color: #b4e1c7;
 }
 
 .settings-error {
-  border: 1px solid #633f3f;
+  border: 1px solid var(--color-danger-line);
   background: #1d1717;
-  color: #f2c5c5;
+  color: var(--color-danger-ink);
 }
 
 /* Payment methods (#165): list rows, the shared drawer's forms and footers, and the archive disclosure. Tokens only. */
@@ -6118,19 +6118,19 @@ button:disabled {
 /* Reporting period (#101): the start day form in Settings General. */
 .reporting-period {
   margin-top: 28px;
-  border-top: 1px solid #292929;
+  border-top: 1px solid var(--color-border);
   padding-top: 24px;
 }
 
 .reporting-period h3 {
-  color: #f1f3f2;
+  color: var(--color-ink);
   font-size: 16px;
   font-weight: 600;
 }
 
 .reporting-period > p {
   margin: 6px 0 0;
-  color: #a3aaa6;
+  color: var(--color-muted);
   font-size: 13px;
   line-height: 1.5;
 }
@@ -6184,7 +6184,7 @@ button:disabled {
   border-radius: 10px;
   background: #1a1a1a;
   padding: 0 16px;
-  color: #f1f3f2;
+  color: var(--color-ink);
   font-size: 13px;
   font-weight: 600;
 }
@@ -6195,8 +6195,8 @@ button:disabled {
 }
 
 .reporting-period-save:not(:disabled) {
-  border-color: #174a39;
-  background: #174a39;
+  border-color: var(--color-forest);
+  background: var(--color-forest);
 }
 
 .reporting-period-shift {
@@ -6218,7 +6218,7 @@ button:disabled {
   align-items: center;
   gap: 8px;
   min-height: 44px;
-  color: #f1f3f2;
+  color: var(--color-ink);
   font-size: 13px;
 }
 
