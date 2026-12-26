@@ -321,7 +321,8 @@ test.describe("Transactions list at 1440x900", () => {
     await page.goto(`/transactions?from=${year}-12-22&to=${year}-12-01`);
     const notice = page.getByRole("alert").filter({ hasText: "Search or date range is invalid" });
     await expect(notice).toBeVisible();
-    await expect(notice).toHaveCSS("border-top-width", "0px");
+    // The notice has the 1px danger edge of every notice (#195, card 8).
+    await expect(notice).toHaveCSS("border-top-width", "1px");
     const noticeBox = await notice.boundingBox();
     const toolbarBox = await page.locator(".tx-toolbar").boundingBox();
     assert.ok(noticeBox && toolbarBox, "the notice and toolbar must be laid out");
