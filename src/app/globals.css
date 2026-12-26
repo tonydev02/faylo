@@ -765,7 +765,7 @@ button:disabled {
 }
 .cat-stat-marker {
   display: flex;
-  margin: 0;
+  margin: -2px 0;
 }
 .cat-stat-footline {
   display: flex;
