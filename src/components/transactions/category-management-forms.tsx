@@ -21,12 +21,12 @@ import type { CategoryFormState, TransactionKind } from "@/lib/transactions/vali
 const INITIAL_CATEGORY_STATE: CategoryFormState = {};
 const DEFAULT_RETURN_TO = "/categories";
 
+const ARROW_KEYS = new Set(["ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown"]);
+
 // Add category (#200, mockup add-subcategory and add-parent). Subcategory is the default: it sits under an active parent of
 // the same kind, with its own icon and a colour that is "Same as <parent>" unless the owner chooses one. Category adds a
 // top-level category, created with its "Other <Name>" subcategory. A name that is already used under the same parent
 // (ignoring capitals) is refused by the database and shown on the name field.
-const ARROW_KEYS = new Set(["ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown"]);
-
 export function CategoryCreateForm({
   categories,
   kind,
