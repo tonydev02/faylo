@@ -667,6 +667,27 @@ export async function voidTransaction(ownerId: string, transactionId: string, re
 }
 
 // tint: omitted (undefined) when the owner did not touch the colour, so that request does not name the tint column at all.
+// A top-level category and its "Other <Name>" subcategory in one transaction (create_parent_category, #200 decision 1).
+export async function createParentCategory(ownerId: string, input: { kind: TransactionKind; name: string; icon: CategoryIconKey | null; tint?: CategoryTint | null }): Promise<ServiceResult<string>> {
+  if (!UUID_PATTERN.test(ownerId)) return { ok: false, kind: "unavailable" };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc("create_parent_category", {
+      p_name: input.name,
+      p_kind: input.kind,
+      p_icon: input.icon,
+      p_tint: input.tint ?? null,
+    });
+    if (error && isUpdateRequired(error)) return { ok: false, kind: "rejected", message: UPDATE_REQUIRED_MESSAGE };
+    if (error && isNameTaken(error)) return { ok: false, kind: "rejected", field: "name" };
+    const row = Array.isArray(data) ? data[0] : data;
+    if (error || typeof row?.parent_id !== "string" || !UUID_PATTERN.test(row.parent_id)) return { ok: false, kind: "unavailable" };
+    return { ok: true, value: row.parent_id };
+  } catch {
+    return { ok: false, kind: "unavailable" };
+  }
+}
+
 export async function createCategory(ownerId: string, input: { kind: TransactionKind; name: string; parentId: string | null; icon: CategoryIconKey | null; tint?: CategoryTint | null }): Promise<ServiceResult<string>> {
   if (!UUID_PATTERN.test(ownerId)) return { ok: false, kind: "unavailable" };
   try {

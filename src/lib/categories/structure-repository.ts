@@ -68,6 +68,19 @@ export async function setUpCategories(ownerId: string, entries: readonly Categor
 
 // Whether the owner has run the one-time setup (#198): a category_setups row exists. Null when the read fails, so the page
 // does not claim either state.
+// Whether the owner has at least one subcategory, archived or not. Null when the read fails.
+export async function hasSubcategories(ownerId: string): Promise<boolean | null> {
+  if (!UUID_PATTERN.test(ownerId)) return null;
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.from("categories").select("id").eq("user_id", ownerId).not("parent_id", "is", null).limit(1);
+    if (error) return null;
+    return (data ?? []).length > 0;
+  } catch {
+    return null;
+  }
+}
+
 export async function isCategorySetUp(ownerId: string): Promise<boolean | null> {
   if (!UUID_PATTERN.test(ownerId)) return null;
   try {

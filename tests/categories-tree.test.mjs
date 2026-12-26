@@ -144,3 +144,24 @@ test("spendFromRollup keeps the database's yen text and native totals as they ar
     natives: [{ currencyCode: "USD", amount: "12.50" }],
   });
 });
+
+// #200 (archived subcategories): an archived subcategory is listed under its parent only in a period where it has a budget
+// row or spending. Active subcategories are always listed. The count of active subcategories does not include archived ones.
+test("an archived subcategory shows only in a period with a budget row or spending", () => {
+  const parent = { id: ID(1), name: "Food", kind: "expense", parentId: null, archived: false, icon: null, tint: null };
+  const lunch = { id: ID(2), name: "Lunch", kind: "expense", parentId: ID(1), archived: false, icon: null, tint: null };
+  const snacks = { id: ID(3), name: "Snacks", kind: "expense", parentId: ID(1), archived: true, icon: null, tint: null };
+  const quiet = { id: ID(4), name: "Old", kind: "expense", parentId: ID(1), archived: true, icon: null, tint: null };
+  const categories = [parent, lunch, snacks, quiet];
+  const parentRow = rollupRow({ categoryId: ID(1), categoryName: "Food", budgetInEffectJpy: "50000", ownBudgetJpy: "50000" });
+  const withBudget = rollupRow({ categoryId: ID(3), parentCategoryId: ID(1), categoryName: "Snacks", isArchived: true, ownBudgetJpy: "2000", budgetInEffectJpy: "2000" });
+
+  const shown = buildExpenseTree(categories, [parentRow, withBudget]);
+  assert.deepEqual(shown[0].subcategories.map((sub) => sub.name), ["Lunch", "Snacks"]);
+  assert.equal(shown[0].subcategories.find((sub) => sub.name === "Snacks").archived, true);
+  assert.ok(!shown[0].subcategories.some((sub) => sub.name === "Old"), "an archived subcategory with no row is hidden");
+
+  const without = buildExpenseTree(categories, [parentRow]);
+  assert.deepEqual(without[0].subcategories.map((sub) => sub.name), ["Lunch"]);
+  assert.equal(subcategorySummary(without[0]).activeCount, 1);
+});

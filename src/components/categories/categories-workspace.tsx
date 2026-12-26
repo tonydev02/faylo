@@ -488,9 +488,10 @@ function expenseFiguresFor(spend: SpendInput | null, rowsAvailable: boolean): Ex
 }
 
 // The Transactions link of a row: the category (a parent includes its subcategories, list_transactions does that) and the
-// period's range. The period is not a filter chip on Transactions when chosen with the control (#196 decision 14).
+// period, through the period control's own parameter (period=YYYY-MM, #196). It is not a From/To range, so Transactions
+// shows no date chip (#196 decision 14).
 function transactionsHrefFor(categoryId: string, period: ReportingPeriod): string {
-  const query = new URLSearchParams({ category: categoryId, from: period.startOn, to: period.endOn });
+  const query = new URLSearchParams({ category: categoryId, period: period.periodKey.slice(0, 7) });
   return `/transactions?${query.toString()}`;
 }
 

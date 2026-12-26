@@ -104,7 +104,9 @@ export function buildExpenseTree(categories: TreeCategory[], rollup: MonthlyCate
   };
   const parents = expense.filter((category) => category.parentId === null);
   return parents.map((parent) => {
-    const subs = sortSubcategories(parent.name, (subsByParent.get(parent.id) ?? []).map((sub) => toRow(sub, [])));
+    // An archived subcategory shows only in a period where the roll-up has a row for it (a budget row or spending), #200 decision 16.
+    const shown = (subsByParent.get(parent.id) ?? []).filter((sub) => !sub.archived || rowById.has(sub.id));
+    const subs = sortSubcategories(parent.name, shown.map((sub) => toRow(sub, [])));
     return toRow(parent, subs);
   });
 }

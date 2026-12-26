@@ -14,7 +14,7 @@ const INITIAL_STATE: BudgetActionState = {};
 function ActionMessage({ state, id }: { state: BudgetActionState; id: string }) {
   if (!state.message) return null;
   return (
-    <p className={state.kind === "success" ? "cat-budget-message cat-budget-message-success" : "cat-budget-message"} id={id} role={state.kind === "success" ? "status" : "alert"}>
+    <p className={state.kind === "success" ? "cat-budget-message cat-budget-message-success" : "cat-budget-message cat-budget-message-refusal"} id={id} role={state.kind === "success" ? "status" : "alert"}>
       {state.message}
       {state.action && <>{" "}<Link className="cat-link" data-confirm-discard="true" href={state.action.href} scroll={false}>{state.action.label}</Link></>}
     </p>

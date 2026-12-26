@@ -8,11 +8,12 @@ export type MoveRefusalNames = { subcategory: string; target: string };
 const yen = (amount: string) => formatMoney(amount, "JPY");
 
 export function moveRefusalMessage(refusal: StructureRefusal, names: MoveRefusalNames): string | null {
+  // The same sentence pattern as the two budget refusals (budget-refusal.ts): the amounts from the database, then the next step.
   if (refusal.kind === "subcategory_budget") {
-    return `Moving ${names.subcategory} under ${names.target} would leave ${names.target}’s budget of ${yen(refusal.parentBudgetJpy)} below its subcategories’ ${yen(refusal.subcategoryBudgetsJpy)}. Set at least ${yen(refusal.minimumJpy)}, then move.`;
+    return `Moving ${names.subcategory} under ${names.target} would leave ${names.target}’s budget of ${yen(refusal.parentBudgetJpy)} below its subcategory budgets of ${yen(refusal.subcategoryBudgetsJpy)}. Set at least ${yen(refusal.minimumJpy)}, or lower a subcategory first.`;
   }
   if (refusal.kind === "monthly_budget") {
-    return `Moving ${names.subcategory} would put category budgets ${yen(refusal.overByJpy)} over your ${yen(refusal.monthlyBudgetJpy)} monthly budget. Raise the monthly budget first.`;
+    return `Moving ${names.subcategory} would put category budgets at ${yen(refusal.categoryBudgetsJpy)}, ${yen(refusal.overByJpy)} over your ${yen(refusal.monthlyBudgetJpy)} monthly budget. Raise the monthly budget to at least ${yen(refusal.categoryBudgetsJpy)}, or lower a category budget first.`;
   }
   if (refusal.kind === "name_taken") {
     return `${names.target} already has a subcategory called ${names.subcategory}. Rename one of them first.`;

@@ -1535,6 +1535,14 @@ button:disabled {
   color: var(--color-mint);
 }
 
+/* A refusal sits in a tinted box, as in the approved mockup (#200): the danger ink on a faint danger wash. */
+.cat-budget-message-refusal {
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--color-danger-ink) 45%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--color-danger-ink) 12%, transparent);
+}
+
 /* The refusal's follow-up link (#152) stays inline, so the message keeps its line spacing. Its 44px tap target is a
    pseudo-element around the text, which does not change the line box. */
 .cat-budget-message .cat-link {

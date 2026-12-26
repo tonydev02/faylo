@@ -7,7 +7,7 @@ import { requireOwner } from "@/lib/auth/server";
 import { parseCategoryIconField } from "@/lib/categories/icons";
 import { parseOpenParents } from "@/lib/categories/open-parents";
 import { moveRefusalMessage } from "@/lib/categories/move-refusal";
-import { getCategoryWithParent, moveSubcategory } from "@/lib/categories/structure-repository";
+import { getCategoryWithParent, hasSubcategories, isCategorySetUp, moveSubcategory } from "@/lib/categories/structure-repository";
 import { parseCategoryTintField } from "@/lib/categories/tints";
 import { transactionActionHref } from "@/lib/transactions/workspace-url";
 import {
@@ -15,6 +15,7 @@ import {
   archivePaymentMethod,
   correctTransaction,
   createCategory,
+  createParentCategory,
   createPaymentMethod,
   postAccountTransfer,
   postBalanceAdjustment,
@@ -306,6 +307,15 @@ function categoryActionReturnTo(formData: FormData, notice: "categoryCreated" | 
   return `/categories?${query.toString()}`;
 }
 
+// A top-level category gets its "Other <Name>" subcategory in the same transaction (#200 decision 1) once the owner has
+// completed setup or has a subcategory. The legacy flat state (not set up, no subcategories) keeps the plain insert.
+async function createTopLevelCategory(ownerId: string, input: Parameters<typeof createCategory>[1]) {
+  const setUp = await isCategorySetUp(ownerId);
+  const withSubcategories = setUp === true ? true : await hasSubcategories(ownerId);
+  if (withSubcategories !== true) return createCategory(ownerId, input);
+  return createParentCategory(ownerId, input);
+}
+
 export async function createCategoryAction(_previous: CategoryFormState, formData: FormData): Promise<CategoryFormState> {
   const owner = await requireOwner();
   const validation = validateCategoryInput({
@@ -316,7 +326,7 @@ export async function createCategoryAction(_previous: CategoryFormState, formDat
     tint: formData.has("tint") ? (stringField(formData, "tint") ?? "") : undefined,
   });
   if (!validation.ok) return { message: "Review the category details.", errors: validation.errors };
-  const result = await createCategory(owner.id, validation.value);
+  const result = validation.value.parentId ? await createCategory(owner.id, validation.value) : await createTopLevelCategory(owner.id, validation.value);
   if (!result.ok && result.kind === "rejected" && result.field === "name") return { message: "Choose another name.", errors: { name: "This name is already used here. Names ignore capitals." } };
   if (!result.ok) return { message: result.kind === "rejected" ? result.message ?? "Choose an active parent category of the same kind." : "The category could not be saved. Try again." };
   revalidatePath("/");
