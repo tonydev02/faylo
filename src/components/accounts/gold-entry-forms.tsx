@@ -1,9 +1,10 @@
 "use client";
 
-import { type RefObject, useActionState, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { deleteGoldEntryAction, saveGoldEntryAction } from "@/app/accounts/actions";
 import { Amount } from "@/components/dashboard/amount-visibility";
+import { drawerFormSubmit, useRefusalFocus } from "@/components/ui/refusal-focus";
 import { formatMoney } from "@/lib/accounts/money";
 import { formatOpeningDate } from "@/lib/accounts/presentation";
 import type { GoldEntryRecord } from "@/lib/gold/repository";
@@ -29,18 +30,6 @@ function FieldError({ id, message }: { id: string; message?: string }) {
   return <p className="account-field-error" id={id}>{message}</p>;
 }
 
-// React clears uncontrolled fields after an action, so a rejected entry is put back as the owner typed it.
-function useKeepEntriesOnError(formRef: RefObject<HTMLFormElement | null>, submitted: FormData | null, state: GoldEntryFormState) {
-  useLayoutEffect(() => {
-    const form = formRef.current;
-    if (!form || !submitted || (!state.message && !state.errors)) return;
-    for (const [name, value] of submitted.entries()) {
-      const field = form.elements.namedItem(name);
-      if (field instanceof HTMLInputElement && field.type !== "hidden" && typeof value === "string") field.value = value;
-    }
-  }, [formRef, submitted, state]);
-}
-
 // One entry form. A new entry sends its kind; an edit (entry given) keeps the stored kind and sends the entry id. A sell
 // also shows the cost it removes (#111), worked out from the account's entries (the entry being edited is left out).
 export function GoldEntryForm({
@@ -60,10 +49,9 @@ export function GoldEntryForm({
 }) {
   const [state, formAction, pending] = useActionState(saveGoldEntryAction, INITIAL_STATE);
   const formRef = useRef<HTMLFormElement>(null);
-  const [submitted, setSubmitted] = useState<FormData | null>(null);
   // The sell's date and grams as typed, so the preview follows them (the inputs stay uncontrolled).
   const [sellDraft, setSellDraft] = useState({ occurredOn: entry?.occurredOn ?? defaultDate, grams: entry?.grams ?? "" });
-  useKeepEntriesOnError(formRef, submitted, state);
+  useRefusalFocus(formRef, state);
   const idPrefix = entry ? `gold-edit-${entry.id}` : `gold-${kind}`;
   const errors = state.errors;
   const showsGrams = kind !== "price";
@@ -79,20 +67,22 @@ export function GoldEntryForm({
 
   return (
     <form
-      action={(formData) => {
-        setSubmitted(formData);
-        if (isSell) setSellDraft({ occurredOn: String(formData.get("occurredOn") ?? ""), grams: String(formData.get("grams") ?? "") });
-        formAction(formData);
-      }}
       className="space-y-5"
       data-draft-guard="true"
       data-draft-submit="true"
+      onSubmit={(event) => {
+        if (isSell) {
+          const formData = new FormData(event.currentTarget);
+          setSellDraft({ occurredOn: String(formData.get("occurredOn") ?? ""), grams: String(formData.get("grams") ?? "") });
+        }
+        drawerFormSubmit(formAction)(event);
+      }}
       ref={formRef}
     >
       <input name="returnScrollTop" type="hidden" value="0" />
       <input name="accountId" type="hidden" value={accountId} />
       {entry ? <input name="entryId" type="hidden" value={entry.id} /> : <input name="kind" type="hidden" value={kind} />}
-      {state.message && <p className="account-form-message" role="alert">{state.message}</p>}
+      {state.message && <p className="account-form-message" data-refusal-message role="alert" tabIndex={-1}>{state.message}</p>}
 
       <div className="grid gap-5 sm:grid-cols-2">
         <div>
@@ -239,6 +229,8 @@ export function GoldEntryRow({ accountId, entry, entries, currencyCode, archived
     router.replace(query ? `${window.location.pathname}?${query}` : window.location.pathname, { scroll: false });
   }
   const [deleteState, deleteAction, deletePending] = useActionState(deleteGoldEntryAction, INITIAL_STATE);
+  const deleteFormRef = useRef<HTMLFormElement>(null);
+  useRefusalFocus(deleteFormRef, deleteState);
   const dateLabel = formatOpeningDate(entry.occurredOn);
   const title = KIND_NAMES[entry.kind];
   const grams = entry.grams === null ? "" : `${formatGrams(entry.grams)} g`;
@@ -254,11 +246,11 @@ export function GoldEntryRow({ accountId, entry, entries, currencyCode, archived
   if (mode === "delete") {
     return (
       <li className="investment-history-edit" ref={rowRef}>
-        <form action={deleteAction} className="space-y-4" data-draft-guard="true" data-draft-submit="true">
+        <form className="space-y-4" data-draft-guard="true" data-draft-submit="true" onSubmit={drawerFormSubmit(deleteAction)} ref={deleteFormRef}>
           <input name="returnScrollTop" type="hidden" value="0" />
           <input name="accountId" type="hidden" value={accountId} />
           <input name="entryId" type="hidden" value={entry.id} />
-          {deleteState.message && <p className="account-form-message" role="alert">{deleteState.message}</p>}
+          {deleteState.message && <p className="account-form-message" data-refusal-message role="alert" tabIndex={-1}>{deleteState.message}</p>}
           <label className="flex min-h-11 cursor-pointer items-start gap-3 text-[13px] leading-6 text-muted">
             <input className="account-checkbox mt-1" name="confirmDelete" required type="checkbox" value="on" />
             <span>Delete the {title.toLowerCase()} of {dateLabel}. The holding and value are recalculated from the remaining entries.</span>

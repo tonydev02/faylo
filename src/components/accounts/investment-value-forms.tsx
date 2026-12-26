@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { type RefObject, useActionState, useLayoutEffect, useRef, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import {
   deleteInvestmentValueAction,
   saveInvestedSoFarAction,
@@ -9,6 +9,7 @@ import {
   updateInvestmentValueAction,
 } from "@/app/accounts/actions";
 import { Amount } from "@/components/dashboard/amount-visibility";
+import { drawerFormSubmit, useRefusalFocus } from "@/components/ui/refusal-focus";
 import { formatMoney } from "@/lib/accounts/money";
 import { formatOpeningDate } from "@/lib/accounts/presentation";
 import type { InvestmentValueFormState } from "@/lib/investments/validation";
@@ -22,23 +23,6 @@ const BARE_ICON_BUTTON_CLASS = "inline-flex h-11 w-11 items-center justify-cente
 function FieldError({ id, message }: { id: string; message?: string }) {
   if (!message) return null;
   return <p className="account-field-error" id={id}>{message}</p>;
-}
-
-// React clears uncontrolled fields once a form action completes, so a rejected save would wipe what the owner typed.
-// The submitted entries are put back when the action returns an error. A saved form is replaced by the redirect instead.
-function useKeepEntriesOnError(
-  formRef: RefObject<HTMLFormElement | null>,
-  submitted: FormData | null,
-  state: InvestmentValueFormState,
-) {
-  useLayoutEffect(() => {
-    const form = formRef.current;
-    if (!form || !submitted || (!state.message && !state.errors)) return;
-    for (const [name, value] of submitted.entries()) {
-      const field = form.elements.namedItem(name);
-      if (field instanceof HTMLInputElement && field.type !== "hidden" && typeof value === "string") field.value = value;
-    }
-  }, [formRef, submitted, state]);
 }
 
 // The currency's symbol for the value field's prefix (¥ for JPY, $ for USD), or the code when the locale has none.
@@ -74,25 +58,21 @@ export function InvestmentValueForm({
 }) {
   const [state, formAction, pending] = useActionState(saveInvestmentValueAction, INITIAL_STATE);
   const formRef = useRef<HTMLFormElement>(null);
-  const [submitted, setSubmitted] = useState<FormData | null>(null);
-  useKeepEntriesOnError(formRef, submitted, state);
+  useRefusalFocus(formRef, state);
   const prefix = firstValue ? "first" : "update";
   const errors = state.errors;
 
   return (
     <form
-      action={(formData) => {
-        setSubmitted(formData);
-        formAction(formData);
-      }}
       className="account-value-form"
       data-draft-guard="true"
       data-draft-submit="true"
+      onSubmit={drawerFormSubmit(formAction)}
       ref={formRef}
     >
       <input name="returnScrollTop" type="hidden" value="0" />
       <input name="accountId" type="hidden" value={accountId} />
-      {state.message && <p className="account-form-message" role="alert">{state.message}</p>}
+      {state.message && <p className="account-form-message" data-refusal-message role="alert" tabIndex={-1}>{state.message}</p>}
 
       <div className="account-value-fields">
         <div>
@@ -177,9 +157,10 @@ export function ValuationHistoryRow({
   const [mode, setMode] = useState<"view" | "edit" | "delete">("view");
   const [editState, editAction, editPending] = useActionState(updateInvestmentValueAction, INITIAL_STATE);
   const editFormRef = useRef<HTMLFormElement>(null);
-  const [editSubmitted, setEditSubmitted] = useState<FormData | null>(null);
-  useKeepEntriesOnError(editFormRef, editSubmitted, editState);
+  useRefusalFocus(editFormRef, editState);
   const [deleteState, deleteAction, deletePending] = useActionState(deleteInvestmentValueAction, INITIAL_STATE);
+  const deleteFormRef = useRef<HTMLFormElement>(null);
+  useRefusalFocus(deleteFormRef, deleteState);
   const dateLabel = formatOpeningDate(valuedOn);
   const amountLabel = formatMoney(valueAmount, currencyCode);
 
@@ -187,19 +168,16 @@ export function ValuationHistoryRow({
     return (
       <li className="investment-history-edit">
         <form
-          action={(formData) => {
-            setEditSubmitted(formData);
-            editAction(formData);
-          }}
           className="space-y-4"
           data-draft-guard="true"
           data-draft-submit="true"
+          onSubmit={drawerFormSubmit(editAction)}
           ref={editFormRef}
         >
           <input name="returnScrollTop" type="hidden" value="0" />
           <input name="accountId" type="hidden" value={accountId} />
           <input name="valuationId" type="hidden" value={valuationId} />
-          {editState.message && <p className="account-form-message" role="alert">{editState.message}</p>}
+          {editState.message && <p className="account-form-message" data-refusal-message role="alert" tabIndex={-1}>{editState.message}</p>}
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="account-field-label" htmlFor={`edit-date-${valuationId}`}>Date</label>
@@ -244,11 +222,11 @@ export function ValuationHistoryRow({
   if (mode === "delete") {
     return (
       <li className="investment-history-edit">
-        <form action={deleteAction} className="space-y-4" data-draft-guard="true" data-draft-submit="true">
+        <form className="space-y-4" data-draft-guard="true" data-draft-submit="true" onSubmit={drawerFormSubmit(deleteAction)} ref={deleteFormRef}>
           <input name="returnScrollTop" type="hidden" value="0" />
           <input name="accountId" type="hidden" value={accountId} />
           <input name="valuationId" type="hidden" value={valuationId} />
-          {deleteState.message && <p className="account-form-message" role="alert">{deleteState.message}</p>}
+          {deleteState.message && <p className="account-form-message" data-refusal-message role="alert" tabIndex={-1}>{deleteState.message}</p>}
           <label className="flex min-h-11 cursor-pointer items-start gap-3 text-[13px] leading-6 text-muted">
             <input className="account-checkbox mt-1" name="confirmDelete" required type="checkbox" value="on" />
             <span>Delete the value of {dateLabel} (<Amount>{amountLabel}</Amount>). The balance will be recalculated from the remaining values.</span>
@@ -301,24 +279,20 @@ export function InvestedSoFarForm({
 }) {
   const [state, formAction, pending] = useActionState(saveInvestedSoFarAction, INITIAL_STATE);
   const formRef = useRef<HTMLFormElement>(null);
-  const [submitted, setSubmitted] = useState<FormData | null>(null);
-  useKeepEntriesOnError(formRef, submitted, state);
+  useRefusalFocus(formRef, state);
   const errors = state.errors;
 
   return (
     <form
-      action={(formData) => {
-        setSubmitted(formData);
-        formAction(formData);
-      }}
       className="space-y-5"
       data-draft-guard="true"
       data-draft-submit="true"
+      onSubmit={drawerFormSubmit(formAction)}
       ref={formRef}
     >
       <input name="returnScrollTop" type="hidden" value="0" />
       <input name="accountId" type="hidden" value={accountId} />
-      {state.message && <p className="account-form-message" role="alert">{state.message}</p>}
+      {state.message && <p className="account-form-message" data-refusal-message role="alert" tabIndex={-1}>{state.message}</p>}
 
       <div className="grid gap-5 sm:grid-cols-2">
         <div>

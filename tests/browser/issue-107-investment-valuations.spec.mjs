@@ -197,6 +197,20 @@ for (const viewport of VIEWPORTS) {
       await expect(page.getByLabel("Date", { exact: true })).toHaveValue(tokyoDaysAgo(-1));
     });
 
+    // Wrap-up S11: a refused save moves focus to the first invalid field, as every other drawer form does.
+    test("a refused first value focuses its invalid field and keeps what was typed", async ({ page }) => {
+      const accountName = `107 refusal focus ${viewport.label}-${Date.now()}`;
+      const accountId = await createAccount(page, { name: accountName, kind: "investment", openingDate: tokyoDaysAgo(30), balance: "0" });
+      await page.goto(`/accounts?selected=${accountId}`);
+      await page.getByLabel("Date", { exact: true }).fill(tokyoDaysAgo(-1));
+      await page.getByLabel("Value in JPY", { exact: true }).fill("1000");
+      await page.getByRole("button", { name: "Save first value" }).click();
+      await expect(page.getByText("A value cannot be dated after today.")).toBeVisible();
+      await expect(page.getByLabel("Date", { exact: true })).toBeFocused();
+      await expect(page.getByLabel("Value in JPY", { exact: true })).toHaveValue("1000");
+      await expect(page.getByLabel("Date", { exact: true })).toHaveValue(tokyoDaysAgo(-1));
+    });
+
     test("switching accounts does not carry an unsaved value across", async ({ page }) => {
       const firstName = `107 switch a ${viewport.label}-${Date.now()}`;
       const secondName = `107 switch b ${viewport.label}-${Date.now()}`;
