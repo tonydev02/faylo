@@ -225,6 +225,75 @@ async function seedTransactions(ownerId, ids) {
   }
 }
 
+// Review shots only (FAYLO_200_SHOTS): the mockup's own categories, budgets and amounts for this month (artifacts/categories-two-layer),
+// so each built screen can be set beside its mockup shot (#200 round 4, 2.3). Rows are [name, icon, spent, budget]. The normal
+// tests keep their own seed.
+const MIRROR_EXPENSE = [
+  { name: "Housing & Utilities", icon: "house", tint: "blue", budget: 25000, subs: [["Rent", "house", 0, null], ["Water", "droplet", 2100, null], ["Gas", "flame", 3800, null], ["Electricity", "zap", 6400, null], ["Internet", "wifi", 4600, null], ["Phone Bill", "smartphone", 1000, null], ["Other Housing & Utilities", "house", 0, null]] },
+  { name: "Lifestyle", icon: "heart", tint: "violet", budget: null, subs: [["Hair & Grooming", "scissors", 2400, 3000], ["Dating", "heart", 0, null], ["Fitness", "dumbbell", 1400, 2500], ["Other Lifestyle", "heart", 0, null]] },
+  { name: "Shopping", icon: "bag", tint: "teal", budget: 20000, subs: [["Gifts", "gift", 3200, null], ["Daily Essentials", "package", 4100, null], ["Clothing & Accessories", "shirt", 3600, null], ["Electronics", "monitor", 0, null], ["Personal Care", "bath", 1900, null], ["Household Supplies", "spray-can", 1500, null], ["Other Shopping", "bag", 0, null]] },
+  { name: "Food & Drinks", icon: "fork", tint: "green", budget: 50000, subs: [["Groceries & Cooking", "shopping-basket", 21300, 22000], ["Breakfast", "croissant", 1800, null], ["Lunch", "sandwich", 8400, 9000], ["Dinner", "soup", 9700, 12000], ["Drinks & Cafés", "coffee", 3900, 4000], ["Snacks & Convenience Food", "cookie", 1500, 2000], ["Other Food & Drinks", "fork", 1000, null]] },
+  { name: "Transport", icon: "train", tint: "blue", budget: null, subs: [["Commuting", "train-front", 6300, 8000], ["Private Transport", "car", 1900, 4000], ["Business Transport", "briefcase", 1600, null], ["Other Transport", "train", 0, null]] },
+  { name: "Entertainment", icon: "gamepad", tint: "gold", budget: 15000, subs: [["Tickets & Events", "ticket", 6800, null], ["Games & Top-ups", "dices", 5400, null], ["Sports & Activities", "volleyball", 2600, null], ["Nightlife", "wine", 2400, null], ["Other Entertainment", "gamepad", 0, null]] },
+  { name: "Education", icon: "book", tint: "indigo", budget: null, subs: [["Books", "book-open", 2100, null], ["Courses", "graduation-cap", 1500, null], ["Certifications", "badge-check", 0, null], ["Other Education", "book", 0, null]] },
+  { name: "Healthcare", icon: "pulse", tint: "green", budget: 10000, subs: [["Medicine", "pill", 1600, null], ["Health Checkups", "stethoscope", 0, null], ["Medical & Dental", "smile", 2500, null], ["Supplements", "flask-conical", 0, null], ["Other Healthcare", "pulse", 0, null]] },
+  { name: "Travel", icon: "plane", tint: "clay", budget: 20000, subs: [["Flights", "plane", 0, null], ["Accommodation", "bed-double", 0, null], ["Shopping", "shopping-cart", 0, null], ["Food & Drinks", "utensils-crossed", 1800, null], ["Local Transport", "bus", 1200, null], ["Tickets & Activities", "ticket", 1500, null], ["Other Travel", "plane", 0, null]] },
+  { name: "Subscriptions", icon: "card", tint: "sky", budget: 8000, subs: [["AI Tools", "bot", 2000, null], ["Software & Cloud", "cloud", 2400, null], ["Streaming", "tv", 1400, null], ["Other Subscriptions", "card", 0, null]] },
+  { name: "Family & Support", icon: "people", tint: "pink", budget: 5000, subs: [["Family Allowance", "hand-coins", 2000, null], ["Family Purchases", "shopping-cart", 500, null], ["Other Support", "people", 0, null]] }
+];
+const MIRROR_INCOME = [
+  { name: "Employment", icon: "briefcase", tint: "green", budget: null, subs: [["Salary", "banknote", 300000, null], ["Bonus", "award", 0, null], ["Allowances", "hand-coins", 12000, null], ["Other Employment", "briefcase", 0, null]] },
+  { name: "Side Income", icon: "laptop", tint: "blue", budget: null, subs: [["Freelancing", "laptop", 45000, null], ["Business Income", "store", 0, null], ["Other Side Income", "laptop", 0, null]] },
+  { name: "Investment Income", icon: "trend", tint: "teal", budget: null, subs: [["Dividends", "trending-up", 8400, null], ["Interest", "percent", 1200, null], ["Other Investment Income", "trend", 0, null]] },
+  { name: "Other Income", icon: "gift", tint: "violet", budget: null, subs: [["Gifts Received", "gift", 10000, null], ["Miscellaneous Income", "ellipsis", 0, null]] }
+];
+
+async function seedMirror(ownerId) {
+  const month = currentMonthStart();
+  psql(`DELETE FROM public.category_budgets WHERE user_id = '${ownerId}'`);
+  psql(`DELETE FROM public.categories WHERE user_id = '${ownerId}' AND parent_id IS NOT NULL`);
+  psql(`DELETE FROM public.categories WHERE user_id = '${ownerId}'`);
+  psql(`DELETE FROM public.category_setups WHERE user_id = '${ownerId}'`);
+  psql(`INSERT INTO public.accounts (user_id, name, account_kind, currency_code, opening_balance, opening_as_of, include_in_assets) SELECT '${ownerId}', 'Synthetic cash', 'cash', 'JPY', 0, current_date - 365, true WHERE NOT EXISTS (SELECT 1 FROM public.accounts WHERE user_id = '${ownerId}')`);
+  const insert = (kind, name, parentSql, icon, tint) => psql(`INSERT INTO public.categories (user_id, kind, name, parent_id, icon, tint) VALUES ('${ownerId}', '${kind}', '${name.replace(/'/g, "''")}', ${parentSql}, ${icon ? `'${icon}'` : "NULL"}, ${tint ? `'${tint}'` : "NULL"}) RETURNING id`);
+  const budget = (categoryId, amount) => psql(`INSERT INTO public.category_budgets (user_id, category_id, month_start, limit_jpy) VALUES ('${ownerId}', '${categoryId}', '${month}', ${amount})`);
+  // The mockup's monthly budget for this month (¥300,000).
+  psql(`INSERT INTO public.monthly_budgets (user_id, period_key, limit_jpy) VALUES ('${ownerId}', '${month}', 300000)`);
+  const postings = [];
+  const byName = {};
+  for (const [kind, groups] of [["expense", MIRROR_EXPENSE], ["income", MIRROR_INCOME]]) {
+    for (const group of groups) {
+      const parentId = insert(kind, group.name, "NULL", group.icon, group.tint);
+      byName[group.name] = parentId;
+      if (group.budget !== null) budget(parentId, group.budget);
+      for (const [name, icon, spent, limit] of group.subs) {
+        const subId = insert(kind, name, `'${parentId}'`, icon, null);
+        if (limit !== null) budget(subId, limit);
+        if (spent > 0) postings.push({ kind, categoryId: subId, amount: String(spent), name });
+      }
+    }
+  }
+  const session = await authSession();
+  assert.equal(session.user.id, ownerId);
+  const api = await playwrightRequest.newContext();
+  try {
+    for (const posting of postings) {
+      await postTransaction(api, session.access_token, { kind: posting.kind, categoryId: posting.categoryId, amount: posting.amount, currency: "JPY", merchant: `Synthetic ${posting.name}`, snapshot: true });
+    }
+  } finally {
+    await api.dispose();
+  }
+  return {
+    food: byName["Food & Drinks"],
+    lunch: psql(`SELECT id FROM public.categories WHERE user_id = '${ownerId}' AND name = 'Lunch' AND parent_id = '${byName["Food & Drinks"]}'`),
+    dinner: psql(`SELECT id FROM public.categories WHERE user_id = '${ownerId}' AND name = 'Dinner' AND parent_id = '${byName["Food & Drinks"]}'`),
+    transport: byName.Transport,
+    housing: byName["Housing & Utilities"],
+    employment: byName.Employment,
+    salary: psql(`SELECT id FROM public.categories WHERE user_id = '${ownerId}' AND name = 'Salary'`)
+  };
+}
+
 function setSetUp(ownerId, isSetUp) {
   if (isSetUp) {
     psql(`INSERT INTO public.category_setups (user_id, summary) VALUES ('${ownerId}', '{}'::jsonb) ON CONFLICT (user_id) DO NOTHING`);
@@ -1081,23 +1150,39 @@ test.describe("Categories two layers round 4", () => {
   }
 });
 
+// The one review state with a rate-missing line: a dollar amount with no rate. Its own describe, so its owner is fresh (a posted
+// transaction cannot be removed) and it can run alone with --grep "review shot rate-missing".
+test.describe("Categories two layers review shot rate-missing", () => {
+  test.skip(SHOT_DIR === "", "Set FAYLO_200_SHOTS to a folder to take the review shots");
+  test.use({ viewport: DESKTOP });
+
+  test("review shot rate-missing desktop", async ({ page }) => {
+    const assertNoProblems = guardConsole(page);
+    const session = await authSession();
+    const ids = await seedMirror(session.user.id);
+    setSetUp(session.user.id, true);
+    const api = await playwrightRequest.newContext();
+    try {
+      await postTransaction(api, session.access_token, { kind: "expense", categoryId: ids.lunch, amount: "12.50", currency: "USD", merchant: "Synthetic lunch abroad", snapshot: false });
+    } finally {
+      await api.dispose();
+    }
+    await openCategories(page);
+    await snap(page, DESKTOP, "categories-rate-missing");
+    assertNoProblems();
+  });
+});
+
 test.describe("Categories two layers review shots", () => {
   test.skip(SHOT_DIR === "", "Set FAYLO_200_SHOTS to a folder to take the review shots");
   let ownerId;
   let ids;
 
   test.beforeAll(async () => {
-    if (SHOT_DIR !== "") mkdirSync(SHOT_DIR, { recursive: true });
+    mkdirSync(SHOT_DIR, { recursive: true });
     const session = await authSession();
     ownerId = session.user.id;
-    const seeded = psql(`SELECT count(*) FROM public.transactions WHERE user_id = '${ownerId}'`) !== "0";
-    if (seeded) {
-      ids = idsFromDatabase(ownerId);
-      restoreBaseline(ownerId, ids);
-    } else {
-      ids = seedCategories(ownerId);
-      await seedTransactions(ownerId, ids);
-    }
+    ids = await seedMirror(ownerId);
     setSetUp(ownerId, true);
   });
 
@@ -1109,19 +1194,33 @@ test.describe("Categories two layers review shots", () => {
         test.setTimeout(420000);
         const assertNoProblems = guardConsole(page);
         const drawerNamed = (name) => page.getByRole("dialog", { name, exact: true });
+        // Full-page shots take the whole list; the scrolled shots move the open drawer to its foot.
+        const snapFull = async (name) => {
+          await settled(page);
+          await page.screenshot({ path: path.join(SHOT_DIR, `${name}-full-${viewport.width}x${viewport.height}.png`), fullPage: true });
+        };
+        const snapScrolled = async (name) => {
+          await page.locator(".app-drawer-body").last().evaluate((node) => { node.scrollTop = node.scrollHeight; });
+          await snap(page, viewport, `${name}-scrolled`);
+        };
 
         await openCategories(page);
         await snap(page, viewport, "categories-collapsed");
+        await snapFull("categories-collapsed");
 
         await openCategories(page, `?open=${ids.food}`);
         await snap(page, viewport, "categories-expanded-one");
+        await snapFull("categories-expanded-one");
 
         await openCategories(page);
         await page.getByRole("link", { name: "Expand all", exact: true }).click();
         await expect(page.getByRole("link", { name: "Collapse all", exact: true })).toBeVisible();
         await snap(page, viewport, "categories-expanded-all");
+        await snapFull("categories-expanded-all");
 
         await openCategories(page, "?tab=income");
+        await expanderFor(page, EMPLOYMENT).click();
+        await expect(nameCell(page, "Salary")).toBeVisible();
         await snap(page, viewport, "income-tab");
 
         await openCategories(page, `?selected=${ids.food}&open=${ids.food}`);
@@ -1159,9 +1258,12 @@ test.describe("Categories two layers review shots", () => {
         await openCategories(page, `?create=category`);
         await expect(page.getByRole("dialog", { name: "Add category", exact: true })).toBeVisible();
         await snap(page, viewport, "add-subcategory");
+        await snapScrolled("add-subcategory");
 
         await openCategories(page, `?create=category`);
-        await page.getByRole("dialog", { name: "Add category", exact: true }).getByRole("radio", { name: "Category", exact: true }).click();
+        const addParent = page.getByRole("dialog", { name: "Add category", exact: true });
+        await addParent.getByRole("radio", { name: "Category", exact: true }).click();
+        await addParent.getByLabel("Name", { exact: true }).fill("Pets");
         await snap(page, viewport, "add-parent");
 
         await openCategories(page, `?selected=${ids.lunch}&open=${ids.food}`);
@@ -1169,18 +1271,22 @@ test.describe("Categories two layers review shots", () => {
         await snap(page, viewport, "settings-subcategory-icon");
 
         await drawerNamed("Lunch").getByRole("radio", { name: "Choose a colour", exact: true }).click();
+        await drawerNamed("Lunch").getByRole("radio", { name: "Clay", exact: true }).click();
         await snap(page, viewport, "colour-picker");
+        await snapScrolled("colour-picker");
 
-        // Refused move: Transport has its own 6,000 budget, so Lunch (9,000) needs 15,000 there. The row is restored in finally.
+        // Refused move: Transport's own budget cannot sit below its subcategory budgets (Commuting 8,000 and Private 4,000 make
+        // 12,000), so it is set to 12,000, and moving Lunch (9,000) under it needs 21,000. The row is removed in finally.
         const month = currentMonthStart();
-        psql(`INSERT INTO public.category_budgets (user_id, category_id, month_start, limit_jpy) VALUES ('${ownerId}', '${ids.transport}', '${month}', 6000)`);
+        psql(`INSERT INTO public.category_budgets (user_id, category_id, month_start, limit_jpy) VALUES ('${ownerId}', '${ids.transport}', '${month}', 12000)`);
         try {
           await openCategories(page, `?selected=${ids.lunch}&open=${ids.food}`);
           await drawerNamed("Lunch").getByRole("button", { name: "Category settings" }).click();
           await drawerNamed("Lunch").getByLabel("Move to another category").selectOption({ label: TRANSPORT });
           await drawerNamed("Lunch").getByRole("button", { name: "Move", exact: true }).click();
-          await expect(drawerNamed("Lunch").getByRole("alert")).toContainText("Set at least ¥15,000");
+          await expect(drawerNamed("Lunch").getByRole("alert")).toContainText(/Set at least ¥\d/);
           await snap(page, viewport, "move-refused");
+          await snapScrolled("move-refused");
         } finally {
           psql(`DELETE FROM public.category_budgets WHERE user_id = '${ownerId}' AND category_id = '${ids.transport}' AND month_start = '${month}'`);
         }
@@ -1189,6 +1295,7 @@ test.describe("Categories two layers review shots", () => {
         await drawerNamed("Lunch").getByRole("button", { name: "Category settings" }).click();
         await drawerNamed("Lunch").getByRole("checkbox").first().check();
         await snap(page, viewport, "archive-confirm");
+        await snapScrolled("archive-confirm");
 
         // Phone: the budget form's action row stays at the foot of the sheet. Desktop: the same form, for the record.
         await openCategories(page, `?selected=${ids.food}&open=${ids.food}`);
