@@ -588,7 +588,12 @@ test.describe("Category picker, Transactions and Dashboard in two layers", () =>
         await page.goto(`/?month=${previousMonthKey()}`);
         const spending = region(page, "Spending by category");
         await expect(spending).toBeVisible();
-        await expect(spending.locator("li", { has: page.getByRole("link", drawerName("Food & Drinks")) })).toContainText("Rate missing");
+        const foodRow = spending.locator("li", { has: page.getByRole("link", drawerName("Food & Drinks")) });
+        await expect(foodRow).toContainText("Rate missing");
+        // The row shows the known part only: the JPY "Picker lunch" rows that test 1 saved in the previous month (one per run and
+        // size, so the sum is read at test time), and the USD lunch with no rate adds nothing. With no such row, it shows "—".
+        const knownJpy = Number(psql(`SELECT COALESCE(sum(amount), 0)::bigint FROM public.transactions WHERE user_id = '${ownerId}' AND merchant = 'Picker lunch' AND currency_code = 'JPY' AND occurred_on::text LIKE '${previousMonthKey()}-%'`));
+        await expect(foodRow).toContainText(knownJpy > 0 ? yen(knownJpy) : "—");
         for (const text of await spending.locator("li").allTextContents()) {
           assert.ok(!text.includes("%"), `no share while a rate is missing: ${text}`);
         }
