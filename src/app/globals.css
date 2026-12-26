@@ -105,7 +105,9 @@ a {
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
-select:focus-visible {
+select:focus-visible,
+summary:focus-visible,
+textarea:focus-visible {
   outline: 2px solid #80c7a2;
   outline-offset: 3px;
 }
@@ -2079,14 +2081,22 @@ button:disabled {
 }
 
 .cat-tile-lg {
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   border-radius: 10px;
 }
 
 .cat-tile-lg .cat-tile-icon {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
+}
+
+/* The drawer title sits centred beside the 40px tile (#200 V5). Other drawers keep .app-drawer-title as it is. */
+.cat-form-scope .app-drawer-title {
+  display: flex;
+  min-height: 44px;
+  flex-direction: column;
+  justify-content: center;
 }
 
 /* Under 960px (phone and small tablet): no table header; each row is the compact two-line layout of the mockup. */
@@ -7236,7 +7246,9 @@ button:disabled {
 }
 
 .colour-mode {
-  display: flex;
+  display: inline-flex;
+  max-width: 100%;
+  align-self: start;
   min-height: 44px;
   gap: 4px;
   padding: 4px;
@@ -7246,14 +7258,19 @@ button:disabled {
 }
 
 .colour-mode-option {
-  flex: 1;
-  min-height: 36px;
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 44px;
   padding: 0 12px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 7px;
   background: transparent;
   color: var(--color-muted);
   font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .colour-mode-option[aria-checked="true"] {
@@ -7326,8 +7343,8 @@ button:disabled {
 
 /* Issue #200: the parent and subcategory drawers. The Category transactions row and the subcategory line. */
 .cat-drawer-quiet {
-  margin: 0;
-  padding: 0 0 12px;
+  margin: 0 0 12px;
+  padding: 0;
   color: var(--color-muted);
   font-size: 13px;
   line-height: 18px;
@@ -7335,17 +7352,67 @@ button:disabled {
 
 .cat-drawer-link {
   display: flex;
-  min-height: 44px;
+  min-height: 52px;
   width: 100%;
   align-items: center;
   justify-content: space-between;
   color: var(--color-ink);
-  font-size: 14px;
+  font-size: 15px;
+  font-weight: 500;
   text-decoration: none;
 }
 
 .cat-drawer-link:hover {
-  text-decoration: underline;
+  color: var(--color-mint);
+  text-decoration: none;
+}
+
+.cat-drawer-chevron {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--color-muted);
+}
+
+/* A drawer block (#200 V5): the spend, the transactions link and the settings are three blocks with a rule between them. */
+.cat-drawer-block {
+  padding: 24px 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.cat-drawer-block:first-of-type {
+  padding-top: 4px;
+  border-top: 0;
+}
+
+.cat-drawer-block .cat-drawer-section {
+  border-bottom: 0;
+}
+
+/* The settings disclosure's chevron points right when closed and down when open (#200 V5). The shared icon points down. */
+.cat-settings-disclosure .app-disclosure-chevron {
+  transform: rotate(-90deg);
+}
+
+.cat-settings-disclosure .app-disclosure-toggle[aria-expanded="true"] .app-disclosure-chevron {
+  transform: rotate(0deg);
+}
+
+.cat-settings-form {
+  gap: 18px;
+}
+
+/* The move form (#200 V6): the target select and its button on one row, with the message above. */
+.cat-settings-move {
+  display: grid;
+  gap: 6px;
+  margin-top: 18px;
+}
+
+.cat-settings-move-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
 }
 
 .cat-drawer-link:focus-visible {
@@ -7383,14 +7450,31 @@ button:disabled {
   }
 }
 
-.cat-form-scope summary:focus-visible,
-.cat-form-scope textarea:focus-visible,
-.cat-form-scope .cat-settings-disclosure summary:focus-visible {
-  outline: 2px solid var(--color-mint);
-  outline-offset: 2px;
-}
-
 /* The add form uses the shared drawer form rhythm, with the mockup's 14px between blocks (#200 B1). */
 .cat-form-scope .transaction-drawer-form {
   gap: 14px;
+}
+
+/* Phone (#200 B6, P-013): the budget and settings action rows stay on screen at the foot of the drawer. */
+@media (max-width: 700px) {
+  .cat-form-scope .cat-budget-actions,
+  .cat-form-scope .cat-settings-form .cat-settings-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    margin: 6px -16px 0;
+    border-top: 1px solid var(--color-border);
+    background: var(--color-surface);
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  }
+
+  .cat-form-scope .cat-settings-form .cat-settings-actions > * {
+    flex: 1 1 auto;
+  }
+
+  /* Text fields at 16px, so iOS does not zoom on focus (#200 V8, P-006). */
+  .cat-budget-yen input,
+  .cat-form-scope input[type="search"] {
+    font-size: 16px;
+  }
 }

@@ -66,8 +66,6 @@ export async function setUpCategories(ownerId: string, entries: readonly Categor
   }
 }
 
-// Whether the owner has run the one-time setup (#198): a category_setups row exists. Null when the read fails, so the page
-// does not claim either state.
 // Whether the owner has at least one subcategory, archived or not. Null when the read fails.
 export async function hasSubcategories(ownerId: string): Promise<boolean | null> {
   if (!UUID_PATTERN.test(ownerId)) return null;
@@ -81,6 +79,8 @@ export async function hasSubcategories(ownerId: string): Promise<boolean | null>
   }
 }
 
+// Whether the owner has run the one-time setup (#198): a category_setups row exists. Null when the read fails, so the page
+// does not claim either state.
 export async function isCategorySetUp(ownerId: string): Promise<boolean | null> {
   if (!UUID_PATTERN.test(ownerId)) return null;
   try {

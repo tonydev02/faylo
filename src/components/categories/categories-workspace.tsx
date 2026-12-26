@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { AppShell, Icon } from "@/components/app-shell";
 import { BudgetToggle } from "@/components/categories/budget-toggle";
 import { CategoryDrawer } from "@/components/categories/category-drawer";
-import { CategoryIcon } from "@/components/categories/category-icon";
+import { DrawerLeadingTile } from "@/components/categories/drawer-preview";
 import { CategoryLists, type ListGroupView, type ListRowView, type ListTab } from "@/components/categories/category-lists";
 import { BudgetEditor } from "@/components/dashboard/budget-forms";
 import { PeriodControl } from "@/components/period-control";
@@ -445,43 +445,53 @@ function CategoryDrawerBody({
       {category.kind === "expense"
         ? (
           <>
-            <ExpenseSpendBlock budget={figures?.budget ?? null} figures={figures} />
-            {summary !== null && category.parentId === null && (
-              <p className="cat-drawer-quiet">
-                {summary.activeCount} {summary.activeCount === 1 ? "subcategory" : "subcategories"}
-                {" · "}
-                {summary.budgetedJpy !== null ? `${yen(summary.budgetedJpy)} budgeted across them` : "no subcategory budgets"}
-              </p>
-            )}
-            <ul className="cat-drawer-list">
+            <div className="cat-drawer-block">
+              <ExpenseSpendBlock budget={figures?.budget ?? null} figures={figures} />
+              {summary !== null && category.parentId === null && (
+                <p className="cat-drawer-quiet">
+                  {summary.activeCount} {summary.activeCount === 1 ? "subcategory" : "subcategories"}
+                  {" · "}
+                  {summary.budgetedJpy !== null ? `${yen(summary.budgetedJpy)} budgeted across them` : "no subcategory budgets"}
+                </p>
+              )}
+              <ul className="cat-drawer-list">
               <BudgetItem archived={category.archivedAt !== null} figures={figures} fromSubcategories={row?.budgetSource === "subcategories"} id={category.id} monthStart={monthStart} name={category.name} rowsAvailable={rowsAvailable} />
-            </ul>
-            <ul className="cat-drawer-list">
-              <li className="cat-drawer-item">
-                <Link className="cat-drawer-link" href={transactionsHref}>
-                  <span>Category transactions</span>
-                  <Icon className="size-4" name="arrow" />
-                </Link>
-              </li>
-            </ul>
+              </ul>
+            </div>
+            <div className="cat-drawer-block">
+              <ul className="cat-drawer-list">
+                <li className="cat-drawer-item">
+                  <Link className="cat-drawer-link" href={transactionsHref}>
+                    <span>Category transactions</span>
+                    <svg aria-hidden="true" className="cat-drawer-chevron" fill="none" focusable="false" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></svg>
+                  </Link>
+                </li>
+              </ul>
+            </div>
           </>
         )
         : (
           <>
-            <section className="cat-drawer-section"><p className="cat-drawer-note">Income categories are not budgeted.</p></section>
-            <ul className="cat-drawer-list">
-              <li className="cat-drawer-item">
-                <Link className="cat-drawer-link" href={transactionsHref}>
-                  <span>Category transactions</span>
-                  <Icon className="size-4" name="arrow" />
-                </Link>
-              </li>
-            </ul>
+            <div className="cat-drawer-block">
+              <section className="cat-drawer-section"><p className="cat-drawer-note">Income categories are not budgeted.</p></section>
+            </div>
+            <div className="cat-drawer-block">
+              <ul className="cat-drawer-list">
+                <li className="cat-drawer-item">
+                  <Link className="cat-drawer-link" href={transactionsHref}>
+                    <span>Category transactions</span>
+                    <svg aria-hidden="true" className="cat-drawer-chevron" fill="none" focusable="false" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></svg>
+                  </Link>
+                </li>
+              </ul>
+            </div>
           </>
         )}
-      <ul className="cat-drawer-list">
-        <SettingsItem category={category} moveTargets={moveTargets} parent={parent} returnTo={returnTo} subcategoryCount={activeSubcategoryCount} />
-      </ul>
+      <div className="cat-drawer-block">
+        <ul className="cat-drawer-list">
+          <SettingsItem category={category} moveTargets={moveTargets} parent={parent} returnTo={returnTo} subcategoryCount={activeSubcategoryCount} />
+        </ul>
+      </div>
     </>
   );
 }
@@ -596,7 +606,7 @@ function incomeRowView(
     budgetFromSubcategories: false,
     usage: null,
     note: null,
-    context: depth === 0 ? contextLine(row.archived) : row.archived ? "Archived" : null,
+    context: contextLine(row.archived),
   };
 }
 
@@ -629,7 +639,7 @@ function expenseRowView({ row, depth, state, selectedId, rowsAvailable, appearan
     budgetFromSubcategories: depth === 0 && row.budgetSource === "subcategories",
     usage: figures?.usage ? { band: figures.usage.band, fillHundredths: figures.usage.fillHundredths, percentLabel: figures.usage.percentLabel, valueText: figures.usage.valueText } : null,
     note: figures ? figures.note : "Spending data unavailable",
-    context: depth === 0 ? contextLine(row.archived) : row.archived ? "Archived" : null,
+    context: contextLine(row.archived),
   };
 }
 
@@ -719,7 +729,7 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
     const row = rowByCategoryId.get(selected.id) ?? null;
     drawerTitle = selected.name;
     const look = appearanceOf(appearances, selected.id);
-    drawerLeading = <span className="cat-tile cat-tile-lg" data-kind={selected.kind} data-tint={look.tint}><CategoryIcon className="cat-tile-icon" icon={look.icon} /></span>;
+    drawerLeading = <DrawerLeadingTile icon={look.icon} kind={selected.kind} tint={look.tint} />;
     const drawerTextMeta = parent
       ? `${subcategoryPath(parent.name, selected.name)} · ${selected.kind === "expense" ? "Expense" : "Income"} · ${periodText}${selected.archivedAt ? " · Archived" : ""}`
       : `${selected.kind === "expense" ? "Expense" : "Income"} · ${periodText}${selected.archivedAt ? " · Archived" : ""}`;
@@ -735,7 +745,7 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
       rowsAvailable={rowsAvailable}
       row={row}
       parent={parent}
-      moveTargets={(categories ?? []).filter((candidate) => candidate.kind === selected.kind && candidate.parentId === null && candidate.archivedAt === null && candidate.id !== selected.parentId)}
+      moveTargets={(categories ?? []).filter((candidate) => candidate.kind === selected.kind && candidate.parentId === null && candidate.archivedAt === null)}
       transactionsHref={props.period ? transactionsHrefFor(selected.id, props.period) : "/transactions"}
     />;
   } else if (drawerOpen) {

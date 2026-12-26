@@ -13,8 +13,11 @@ export function CategoryColourPicker({
   fixedTint,
   storedTint,
   parent = null,
+  onPick,
 }: {
   labelId: string;
+  // Tells the drawer's header tile which colour the owner picked (#200 B3).
+  onPick?: (tint: CategoryTint) => void;
   // The colour the icon has when no colour is chosen (categoryIconTint of the shown icon).
   fixedTint: CategoryTint;
   storedTint: CategoryTint | null;
@@ -30,6 +33,7 @@ export function CategoryColourPicker({
 
   function pick(tint: CategoryTint, event: MouseEvent<HTMLButtonElement>) {
     setChoice({ mode: "tint", tint });
+    onPick?.(tint);
     announce(event);
   }
 
@@ -41,6 +45,7 @@ export function CategoryColourPicker({
     const at = CATEGORY_TINT_SWATCHES.findIndex((swatch) => swatch.tint === display.selected);
     const next = CATEGORY_TINT_SWATCHES[(at + step + CATEGORY_TINT_SWATCHES.length) % CATEGORY_TINT_SWATCHES.length];
     setChoice({ mode: "tint", tint: next.tint });
+    onPick?.(next.tint);
     event.currentTarget.querySelector<HTMLButtonElement>(`[data-swatch="${next.tint}"]`)?.focus();
   }
 
@@ -61,7 +66,7 @@ export function CategoryColourPicker({
           <button
             aria-checked={display.mode === "choose"}
             className="colour-mode-option"
-            onClick={(event) => { setChoice({ mode: "tint", tint: parent.tint }); announce(event); }}
+            onClick={(event) => { setChoice({ mode: "tint", tint: parent.tint }); onPick?.(parent.tint); announce(event); }}
             role="radio"
             type="button"
           >

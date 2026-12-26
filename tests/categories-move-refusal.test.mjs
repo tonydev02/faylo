@@ -5,8 +5,8 @@ import { moveRefusalMessage } from "../src/lib/categories/move-refusal.ts";
 const NAMES = { subcategory: "Lunch", target: "Shopping" };
 
 test("a move refused by the parent's budget names the amount needed (decision 26)", () => {
-  const message = moveRefusalMessage({ kind: "subcategory_budget", minimumJpy: "30000", subcategoryBudgetsJpy: "28000", parentBudgetJpy: "20000" }, NAMES);
-  assert.equal(message, "Moving Lunch under Shopping would leave Shopping’s budget of ¥20,000 below its subcategory budgets of ¥28,000. Set at least ¥30,000, or lower a subcategory first.");
+  const message = moveRefusalMessage({ kind: "subcategory_budget", minimumJpy: "28000", subcategoryBudgetsJpy: "28000", parentBudgetJpy: "20000" }, NAMES);
+  assert.equal(message, "Moving Lunch under Shopping would leave Shopping’s budget of ¥20,000 below its subcategory budgets of ¥28,000. Set at least ¥28,000, or lower a subcategory first.");
 });
 
 test("a move refused by the monthly rule names the overshoot", () => {

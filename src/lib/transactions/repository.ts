@@ -667,7 +667,6 @@ export async function voidTransaction(ownerId: string, transactionId: string, re
   }
 }
 
-// tint: omitted (undefined) when the owner did not touch the colour, so that request does not name the tint column at all.
 // A top-level category and its "Other <Name>" subcategory in one transaction (create_parent_category, #200 decision 1).
 export async function createParentCategory(ownerId: string, input: { kind: TransactionKind; name: string; icon: CategoryIconKey | null; tint?: CategoryTint | null }): Promise<ServiceResult<string>> {
   if (!UUID_PATTERN.test(ownerId)) return { ok: false, kind: "unavailable" };
@@ -689,6 +688,7 @@ export async function createParentCategory(ownerId: string, input: { kind: Trans
   }
 }
 
+// tint: omitted (undefined) when the owner did not touch the colour, so that request does not name the tint column at all.
 export async function createCategory(ownerId: string, input: { kind: TransactionKind; name: string; parentId: string | null; icon: CategoryIconKey | null; tint?: CategoryTint | null }): Promise<ServiceResult<string>> {
   if (!UUID_PATTERN.test(ownerId)) return { ok: false, kind: "unavailable" };
   try {

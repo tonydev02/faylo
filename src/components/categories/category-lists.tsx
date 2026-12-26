@@ -35,7 +35,7 @@ export type ListRowView = {
   budgetFromSubcategories: boolean;
   usage: { band: UsageBand; fillHundredths: number; percentLabel: string | null; valueText: string } | null;
   note: string | null;
-  // The line under the name: "2 subcategories", "Archived", or null.
+  // The line under the name: "Archived", a subcategory's parent, or null.
   context: string | null;
 };
 

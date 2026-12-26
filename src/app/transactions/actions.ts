@@ -277,7 +277,7 @@ export async function confirmReportingFxSuggestionAction(formData: FormData): Pr
 const CATEGORY_RETURN_MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 const CATEGORY_RETURN_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function categoryActionReturnTo(formData: FormData, notice: "categoryCreated" | "categorySaved" | "categoryArchived" | "categoryMoved"): string {
+function categoryActionReturnTo(formData: FormData, notice: "categoryCreated" | "categorySaved" | "categoryArchived" | "categoryMoved", openParentId?: string): string {
   const fallback = `/categories?${notice}=1`;
   const candidate = formData.get("returnTo");
   if (typeof candidate !== "string" || candidate.length > 8_000 || !candidate.startsWith("/")
@@ -298,6 +298,8 @@ function categoryActionReturnTo(formData: FormData, notice: "categoryCreated" | 
   // The tab and the expanded parents (#200) come back too, so a save leaves the list as the owner had it.
   if (parsed.searchParams.get("tab") === "income") query.set("tab", "income");
   const open = parseOpenParents(parsed.searchParams.get("open") ?? "");
+  // A moved subcategory's new parent opens, so the owner sees the row it went to (#200 B2).
+  if (openParentId && CATEGORY_RETURN_ID_PATTERN.test(openParentId) && !open.includes(openParentId)) open.push(openParentId);
   if (open.length > 0) query.set("open", open.join(","));
   const selected = parsed.searchParams.get("selected");
   if (selected && CATEGORY_RETURN_ID_PATTERN.test(selected)) query.set("selected", selected);
@@ -382,7 +384,7 @@ export async function moveSubcategoryAction(_previous: CategoryFormState, formDa
   revalidatePath("/transactions");
   revalidatePath("/transactions/new");
   revalidatePath("/categories");
-  redirect(categoryActionReturnTo(formData, "categoryMoved"));
+  redirect(categoryActionReturnTo(formData, "categoryMoved", newParentId as string));
 }
 
 export async function archiveCategoryAction(_previous: CategoryFormState, formData: FormData): Promise<CategoryFormState> {

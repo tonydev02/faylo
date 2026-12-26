@@ -9,6 +9,7 @@ import {
   renameCategoryAction,
 } from "@/app/transactions/actions";
 import { CategoryColourPicker } from "@/components/categories/category-colour-picker";
+import { useDrawerPreview } from "@/components/categories/drawer-preview";
 import { CategoryIconPicker } from "@/components/categories/category-icon-picker";
 import { DrawerActionRow } from "@/components/ui/drawer-action-row";
 import { drawerFormSubmit, useRefusalFocus } from "@/components/ui/refusal-focus";
@@ -22,8 +23,8 @@ const DEFAULT_RETURN_TO = "/categories";
 
 // Add category (#200, mockup add-subcategory and add-parent). Subcategory is the default: it sits under an active parent of
 // the same kind, with its own icon and a colour that is "Same as <parent>" unless the owner chooses one. Category adds a
-// top-level category (the existing path, kept; see the report of #200 on the "Other" catch-all). A name that is already used
-// under the same parent (ignoring capitals) is refused by the database and shown on the name field.
+// top-level category, created with its "Other <Name>" subcategory. A name that is already used under the same parent
+// (ignoring capitals) is refused by the database and shown on the name field.
 export function CategoryCreateForm({
   categories,
   kind,
@@ -142,7 +143,9 @@ export function CategoryRow({
   const [archiveState, archiveAction, archivePending] = useActionState(archiveCategoryAction, INITIAL_CATEGORY_STATE);
   const [name, setName] = useState(category.name);
   const [icon, setIcon] = useState<CategoryIconKey | null>(category.icon);
-  const [moveTo, setMoveTo] = useState(moveTargets[0]?.id ?? "");
+  // The select starts on the current parent, so the owner sees where the subcategory is now (#200 B2).
+  const [moveTo, setMoveTo] = useState(category.parentId ?? "");
+  const preview = useDrawerPreview();
   const renameRef = useRef<HTMLFormElement>(null);
   const moveRef = useRef<HTMLFormElement>(null);
   useRefusalFocus(renameRef, renameState);
@@ -157,48 +160,69 @@ export function CategoryRow({
   return (
     <li className="cat-settings">
       <form className="cat-settings-form" data-draft-guard="true" data-draft-submit="true" onSubmit={drawerFormSubmit(renameAction)} ref={renameRef}>
-        {renameState.message && <p className="account-form-message" role="alert">{renameState.message}</p>}
         <input name="categoryId" type="hidden" value={category.id} />
         <input name="returnTo" type="hidden" value={returnTo} />
         <input name="returnScrollTop" type="hidden" value="0" />
-        <label className="cat-field-label" htmlFor={`category-name-${category.id}`}>{isSubcategory ? "Name" : "Category name"}</label>
+        <label className="cat-field-label" htmlFor={`category-name-${category.id}`}>Name</label>
         <input
+          aria-describedby={nameError ? `category-name-error-${category.id}` : undefined}
           aria-invalid={nameError ? true : undefined}
           autoComplete="off"
           className="account-field-control cat-settings-input"
           id={`category-name-${category.id}`}
           maxLength={120}
           name="name"
-          onChange={(event) => setName(event.currentTarget.value)}
+          onChange={(event) => {
+            const next = event.currentTarget.value;
+            setName(next);
+            // Without a chosen icon the header shows the icon the name gives (#200 B3).
+            if (icon === null) preview?.setPreview({ icon: categoryIconFor({ name: next, icon: null }) });
+          }}
           required
           value={name}
         />
-        {nameError && <p className="account-form-message" role="alert">{nameError}</p>}
-        <CategoryIconPicker icon={icon} labelId={`category-icon-label-${category.id}`} name={name} onChange={setIcon} />
+        {renameState.message && !nameError && <p className="account-form-message" data-refusal-message role="alert" tabIndex={-1}>{renameState.message}</p>}
+        {nameError && <p className="account-form-message" id={`category-name-error-${category.id}`} role="alert">{nameError}</p>}
+        <CategoryIconPicker
+          icon={icon}
+          labelId={`category-icon-label-${category.id}`}
+          name={name}
+          onChange={(next) => { setIcon(next); preview?.setPreview({ icon: next }); }}
+        />
         <CategoryColourPicker
           fixedTint={categoryIconTint(categoryIconFor({ name, icon }))}
           labelId={`category-colour-label-${category.id}`}
+          onPick={(tint) => preview?.setPreview({ tint })}
           parent={isSubcategory && parent ? { name: parent.name, tint: categoryTintFor(parent) } : null}
           storedTint={category.tint}
         />
+        {!isSubcategory && subcategoryCount > 0 && <p className="cat-settings-note">Subcategories use this colour unless you choose another.</p>}
         <div className="cat-settings-actions">
           <button className="cat-primary-button" disabled={renamePending} type="submit">{renamePending ? "Saving…" : "Save"}</button>
         </div>
       </form>
-      {isSubcategory && moveTargets.length > 0 && (
+      {isSubcategory && moveTargets.length > 1 && (
         <form className="cat-settings-move" data-draft-guard="true" data-draft-submit="true" onSubmit={drawerFormSubmit(moveAction)} ref={moveRef}>
           <input name="categoryId" type="hidden" value={category.id} />
           <input name="returnTo" type="hidden" value={returnTo} />
           <input name="returnScrollTop" type="hidden" value="0" />
           <label className="cat-field-label" htmlFor={`category-move-${category.id}`}>Move to another category</label>
           <div className="cat-settings-move-row">
-            <select className="account-field-control" id={`category-move-${category.id}`} name="newParentId" onChange={(event) => setMoveTo(event.currentTarget.value)} value={moveTo}>
+            <select
+              aria-describedby={moveState.message ? `category-move-error-${category.id}` : undefined}
+              aria-invalid={moveState.message ? true : undefined}
+              className="account-field-control"
+              id={`category-move-${category.id}`}
+              name="newParentId"
+              onChange={(event) => setMoveTo(event.currentTarget.value)}
+              value={moveTo}
+            >
               {moveTargets.map((target) => <option key={target.id} value={target.id}>{target.name}</option>)}
             </select>
-            <button className="cat-secondary-button" disabled={movePending || moveTo === ""} type="submit">{movePending ? "Moving…" : "Move"}</button>
+            <button className="cat-secondary-button" disabled={movePending || moveTo === "" || moveTo === category.parentId} type="submit">{movePending ? "Moving…" : "Move"}</button>
           </div>
           <p className="cat-settings-note">Its whole history moves with it. Past months’ totals for both categories change.</p>
-          {moveState.message && <p className="account-form-message" role="alert">{moveState.message}</p>}
+          {moveState.message && <p className="account-form-message" data-refusal-message id={`category-move-error-${category.id}`} role="alert" tabIndex={-1}>{moveState.message}</p>}
         </form>
       )}
       <form action={archiveAction} className="cat-settings-archive" data-draft-guard="true" data-draft-submit="true">

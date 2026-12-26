@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, type MouseEvent as ReactMouseEvent, type ReactNode, type SyntheticEvent } from "react";
+import { DrawerPreviewProvider } from "@/components/categories/drawer-preview";
 import { Drawer } from "@/components/ui/drawer";
 
 const DISCARD_MESSAGE = "Discard your unsaved changes and continue?";
@@ -152,7 +153,9 @@ export function CategoryDrawer({
 
   return (
     <div className="cat-form-scope" onChangeCapture={handleChangeCapture} onClickCapture={handleClickCapture} onInputCapture={handleChangeCapture} onSubmitCapture={handleSubmitCapture} ref={frameRef}>
-      <Drawer leading={leading} onClose={requestClose} open={open} size={size} subtitle={subtitle} title={title}>{children}</Drawer>
+      <DrawerPreviewProvider queryKey={queryKey}>
+        <Drawer leading={leading} onClose={requestClose} open={open} size={size} subtitle={subtitle} title={title}>{children}</Drawer>
+      </DrawerPreviewProvider>
     </div>
   );
 }
