@@ -22,7 +22,8 @@ export type SetupDestination =
 
 export type SetupMatch = "parent" | "exact" | "keyword" | "none";
 // mixed: the parents a joined name ("Travel & gifts") could belong to, when its parts match more than one. Empty otherwise.
-export type SetupProposal = { categoryId: string; destination: SetupDestination; match: SetupMatch; mixed: string[] };
+// partial: a part of a joined name ("Family & Hometown") matched nothing.
+export type SetupProposal = { categoryId: string; destination: SetupDestination; match: SetupMatch; mixed: string[]; partial: boolean };
 
 type Kind = SetupCategory["kind"];
 type Rule = readonly [parent: string, subcategory: string, keywords: readonly string[]];
@@ -169,6 +170,20 @@ function mixedParents(name: string, kind: Kind): string[] {
   return unique.length > 1 ? unique : [];
 }
 
+// Whether a joined name has a part that matches nothing ("Family & Hometown": Hometown).
+function hasUnmatchedPart(name: string, kind: Kind): boolean {
+  const parts = name.split(NAME_JOINERS).filter((part) => nameWords(part).length > 0);
+  return parts.length > 1 && parts.some((part) => matchName(part, kind) === null);
+}
+
+// What the owner saw, as text: ids, kinds, names and archived states. The page posts it back, and the server compares it with
+// the categories as they are now, so a rename or an archive made in another tab is noticed (the database compares ids only).
+export function setupFingerprint(categories: ReadonlyArray<Pick<SetupCategory, "id" | "name" | "kind" | "archived">>): string {
+  return JSON.stringify([...categories]
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .map((category) => [category.id, category.kind, category.name, category.archived]));
+}
+
 // The database compares names this way (capitals and outer spaces do not count), so the check here is the same.
 const nameKey = (name: string) => name.trim().toLowerCase();
 
@@ -194,16 +209,16 @@ export function proposeCategorySetup(categories: readonly SetupCategory[]): Setu
   const kept = new Set<string>();
   return orderSetupCategories(categories).map((category): SetupProposal => {
     const found = matchName(category.name, category.kind);
-    if (found) return { categoryId: category.id, destination: { action: "merge", parent: found.parent, subcategory: found.subcategory }, match: found.match, mixed: found.match === "keyword" ? mixedParents(category.name, category.kind) : [] };
+    if (found) return { categoryId: category.id, destination: { action: "merge", parent: found.parent, subcategory: found.subcategory }, match: found.match, mixed: found.match === "keyword" ? mixedParents(category.name, category.kind) : [], partial: found.match === "keyword" && hasUnmatchedPart(category.name, category.kind) };
     const fallback = FALLBACK[category.kind];
     const key = `${category.kind}:${nameKey(category.name)}`;
     // Nothing matches: the category keeps its name, so its transactions stay together. A second category of the same name, or
     // one the database will not keep, goes to the "Other" subcategory instead.
     if (canKeepUnder(category, fallback.parent) && !kept.has(key)) {
       kept.add(key);
-      return { categoryId: category.id, destination: { action: "keep", parent: fallback.parent }, match: "none", mixed: [] };
+      return { categoryId: category.id, destination: { action: "keep", parent: fallback.parent }, match: "none", mixed: [], partial: false };
     }
-    return { categoryId: category.id, destination: { action: "merge", ...fallback }, match: "none", mixed: [] };
+    return { categoryId: category.id, destination: { action: "merge", ...fallback }, match: "none", mixed: [], partial: false };
   });
 }
 

@@ -6,6 +6,7 @@ import {
   parseDestination,
   proposeCategorySetup,
   readSetupChoices,
+  setupFingerprint,
 } from "../src/lib/categories/setup-mapping.ts";
 import { categorySetupPayload } from "../src/lib/categories/structure.ts";
 
@@ -116,12 +117,12 @@ test("an archived category with a budget, or with subcategories, merges into Oth
   for (const extra of [{ archived: true, archivedWithBudget: true }, { hasChildren: true }]) {
     assert.deepEqual(
       proposalFor("Pets", "expense", extra),
-      { categoryId: id(1), destination: merge("Shopping", "Other Shopping"), match: "none", mixed: [] },
+      { categoryId: id(1), destination: merge("Shopping", "Other Shopping"), match: "none", mixed: [], partial: false },
     );
   }
 });
 
-test("a joined name that could belong to two parents is flagged with both, and nothing else is", () => {
+test("a joined name that could belong to two parents is flagged with both", () => {
   const mixedOf = (name) => proposalFor(name).mixed;
   assert.deepEqual(mixedOf("Travel & gifts"), ["Travel", "Shopping"]);
   assert.deepEqual(mixedOf("Health & fitness"), ["Healthcare", "Lifestyle"]);
@@ -150,6 +151,17 @@ test("the choices offered are the starting subcategories, plus a keep choice whe
   assert.equal(destinationOptions(category("Pets", "expense", { hasChildren: true })).length, 57);
 });
 
+test("a joined name with a part that matches nothing is flagged as partly matched", () => {
+  for (const name of ["Family & Hometown", "Family & Vietnam"]) {
+    const proposal = proposalFor(name);
+    assert.deepEqual(proposal.destination, merge("Family & Support", "Other Support"), name);
+    assert.equal(proposal.partial, true, name);
+  }
+  for (const name of ["Food & Drink", "Rent and utilities", "Travel & gifts", "Tickets & Activities", "Groceries", "Pets"]) {
+    assert.equal(proposalFor(name).partial, false, name);
+  }
+});
+
 test("parseDestination accepts only the starting set's own names", () => {
   for (const value of ["merge|Shopping|Lunch", "keep|Shopping|x", "keep|Nowhere", "", undefined]) {
     assert.equal(parseDestination(value), null, String(value));
@@ -176,4 +188,14 @@ test("readSetupChoices reads one entry per category, ignores other fields, and r
   assert.equal(readSetupChoices([[`destination:not-an-id`, "merge|Shopping|Gifts"]]), null);
   assert.equal(readSetupChoices([[`destination:${first}`, "merge|Shopping|Gifts"], [`destination:${first}`, "keep|Shopping"]]), null);
   assert.equal(readSetupChoices([[`destination:${first}`, "merge|Shopping|Lunch"]]), null);
+});
+
+test("the fingerprint ignores order and changes with a name, an archived state or an added category", () => {
+  const a = category("Pets", "expense", { id: id(1) });
+  const b = category("Lunch", "expense", { id: id(2) });
+  const seen = setupFingerprint([a, b]);
+  assert.equal(setupFingerprint([b, a]), seen);
+  assert.notEqual(setupFingerprint([{ ...a, name: "Rent" }, b]), seen);
+  assert.notEqual(setupFingerprint([{ ...a, archived: true }, b]), seen);
+  assert.notEqual(setupFingerprint([a, b, category("New", "expense", { id: id(3) })]), seen);
 });
