@@ -67,6 +67,8 @@ function accountRow(scope, name) {
 // more than one group gain line fails the test; no line is never read as zero here.
 async function readGroupGain(page) {
   await page.goto("/");
+  // The Dashboard streams its cards behind a loading shell (#195, F): wait for the data before counting the gain line.
+  await page.waitForLoadState("networkidle");
   const line = investmentsGroup(page).locator("summary .gain-line");
   const count = await line.count();
   if (count === 0) return null;
