@@ -14,6 +14,8 @@ export function BudgetToggle({
   valueMuted,
   openLabel,
   hideButtonWhileOpen = false,
+  meta,
+  reset,
   children,
 }: {
   valueText: string;
@@ -21,6 +23,9 @@ export function BudgetToggle({
   openLabel: string;
   // A category's drawer hides its button while the form is open, as the mockup does (#200 B4).
   hideButtonWhileOpen?: boolean;
+  // Where the amount comes from, and Reset to default (#192). Reset is shown only while the form is closed.
+  meta?: ReactNode;
+  reset?: ReactNode;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -56,6 +61,8 @@ export function BudgetToggle({
           {openLabel}
         </button>
       </div>
+      {meta}
+      {!open && reset}
       <div hidden={!open} id={panelId} ref={panelRef}>
         <BudgetCloseContext value={() => setOpen(false)}>{open ? children : null}</BudgetCloseContext>
       </div>

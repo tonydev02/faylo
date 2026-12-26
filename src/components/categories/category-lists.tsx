@@ -33,6 +33,8 @@ export type ListRowView = {
   budgetText: string | null;
   // A parent with no budget of its own shows the sum of its subcategories, marked "from subcategories" (decision 16).
   budgetFromSubcategories: boolean;
+  // The month's own value of a budget that has a default (#192): a "Custom" tag beside the amount on desktop.
+  customTag: boolean;
   usage: { band: UsageBand; fillHundredths: number; percentLabel: string | null; valueText: string } | null;
   note: string | null;
   // The line under the name: "Archived", a subcategory's parent, or null.
@@ -118,8 +120,9 @@ function ListRowLink({ row }: { row: ListRowView }) {
               <span className="cat-row-amount">{row.spentText ?? "—"}</span>
               {row.spentNote && <span className="cat-row-sub">{row.spentNote}</span>}
             </span>
-            <span className="cat-row-budget" data-none={row.budgetText === "No budget" ? "true" : undefined}>
+            <span className="cat-row-budget" data-custom={row.customTag ? "true" : undefined} data-none={row.budgetText === "No budget" ? "true" : undefined}>
               <span>{row.budgetText ?? "—"}</span>
+              {row.customTag && <span className="cat-custom-mini">Custom</span>}
               {row.budgetFromSubcategories && <span className="cat-row-src">from subcategories</span>}
             </span>
             <span className="cat-row-usage">

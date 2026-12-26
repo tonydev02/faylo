@@ -5,7 +5,7 @@ import { BudgetToggle } from "@/components/categories/budget-toggle";
 import { CategoryDrawer } from "@/components/categories/category-drawer";
 import { DrawerLeadingTile } from "@/components/categories/drawer-preview";
 import { CategoryLists, type ListGroupView, type ListRowView, type ListTab } from "@/components/categories/category-lists";
-import { BudgetEditor } from "@/components/dashboard/budget-forms";
+import { BudgetEditor, BudgetReset } from "@/components/dashboard/budget-forms";
 import { PeriodControl } from "@/components/period-control";
 import { Disclosure } from "@/components/ui/disclosure";
 import { CategoryCreateForm, CategoryRow } from "@/components/transactions/category-management-forms";
@@ -17,6 +17,8 @@ import type { ReportingPeriod } from "@/lib/dashboard/reporting-period";
 import { healthCounts, type HealthCounts } from "@/lib/categories/health";
 import { CATEGORY_ICON_NEUTRAL, categoryIconFor, type CategoryIconKey } from "@/lib/categories/icons";
 import type { MonthlyBudgetInEffect } from "@/lib/categories/budget-in-effect";
+import { budgetControls } from "@/lib/categories/budget-controls";
+import { DEFAULT_BUDGETS_HREF } from "@/lib/categories/default-budgets-link";
 import type { MonthlyCategoryRollupRow } from "@/lib/categories/rollup";
 import { categoryTabQuery, type CategoryTab } from "@/lib/categories/tabs";
 import { categoryTintFor, type CategoryTint } from "@/lib/categories/tints";
@@ -177,11 +179,16 @@ function HealthLegend({ counts, className }: { counts: HealthCounts; className: 
 
 // On phone the Remaining line moves out of its narrow column into the group above the legend (#155). The in-card
 // copy is marked cat-foot-card so the phone CSS can hide it; without a legend the foot stays in the card.
-function SummaryCard({ card, hero = false, action }: { card: SummaryCardModel; hero?: boolean; action?: ReactNode }) {
+// The Monthly budget card (#192) takes the Edit or Set link on its label line, the custom marker under the value, and the
+// link to the defaults under the note. Other cards pass none of them and render as before.
+function SummaryCard({ card, hero = false, edit, marker = false, links }: { card: SummaryCardModel; hero?: boolean; edit?: ReactNode; marker?: boolean; links?: ReactNode }) {
   return (
     <article className="cat-stat" data-hero={hero ? "true" : undefined}>
-      <p className="cat-stat-label">{card.label}</p>
+      {edit
+        ? <div className="cat-stat-head"><p className="cat-stat-label">{card.label}</p>{edit}</div>
+        : <p className="cat-stat-label">{card.label}</p>}
       <p className="cat-stat-value" data-tone={card.tone}>{card.value}</p>
+      {marker && <p className="cat-stat-marker"><span className="cat-custom-tag">Custom for this month</span></p>}
       {card.foot && <p className={card.legend ? "cat-stat-foot cat-foot-card" : "cat-stat-foot"} data-tone={card.footTone}>{card.foot}</p>}
       {card.bar && (
         <span aria-label="Budget used" aria-valuemax={100} aria-valuemin={0} aria-valuenow={Math.min(100, Math.floor(card.bar.fillHundredths / 100))} aria-valuetext={card.bar.valueText} className="cat-bar cat-summary-bar" data-band={card.bar.band} role="progressbar">
@@ -189,7 +196,7 @@ function SummaryCard({ card, hero = false, action }: { card: SummaryCardModel; h
         </span>
       )}
       {card.note && <p className="cat-stat-note">{card.note}</p>}
-      {action && <p className="cat-stat-action">{action}</p>}
+      {links}
       {card.legend && <HealthLegend className="cat-legend-card" counts={card.legend} />}
     </article>
   );
@@ -200,7 +207,23 @@ function keepOutsideBudgetsTogether(text: string): string {
   return text.replace("outside budgets", "outside\u00a0budgets");
 }
 
-function BudgetSummary({ model, monthlyAction }: { model: BudgetSummaryModel | null; monthlyAction: ReactNode }) {
+// The link to the default budgets (#193). Hidden while DEFAULT_BUDGETS_HREF is null: its page does not exist yet (#192, D4).
+function DefaultsLink({ href }: { href: string }) {
+  return <Link className="cat-link" data-confirm-discard="true" href={href}>Edit default budgets <Icon className="size-3.5" name="arrow" /></Link>;
+}
+
+// Where the shown amount comes from (#192): the month's own value, and the default beside it. Nothing without a default.
+function BudgetMeta({ marker, defaultJpy }: { marker: boolean; defaultJpy: string | null }) {
+  if (defaultJpy === null) return null;
+  return (
+    <p className="cat-budget-meta">
+      {marker && <span className="cat-custom-tag">Custom for this month</span>}
+      <span>Default {yen(defaultJpy)}</span>
+    </p>
+  );
+}
+
+function BudgetSummary({ model, edit, marker, defaultsHref }: { model: BudgetSummaryModel | null; edit: ReactNode; marker: boolean; defaultsHref: string | null }) {
   if (model === null) {
     return (
       <section aria-label="Monthly budget summary" className="cat-summary">
@@ -212,7 +235,7 @@ function BudgetSummary({ model, monthlyAction }: { model: BudgetSummaryModel | n
   }
   return (
     <section aria-label="Monthly budget summary" className="cat-summary">
-      <SummaryCard action={monthlyAction} card={model.budget} />
+      <SummaryCard card={model.budget} edit={edit} links={defaultsHref ? <p className="cat-stat-links cat-stat-links-card"><DefaultsLink href={defaultsHref} /></p> : undefined} marker={marker} />
       <SummaryCard card={model.spent} hero />
       <SummaryCard card={model.remaining} />
       {model.remaining.legend && (
@@ -221,6 +244,7 @@ function BudgetSummary({ model, monthlyAction }: { model: BudgetSummaryModel | n
           <HealthLegend className="cat-legend-row" counts={model.remaining.legend} />
         </div>
       )}
+      {defaultsHref && <p className="cat-stat-links cat-stat-links-row"><DefaultsLink href={defaultsHref} /></p>}
     </section>
   );
 }
@@ -302,7 +326,7 @@ function ExpenseSpendBlock({ figures, budget }: { figures: ExpenseFigures | null
 
 // The Monthly budget row of a category drawer: the value, then the button that opens the budget form below it (#152).
 // Only the month's own (custom) value has a row to remove; a default has none (#191).
-function BudgetItem({ id, name, archived, figures, rowsAvailable, monthStart, fromSubcategories, isCustom }: {
+function BudgetItem({ id, name, archived, figures, rowsAvailable, monthStart, fromSubcategories, isCustom, defaultJpy, currentPeriodKey, setUp }: {
   id: string;
   name: string;
   archived: boolean;
@@ -311,6 +335,10 @@ function BudgetItem({ id, name, archived, figures, rowsAvailable, monthStart, fr
   monthStart: string;
   fromSubcategories: boolean;
   isCustom: boolean;
+  // The default in effect for this month (#192), null when there is none; the current period; and whether the one-time setup ran.
+  defaultJpy: string | null;
+  currentPeriodKey: string;
+  setUp: boolean;
 }) {
   if (!rowsAvailable || figures === null) {
     return (
@@ -320,15 +348,24 @@ function BudgetItem({ id, name, archived, figures, rowsAvailable, monthStart, fr
     );
   }
   const budget = figures.budget;
+  const controls = budgetControls({ isCustom, defaultJpy, monthStart, currentPeriodKey, defaultsAllowed: setUp });
   if (archived) {
+    // A1 (a custom value with a default), A3 (showing a default), otherwise A2 as before (#192).
+    const sentence = controls.canReset
+      ? "Archived categories cannot receive a new budget."
+      : budget !== null && !isCustom && defaultJpy !== null
+        ? "Archived categories cannot receive a new budget. This month keeps its default."
+        : "Archived categories cannot receive a new budget. Existing budgets remain removable.";
     return (
       <li className="cat-drawer-item">
         <div className="cat-drawer-row">
           <span className="cat-drawer-row-label">Monthly budget</span>
           <span className="cat-drawer-row-value" data-muted={budget === null ? "true" : undefined}>{budget === null ? "No budget" : yen(budget)}</span>
         </div>
-        <p className="cat-drawer-note">Archived categories cannot receive a new budget. Existing budgets remain removable.</p>
-        {budget !== null && isCustom && <BudgetEditor categoryId={id} categoryName={name} editable={false} key={`${id}:${monthStart}`} limitJpy={budget} monthStart={monthStart} />}
+        <BudgetMeta defaultJpy={defaultJpy} marker={controls.marker} />
+        <p className="cat-drawer-note">{sentence}</p>
+        {budget !== null && controls.canRemove && <BudgetEditor categoryId={id} categoryName={name} editable={false} key={`${id}:${monthStart}`} limitJpy={budget} monthStart={monthStart} />}
+        <BudgetReset available={controls.canReset} categoryId={id} categoryName={name} key={`reset:${id}:${monthStart}`} monthStart={monthStart} />
       </li>
     );
   }
@@ -336,11 +373,13 @@ function BudgetItem({ id, name, archived, figures, rowsAvailable, monthStart, fr
     <li className="cat-drawer-item">
       <BudgetToggle
         hideButtonWhileOpen
+        meta={<BudgetMeta defaultJpy={defaultJpy} marker={controls.marker} />}
         openLabel={budget === null ? "Set budget" : "Edit budget"}
+        reset={<BudgetReset available={controls.canReset} categoryId={id} categoryName={name} key={`reset:${id}:${monthStart}`} monthStart={monthStart} />}
         valueMuted={budget === null}
         valueText={budget === null ? "No budget" : yen(budget)}
       >
-        <BudgetEditor categoryId={id} categoryName={name} editable key={`${id}:${monthStart}`} limitJpy={budget ?? ""} monthStart={monthStart} removable={isCustom} />
+        <BudgetEditor apply={controls.apply} categoryId={id} categoryName={name} custom={isCustom} editable key={`${id}:${monthStart}`} limitJpy={budget ?? ""} monthStart={monthStart} removable={controls.canRemove} />
       </BudgetToggle>
       {fromSubcategories && <p className="cat-drawer-note">From subcategories: the sum of their budgets, until this category gets its own.</p>}
     </li>
@@ -372,6 +411,8 @@ function MonthlyBudgetDrawerBody({
   monthStart,
   monthlyLimit,
   monthlyIsCustom,
+  monthlyDefaultJpy,
+  currentPeriodKey,
   categoryBudgetsJpy,
   figures,
   unavailable,
@@ -381,11 +422,15 @@ function MonthlyBudgetDrawerBody({
   monthlyLimit: string | null;
   // Whether the month has its own overall budget; a default has no row to remove (#191).
   monthlyIsCustom: boolean;
+  // The overall default in effect for the month (#192), and the current period.
+  monthlyDefaultJpy: string | null;
+  currentPeriodKey: string;
   categoryBudgetsJpy: string;
   figures: ExpenseFigures | null;
   unavailable: boolean;
   notice: CategoriesWorkspaceProps["notice"];
 }) {
+  const controls = budgetControls({ isCustom: monthlyIsCustom, defaultJpy: monthlyDefaultJpy, monthStart, currentPeriodKey, defaultsAllowed: true });
   if (unavailable) {
     return <p className="cat-unavailable-note" role="alert">Monthly budget could not be loaded. Reload before making a change.</p>;
   }
@@ -404,11 +449,13 @@ function MonthlyBudgetDrawerBody({
       <ul className="cat-drawer-list">
         <li className="cat-drawer-item">
           <BudgetToggle
+            meta={<BudgetMeta defaultJpy={monthlyDefaultJpy} marker={controls.marker} />}
             openLabel={monthlyLimit === null ? "Set budget" : "Edit budget"}
+            reset={<BudgetReset available={controls.canReset} categoryName="Monthly budget" key={`reset:monthly:${monthStart}`} monthStart={monthStart} monthly />}
             valueMuted={monthlyLimit === null}
             valueText={monthlyLimit === null ? "No budget" : yen(monthlyLimit)}
           >
-            <BudgetEditor categoryName="Monthly budget" editable key={`monthly:${monthStart}`} limitJpy={monthlyLimit ?? ""} monthStart={monthStart} monthly removable={monthlyIsCustom} />
+            <BudgetEditor apply={controls.apply} categoryName="Monthly budget" custom={monthlyIsCustom} editable key={`monthly:${monthStart}`} limitJpy={monthlyLimit ?? ""} monthStart={monthStart} monthly removable={controls.canRemove} />
           </BudgetToggle>
           <p className="cat-drawer-note">{monthlyAllocationLine(monthlyLimit, categoryBudgetsJpy)}</p>
           {monthlyLimit === null && <p className="cat-drawer-note">No monthly budget is set, so the budget above is the sum of the category budgets.</p>}
@@ -431,6 +478,8 @@ function CategoryDrawerBody({
   transactionsHref,
   moveTargets,
   activeSubcategoryCount,
+  currentPeriodKey,
+  setUp,
 }: {
   category: TransactionCategory;
   row: ExpenseTreeRow | null;
@@ -443,6 +492,8 @@ function CategoryDrawerBody({
   moveTargets: TransactionCategory[];
   // The active subcategories of this category, counted from the category records (income rows have none in the expense tree).
   activeSubcategoryCount: number;
+  currentPeriodKey: string;
+  setUp: boolean;
 }) {
   const figures = category.kind === "expense" ? expenseFiguresFor(row ? row.spend : emptySpend(), rowsAvailable) : null;
   const summary = row ? subcategorySummary(row) : null;
@@ -464,7 +515,7 @@ function CategoryDrawerBody({
                 </p>
               )}
               <ul className="cat-drawer-list">
-                <BudgetItem archived={category.archivedAt !== null} figures={figures} fromSubcategories={row?.budgetSource === "subcategories"} id={category.id} isCustom={row?.budgetIsCustom ?? false} monthStart={monthStart} name={category.name} rowsAvailable={rowsAvailable} />
+                <BudgetItem archived={category.archivedAt !== null} currentPeriodKey={currentPeriodKey} defaultJpy={row?.defaultBudgetJpy ?? null} figures={figures} fromSubcategories={row?.budgetSource === "subcategories"} id={category.id} isCustom={row?.budgetIsCustom ?? false} monthStart={monthStart} name={category.name} rowsAvailable={rowsAvailable} setUp={setUp} />
               </ul>
             </div>
             <div className="cat-drawer-block">
@@ -551,7 +602,7 @@ function contextLine(archived: boolean): string | null {
 }
 
 // The list rows of a tab, grouped by parent. A parent's expander appears only when it has subcategories (decision 22).
-function expenseGroups(parents: ExpenseTreeRow[], state: ListState, selectedId: string | null, rowsAvailable: boolean, appearances: Appearances): ListGroupView[] {
+function expenseGroups(parents: ExpenseTreeRow[], state: ListState, selectedId: string | null, rowsAvailable: boolean, appearances: Appearances, pastMonth: boolean): ListGroupView[] {
   return parents.map((parent) => {
     const parentView = expenseRowView({
       row: parent,
@@ -559,6 +610,7 @@ function expenseGroups(parents: ExpenseTreeRow[], state: ListState, selectedId: 
       state,
       selectedId,
       rowsAvailable,
+      pastMonth,
       appearance: appearanceOf(appearances, parent.id),
       expander: parent.subcategories.length > 0 ? { expanded: state.open.includes(parent.id), href: listHref({ ...state, open: toggled(state.open, parent.id) }), controls: `cat-subs-${parent.id}` } : null,
     });
@@ -570,6 +622,7 @@ function expenseGroups(parents: ExpenseTreeRow[], state: ListState, selectedId: 
         state,
         selectedId,
         rowsAvailable,
+        pastMonth,
         appearance: appearanceOf(appearances, sub.id),
         expander: null,
       })),
@@ -613,6 +666,7 @@ function incomeRowView(
     spentNote: figures.nativeNote,
     budgetText: null,
     budgetFromSubcategories: false,
+    customTag: false,
     usage: null,
     note: null,
     context: contextLine(row.archived),
@@ -625,11 +679,13 @@ type ExpenseRowInput = {
   state: ListState;
   selectedId: string | null;
   rowsAvailable: boolean;
+  // A past month shows no custom tag (#192, the approved mockup).
+  pastMonth: boolean;
   appearance: Appearance;
   expander: ListRowView["expander"];
 };
 
-function expenseRowView({ row, depth, state, selectedId, rowsAvailable, appearance, expander }: ExpenseRowInput): ListRowView {
+function expenseRowView({ row, depth, state, selectedId, rowsAvailable, pastMonth, appearance, expander }: ExpenseRowInput): ListRowView {
   const figures = expenseFiguresFor(row.spend, rowsAvailable);
   return {
     id: row.id,
@@ -646,6 +702,8 @@ function expenseRowView({ row, depth, state, selectedId, rowsAvailable, appearan
     spentNote: figures?.spentNote ?? null,
     budgetText: !figures ? "Unavailable" : figures.budget === null ? "No budget" : yen(figures.budget),
     budgetFromSubcategories: depth === 0 && row.budgetSource === "subcategories",
+    // Only a month's own value that has a default is custom (#192, Owner decisions 1 to 3).
+    customTag: figures !== null && figures.budget !== null && row.budgetIsCustom && row.defaultBudgetJpy !== null && !pastMonth,
     usage: figures?.usage ? { band: figures.usage.band, fillHundredths: figures.usage.fillHundredths, percentLabel: figures.usage.percentLabel, valueText: figures.usage.valueText } : null,
     note: figures ? figures.note : "Spending data unavailable",
     context: contextLine(row.archived),
@@ -655,6 +713,8 @@ function expenseRowView({ row, depth, state, selectedId, rowsAvailable, appearan
 export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
   const { categories, categoryIncome, categoryRows, creating, selectedId, tab } = props;
   const monthStart = props.period?.periodKey ?? "";
+  // A past month shows no marker or tag on the card and rows; its drawer still does (#192, D6).
+  const pastMonth = props.currentPeriodKey !== null && monthStart !== "" && monthStart < props.currentPeriodKey;
   const periodText = props.period && props.currentPeriodKey ? periodLabel(props.period, props.currentPeriodKey) : "Unavailable";
   const state: ListState = { monthStart, tab, open: props.open };
   const closeHref = listHref(state);
@@ -728,7 +788,9 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
     drawerBody = <MonthlyBudgetDrawerBody
       categoryBudgetsJpy={totals.sumJpy}
       figures={monthlyFigures}
+      currentPeriodKey={props.currentPeriodKey ?? ""}
       monthStart={monthStart}
+      monthlyDefaultJpy={props.monthlyBudget?.defaultJpy ?? null}
       monthlyIsCustom={props.monthlyBudget?.isCustom ?? false}
       monthlyLimit={monthlyLimit}
       notice={props.notice}
@@ -756,6 +818,8 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
     drawerBody = <CategoryDrawerBody
       activeSubcategoryCount={activeSubcategoryCount}
       category={selected}
+      currentPeriodKey={props.currentPeriodKey ?? ""}
+      setUp={props.setUp}
       monthStart={monthStart}
       notice={props.notice}
       returnTo={listHref(state, { selectedId: selected.id })}
@@ -775,8 +839,8 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
   // The Received card counts every income category, archived ones included, as the mockup does.
   const incomeMissingCount = categoryIncome === null ? 0
     : (categories ?? []).filter((category) => category.kind === "income" && (groupIncome(categoryIncome).get(category.id)?.unresolvedTransactionCount ?? 0) > 0).length;
-  const expenseGroupsActive = expenseGroups(expenseActive, state, selectedId, rowsAvailable, appearances);
-  const expenseGroupsArchived = expenseGroups(expenseArchived, state, selectedId, rowsAvailable, appearances);
+  const expenseGroupsActive = expenseGroups(expenseActive, state, selectedId, rowsAvailable, appearances, pastMonth);
+  const expenseGroupsArchived = expenseGroups(expenseArchived, state, selectedId, rowsAvailable, appearances, pastMonth);
   const incomeGroupsActive = incomeGroups(incomeActive, state, selectedId, appearances);
   const incomeGroupsArchived = incomeGroups(incomeArchived, state, selectedId, appearances);
   // Expand all covers the tab's own parents: the expense parents, or the income parents (W15).
@@ -801,14 +865,17 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
             </Link>
           </div>
         </header>
+        {pastMonth && tab === "expense" && <p className="cat-past-note">Past month. Budgets are shown as they were for this month.</p>}
 
         {tab === "income"
           ? <IncomeSummaryCardView card={incomeSummary(categories === null ? null : props.monthlyTotals, incomeActive.length, incomeMissingCount)} />
           : <BudgetSummary
-            model={summary}
-            monthlyAction={summary !== null && props.period
-              ? <Link className="cat-link" data-confirm-discard="true" href={listHref({ ...state, open: props.open }, { selectedId: MONTHLY_SELECTION })} scroll={false}>{monthlyLimit === null ? "Set monthly budget" : "Edit monthly budget"}</Link>
+            defaultsHref={DEFAULT_BUDGETS_HREF}
+            edit={summary !== null && props.period
+              ? <Link className="cat-stat-edit" data-confirm-discard="true" href={listHref({ ...state, open: props.open }, { selectedId: MONTHLY_SELECTION })} scroll={false}>{monthlyLimit === null ? "Set" : "Edit"}<span className="sr-only"> monthly budget</span></Link>
               : undefined}
+            marker={!pastMonth && props.monthlyBudget !== null && props.monthlyBudget.isCustom && props.monthlyBudget.defaultJpy !== null}
+            model={summary}
           />}
 
         {props.notice && !drawerOpen && <p className="cat-notice" role="status">{NOTICE_TEXT[props.notice]}</p>}
