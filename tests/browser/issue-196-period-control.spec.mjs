@@ -379,18 +379,13 @@ test.describe("Dashboard period control and Monthly summary (#196)", () => {
     });
   }
 
-  // The title and the control share one row at the 7:5 card widths (expanded and collapsed sidebar, and 1280), the control sits at
+  // The title and the control share one row at the 7:5 card widths (expanded and collapsed sidebar), the control sits at
   // the card's right edge and clears the title by at least 12px. The accessible name always carries the full month.
   for (const [label, viewport, expanded] of [
     ["1440 with the sidebar expanded", DESKTOP, true],
     ["1440 with the sidebar collapsed", DESKTOP, false],
-    // Pending an owner decision (#196 round 3): with the sidebar expanded the card content is 362px at 1280, and the title
-    // (159px) with the shortest control (254px) needs 425px. The control takes its own row there, so this check cannot pass
-    // on the 7:5 card as it is. Kept as fixme so the decision stays visible; it is not weakened.
-    ["1280 with the sidebar expanded", { width: 1280, height: 800 }, true],
   ]) {
-    const layoutTest = label.startsWith("1280") ? test.fixme : test;
-    layoutTest(`the Monthly summary title and the control share one row at ${label}`, async ({ page }) => {
+    test(`the Monthly summary title and the control share one row at ${label}`, async ({ page }) => {
       await page.setViewportSize(viewport);
       await setSidebar(page, expanded);
       await page.goto(`/?month=${fixture.currentMonth.slice(0, 7)}`);
@@ -404,6 +399,19 @@ test.describe("Dashboard period control and Monthly summary (#196)", () => {
       await expect(card.getByText(shortLabel(fixture.currentMonth, fixture.currentMonth), { exact: true })).toBeVisible();
     });
   }
+
+  // Owner decision 15 (#196): at 1280 with the sidebar expanded the control takes its own full-width row under the title.
+  test("the control takes a full-width row under the title at 1280 with the sidebar expanded", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await setSidebar(page, true);
+    await page.goto(`/?month=${fixture.currentMonth.slice(0, 7)}`);
+    const card = page.getByRole("region", { name: "Monthly summary" });
+    await expect(nameButton(card)).toBeVisible();
+    const layout = await cardLayout(page);
+    assert.ok(Math.abs(layout.control[0] - layout.contentLeft) <= 1, `control starts ${layout.control[0]} not at the content edge ${layout.contentLeft}`);
+    assert.ok(Math.abs(layout.control[2] - layout.contentRight) <= 1, `control ends ${layout.control[2]} not at the content edge ${layout.contentRight}`);
+    assert.ok(layout.control[1] >= layout.title[3] - 0.5, `control ${layout.control} is not under the title ${layout.title}`);
+  });
 
   test("on a phone the control spans the card's content width, under the title", async ({ page }) => {
     await page.setViewportSize(PHONE);

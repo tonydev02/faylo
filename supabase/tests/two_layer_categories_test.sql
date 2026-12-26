@@ -674,7 +674,7 @@ SELECT extensions.is(
   0, 'another owner''s categories are not in the rollup'
 );
 SELECT extensions.throws_ok(
-  $$SELECT * FROM public.monthly_category_rollup('2027-01-01')$$,
+  $$SELECT * FROM public.monthly_category_rollup('2999-01-01')$$,
   '22023', NULL, 'a future period is refused, as in the existing monthly report'
 );
 SELECT extensions.throws_ok(

@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). The app connects to Supabase for approved-owner authentication, accounts, and transaction history. Configure local credentials in `.env.local` and follow the [authentication guide](docs/authentication.md); apply migrations and run database checks as described in [database documentation](docs/database.md). Do not point local commands at the hosted Faylo project.
+Open [http://localhost:3000](http://localhost:3000). The app connects to Supabase for approved-owner authentication, accounts, and transaction history. Configure local credentials in `.env.local` and follow the [authentication guide](docs/authentication.md); apply migrations and run database checks as described in [database documentation](docs/database.md). To update a database that holds your own data, follow [Updating the owner's local database](docs/database.md#updating-the-owners-local-database). Do not point local commands at the hosted Faylo project.
 
 ## Reviewing on other devices (Tailscale)
 
