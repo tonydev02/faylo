@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { requireOwner } from "@/lib/auth/server";
-import { budgetRefusalText, monthlyBudgetHref, type BudgetRefusal } from "@/lib/categories/budget-refusal";
+import { budgetRefusalText, monthlyBudgetHref, type BudgetRefusal, type BudgetRefusalNames } from "@/lib/categories/budget-refusal";
+import { getCategoryWithParent } from "@/lib/categories/structure-repository";
 import { listReportingPeriods, removeCategoryBudget, removeMonthlyBudget, saveCategoryBudget, saveMonthlyBudget } from "@/lib/dashboard/repository";
 import type { BudgetActionState } from "@/lib/dashboard/validation";
 import { isBudgetablePeriodKey, parseBudgetFormInput, parseBudgetRemovalInput } from "@/lib/dashboard/validation";
@@ -11,13 +12,26 @@ function failure(message: string): BudgetActionState {
   return { kind: "error", message };
 }
 
-// A refused save (#145): the database's own amounts, and for the category refusal a link to the monthly budget.
-function refusal(value: BudgetRefusal, monthStart: string): BudgetActionState {
-  const text = budgetRefusalText(value);
+// A refused save (#145, #200): the database's own amounts in the approved wording, with the follow-up link the refusal names.
+// The names come from the owner's categories, read here; the refusal itself only carries amounts.
+async function refusal(ownerId: string, value: BudgetRefusal, categoryId: string, monthStart: string): Promise<BudgetActionState> {
+  const category = await getCategoryWithParent(ownerId, categoryId);
+  const names: BudgetRefusalNames = {
+    categoryName: category?.name ?? "This category",
+    parentName: category?.parentName ?? undefined,
+    parentId: category?.parentId ?? undefined,
+  };
+  const text = budgetRefusalText(value, names);
+  const monthParam = monthStart.slice(0, 7);
+  const href = !text.action ? null
+    : text.action.target === "monthly" ? monthlyBudgetHref(monthStart)
+      : text.action.target === "subcategories" ? `/categories?month=${monthParam}&tab=expense&open=${categoryId}`
+        : `/categories?month=${monthParam}&tab=expense&selected=${names.parentId ?? categoryId}&open=${names.parentId ?? categoryId}`;
   return {
     kind: "error",
     message: text.message,
-    action: text.actionLabel ? { href: monthlyBudgetHref(monthStart), label: text.actionLabel } : undefined,
+    field: "limitJpy",
+    action: text.action && href ? { href, label: text.action.label } : undefined,
   };
 }
 
@@ -58,7 +72,7 @@ export async function saveCategoryBudgetAction(
   }
   const result = await saveCategoryBudget(owner.id, parsed.categoryId, parsed.monthStart, parsed.limitJpy);
   if (!result.ok) {
-    if (result.kind === "refused") return refusal(result.refusal, parsed.monthStart);
+    if (result.kind === "refused") return refusal(owner.id, result.refusal, parsed.categoryId, parsed.monthStart);
     return failure(result.field === "categoryId"
       ? "Choose an active expense category."
       : "The budget could not be saved. Reload and try again.");
@@ -97,7 +111,7 @@ export async function saveMonthlyBudgetAction(
   if (typeof limitJpy !== "string" || !/^(0|[1-9][0-9]*)$/.test(limitJpy)) return failure("Enter a non-negative whole-yen monthly budget.");
   const result = await saveMonthlyBudget(owner.id, monthStart, limitJpy);
   if (!result.ok) {
-    if (result.kind === "refused") return refusal(result.refusal, monthStart);
+    if (result.kind === "refused") return refusal(owner.id, result.refusal, "", monthStart);
     if (result.field === "limitJpy") return failure("Enter a non-negative whole-yen monthly budget.");
     return failure("The monthly budget could not be saved. Reload and try again.");
   }

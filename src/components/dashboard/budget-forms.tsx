@@ -11,10 +11,10 @@ const INITIAL_STATE: BudgetActionState = {};
 
 // A refusal can carry one follow-up link (#145): "Raise the monthly budget first." opens the monthly budget drawer.
 // The message sits under the input, above the action row (#152).
-function ActionMessage({ state }: { state: BudgetActionState }) {
+function ActionMessage({ state, id }: { state: BudgetActionState; id: string }) {
   if (!state.message) return null;
   return (
-    <p className={state.kind === "success" ? "cat-budget-message cat-budget-message-success" : "cat-budget-message"} role={state.kind === "success" ? "status" : "alert"}>
+    <p className={state.kind === "success" ? "cat-budget-message cat-budget-message-success" : "cat-budget-message"} id={id} role={state.kind === "success" ? "status" : "alert"}>
       {state.message}
       {state.action && <>{" "}<Link className="cat-link" data-confirm-discard="true" href={state.action.href} scroll={false}>{state.action.label}</Link></>}
     </p>
@@ -54,6 +54,13 @@ export function BudgetEditor({
   const closeForm = useContext(BudgetCloseContext);
   const [state, formAction, pending] = useActionState(monthly ? saveMonthlyBudgetAction : saveCategoryBudgetAction, INITIAL_STATE);
   const formRef = useDraftSaveSignal(state);
+  // A refused amount (#200) puts the focus back on the field, with its typed text kept (the draft below is not reset).
+  const inputRef = useRef<HTMLInputElement>(null);
+  const messageId = useId();
+  const refused = state.kind !== "success" && state.field === "limitJpy" && Boolean(state.message);
+  useEffect(() => {
+    if (refused) inputRef.current?.focus();
+  }, [state, refused]);
   // The typed text is kept only for the saved amount it was typed against: after a save or a removal the prop changes and
   // the input shows the saved amount again, without an effect.
   const [draft, setDraft] = useState<{ base: string; text: string } | null>(null);
@@ -70,10 +77,10 @@ export function BudgetEditor({
       <label className="cat-budget-label" htmlFor={inputId} id={labelId}>Monthly limit · JPY</label>
       <div className="cat-budget-yen">
         <span aria-hidden="true">¥</span>
-        <input aria-labelledby={`${labelId} ${titleId}`} autoComplete="off" disabled={!editable || pending} id={inputId} inputMode="numeric" onChange={(event) => setDraft({ base: limitJpy, text: formatBudgetInput(event.target.value) })} type="text" value={limit} />
+        <input aria-describedby={refused ? messageId : undefined} aria-invalid={refused ? true : undefined} aria-labelledby={`${labelId} ${titleId}`} autoComplete="off" ref={inputRef} disabled={!editable || pending} id={inputId} inputMode="numeric" onChange={(event) => setDraft({ base: limitJpy, text: formatBudgetInput(event.target.value) })} type="text" value={limit} />
       </div>
       <span className="sr-only" id={titleId}>{categoryName}</span>
-      <ActionMessage state={state} />
+      <ActionMessage id={messageId} state={state} />
       <div className="cat-budget-actions">
         {limitJpy !== "" && <button className="cat-budget-remove" disabled={pending} formNoValidate name="intent" type="submit" value="remove">Remove budget</button>}
         {closeForm && <button className="cat-secondary-button" onClick={closeForm} type="button">Cancel</button>}
