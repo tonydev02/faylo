@@ -32,7 +32,8 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
         await expect(page.getByText("Transaction history is unavailable", { exact: false })).toHaveCount(0);
 
         // The failure stops, and Try again loads the list: the alert is gone.
-        await request.post(`${proxy}/__control`, { data: { fail: [] } });
+        // The proxy lets list_transactions through again (its default is to fail every call), then Try again reloads the list.
+        await request.post(`${proxy}/__control`, { data: { fail: [], listTransactions: "ok" } });
         await retry.click();
         await expect(alert).toHaveCount(0);
       } finally {

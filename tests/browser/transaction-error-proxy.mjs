@@ -16,6 +16,9 @@ const runtimeFailures = new Set();
 // Milliseconds to hold each /rest/v1/ request before it is forwarded (POST /__control with {"delay": ms}; #195 F holds the
 // data so a route's loading screen is on screen long enough to read). 0 means no delay.
 let restDelayMs = 0;
+// Every list_transactions call fails by default (503 after 5 s). POST /__control {"listTransactions": "ok"} lets it through
+// again, so a spec can test that Try again recovers (#195 G). Each control call sets it: the default is "fail".
+let listTransactionsOk = false;
 const server = http.createServer((request, response) => {
   const requestUrl = new URL(request.url ?? "/", localUrl);
   if (requestUrl.pathname === "/health") {
@@ -37,21 +40,23 @@ const server = http.createServer((request, response) => {
   function forwardRequest(requestBody) {
     if (requestUrl.pathname === "/__control") {
       try {
-        const { fail = [], delay = 0 } = JSON.parse(requestBody.toString("utf8") || "{}");
+        const { fail = [], delay = 0, listTransactions = "fail" } = JSON.parse(requestBody.toString("utf8") || "{}");
         if (!Array.isArray(fail) || !fail.every((item) => typeof item === "string" && item.startsWith("/rest/v1/"))) throw new Error("bad");
         if (!Number.isInteger(delay) || delay < 0 || delay > 10_000) throw new Error("bad");
+        if (listTransactions !== "fail" && listTransactions !== "ok") throw new Error("bad");
         runtimeFailures.clear();
         for (const item of fail) runtimeFailures.add(item);
         restDelayMs = delay;
+        listTransactionsOk = listTransactions === "ok";
         response.writeHead(200, { "content-type": "application/json" });
-        response.end(JSON.stringify({ fail: [...runtimeFailures], delay: restDelayMs }));
+        response.end(JSON.stringify({ fail: [...runtimeFailures], delay: restDelayMs, listTransactions }));
       } catch {
         response.writeHead(400, { "content-type": "application/json" });
         response.end(JSON.stringify({ message: "Expected {\"fail\": [\"/rest/v1/...\"]}." }));
       }
       return;
     }
-    let failQuery = requestUrl.pathname === "/rest/v1/rpc/list_transactions" && !failMissingFilter;
+    let failQuery = requestUrl.pathname === "/rest/v1/rpc/list_transactions" && !failMissingFilter && !listTransactionsOk;
     if (runtimeFailures.has(requestUrl.pathname)) {
       const body = JSON.stringify({ code: "PGRST500", message: "Synthetic local browser-test failure.", details: null, hint: null });
       response.writeHead(503, { "content-type": "application/json", "content-length": Buffer.byteLength(body) });
