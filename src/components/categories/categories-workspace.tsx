@@ -73,11 +73,11 @@ type CategoriesWorkspaceProps = {
   keptParams: Record<string, string>;
   selectedId: string | null;
   creating: boolean;
-  notice: "categoryCreated" | "categorySaved" | "categoryArchived" | "categoryMoved" | null;
+  notice: "categoryCreated" | "categorySaved" | "categoryArchived" | "categoryMoved" | "categoriesSetUp" | null;
   // The selected tab (#144), from the URL: Expenses unless ?tab=income.
   tab: CategoryTab;
   // Whether the owner has run the one-time setup (#198). Before it, the list is the flat categories and only a top-level
-  // category can be added; the setup itself (#202) is not built yet, so the page says only that subcategories come after it.
+  // category can be added; the page offers the setup (#202).
   setUp: boolean;
   // The parents that are expanded, from the URL (#200 ?open=id,id). Kept in every link so it survives drawers and periods.
   open: string[];
@@ -91,6 +91,7 @@ const NOTICE_TEXT = {
   categorySaved: "Category name updated.",
   categoryArchived: "Category archived. Existing transactions keep their history.",
   categoryMoved: "Subcategory moved. Past months’ totals for both categories change.",
+  categoriesSetUp: "Your categories are set up.",
 } as const;
 
 // The month parameter is the period key's YYYY-MM, so a period of any start day round-trips through the URL.
@@ -814,7 +815,12 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
         ) : (
           <>
             {!rowsAvailable && <p className="cat-reporting-alert" role="alert">Monthly category spending and budgets are unavailable. Category management remains available.</p>}
-            {!props.setUp && <p className="cat-setup-note">Subcategories are available once your categories are set up.</p>}
+            {!props.setUp && (
+              <div className="cat-setup-offer">
+                <p className="cat-setup-note">Subcategories are available once your categories are set up.</p>
+                <Link className="cat-link" data-confirm-discard="true" href="/categories/setup">Set up categories</Link>
+              </div>
+            )}
             <CategoryLists
               addHref={listHref(state, { creating: true })}
               expandAll={parentsWithSubs.length > 0 ? { href: expandAllHref, allOpen } : null}
