@@ -167,7 +167,7 @@ function ListRowLink({ row }: { row: ListRowView }) {
 
 // The far-left expander: a button with aria-expanded that names its parent. It navigates to the same list with the parent
 // added to or removed from the URL's open list, so the state survives opening and closing a drawer and a period change.
-function Expander({ row, expander }: { row: ListRowView; expander: NonNullable<ListRowView["expander"]> }) {
+export function Expander({ row, expander }: { row: { id: string; name: string }; expander: NonNullable<ListRowView["expander"]> }) {
   const router = useRouter();
   return (
     <button
