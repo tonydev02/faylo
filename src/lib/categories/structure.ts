@@ -22,7 +22,7 @@ export const MOVE_REASONS = [
   "same_parent",
   "parent_has_transactions",
 ] as const;
-export const SETUP_REASONS = ["kind_mismatch", "archived_category_with_budget_must_merge", "parent_has_merged_children"] as const;
+export const SETUP_REASONS = ["kind_mismatch", "archived_category_with_budget_must_merge", "parent_has_merged_children", "default_budgets_exist"] as const;
 export const SETUP_INVALID_FIELDS = ["action", "parent", "subcategory"] as const;
 export const TRANSACTION_CATEGORY_REASONS = ["category_has_subcategories"] as const;
 
