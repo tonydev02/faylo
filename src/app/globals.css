@@ -449,10 +449,10 @@ button:disabled {
    and 16px on phone so the browser does not zoom on focus. */
 .account-field-label {
   display: block;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
   color: var(--color-muted);
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 400;
 }
 
 .account-field-control {
@@ -2504,7 +2504,7 @@ button:disabled {
   border: 1px solid var(--color-stone);
   border-radius: 10px;
   background: var(--color-canvas);
-  padding: 0 12px;
+  padding: 0 14px;
   font-size: 14px;
   color: var(--color-ink);
   color-scheme: dark;
