@@ -5,28 +5,21 @@ import { useCallback, useEffect, useRef, useState, type ReactNode, type Syntheti
 import { DISCARD_MESSAGE } from "@/lib/forms/draft-rules";
 import { formDiffersFromServerValues } from "@/lib/forms/draft-snapshot";
 
+// The list and the inspector of a master-detail page. The inspector is a drawer that lays over the list (#132), and the
+// page scrolls, not a list element (#131), so the scroll position is the window's scrollY.
 export function MasterDetailFrame({
   list,
   inspector,
   inspectorOpen,
   listLabel,
-  inspectorLabel,
   className,
-  pageScroll = false,
-  overlayInspector = false,
 }: {
   list: ReactNode;
   inspector: ReactNode;
   inspectorOpen: boolean;
   listLabel: string;
-  inspectorLabel: string;
   // Page-specific layout hook. The Transactions page (#131) lays the list out at full width while no row is open.
   className?: string;
-  // Opt-in (#131): the page, not a list element, scrolls. The scroll position is then the window's scrollY.
-  pageScroll?: boolean;
-  // Opt-in (#132): the inspector is a drawer that lays over the list, so the frame has no side column for it. Its heading is
-  // the drawer's title.
-  overlayInspector?: boolean;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -173,18 +166,13 @@ export function MasterDetailFrame({
     const scrollTop = Number(restoreScroll);
     if (!Number.isSafeInteger(scrollTop) || scrollTop > 1_000_000) return;
     const frame = window.requestAnimationFrame(() => {
-      if (pageScroll) {
-        window.scrollTo({ top: scrollTop, behavior: "instant" });
-      } else {
-        const list = document.querySelector<HTMLElement>("[data-master-list-scroll]");
-        if (list) list.scrollTop = scrollTop;
-      }
+      window.scrollTo({ top: scrollTop, behavior: "instant" });
       const url = new URL(window.location.href);
       url.searchParams.delete("listScroll");
       router.replace(`${url.pathname}${url.search}${url.hash}`, { scroll: false });
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [pageScroll, restoreScroll, router]);
+  }, [restoreScroll, router]);
 
   useEffect(() => {
     const frame = frameRef.current;
@@ -194,7 +182,7 @@ export function MasterDetailFrame({
     const selectedId = searchParams.get("selected");
     if (inspectorOpen) {
       if (!wasInspectorOpenRef.current || previousSelectionRef.current !== selectedId) {
-        frame.querySelector<HTMLElement>(overlayInspector ? ".app-drawer-head h2" : "[data-inspector-heading]")?.focus({ preventScroll: true });
+        frame.querySelector<HTMLElement>(".app-drawer-head h2")?.focus({ preventScroll: true });
       }
       wasInspectorOpenRef.current = true;
       previousSelectionRef.current = selectedId;
@@ -214,7 +202,7 @@ export function MasterDetailFrame({
     (selectedTarget ?? fallback).focus({ preventScroll: true });
     wasInspectorOpenRef.current = false;
     previousSelectionRef.current = null;
-  }, [inspectorOpen, overlayInspector, queryKey, searchParams]);
+  }, [inspectorOpen, queryKey, searchParams]);
 
   function handleChangeCapture(event: SyntheticEvent<HTMLDivElement>) {
     const target = event.target;
@@ -233,11 +221,7 @@ export function MasterDetailFrame({
     if (!(form instanceof HTMLFormElement) || form.dataset.draftGuard !== "true") return;
     if (form.dataset.draftSubmit === "true" || form.dataset.draftReview === "true") {
       const scrollField = form.querySelector<HTMLInputElement>('input[name="returnScrollTop"]');
-      if (scrollField) {
-        const list = document.querySelector<HTMLElement>("[data-master-list-scroll]");
-        const position = pageScroll ? window.scrollY : (list?.scrollTop ?? 0);
-        scrollField.value = String(Math.max(0, Math.round(position)));
-      }
+      if (scrollField) scrollField.value = String(Math.max(0, Math.round(window.scrollY)));
       return;
     }
     if (form.dataset.preserveDraft === "true") {
@@ -267,11 +251,7 @@ export function MasterDetailFrame({
       <section aria-label={listLabel} className="master-detail-list" tabIndex={-1}>
         {list}
       </section>
-      {overlayInspector ? inspector : (
-        <aside aria-label={inspectorLabel} className="master-detail-inspector">
-          {inspector}
-        </aside>
-      )}
+      {inspector}
     </div>
   );
 }

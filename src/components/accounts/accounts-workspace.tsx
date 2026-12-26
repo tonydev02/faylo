@@ -517,12 +517,9 @@ export function AccountsWorkspace(props: Props) {
               {drawer.body}
             </AccountDrawer>
           )}
-          inspectorLabel="Account"
           inspectorOpen={drawer.open}
           list={list}
           listLabel="Accounts"
-          overlayInspector
-          pageScroll
         />
       </AppShell>
     </AmountVisibilityRoot>
