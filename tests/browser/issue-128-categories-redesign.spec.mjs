@@ -497,13 +497,15 @@ function defineSuite(name, viewport) {
       await page.goto("/categories");
       const search = page.getByRole("searchbox", { name: "Search categories", exact: true });
       await search.fill("gym");
-      await expect(page.getByText("No active matches for “gym”")).toBeVisible();
+      // #195 (P-039): the count line says "No active matches" (the archived match is shown below); the name is not repeated.
+      await expect(page.getByRole("status").filter({ hasText: "No active matches" })).toBeVisible();
       await expect(page.getByRole("button", { name: /^Archived · 1$/ })).toHaveAttribute("aria-expanded", "true");
       await expect(rowFor(page, "Gym membership")).toBeVisible();
       await expect(rowFor(page, "Groceries")).toHaveCount(0);
 
       await search.fill("zzz-no-such-category");
-      await expect(page.getByText("No active matches for “zzz-no-such-category”")).toBeVisible();
+      // #195 (P-039): with no match at all, the card carries the one message and names the search.
+      await expect(page.locator(".cat-list-card").getByText("No expense categories match “zzz-no-such-category”.", { exact: true })).toBeVisible();
 
       await search.fill("");
       await expect(rowFor(page, "Groceries")).toBeVisible();

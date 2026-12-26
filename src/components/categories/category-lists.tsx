@@ -201,11 +201,12 @@ export function CategoryLists({ tab, tabHrefs, expense, income, expenseUnavailab
           <input autoComplete="off" onChange={(event) => setSearch(event.target.value)} placeholder="Search categories" type="search" value={search} />
         </label>
       </div>
-      {query !== "" && (
+      {/* #195 (P-039): with no active match the card carries the one message, so the count line is shown only with matches. */}
+      {query !== "" && (shown.length > 0 || shownArchived.length > 0) && (
         <p className="cat-count-line" role="status">
           {shown.length > 0
             ? `Showing ${shown.length} of ${activeCount} active categories`
-            : `No active matches for “${search.trim()}”`}
+            : "No active matches"}
           {shownArchived.length > 0 && ` · ${shownArchived.length} archived ${shownArchived.length === 1 ? "match" : "matches"} shown below`}
         </p>
       )}
@@ -228,7 +229,7 @@ export function CategoryLists({ tab, tabHrefs, expense, income, expenseUnavailab
           </div>
         )}
         {shown.length === 0 && noActiveMatch && shownArchived.length === 0 && (
-          <p className="cat-section-empty">{tab === "income" ? "No matching income categories." : "No matching expense categories."}</p>
+          <p className="cat-section-empty">{tab === "income" ? `No income categories match “${search.trim()}”.` : `No expense categories match “${search.trim()}”.`}</p>
         )}
         {list.archived.length > 0 && (
           <Disclosure className="cat-archived" count={list.archived.length} key={query ? "searching" : "browsing"} defaultOpen={query !== "" && shownArchived.length > 0} title="Archived">

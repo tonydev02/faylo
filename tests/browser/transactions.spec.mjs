@@ -887,7 +887,8 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await mobile.locator("#header-search-input").press("Enter");
   await mobile.getByRole("button", { name: "Filters" }).click();
   await mobile.getByRole("button", { name: "Apply filters" }).click();
-  await expect(mobile.getByRole("heading", { name: "No matching transactions" })).toBeVisible();
+  // #195 (P-039): a search names itself in the empty state, with Clear search.
+  await expect(mobile.getByRole("heading", { name: "No transactions match “no matching synthetic transaction”", exact: true })).toBeVisible();
   await mobile.goto("/transactions/settlement");
   await mobile.getByLabel("Settlement amount").fill("10000");
   await mobile.getByLabel("Credit card", { exact: true }).selectOption({ label: "Travel card" });

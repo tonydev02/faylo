@@ -520,14 +520,22 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
         <>
           {invalidDateOrSearch && <p className="tx-notice" role="alert">Search or date range is invalid. Use real calendar dates and keep the start date on or before the end date.</p>}
           {!invalidDateOrSearch && unavailableReference !== null && <p className="tx-notice" role="alert">{unavailableFilterMessage(unavailableReference)}</p>}
-          {!invalidFilters && history === null && <p className="tx-notice" role="alert">Transaction history is unavailable. Try again after the transaction-history migration is deployed.</p>}
+          {!invalidFilters && history === null && <p className="tx-notice" role="alert">Transactions could not be loaded. Your data has not changed. <Link href={transactionHref(filters, effectivePage)} scroll={false}>Try again</Link></p>}
         </>
       )}
       count={history ? history.totalCount : null}
       emptyState={history ? (
         <div className="tx-empty">
-          <h2>{hasActiveFilters ? "No matching transactions" : "No transactions yet"}</h2>
-          <p>{hasActiveFilters ? "Change or clear the filters to see other activity." : "Record an income, expense, transfer, or account adjustment."}</p>
+          {/* #195 (P-039): an empty search names the search; its way out is Clear search, or Clear all when other filters are on. */}
+          <h2>{filters.search !== "" ? `No transactions match “${filters.search}”` : hasActiveFilters ? "No matching transactions" : "No transactions yet"}</h2>
+          {filters.search !== "" && (
+            <p className="tx-empty-links">
+              {filters.kind !== "all" || filters.status !== "all" || filters.occurredFrom !== "" || filters.occurredThrough !== "" || filters.categoryId !== "" || filters.accountId !== "" || filters.missingJpyConversion
+                ? <Link data-confirm-discard="true" href={transactionHref({ ...EMPTY_FILTERS, occurredFrom: filters.occurredFrom, occurredThrough: filters.occurredThrough }, 1)} scroll={false}>Clear all</Link>
+                : <Link data-confirm-discard="true" href={transactionHref({ ...filters, search: "" }, 1)} scroll={false}>Clear search</Link>}
+            </p>
+          )}
+          {filters.search === "" && <p>{hasActiveFilters ? "Change or clear the filters to see other activity." : "Record an income, expense, transfer, or account adjustment."}</p>}
           {!hasActiveFilters && <div className="tx-empty-links"><Link data-confirm-discard="true" href={transactionHref(filters, effectivePage, { create: "transfer" })} scroll={false}>Transfer</Link><Link data-confirm-discard="true" href={transactionHref(filters, effectivePage, { create: "adjustment" })} scroll={false}>Adjust balance</Link></div>}
         </div>
       ) : null}

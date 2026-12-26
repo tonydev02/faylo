@@ -122,7 +122,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
 
         <div className="mt-8 border-t border-border pt-5">
           <p className="text-[12px] leading-5 text-muted">
-            Access is checked by the Faylo server against one approved Supabase user ID. Google email addresses and browser-provided identity values do not grant access.
+            Only the owner&apos;s Google account can sign in.
           </p>
         </div>
       </section>

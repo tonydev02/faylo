@@ -460,7 +460,7 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
   await expect(page.locator(".tx-row").filter({ has: page.locator(".transaction-row-resolved") })).toHaveCount(1);
 
   await page.goto(`/transactions?missingJpy=1&q=${encodeURIComponent("Issue 88 synthetic failure query")}&from=${reportMonth}&to=${reportEnd}`);
-  await expect(page.locator(".tx-page").getByRole("alert")).toContainText("Transaction history is unavailable.", { timeout: 15_000 });
+  await expect(page.locator(".tx-page").getByRole("alert")).toContainText("Transactions could not be loaded.", { timeout: 15_000 }); // #195 (P-031)
   await expect(page.getByRole("heading", { name: "No matching transactions" })).toHaveCount(0);
   await capture(page, "transactions-missing-rate-load-failure-desktop.png");
 });

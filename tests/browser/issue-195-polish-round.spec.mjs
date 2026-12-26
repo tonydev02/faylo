@@ -111,7 +111,7 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
       await dialog.getByLabel(/^Merchant or source/).fill(merchant);
       await dialog.getByRole("button", { name: "Save transaction", exact: true }).click();
       await expect(page).toHaveURL(/notice=created$/);
-      const [row] = await apiJson(request, `/rest/v1/transactions?select=amount,merchant&merchant=eq.${encodeURIComponent(merchant)}`, token);
+      const [row] = await apiJson(request, `/rest/v1/transactions?select=id,amount,merchant&merchant=eq.${encodeURIComponent(merchant)}`, token);
       assert.equal(String(row.amount), "1200.5");
       await voidSyntheticRows(request, token, [row.id]);
     });
@@ -169,6 +169,49 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
       await expect(visibleLabel.first()).toBeVisible();
       for (const label of await visibleLabel.all()) await expect(label).toHaveCSS("color", AMBER);
       await voidSyntheticRows(request, token, ids);
+    });
+  });
+}
+
+// G (P-039, P-031, approved parts only): an empty search names the search and offers Clear search (Transactions) or keeps
+// one message in the card (Categories); a failed transaction-list load says the data has not changed and offers Try again;
+// the login card says who can sign in. The void wording is not approved and is not changed here.
+for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
+  test.describe(`G: empty search, login line (${label})`, () => {
+    test.use({ viewport });
+
+    test("an empty Transactions search names the search and offers Clear search, or Clear all with other filters", async ({ page }) => {
+      const term = `zzz195${randomUUID().slice(0, 6)}`;
+      await page.goto(`/transactions?q=${term}`);
+      await expect(page.getByRole("heading", { name: `No transactions match “${term}”`, exact: true })).toBeVisible();
+      await expect(page.getByText("Change or clear the filters", { exact: false })).toHaveCount(0);
+      await page.getByRole("link", { name: "Clear search", exact: true }).click();
+      await expect(page).toHaveURL(/\/transactions(\?.*)?$/);
+      await expect(page.getByRole("heading", { name: `No transactions match “${term}”`, exact: true })).toHaveCount(0);
+
+      await page.goto(`/transactions?q=${term}&kind=expense`);
+      await expect(page.getByRole("heading", { name: `No transactions match “${term}”`, exact: true })).toBeVisible();
+      await page.getByRole("link", { name: "Clear all", exact: true }).click();
+      await expect(page).toHaveURL(/\/transactions(\?.*)?$/);
+    });
+
+    test("an empty Categories search keeps one message, in the card, and names the search", async ({ page, request }) => {
+      const token = await authToken();
+      const suffix = randomUUID().slice(0, 6);
+      await createCategories(request, token, [["expense", `G195 groceries ${suffix}`, "basket"]]);
+      const term = `zzz195${suffix}`;
+      await page.goto("/categories");
+      await page.getByLabel("Search categories", { exact: true }).fill(term);
+      const card = page.locator(".cat-list-card");
+      await expect(card.getByText(`No expense categories match “${term}”.`, { exact: true })).toBeVisible();
+      await expect(page.getByText("No active matches", { exact: false })).toHaveCount(0);
+    });
+
+    test("the login card says only the owner's Google account can sign in", async ({ page }) => {
+      await page.context().clearCookies();
+      await page.goto("/login");
+      await expect(page.getByText("Only the owner's Google account can sign in.", { exact: true })).toBeVisible();
+      await expect(page.getByText("Supabase user ID", { exact: false })).toHaveCount(0);
     });
   });
 }
