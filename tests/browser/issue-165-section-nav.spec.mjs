@@ -35,6 +35,22 @@ async function waitForNavHydration(page) {
   });
 }
 
+// Waits until the window has stopped scrolling: the position is unchanged for six animation frames in a row (#187).
+async function waitForScrollToSettle(page) {
+  await page.evaluate(() => new Promise((resolve) => {
+    let previous = window.scrollY;
+    let stillFrames = 0;
+    function frame() {
+      const current = window.scrollY;
+      stillFrames = current === previous ? stillFrames + 1 : 0;
+      previous = current;
+      if (stillFrames >= 6) resolve(undefined);
+      else window.requestAnimationFrame(frame);
+    }
+    window.requestAnimationFrame(frame);
+  }));
+}
+
 async function currentLinks(page) {
   return sectionNav(page).locator('a[aria-current="location"]').evaluateAll((links) => links.map((link) => link.textContent));
 }
@@ -60,18 +76,27 @@ async function checkJumpLinks(page) {
       await navLink(page, link.label).click();
       await expect(navLink(page, link.label)).toHaveAttribute("aria-current", "location");
       await expect(page.locator(`#${link.id}`)).toBeInViewport({ ratio: 0.01 });
-      // A real wheel scroll to the far end: down to the bottom, or up to the top for Account (already at the bottom). The position then
-      // decides a link other than the clicked one.
+      // The jump is a smooth scroll, and the section is in view part-way through it. A wheel tick that lands while it runs cancels it
+      // (#187), so the owner scrolls only once the position has stopped moving.
+      await waitForScrollToSettle(page);
+      // A real wheel scroll to the far end: up when the jump already reached the bottom (Account, and Payment methods at 1440 px),
+      // otherwise down. The position then decides a link other than the clicked one.
       const before = await page.evaluate(() => window.scrollY);
+      const atBottom = await page.evaluate(() => window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2);
       await page.mouse.move(size.width / 2, size.height / 2);
-      const direction = link.id === "account" ? -1 : 1;
+      const direction = atBottom ? -1 : 1;
       for (let tick = 0; tick < 12; tick += 1) {
         await page.mouse.wheel(0, direction * 300);
         await page.waitForTimeout(50);
       }
       await expect.poll(() => page.evaluate(() => window.scrollY)).not.toBe(before);
-      await page.waitForTimeout(300);
-      await expect(navLink(page, link.label)).not.toHaveAttribute("aria-current", "location");
+      // The wheel scroll is animated too: the link is judged once the position has stopped moving.
+      await waitForScrollToSettle(page);
+      // General is the default current link: with no other section in view (the top of the page) it stays current. Anywhere else the
+      // owner's scroll must have moved the current link away from the clicked one (#187).
+      const atTop = await page.evaluate(() => window.scrollY === 0);
+      if (link.id === "general" && atTop) await expect(navLink(page, link.label)).toHaveAttribute("aria-current", "location");
+      else await expect(navLink(page, link.label)).not.toHaveAttribute("aria-current", "location");
       assert.equal((await currentLinks(page)).length, 1, `exactly one link is current at ${size.width}px after scrolling from ${link.label}`);
     }
   }
