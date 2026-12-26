@@ -166,8 +166,16 @@ export function BudgetReset({ available, categoryId, categoryName, monthStart, m
   const formRef = useDraftSaveSignal(state);
   const messageId = useId();
   useEffect(() => {
-    if (state.kind !== "success") return;
-    formRef.current?.closest(".cat-drawer-item")?.querySelector<HTMLElement>(".cat-budget-toggle-button")?.focus();
+    const form = formRef.current;
+    if (state.kind === "success") {
+      // An archived category has no budget button; the drawer's Close takes the focus instead.
+      const target = form?.closest(".cat-drawer-item")?.querySelector<HTMLElement>(".cat-budget-toggle-button")
+        ?? form?.closest("dialog")?.querySelector<HTMLElement>(".app-drawer-close");
+      target?.focus();
+    } else if (state.kind === "error") {
+      // The button was disabled while the reset ran, which drops its focus.
+      form?.querySelector<HTMLElement>("button[name=intent]")?.focus();
+    }
   }, [state, formRef]);
   const showMessage = Boolean(state.message) && (available ? state.kind === "error" : state.kind === "success");
   if (!available && !showMessage) return null;

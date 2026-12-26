@@ -182,14 +182,21 @@ function HealthLegend({ counts, className }: { counts: HealthCounts; className: 
 // The Monthly budget card (#192) takes the Edit or Set link on its label line, the custom marker under the value, and the
 // link to the defaults under the note. Other cards pass none of them and render as before.
 function SummaryCard({ card, hero = false, edit, marker = false, links }: { card: SummaryCardModel; hero?: boolean; edit?: ReactNode; marker?: boolean; links?: ReactNode }) {
+  const foot = card.foot && <p className={card.legend ? "cat-stat-foot cat-foot-card" : "cat-stat-foot"} data-tone={card.footTone}>{card.foot}</p>;
   return (
     <article className="cat-stat" data-hero={hero ? "true" : undefined}>
       {edit
         ? <div className="cat-stat-head"><p className="cat-stat-label">{card.label}</p>{edit}</div>
         : <p className="cat-stat-label">{card.label}</p>}
       <p className="cat-stat-value" data-tone={card.tone}>{card.value}</p>
-      {marker && <p className="cat-stat-marker"><span className="cat-custom-tag">Custom for this month</span></p>}
-      {card.foot && <p className={card.legend ? "cat-stat-foot cat-foot-card" : "cat-stat-foot"} data-tone={card.footTone}>{card.foot}</p>}
+      {marker
+        ? (
+          <div className="cat-stat-footline">
+            <p className="cat-stat-marker"><span className="cat-custom-tag">Custom for this month</span></p>
+            {foot}
+          </div>
+        )
+        : foot}
       {card.bar && (
         <span aria-label="Budget used" aria-valuemax={100} aria-valuemin={0} aria-valuenow={Math.min(100, Math.floor(card.bar.fillHundredths / 100))} aria-valuetext={card.bar.valueText} className="cat-bar cat-summary-bar" data-band={card.bar.band} role="progressbar">
           <span style={{ width: `${card.bar.fillHundredths / 100}%` }} />

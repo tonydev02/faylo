@@ -46,7 +46,7 @@ async function refusal(
   const href = !text.action ? null
     : text.action.target === "monthly" ? monthlyBudgetHref(periodKey)
       : text.action.target === "subcategories" ? `/categories?month=${monthParam}&tab=expense&open=${categoryId}`
-        : `/categories?month=${monthParam}&selected=${parentId}&open=${parentId}`;
+        : `/categories?month=${monthParam}&tab=expense&selected=${parentId}&open=${parentId}`;
   return {
     kind: "error",
     message: text.message,
@@ -55,7 +55,7 @@ async function refusal(
   };
 }
 
-// The period's current key and the owner's budget intent are read first, for every intent (#103, #192).
+// The owner's current period key, from the database. Null when the periods cannot be read.
 async function currentPeriod(ownerId: string): Promise<string | null> {
   const periods = await listReportingPeriods(ownerId, 1);
   return periods.ok ? periods.value[0]?.periodKey ?? null : null;
@@ -104,9 +104,10 @@ export async function saveCategoryBudgetAction(
   if (applyTo === null) return failure("Choose what the budget applies to.");
   if (applyTo === "later") {
     if (parsed.monthStart !== currentPeriodKey) return failure("A past month can only be changed for that month.");
-    if ((await isCategorySetUp(owner.id)) === false) {
-      return failure("Defaults for categories are available once your categories are set up.");
-    }
+    // A category default blocks the one-time setup (#202), so a failed read is never "set up".
+    const setUp = await isCategorySetUp(owner.id);
+    if (setUp === null) return failure("Budgets are unavailable right now.");
+    if (!setUp) return failure("Defaults for categories are available once your categories are set up.");
     const later = await saveBudgetThisAndLater(owner.id, parsed.categoryId, parsed.limitJpy);
     if (!later.ok) {
       if (later.kind === "refused") return refusal(owner.id, later.refusal, parsed.categoryId, parsed.monthStart, currentPeriodKey);
