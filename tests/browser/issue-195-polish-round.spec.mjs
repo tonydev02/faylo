@@ -579,10 +579,15 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
       const checkSelects = async (selects, surface) => {
         const count = await selects.count();
         assert.ok(count >= 1, `${surface} has a select`);
-        for (let index = 0; index < count; index += 1) {
+        // Each pass re-reads the count: choosing a long option can re-render the drawer and remove a later select.
+        for (let index = 0; index < (await selects.count()); index += 1) {
           const select = selects.nth(index);
-          const longest = await select.evaluate((node) => Array.from(node.options).reduce((best, option, i, all) => (option.text.length > all[best].text.length ? i : best), 0));
-          await select.selectOption({ index: longest });
+          // The transaction-type select keeps its value: choosing another type switches the whole form, so its arrow is read as shown.
+          const isType = await select.evaluate((node) => node.id === "transaction-type");
+          if (!isType) {
+            const longest = await select.evaluate((node) => Array.from(node.options).reduce((best, option, i, all) => (option.text.length > all[best].text.length ? i : best), 0));
+            await select.selectOption({ index: longest });
+          }
           await select.evaluate((node) => node.blur());
           const label = `${surface} ${await select.evaluate((node) => node.id || node.name || node.className)}`;
           const info = await select.evaluate((node) => {
