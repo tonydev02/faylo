@@ -28,13 +28,15 @@ export type TransactionFilterOption = { id: string; label: string };
 const CHIP_KEYS: readonly TransactionFilterChipKey[] = ["occurredRange", "kind", "status", "category", "account", "missingJpyConversion"];
 
 // A native select restyled for the popover: its chevron is drawn by the shared select rule, and the control has the same 44px height as the fields.
-function FilterSelect({ id, label, name, defaultValue, children }: { id: string; label: string; name: string; defaultValue: string; children: ReactNode }) {
+// wide spans the popover's two columns; help is the line under the select (#201).
+function FilterSelect({ id, label, name, defaultValue, children, wide = false, help }: { id: string; label: string; name: string; defaultValue: string; children: ReactNode; wide?: boolean; help?: string }) {
   return (
-    <div className="tx-field">
+    <div className={wide ? "tx-field tx-field-wide" : "tx-field"}>
       <label htmlFor={id}>{label}</label>
       <span className="tx-select">
-        <select defaultValue={defaultValue} id={id} name={name}>{children}</select>
+        <select aria-describedby={help ? `${id}-help` : undefined} defaultValue={defaultValue} id={id} name={name}>{children}</select>
       </span>
+      {help && <p className="tx-field-help" id={`${id}-help`}>{help}</p>}
     </div>
   );
 }
@@ -50,6 +52,7 @@ export function TransactionFilterToolbar({
   accountOptions,
   chipNames,
   period,
+  nestedCategories,
 }: {
   filters: TransactionToolbarFilters;
   createMode: string | null;
@@ -57,6 +60,8 @@ export function TransactionFilterToolbar({
   period: string | null;
   categoryOptions: readonly TransactionFilterOption[];
   accountOptions: readonly TransactionFilterOption[];
+  // Whether any category has a parent (#201): the Category and Account filters then take the full width, and Category explains a parent.
+  nestedCategories: boolean;
   chipNames: { category?: string | null; account?: string | null };
 }) {
   const router = useRouter();
@@ -188,11 +193,11 @@ export function TransactionFilterToolbar({
                   <option value="posted">Posted</option>
                   <option value="voided">Voided</option>
                 </FilterSelect>
-                <FilterSelect defaultValue={filters.categoryId} id="transaction-category-filter" label="Category" name="category">
+                <FilterSelect defaultValue={filters.categoryId} help={nestedCategories ? "Choosing a category includes all of its subcategories." : undefined} id="transaction-category-filter" label="Category" name="category" wide={nestedCategories}>
                   <option value="">All categories</option>
                   {categoryOptions.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
                 </FilterSelect>
-                <FilterSelect defaultValue={filters.accountId} id="transaction-account-filter" label="Account" name="account">
+                <FilterSelect defaultValue={filters.accountId} id="transaction-account-filter" label="Account" name="account" wide={nestedCategories}>
                   <option value="">All accounts</option>
                   {accountOptions.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
                 </FilterSelect>

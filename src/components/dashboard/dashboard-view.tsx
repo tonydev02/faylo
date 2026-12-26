@@ -14,10 +14,11 @@ import { goldAddPriceHref, goldGramsLabel } from "@/lib/gold/summary";
 import { AddPriceGainLine, DashboardGainLine } from "@/components/investments/gain-text";
 import { previousMonthStart, sumByCurrency } from "@/lib/dashboard/presentation";
 import { periodCashFlow, rowsForMonth } from "@/lib/dashboard/period-totals";
-import { periodRangeText } from "@/lib/dashboard/period-label";
+import { periodLabel, periodRangeText } from "@/lib/dashboard/period-label";
 import { monthlyCardComparison, type ComparisonLine, type MonthlyCardComparison } from "@/lib/dashboard/period-comparison";
 import type { ReportingPeriod } from "@/lib/dashboard/reporting-period";
-import type { MonthlyCategorySpending, MonthlyDashboardTotal } from "@/lib/dashboard/repository";
+import type { MonthlyCategoryRollupRow } from "@/lib/categories/rollup";
+import type { MonthlyDashboardTotal } from "@/lib/dashboard/repository";
 import { CashFlowCard } from "@/components/dashboard/cash-flow-card";
 import type { DailyCashFlowRow } from "@/lib/dashboard/cash-flow";
 import { formatRecordingTime, formatSignedAmount, formatTransactionDate } from "@/lib/transactions/presentation";
@@ -50,7 +51,9 @@ export type DashboardViewProps = {
   dailyCashFlow: DailyCashFlowRow[] | null;
   // Currencies with an unresolved conversion this month: [] when none (or not needed), null when unavailable.
   unresolvedCurrencies: string[] | null;
-  categoryRows: MonthlyCategorySpending[] | null;
+  categoryRows: MonthlyCategoryRollupRow[] | null;
+  // Whether the category setup has run (#201): parents with links, else the flat cards.
+  twoLayer: boolean;
   accounts: TrackedAccount[] | null;
   // Estimated net worth view (#68, investments #108); null when account balances are unavailable.
   trackedAssets: TrackedAssetsView | null;
@@ -642,7 +645,10 @@ export function DashboardView(props: DashboardViewProps) {
     recentTransactions,
     recentCategories,
     recentFxToday,
+    twoLayer,
   } = props;
+  // The period the two-layer cards name in their titles (#201).
+  const cardPeriod = period !== null && currentPeriodKey !== null ? periodLabel(period, currentPeriodKey) : null;
 
   return (
     <AmountVisibilityRoot initialHidden={amountsHidden}>
@@ -666,10 +672,10 @@ export function DashboardView(props: DashboardViewProps) {
           </GridCell>
 
           <GridCell wide><CashFlowCard currentPeriodKey={currentPeriodKey} dailyRows={dailyCashFlow} period={period} today={today} /></GridCell>
-          <GridCell><SpendingByCategoryCard categoryRows={categoryRows} /></GridCell>
+          <GridCell><SpendingByCategoryCard categories={recentCategories} categoryRows={categoryRows} periodKey={period?.periodKey ?? null} periodName={cardPeriod} twoLayer={twoLayer} /></GridCell>
 
           <GridCell wide><RecentActivityCard recentCategories={recentCategories} recentFxToday={recentFxToday} recentTransactions={recentTransactions} /></GridCell>
-          <GridCell><BudgetProgressCard categoryRows={categoryRows} periodKey={period?.periodKey ?? null} /></GridCell>
+          <GridCell><BudgetProgressCard categoryRows={categoryRows} periodKey={period?.periodKey ?? null} periodName={cardPeriod} twoLayer={twoLayer} /></GridCell>
 
           <div className="h-full min-w-0 lg:col-span-12"><AccountsCard accounts={accounts} investmentGains={investmentGains} investments={investments} timezone={timezone} trackedAssets={trackedAssets} /></div>
         </div>

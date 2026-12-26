@@ -5,7 +5,7 @@ import { categoryIconFor, type CategoryIconKey } from "../categories/icons.ts";
 import { categoryIconTint, type CategoryTint } from "../categories/tints.ts";
 import { formatMoney } from "../accounts/money.ts";
 import { NO_RATE_AVAILABLE, RATE_MISSING, RATE_PENDING } from "../missing-rate-labels.ts";
-import { formatSignedAmount, formatTransactionAmount, formatTransactionDate } from "./presentation.ts";
+import { categoryPath, formatSignedAmount, formatTransactionAmount, formatTransactionDate } from "./presentation.ts";
 import type { TransactionRecord } from "./repository.ts";
 
 // The category as the list shows it: the name and saved icon from the categories table, and the parent when nested.
@@ -23,7 +23,7 @@ export type TransactionListRow = {
   dateLabel: string;
   occurredOn: string;
   title: string;
-  // The category path ("Dining out / Coffee") for income and expense; null for the other kinds.
+  // The category path ("Dining out › Coffee") for income and expense; null for the other kinds.
   category: string | null;
   // The account or description line: "Main account", "Own-account transfer", "Paid from … · Credit card".
   account: string;
@@ -84,14 +84,24 @@ function conversion(record: TransactionRecord, today: string): { secondary: stri
   return { secondary: null, marker: { text: RATE_MISSING, tone: "amber" } };
 }
 
+// The icon and colour a category shows. Without its row (a failed read) both come from the name.
+export function categoryAppearance(name: string, category: ListCategory | null): { icon: CategoryIconKey; tint: CategoryTint } {
+  const icon = categoryIconFor(category ? { name: category.name, icon: category.icon } : { name, icon: null });
+  return { icon, tint: category?.tint ?? categoryIconTint(icon) };
+}
+
+// "Food & Drinks › Lunch", or the recorded name when the category's row could not be read.
+export function recordCategoryPath(record: TransactionRecord, category: ListCategory | null): string {
+  return category ? categoryPath(category.name, category.parentName) : record.categoryName;
+}
+
 // The tile a row shows: its category icon, or the event icon for a move, card check or adjustment.
 export function tileFor(record: TransactionRecord, category: ListCategory | null): RowTile {
   if (record.kind === "transfer") return { kind: "event", name: "transfer" };
   if (record.kind === "card_settlement") return { kind: "event", name: "cardcheck" };
   if (record.kind === "balance_adjustment") return { kind: "event", name: "sliders" };
-  const icon = category ? categoryIconFor({ name: category.name, icon: category.icon }) : categoryIconFor({ name: record.categoryName, icon: null });
   // A colour the owner chose wins; otherwise the icon's fixed colour (#199).
-  return { kind: "category", icon, tint: category?.tint ?? categoryIconTint(icon) };
+  return { kind: "category", ...categoryAppearance(record.categoryName, category) };
 }
 
 function primaryAmount(record: TransactionRecord): string {
@@ -110,9 +120,7 @@ export function transactionListRow(
 ): TransactionListRow {
   const voided = record.status === "voided";
   const isEvent = record.kind !== "income" && record.kind !== "expense";
-  const categoryPath = !isEvent && options.category
-    ? options.category.parentName ? `${options.category.parentName} / ${options.category.name}` : options.category.name
-    : null;
+  const path = !isEvent && options.category ? categoryPath(options.category.name, options.category.parentName) : null;
   const { secondary: jpyReference, marker: conversionMarker } = conversion(record, options.today);
 
   let secondary = jpyReference;
@@ -132,7 +140,7 @@ export function transactionListRow(
     dateLabel: formatTransactionDate(record.occurredOn),
     occurredOn: record.occurredOn,
     title: transactionTitle(record),
-    category: categoryPath,
+    category: path,
     account: listAccountLabel(record),
     tile: tileFor(record, options.category),
     voided,

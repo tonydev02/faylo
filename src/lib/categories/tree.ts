@@ -54,7 +54,7 @@ function compareNames(left: string, right: string): number {
 }
 
 // Subcategories under one parent: alphabetical, with the "Other <Parent>" catch-all last.
-function sortSubcategories<T extends { name: string }>(rows: T[]): T[] {
+export function sortSubcategories<T extends { name: string }>(rows: T[]): T[] {
   return [...rows].sort((left, right) => {
     const leftOther = isOtherSubcategory(left.name) ? 1 : 0;
     const rightOther = isOtherSubcategory(right.name) ? 1 : 0;

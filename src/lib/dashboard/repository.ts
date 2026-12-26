@@ -72,9 +72,6 @@ export type MonthlyCategoryTotal = {
   asOf: string;
 };
 
-// budgetLimitJpy is the category's own budget in effect (#191): the month's custom value, else its default.
-export type MonthlyCategorySpending = MonthlyCategoryTotal & { budgetLimitJpy: string | null };
-
 // Income per category (#130) has no budget.
 export type MonthlyCategoryIncome = MonthlyCategoryTotal;
 
@@ -167,13 +164,6 @@ function parseMonthlyCategoryTotal(value: unknown): MonthlyCategoryTotal | null 
   };
 }
 
-function parseMonthlyCategorySpending(value: unknown): MonthlyCategorySpending | null {
-  const total = parseMonthlyCategoryTotal(value);
-  if (total === null || !isObject(value)) return null;
-  if (value.budget_limit_jpy !== null && (typeof value.budget_limit_jpy !== "string" || !INTEGER_PATTERN.test(value.budget_limit_jpy))) return null;
-  return { ...total, budgetLimitJpy: value.budget_limit_jpy as string | null };
-}
-
 function parseMonthlyCategoryIncome(value: unknown): MonthlyCategoryIncome | null {
   return parseMonthlyCategoryTotal(value);
 }
@@ -214,23 +204,6 @@ export async function listMonthlyCategoryIncome(
     const rows = data.map(parseMonthlyCategoryIncome);
     if (rows.some((row) => row === null)) return { ok: false, kind: "unavailable" };
     return { ok: true, value: rows as MonthlyCategoryIncome[] };
-  } catch {
-    return { ok: false, kind: "unavailable" };
-  }
-}
-
-export async function listMonthlyCategorySpending(
-  ownerId: string,
-  monthStart: string,
-): Promise<DashboardServiceResult<MonthlyCategorySpending[]>> {
-  if (!UUID_PATTERN.test(ownerId) || !isMonthStart(monthStart)) return { ok: false, kind: "rejected" };
-  try {
-    const supabase = await createSupabaseServerClient();
-    const { data, error } = await supabase.rpc("monthly_category_spending", { p_month_start: monthStart });
-    if (error || !Array.isArray(data)) return { ok: false, kind: "unavailable" };
-    const rows = data.map(parseMonthlyCategorySpending);
-    if (rows.some((row) => row === null)) return { ok: false, kind: "unavailable" };
-    return { ok: true, value: rows as MonthlyCategorySpending[] };
   } catch {
     return { ok: false, kind: "unavailable" };
   }
