@@ -229,12 +229,13 @@ function MonthlySummaryCard({
 // Income spent (#195, P-037): one row, its value and bar in the one dd, the bar aria-hidden, so the list is a plain definition list.
 function SpentRow({ value, fillPercent }: { value: string; fillPercent: number | null }) {
   return (
-    <div className="grid min-h-11 grid-cols-[1fr_auto] items-center gap-x-3">
+    // The bar sits 4px under the 44px label row, across the full row width: it is absolute to this row, so the dd is not positioned.
+    <div className={`relative grid grid-cols-[1fr_auto] grid-rows-[44px] items-center gap-x-3 ${fillPercent === null ? "min-h-11" : "h-[55px]"}`}>
       <dt className="text-[15px] text-fog">Income spent</dt>
-      <dd className="flex flex-col items-end gap-1 whitespace-nowrap text-[17px] font-semibold tabular-nums text-ink">
+      <dd className="whitespace-nowrap text-[17px] font-semibold tabular-nums text-ink">
         {value === "—" ? value : <Amount>{value}</Amount>}
         {fillPercent !== null && (
-          <span aria-hidden="true" className="block h-[7px] w-24 overflow-hidden rounded-full bg-meter">
+          <span aria-hidden="true" className="absolute inset-x-0 bottom-0 block h-[7px] overflow-hidden rounded-full bg-meter">
             <span className="block h-full rounded-full bg-mint" style={{ width: `${fillPercent}%` }} />
           </span>
         )}
