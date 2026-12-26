@@ -384,3 +384,18 @@ for (const size of [DESKTOP, PHONE, SHORT_PHONE, TINY_PHONE]) {
     });
   });
 }
+
+// R3: Apply with unchanged filters closes the panel and focuses Filters, but a later filter change from elsewhere (the
+// sidebar's Transactions link) must not pull focus back to Filters.
+test("Apply with unchanged filters does not pull focus to Filters on a later navigation", async ({ page }) => {
+  await page.setViewportSize(DESKTOP);
+  await openTransactions(page, "?kind=expense");
+  await openFilters(page);
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page.locator("#transaction-filter-pop")).toBeHidden();
+  await expect(page.locator("#filter-btn")).toBeFocused();
+  await page.locator("a.sidebar-link", { hasText: "Transactions" }).click();
+  await expect(page).toHaveURL((url) => !url.searchParams.has("kind"));
+  await expect(page.locator("#filter-count")).toHaveCount(0);
+  await expect(page.locator("#filter-btn")).not.toBeFocused();
+});

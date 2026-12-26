@@ -177,7 +177,8 @@ export function TransactionFilterToolbar({
     if (!clear && period !== null && !occurredFrom && !occurredThrough) next.set("period", period);
     if (createMode) next.set("create", createMode);
     router.push(`/transactions${next.size ? `?${next.toString()}` : ""}`, { scroll: false });
-    restoreFiltersFocusRef.current = true;
+    // The form remounts only when a filter changed; the effect above then focuses the new Filters button. Same order as appliedChipFilters.
+    restoreFiltersFocusRef.current = `${occurredFrom}|${occurredThrough}|${kind}|${status}|${categoryId}|${accountId}|${missingJpyConversion}` !== appliedChipFilters;
     closePanel();
   }
 
