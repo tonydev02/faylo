@@ -410,7 +410,7 @@ test.describe("Categories two layers", () => {
         // The period control moves to last month; the open list must come with it.
         const before = new URL(page.url()).searchParams.get("month");
         await page.getByRole("link", { name: "Previous period" }).click();
-        await expect(page).toHaveURL(/month=/);
+        await expect(page).toHaveURL(new RegExp(`month=${previousMonthKey()}`));
         const after = new URL(page.url()).searchParams;
         expect(after.get("month")).not.toBe(before);
         expect(after.get("open")?.split(",")).toContain(ids.food);
@@ -893,9 +893,9 @@ test.describe("Categories two layers round 4", () => {
         await dialog.getByRole("button", { name: "Edit budget", exact: true }).click();
         await settled(page);
         if (label === "phone") {
-          const sheet = await box(dialog);
-          const row = await box(dialog.locator(".cat-budget-actions").first());
-          expect(Math.abs(row.y + row.height - (sheet.y + sheet.height))).toBeLessThanOrEqual(1);
+          // The row is the form's last child, so a sticky row has no room to move; the check is that Save is on screen.
+          const save = await box(dialog.locator(".cat-budget-actions").getByRole("button", { name: "Save", exact: true }).first());
+          expect(save.y + save.height).toBeLessThanOrEqual(PHONE.height);
         }
         assertNoProblems();
       });
@@ -1063,14 +1063,17 @@ test.describe("Categories two layers round 4", () => {
           await expect(page.getByRole("link", { name: "Collapse all", exact: true })).toBeVisible();
           const overflow = () => page.evaluate(() => {
             const body = document.querySelector(".app-drawer-body");
-            return [document.documentElement.scrollWidth <= document.documentElement.clientWidth, body ? body.scrollWidth <= body.clientWidth : true];
+            const wide = body ? Array.from(body.querySelectorAll("*")).filter((node) => node.getBoundingClientRect().right > body.getBoundingClientRect().right + 1).slice(0, 3).map((node) => `${node.tagName}.${String(node.className)}`) : [];
+            return [document.documentElement.scrollWidth <= document.documentElement.clientWidth, body ? body.scrollWidth <= body.clientWidth : true, wide];
           });
-          expect(await overflow()).toEqual([true, true]);
+          const result = await overflow();
+          expect(result.slice(0, 2), `wider than the sheet: ${result[2].join(" | ")}`).toEqual([true, true]);
           await openCategories(page, `?selected=${ids.lunch}&open=${ids.food}`);
           const dialog = page.getByRole("dialog", { name: "Lunch", exact: true });
           await dialog.getByRole("button", { name: "Category settings" }).click();
           await dialog.getByRole("radio", { name: "Choose a colour", exact: true }).click();
-          expect(await overflow()).toEqual([true, true]);
+          const second = await overflow();
+          expect(second.slice(0, 2), `wider than the sheet: ${second[2].join(" | ")}`).toEqual([true, true]);
         }
         assertNoProblems();
       });

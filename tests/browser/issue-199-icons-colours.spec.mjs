@@ -261,7 +261,8 @@ function defineSuite(label, viewport) {
       await expect(dialog.getByRole("radio", { name: "Grey", exact: true })).toHaveAttribute("aria-checked", "true");
       await dialog.getByRole("radio", { name: "Sky", exact: true }).click();
       await expect(dialog.getByRole("radio", { name: "Sky", exact: true })).toHaveAttribute("aria-checked", "true");
-      await expect(dialog.locator('[aria-checked="true"][role="radio"]')).toHaveCount(2);
+      // One colour is selected at a time. The count is scoped to the swatches: the kind group above them is there only once the owner has categories set up.
+      await expect(dialog.locator('.colour-swatches [aria-checked="true"]')).toHaveCount(1);
       const skyDot = await dialog.getByRole("radio", { name: "Sky", exact: true }).locator(".colour-dot").evaluate((element) => getComputedStyle(element).backgroundColor);
       expect(skyDot).toBe("rgb(143, 208, 225)");
     });
@@ -272,6 +273,8 @@ function defineSuite(label, viewport) {
         const dialog = page.getByRole("dialog", { name: "Add category", exact: true });
         const cells = picker(dialog).locator("#ip-group-most button[data-icon-pick]");
         await expect(cells).toHaveCount(16);
+        // Measure after the drawer's 180ms slide-in has finished; a box taken mid-slide is scaled (#200 round 4).
+        await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
         const boxes = await cells.evaluateAll((items) => items.map((item) => {
           const box = item.getBoundingClientRect();
           return { top: Math.round(box.top), width: box.width, height: box.height, left: box.left, right: box.right };

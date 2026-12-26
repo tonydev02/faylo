@@ -7304,8 +7304,9 @@ button:disabled {
 
 .colour-dot {
   display: grid;
-  width: 28px;
-  height: 28px;
+  width: 100%;
+  max-width: 28px;
+  aspect-ratio: 1 / 1;
   place-items: center;
   border-radius: 50%;
   background: var(--color-chip-neutral-ink);
@@ -7492,6 +7493,7 @@ button:disabled {
 
 .cat-form-scope .colour-picker {
   gap: 6px;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .cat-form-scope .colour-picker .cat-field-label {
@@ -7504,6 +7506,21 @@ button:disabled {
 
 .cat-form-scope .cat-colour-note {
   margin-top: 12px;
+}
+
+/* The settings column is as wide as the sheet, whatever its content (#200 round 4, P12). */
+.cat-form-scope .cat-settings-form {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* The name field fills its column and never widens the sheet (#200 round 4, P12). */
+.cat-form-scope .cat-settings-form > div {
+  min-width: 0;
+}
+
+.cat-form-scope .cat-settings-input {
+  width: 100%;
+  min-width: 0;
 }
 
 /* The archive note sits directly under its checkbox (#200 round 4 E). */
