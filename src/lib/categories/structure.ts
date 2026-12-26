@@ -38,6 +38,13 @@ export type SetupReason = (typeof SETUP_REASONS)[number];
 export type SetupInvalidField = (typeof SETUP_INVALID_FIELDS)[number];
 export type TransactionCategoryReason = (typeof TRANSACTION_CATEGORY_REASONS)[number];
 
+// The words for a refused new subcategory under a parent (#200 B5). The other hierarchy reasons keep the generic message.
+export function hierarchyRefusalMessage(reason: HierarchyReason): string | null {
+  if (reason === "parent_has_transactions") return "This category has transactions of its own, so it cannot take subcategories.";
+  if (reason === "parent_archived") return "This category is archived, so it cannot take a subcategory.";
+  return null;
+}
+
 export type StructureRefusal =
   | { kind: "hierarchy"; reason: HierarchyReason }
   | { kind: "move"; reason: MoveReason }

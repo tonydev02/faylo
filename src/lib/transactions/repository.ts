@@ -7,6 +7,7 @@ import { parseReportingFxHistory, parseReportingFxSnapshot, type ReportingFxSnap
 import { resolveTransactionReportingFx } from "./fx-service";
 import { isCategoryIconKey, type CategoryIconKey } from "../categories/icons.ts";
 import { isCategoryTint, type CategoryTint } from "../categories/tints.ts";
+import { hierarchyRefusalMessage, parseStructureRefusal } from "../categories/structure.ts";
 import type {
   AccountTransferInput,
   BalanceAdjustmentInput,
@@ -700,6 +701,11 @@ export async function createCategory(ownerId: string, input: { kind: Transaction
     const { data, error } = await supabase.from("categories").insert(row).select("id").single();
     if (error && isUpdateRequired(error)) return { ok: false, kind: "rejected", message: UPDATE_REQUIRED_MESSAGE };
     if (error && isNameTaken(error)) return { ok: false, kind: "rejected", field: "name" };
+    const refusal = error ? parseStructureRefusal(error) : null;
+    if (refusal?.kind === "hierarchy") {
+      const message = hierarchyRefusalMessage(refusal.reason);
+      if (message) return { ok: false, kind: "rejected", message };
+    }
     if (error || typeof data?.id !== "string" || !UUID_PATTERN.test(data.id)) return { ok: false, kind: "unavailable" };
     return { ok: true, value: data.id };
   } catch {
