@@ -311,9 +311,12 @@ function categoryActionReturnTo(formData: FormData, notice: "categoryCreated" | 
 // completed setup or has a subcategory. The legacy flat state (not set up, no subcategories) keeps the plain insert.
 async function createTopLevelCategory(ownerId: string, input: Parameters<typeof createCategory>[1]) {
   const setUp = await isCategorySetUp(ownerId);
-  const withSubcategories = setUp === true ? true : await hasSubcategories(ownerId);
-  if (withSubcategories !== true) return createCategory(ownerId, input);
-  return createParentCategory(ownerId, input);
+  if (setUp === true) return createParentCategory(ownerId, input);
+  const withSubcategories = await hasSubcategories(ownerId);
+  if (withSubcategories === true) return createParentCategory(ownerId, input);
+  // A failed read is not "no": a plain insert would leave a parent without its "Other" subcategory (decision 1).
+  if (setUp === null || withSubcategories === null) return { ok: false as const, kind: "unavailable" as const };
+  return createCategory(ownerId, input);
 }
 
 export async function createCategoryAction(_previous: CategoryFormState, formData: FormData): Promise<CategoryFormState> {
