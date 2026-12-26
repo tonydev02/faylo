@@ -12,14 +12,14 @@ function run(command, args, options = {}) {
   return result;
 }
 
-// FAYLO_BROWSER_SHARD selects one CI shard (see tests/browser/shards.mjs). Unset runs every spec file.
+// FAYLO_BROWSER_SHARD selects one CI shard (1-6, see tests/browser/shards.mjs). Unset runs every spec file.
 const shardSetting = process.env.FAYLO_BROWSER_SHARD;
 const specNames = listSpecNames();
 if (shardSetting) {
   const problems = checkShardCoverage(specNames);
   if (problems.length > 0) throw new Error(`Browser shard assignment is invalid:\n- ${problems.join("\n- ")}`);
 }
-const shardFiles = shardSetting ? filesForShard(shardSetting) : specNames;
+const shardFiles = shardSetting ? filesForShard(shardSetting, { specNames }) : specNames;
 
 // Refuses to start anything unless the Supabase target is disposable (see tests/target-guard.mjs).
 const { apiUrl, publishableKey, serviceRoleKey, dbContainer } = await requireDisposableTarget({ workdir: resolveWorkdir() });
