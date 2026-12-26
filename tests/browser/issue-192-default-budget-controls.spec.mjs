@@ -1558,10 +1558,15 @@ if (SHOT_DIR) {
       session = await authSession();
       owner = session.user.id;
       await seedOnce(owner, session.access_token);
+      // Gifts is the category of the review's custom drawer; the basic seed has no Gifts.
+      psql(`INSERT INTO public.categories (user_id, kind, name, icon, tint) SELECT '${owner}', 'expense', 'Gifts', 'gift', 'violet' WHERE NOT EXISTS (SELECT 1 FROM public.categories WHERE user_id = '${owner}' AND name = 'Gifts')`);
       ids = idsByName(owner);
     });
     test.afterAll(() => {
-      if (owner) clearBudgets(owner);
+      if (owner) {
+        clearBudgets(owner);
+        psql(`DELETE FROM public.categories WHERE user_id = '${owner}' AND name = 'Gifts'`);
+      }
     });
     for (const [label, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
       test.describe(label, () => {
@@ -1582,6 +1587,13 @@ if (SHOT_DIR) {
           await expect(drawerOf(page, "Gym").locator(".cat-budget-meta")).toBeVisible();
           await settled(page);
           out.gymDrawer = await drawerNumbers(page, "Gym");
+          clearBudgets(owner);
+          await setDefault("Gifts", 5000);
+          await setCustom("Gifts", 8000);
+          await openCategories(page, `?month=${thisMonth()}&selected=${ids.Gifts}`);
+          await expect(drawerOf(page, "Gifts").locator(".cat-budget-meta")).toBeVisible();
+          await settled(page);
+          out.giftsDrawer = await drawerNumbers(page, "Gifts");
           clearBudgets(owner);
           await setDefault(null, 60000);
           await setCustom(null, 70000);
