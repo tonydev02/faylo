@@ -505,16 +505,6 @@ button:disabled {
   line-height: 1.5;
 }
 
-.account-success-message {
-  border: 1px solid #315c48;
-  border-radius: 14px;
-  background: #14231b;
-  padding: 12px 14px;
-  color: #b4e1c4;
-  font-size: 14px;
-  line-height: 1.5;
-}
-
 .account-checkbox {
   width: 20px;
   height: 20px;
@@ -1475,18 +1465,6 @@ button:disabled {
   margin-top: 16px;
 }
 
-.cat-empty-mark {
-  display: flex;
-  width: 40px;
-  height: 40px;
-  align-items: center;
-  justify-content: center;
-  border-radius: 10px;
-  background: var(--color-chip-mint);
-  color: var(--color-mint);
-  font-weight: 600;
-}
-
 /* Archived: a bordered section at the foot of the list, collapsed, with a 44px toggle (the mockup's archived block). */
 .cat-archived {
   border-top: 1px solid var(--color-border);
@@ -1511,12 +1489,6 @@ button:disabled {
 
 /* The drawer's sections, as the mockup's: the summary, then a list of rows (budget, settings). */
 .cat-drawer-meta {
-  color: var(--color-muted);
-  font-size: 13px;
-}
-
-.cat-drawer-parent {
-  display: block;
   color: var(--color-muted);
   font-size: 13px;
 }
@@ -2647,10 +2619,6 @@ button:disabled {
 
 .tx-amber {
   color: var(--color-amber);
-}
-
-.tx-muted {
-  color: var(--color-muted);
 }
 
 /* Summary: three cards, Income and Expenses with Net to the right. The values are large; a "At least" lead is small. */
@@ -3797,47 +3765,6 @@ button:disabled {
   color: #f0c4c4;
   font-size: 12px;
   line-height: 1.5;
-}
-
-.transaction-empty-state {
-  display: flex;
-  min-height: 300px;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 28px;
-  text-align: center;
-}
-
-.transaction-empty-icon,
-
-.transaction-empty-state h2 {
-  margin: 14px 0 0;
-  color: #f1f3f2;
-  font-size: 14px;
-  font-weight: 570;
-}
-
-.transaction-empty-state p {
-  max-width: 270px;
-  margin: 7px 0 0;
-  color: #89928d;
-  font-size: 11px;
-  line-height: 1.5;
-}
-
-.transaction-empty-links {
-  display: flex;
-  gap: 12px;
-  margin-top: 14px;
-}
-
-.transaction-empty-links a {
-  color: #9ed9b5;
-  font-size: 11px;
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 
 /* The transaction drawer body (#132): the shared drawer scrolls; the content keeps the mockup's plain sections, no cards. */
@@ -5583,17 +5510,6 @@ button:disabled {
   background: #1d1717;
 }
 
-.account-investment-note {
-  color: #a3aaa6;
-}
-
-.account-investment-note {
-  border-top: 1px solid #292929;
-  padding: 12px 0 2px;
-  font-size: 13px;
-  line-height: 1.6;
-}
-
 @media (max-width: 767px) {
   .account-workspace-list-header {
     padding: 16px 16px 0;
@@ -7009,11 +6925,6 @@ button:disabled {
 
 .investment-history-edit {
   padding-block: 12px;
-}
-
-.investment-ledger-note {
-  color: var(--color-muted);
-  font-size: 12px;
 }
 
 /* Investment gain and loss (#109): mint for a gain, clay for a loss, muted for the "Gain" label. The sign is in the text. */
