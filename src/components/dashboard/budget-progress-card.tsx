@@ -103,7 +103,7 @@ export function BudgetProgressCard({
           <div className="mt-auto flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-t border-border pt-3">
             {ranking.unresolvedTransactionCount > 0
               ? <p className="text-[12px] text-amber">{RATE_MISSING} for {ranking.unresolvedTransactionCount} {ranking.unresolvedTransactionCount === 1 ? "transaction" : "transactions"} in budgeted categories.</p>
-              : <span />}
+              : twoLayer ? null : <span />}
             {twoLayer
               ? <MoreLink count={ranking.budgetedCount - ranking.items.length} href={budgetsHref} noun="budgets" />
               : <Link className={LINK_ACTION} href={budgetsHref}>All budgets</Link>}
