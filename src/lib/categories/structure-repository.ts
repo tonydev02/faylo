@@ -125,3 +125,20 @@ export async function listMonthlyCategoryRollup(ownerId: string, monthStart: str
     return { ok: false, kind: "unavailable" };
   }
 }
+
+// Which of these archived categories have at least one budget row (#202). The setup cannot keep such a category under its own
+// name. Null when a read fails. Each category is counted on its own, so no row limit can hide one.
+export async function listArchivedWithBudgets(ownerId: string, categoryIds: readonly string[]): Promise<Set<string> | null> {
+  if (!UUID_PATTERN.test(ownerId) || categoryIds.some((id) => !UUID_PATTERN.test(id))) return null;
+  if (categoryIds.length === 0) return new Set();
+  try {
+    const supabase = await createSupabaseServerClient();
+    const counts = await Promise.all(categoryIds.map((id) => (
+      supabase.from("category_budgets").select("id", { count: "exact", head: true }).eq("user_id", ownerId).eq("category_id", id)
+    )));
+    if (counts.some(({ count, error }) => error !== null || count === null)) return null;
+    return new Set(categoryIds.filter((_, index) => (counts[index].count ?? 0) > 0));
+  } catch {
+    return null;
+  }
+}

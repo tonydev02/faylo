@@ -19,13 +19,14 @@ function scalar(query: Record<string, string | string[] | undefined>, key: strin
   return typeof query[key] === "string" ? query[key] : "";
 }
 
-const NOTICE_PARAMS = ["categoryCreated", "categorySaved", "categoryArchived", "categoryMoved"];
+const NOTICE_PARAMS = ["categoryCreated", "categorySaved", "categoryArchived", "categoryMoved", "categoriesSetUp"];
 
-function categoryNotice(query: Record<string, string | string[] | undefined>): "categoryCreated" | "categorySaved" | "categoryArchived" | "categoryMoved" | null {
+function categoryNotice(query: Record<string, string | string[] | undefined>): "categoryCreated" | "categorySaved" | "categoryArchived" | "categoryMoved" | "categoriesSetUp" | null {
   const notice = scalar(query, "categoryCreated") === "1" ? "categoryCreated"
     : scalar(query, "categorySaved") === "1" ? "categorySaved"
       : scalar(query, "categoryArchived") === "1" ? "categoryArchived"
-        : scalar(query, "categoryMoved") === "1" ? "categoryMoved" : null;
+        : scalar(query, "categoryMoved") === "1" ? "categoryMoved"
+          : scalar(query, "categoriesSetUp") === "1" ? "categoriesSetUp" : null;
   return notice;
 }
 

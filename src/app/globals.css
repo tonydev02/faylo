@@ -1334,6 +1334,10 @@ button:disabled {
   font-size: 13px;
 }
 
+.cat-page > .cat-notice {
+  margin-top: 16px;
+}
+
 .cat-reporting-alert {
   margin-top: 16px;
   border: 1px solid var(--color-amber-border);
@@ -7589,6 +7593,176 @@ select.reporting-period-select,
   .tx-select select,
   .tx-input {
     font-size: 16px;
+  }
+}
+
+/* Set up categories (#202, the approved mockup's setup-preview): the starting set, then the owner's categories with a
+   destination each. The offer line on the Categories page keeps the note and its link together. */
+.cat-setup-offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  margin-top: 16px;
+}
+
+.cat-setup-offer .cat-setup-note {
+  margin-top: 0;
+}
+
+.cat-setup-intro {
+  max-width: 640px;
+  margin-top: 8px;
+  color: var(--color-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.cat-setup-heading {
+  margin-top: 28px;
+  color: var(--color-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.cat-setup-heading + .cat-list-card {
+  margin-top: 8px;
+}
+
+.cat-setup-set,
+.cat-setup-map {
+  padding: 0;
+  list-style: none;
+}
+
+.cat-setup-parent {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  column-gap: 16px;
+  align-items: start;
+  border-bottom: 1px solid var(--color-border);
+  padding: 14px 24px;
+}
+
+.cat-setup-parent:last-child,
+.cat-setup-row:last-child {
+  border-bottom: 0;
+}
+
+.cat-setup-parent .cat-tile {
+  margin-top: 2px;
+}
+
+.cat-setup-name {
+  min-width: 0;
+  color: var(--color-ink);
+  font-size: 15px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.cat-setup-name small {
+  display: block;
+  color: var(--color-muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.cat-setup-name small[data-check] {
+  color: var(--color-amber);
+}
+
+.cat-setup-subs {
+  margin-top: 2px;
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.cat-setup-row {
+  display: grid;
+  min-height: 60px;
+  grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1.25fr);
+  column-gap: 12px;
+  align-items: center;
+  border-bottom: 1px solid var(--color-border);
+  padding: 8px 24px;
+}
+
+.cat-setup-row select {
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.cat-setup-arrow {
+  color: var(--color-muted);
+  font-size: 15px;
+  text-align: center;
+}
+
+.cat-setup-refusal {
+  margin-top: 24px;
+}
+
+.cat-setup-confirm {
+  max-width: 640px;
+  margin-top: 24px;
+}
+
+.cat-setup-confirm .cat-setup-note {
+  margin-top: 0;
+  line-height: 1.5;
+}
+
+.cat-setup-confirm .cat-settings-check {
+  margin-top: 8px;
+}
+
+.cat-setup-confirm + .cat-setup-actions {
+  margin-top: 16px;
+}
+
+.cat-setup-check {
+  margin-top: 8px;
+  color: var(--color-amber);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.cat-setup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.cat-setup-actions .cat-primary-button {
+  min-width: 188px;
+}
+
+.cat-setup-actions + .cat-setup-note {
+  margin-top: 12px;
+}
+
+@media (max-width: 700px) {
+  .cat-setup-parent {
+    padding: 12px 16px;
+  }
+
+  .cat-setup-row {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 8px;
+    padding: 12px 16px;
+  }
+
+  .cat-setup-arrow {
+    display: none;
+  }
+
+  .cat-setup-actions > * {
+    flex: 1 1 auto;
   }
 }
 
