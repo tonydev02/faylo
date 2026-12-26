@@ -515,6 +515,22 @@ test("?edit=1 opens Account settings already expanded", async ({ page }) => {
   await expect(settingsToggle(drawer(page))).toHaveAttribute("aria-expanded", "true");
 });
 
+// Wrap-up S10: a link out of the drawer asks before it drops an unsaved account draft, as the other drawer links do.
+test("a link out of an edited account draft asks before it leaves (desktop)", async ({ page }) => {
+  await page.goto(`/accounts?selected=${state.bankId}&edit=1`);
+  const panel = drawer(page);
+  await panel.getByLabel("Account name", { exact: true }).fill("Draft name not saved");
+  const asked = page.waitForEvent("dialog", { timeout: 10_000 });
+  // The click is not awaited before the dialog: a native confirm holds the click open until it is answered.
+  const clicked = panel.getByRole("region", { name: "Account actions", exact: true }).getByRole("link", { name: "Transfer", exact: true }).click();
+  const confirmation = await asked;
+  expect(confirmation.message()).toMatch(/unsaved changes/);
+  await confirmation.dismiss();
+  await clicked;
+  await expect(page).toHaveURL(new RegExp(`selected=${state.bankId}`));
+  await expect(panel.getByLabel("Account name", { exact: true })).toHaveValue("Draft name not saved");
+});
+
 test("renaming keeps the net worth state of an excluded account", async ({ page }) => {
   await page.goto(`/accounts?selected=${state.excludedId}`);
   const panel = drawer(page);
