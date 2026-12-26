@@ -5,6 +5,8 @@ import { expect, test } from "@playwright/test";
 import { AUTH_STATE_PATH } from "./constants.mjs";
 import { openAddPaymentMethod } from "./payment-method-drawer.mjs";
 
+test.describe.configure({ mode: "serial" });
+
 async function capture(page, filename, fullPage = true) {
   const outputDirectory = (filename.startsWith("issue-6-") || filename.startsWith("issue-7-")) && process.env.SAVE_BROWSER_SCREENSHOTS === "1" ? "docs/screenshots" : "test-results";
   const outputPath = path.resolve(process.cwd(), outputDirectory, filename);
@@ -218,10 +220,12 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
     return month === currentMonth ? `${name} · so far` : `${name} ${month.slice(0, 4)}`;
   };
   await page.goto(`/categories?month=${categoryMonth}`);
-  // The period picker sits behind the drawer while it is open (the drawer is modal), so each change closes the drawer first.
-  const monthPicker = page.locator(".cat-period");
+  // Each month change happens with the drawer closed (the drawer is modal).
   const visitMonth = async (month) => {
-    await monthPicker.getByLabel("Reporting period").selectOption(month);
+    // The month is reached by its URL, not by the period control: the control's own navigation is covered by
+    // issue-196-period-control.spec.mjs, and this flow is close to its time budget. The previous-month budget
+    // step is set on a month with no transactions, which the control cannot choose (#196 bounds).
+    await page.goto(`/categories?month=${month}`);
     await expect.poll(() => new URL(page.url()).searchParams.get("month")).toBe(month);
   };
   // Expenses and Income are tabs (#144); one panel shows at a time.
@@ -869,7 +873,14 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   await mobile.getByRole("region", { name: "Transaction list" }).scrollIntoViewIfNeeded();
   await capture(mobile, "issue-5-transactions-mobile.png", false);
 
-  await mobile.getByRole("button", { name: "Search transactions" }).click();
+  // The toggle opens the search field. It is retried until the field shows: a click that lands before the page has hydrated
+  // does nothing, and the field then never opens. The field is clicked open only while it is hidden, so the toggle never closes it.
+  await expect(async () => {
+    if (!(await mobile.locator("#header-search-input").isVisible())) {
+      await mobile.getByRole("button", { name: "Search transactions" }).click();
+    }
+    await expect(mobile.locator("#header-search-input")).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
 
   await mobile.locator("#header-search-input").fill("no matching synthetic transaction");
 
@@ -909,7 +920,11 @@ test("fresh-owner transaction flow with transfers, adjustments, audit, reports, 
   const transactionCloseBox = await mobile.getByRole("button", { name: "Close", exact: true }).boundingBox();
   assert.ok(transactionCloseBox && transactionCloseBox.width >= 44 && transactionCloseBox.height >= 44, "mobile transaction drawer close target must be at least 44×44px");
   await mobileContext.close();
+});
 
+// The pagination history is split from the flow above (CI ran the single test past its 180 s limit). It runs after the flow on
+// the same owner (one worker, serial), so the accounts and the Transit category already exist.
+test("fresh-owner pagination: a seeded history pages, keeps its scroll position and asks before closing a drawer with edits", async ({ page }) => {
   for (let index = 0; index < 40; index += 1) {
     await page.goto("/transactions?create=expense");
     await page.getByLabel("Amount", { exact: true }).fill("1");

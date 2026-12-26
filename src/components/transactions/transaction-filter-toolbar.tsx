@@ -50,9 +50,12 @@ export function TransactionFilterToolbar({
   categoryOptions,
   accountOptions,
   chipNames,
+  period,
 }: {
   filters: TransactionToolbarFilters;
   createMode: string | null;
+  // The chosen period (YYYY-MM), kept in every URL this toolbar builds: it is the control's, not a filter (#196).
+  period: string | null;
   categoryOptions: readonly TransactionFilterOption[];
   accountOptions: readonly TransactionFilterOption[];
   chipNames: { category?: string | null; account?: string | null };
@@ -73,8 +76,15 @@ export function TransactionFilterToolbar({
     }
   }, [appliedChipFilters]);
 
+  function withPeriod(href: string): string {
+    if (period === null) return href;
+    const url = new URL(href, "http://localhost");
+    url.searchParams.set("period", period);
+    return `${url.pathname}${url.search}`;
+  }
+
   function navigateWithFilters(next: TransactionToolbarFilters) {
-    router.push(transactionFilterHref(next, { create: createMode ?? undefined }), { scroll: false });
+    router.push(withPeriod(transactionFilterHref(next, { create: createMode ?? undefined })), { scroll: false });
   }
 
   function submitFilters(event: FormEvent<HTMLFormElement>) {
@@ -112,6 +122,8 @@ export function TransactionFilterToolbar({
     if (occurredFrom) next.set("from", occurredFrom);
     if (occurredThrough) next.set("to", occurredThrough);
     if (missingJpyConversion) next.set("missingJpy", "1");
+    // Without custom dates the chosen period stays; custom dates replace it, as the list has always done.
+    if (!clear && period !== null && !occurredFrom && !occurredThrough) next.set("period", period);
     if (createMode) next.set("create", createMode);
     router.push(`/transactions${next.size ? `?${next.toString()}` : ""}`, { scroll: false });
     setOpen(false);

@@ -146,9 +146,3 @@ export function periodTotalsFilterNote(filters: {
     || Boolean(filters.categoryId) || Boolean(filters.accountId) || filters.missingJpyConversion;
   return filtered ? PERIOD_TOTALS_FILTER_NOTE : null;
 }
-
-// The empty option of the Transactions period picker. With no period selected and a From/To range set, the range is a
-// custom one. Choosing the empty option clears the range, so with a period selected it reads "All dates".
-export function transactionPeriodEmptyLabel(hasPeriod: boolean, hasRange: boolean): string {
-  return !hasPeriod && hasRange ? "Custom dates" : "All dates";
-}

@@ -573,28 +573,12 @@ button:disabled {
   gap: 12px;
 }
 
-/* The period picker is the Dashboard's select (#103); each wrapper may shrink so the select truncates, never the page. */
+/* The period control (#196) is one group that may shrink; the name keeps its width and the page never scrolls sideways. */
 .cat-period {
   display: flex;
   min-width: 0;
   max-width: 100%;
   align-items: center;
-}
-
-.cat-period label {
-  color: var(--color-muted);
-  font-size: 11px;
-}
-
-.cat-period form,
-.cat-period form > span,
-.cat-period select {
-  min-width: 0;
-  max-width: 100%;
-}
-
-.cat-period form > span {
-  min-width: 190px;
 }
 
 .cat-link {
@@ -1982,6 +1966,61 @@ button:disabled {
     font-variant-numeric: tabular-nums;
     text-align: right;
     white-space: nowrap;
+  }
+}
+
+/* Phone (#196): the period control and Add category take the full width, on one left edge, as in the approved mockup. */
+@media (max-width: 700px) {
+  .cat-header-tools {
+    width: 100%;
+    justify-content: stretch;
+  }
+
+  .cat-period,
+  .cat-header-tools .page-add-button {
+    width: 100%;
+  }
+}
+
+/* Period control in the Monthly summary header (#196). The header row is a container: the title and the control share its row
+   while the row is wide enough. The full name needs about 497px beside the title, the short name ("Sep 2027 · so far")
+   about 425px. Below that the control takes its own full-width row, with the arrows at the two ends. Other pages keep the full
+   name at its fixed width, because their control is not inside a period-row. */
+.period-row {
+  container: period-row / inline-size;
+}
+
+.period-name-short {
+  display: none;
+}
+
+@container period-row (min-width: 425px) and (max-width: 496px) {
+  .period-name-full {
+    display: none;
+  }
+
+  .period-name-short {
+    display: inline;
+  }
+
+  .period-name {
+    width: 168px;
+  }
+}
+
+@container period-row (max-width: 424px) {
+  .period-control,
+  .period-group {
+    width: 100%;
+  }
+
+  .period-control {
+    flex: 1 1 100%;
+  }
+
+  .period-name {
+    width: auto;
+    flex: 1 1 auto;
   }
 }
 
