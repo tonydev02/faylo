@@ -9,11 +9,12 @@ const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
 const HOLD_MS = 4000;
 
-// The shapes each loading screen draws (data-loading-shape), with their counts.
+// The shapes each loading screen draws (data-loading-shape), with their counts. Categories has no loading screen: a route
+// loading boundary there streams its rows after the first paint, and the #128 Enter-on-row test then presses Enter before
+// they hydrate (3 of 3 full runs failed with the boundary, 0 of 2 without). That is an owner decision (see the PR).
 const SHAPES = {
   "/accounts": { title: 1, figure: 1, list: 1 },
   "/transactions": { title: 1, toolbar: 1, list: 1 },
-  "/categories": { title: 1, summary: 3, list: 1 },
   "/": { title: 1, card: 4 },
 };
 
@@ -58,4 +59,22 @@ for (const [target, expected] of Object.entries(SHAPES)) {
       });
     });
   }
+}
+
+// Categories keeps no loading screen (see SHAPES): its first paint is the page's own content, with no loading shell.
+for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
+  test.describe(`F: no loading screen for /categories (${label})`, () => {
+    test.use({ viewport });
+
+    test("the Categories hard load shows no loading shape while its data is held", async ({ page, request }) => {
+      assert.ok(proxy(), "the transaction failure proxy must be running for this file");
+      await setDelay(request, HOLD_MS);
+      try {
+        await page.goto("/categories", { waitUntil: "commit" });
+        await expect(page.locator("[data-loading-shape]")).toHaveCount(0);
+      } finally {
+        await setDelay(request, 0);
+      }
+    });
+  });
 }
