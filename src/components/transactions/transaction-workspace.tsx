@@ -26,10 +26,11 @@ import { clampPage, pageCount, pageItems, pageSpan, parsePageParam, TRANSACTION_
 import { dateInTimezone, formatRecordingTime, formatSignedAmount, formatTransactionAmount, formatTransactionDate } from "@/lib/transactions/presentation";
 import { tokyoDateToday } from "@/lib/transactions/fx-types";
 import { isWarningNotice, parseSuccessNotice, successMessage } from "@/lib/transactions/drawer-notice";
-import { transactionListRow, transactionTitle, fundingLabel, type ListCategory, type TransactionListRow } from "@/lib/transactions/list-rows";
+import { recordCategoryPath, transactionListRow, transactionTitle, fundingLabel, type ListCategory, type TransactionListRow } from "@/lib/transactions/list-rows";
 import { getUserTimezone, listCategoryDisplay, listTransactionSetup, listTransactions, type TransactionFilters, type TransactionRecord, type TransactionSetup } from "@/lib/transactions/repository";
 import { isValidTransactionDate, validateTransactionId, type TransactionEventKind, type TransactionStatus } from "@/lib/transactions/validation";
-import { filterCategoryLabel, filterOptionList, unavailableFilterMessage, unknownFilterReferenceKind } from "@/lib/transactions/filter-references";
+import { categoryFilterOptions, filterCategoryLabel, filterOptionList, unavailableFilterMessage, unknownFilterReferenceKind } from "@/lib/transactions/filter-references";
+import { isCategorySetUp } from "@/lib/categories/structure-repository";
 import { postAccountTransferAction, postBalanceAdjustmentAction, recordCardSettlementAction, createTransactionAction, correctTransactionAction } from "@/app/transactions/actions";
 
 const EMPTY_FILTERS: TransactionFilters = {
@@ -124,6 +125,7 @@ function listRow(record: TransactionRecord, filters: TransactionFilters, page: n
 
 // The drawer body for one transaction (#132). The drawer supplies the title, the kicker and the close control.
 function TransactionDetails({
+  categoryLabel,
   record,
   ownerId,
   filters,
@@ -139,6 +141,8 @@ function TransactionDetails({
   timezone: string | null;
   today: string;
   success: string | null;
+  // "Food & Drinks › Lunch", or the recorded name (#201).
+  categoryLabel: string;
 }) {
   const editHref = transactionHref(filters, page, { selected: record.id, editing: true });
   const statusLabel = record.status === "posted" ? "Posted" : record.correctedByTransactionId ? "Voided · corrected" : "Voided";
@@ -168,7 +172,7 @@ function TransactionDetails({
       </div>
 
       <dl className="transaction-inspector-facts">
-        <div><dt>Category</dt><dd>{record.kind === "transfer" || record.kind === "balance_adjustment" || record.kind === "card_settlement" ? "Not applicable" : record.categoryName}</dd></div>
+        <div><dt>Category</dt><dd>{record.kind === "transfer" || record.kind === "balance_adjustment" || record.kind === "card_settlement" ? "Not applicable" : categoryLabel}</dd></div>
           <div><dt>Account / method</dt><dd>{record.kind === "card_settlement" ? `Paid from ${record.fundingAccountName ?? "tracked account"} · one debit in ${record.currencyCode ?? "the account currency"}` : fundingLabel(record)}</dd></div>
           <div><dt>Economic date</dt><dd>{formatTransactionDate(record.occurredOn)}</dd></div>
           <div><dt>{timezone ? `Recorded at · ${timezone}` : "Recorded at"}</dt><dd>{timezone ? formatRecordingTime(record.recordedAt, timezone) : "Unavailable"}</dd></div>
@@ -215,6 +219,7 @@ function createHeading(mode: CreateMode | null, selectedRecord: TransactionRecor
 }
 
 function TransactionCreateInspector({
+  categoriesSetUp,
   mode,
   selectedRecord,
   setup,
@@ -222,6 +227,7 @@ function TransactionCreateInspector({
   page,
   timezone,
 }: {
+  categoriesSetUp: boolean;
   mode: CreateMode | null;
   selectedRecord: TransactionRecord | null;
   setup: TransactionSetup | null;
@@ -303,6 +309,7 @@ function TransactionCreateInspector({
               <TransactionForm
                 action={editing ? correctTransactionAction : createTransactionAction}
                 categories={setup.categories}
+                categoriesSetUp={categoriesSetUp}
                 correcting={editing}
                 currencies={supportedCurrencies()}
                 defaultDate={dateInTimezone(new Date(), timezone)}
@@ -377,7 +384,7 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
 
   // Phase one: the listed periods, a picked period's bounds and the setup queries run together. A picked period that is
   // in the future is refused by the database, so it resolves to null here.
-  const [periodsResult, pickedResult, selectedResult, setupResult, timezone, categoriesResult, accountsResult] = await Promise.all([
+  const [periodsResult, pickedResult, selectedResult, setupResult, timezone, categoriesResult, accountsResult, categoriesSetUp] = await Promise.all([
     listReportingPeriods(owner.id, 12),
     pickedKey !== null ? getReportingPeriod(owner.id, pickedKey) : Promise.resolve(null),
     selectedId ? listTransactions(owner.id, EMPTY_FILTERS, 1, selectedId) : Promise.resolve(null),
@@ -387,12 +394,15 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
     listCategoryDisplay(owner.id),
     // The account names for the Account filter and its chip. Archived accounts stay listed, so their history can be filtered.
     listAccounts(owner.id),
+    // Whether the two-layer setup has run (#201). A failed read (null) keeps the native select.
+    needsSetup ? isCategorySetUp(owner.id) : Promise.resolve(false),
   ]);
   const categories: Map<string, ListCategory> = categoriesResult.ok ? categoriesResult.value : new Map();
   // The owner's categories and accounts for the Category and Account filters. Archived ones stay selectable, listed after the
   // active ones and marked "(archived)", so older transactions can still be filtered by them.
+  // #201: a parent with subcategories reads "All of …" and its subcategories follow it, indented.
   const categoryOptions = categoriesResult.ok
-    ? filterOptionList([...categoriesResult.value.entries()].map(([id, category]) => ({ id, label: filterCategoryLabel(category), archived: category.archived })))
+    ? categoryFilterOptions([...categoriesResult.value.entries()].map(([id, category]) => ({ id, ...category })))
     : [];
   const accountOptions = accountsResult.ok
     ? filterOptionList(accountsResult.value.map((account) => ({ id: account.id, label: account.name, archived: account.status === "archived" })))
@@ -509,6 +519,7 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
       accountOptions={accountOptions}
       categoryOptions={categoryOptions}
       chipNames={{ category: categoryChipName, account: accountChipName }}
+      nestedCategories={categoriesResult.ok && [...categoriesResult.value.values()].some((category) => category.parentId !== null)}
       createMode={createMode}
       filters={chipFilters}
       key={`${selectedId ?? ""}|${createMode ?? ""}`}
@@ -581,9 +592,9 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
         ? { kicker: "", title: "Transaction unavailable" }
         : { kicker: "", title: "Transaction details" };
   const drawerBody = isCreating || editing
-    ? <TransactionCreateInspector mode={isCreating ? createMode : null} selectedRecord={selectedRecord} setup={setup} filters={filters} page={effectivePage} timezone={timezone ?? "Asia/Tokyo"} />
+    ? <TransactionCreateInspector categoriesSetUp={categoriesSetUp === true} mode={isCreating ? createMode : null} selectedRecord={selectedRecord} setup={setup} filters={filters} page={effectivePage} timezone={timezone ?? "Asia/Tokyo"} />
     : selectedId && selectedRecord
-      ? <TransactionDetails record={selectedRecord} filters={filters} ownerId={owner.id} page={effectivePage} timezone={timezone} today={today} success={success} />
+      ? <TransactionDetails categoryLabel={recordCategoryPath(selectedRecord, categories.get(selectedRecord.categoryId ?? "") ?? null)} record={selectedRecord} filters={filters} ownerId={owner.id} page={effectivePage} timezone={timezone} today={today} success={success} />
       : selectedId
         ? <div className="transaction-inspector-unavailable"><p>Faylo could not load this transaction.</p><Link aria-label="Back to transactions" className="transaction-inspector-unavailable-link" href={transactionHref(filters, effectivePage)} scroll={false}>Back to transactions</Link></div>
         : null;

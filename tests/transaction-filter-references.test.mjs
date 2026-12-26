@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { filterCategoryLabel, unknownFilterReference } from "../src/lib/transactions/filter-references.ts";
+import { categoryFilterOptions, filterCategoryLabel, unknownFilterReference } from "../src/lib/transactions/filter-references.ts";
 
 const mine = "6f1c2a4e-1b2c-4d5e-8f90-a1b2c3d4e5f6";
 const other = "11111111-2222-4333-8444-555555555555";
@@ -20,7 +20,7 @@ test("a category id is not accepted as an account id, and the reverse", () => {
 
 test("a category label shows its parent first, so a child category is findable by name", () => {
   assert.equal(filterCategoryLabel({ name: "Groceries", parentName: null }), "Groceries");
-  assert.equal(filterCategoryLabel({ name: "Groceries", parentName: "Food" }), "Food · Groceries");
+  assert.equal(filterCategoryLabel({ name: "Groceries", parentName: "Food" }), "Food › Groceries");
 });
 
 // #134 review: the alert names which reference is no longer available.
@@ -52,5 +52,24 @@ test("the option list puts active items first, each group by name, and marks arc
     { id: "b", label: "Beta" },
     { id: "d", label: "Gamma (archived)" },
     { id: "c", label: "Zeta (archived)" },
+  ]);
+});
+
+test("the category options list a parent, then its subcategories indented, archived ones after active ones", () => {
+  const item = (id, name, parentId = null, archived = false) => ({ id, name, parentId, archived });
+  const options = categoryFilterOptions([
+    item("pets", "Pets"), item("food", "Food"), item("other", "Other Food", "food"), item("lunch", "Lunch", "food"),
+    item("snacks", "Snacks", "food", true), item("old", "Old", null, true), item("older", "Older", null, true), item("sub", "Sub", "older", true),
+  ]);
+  const indent = "\u00a0\u00a0\u00a0\u00a0";
+  assert.deepEqual(options, [
+    { id: "food", label: "All of Food" },
+    { id: "lunch", label: `${indent}Lunch` },
+    { id: "other", label: `${indent}Other Food` },
+    { id: "snacks", label: `${indent}Snacks (archived)` },
+    { id: "pets", label: "Pets" },
+    { id: "old", label: "Old (archived)" },
+    { id: "older", label: "All of Older (archived)" },
+    { id: "sub", label: `${indent}Sub (archived)` },
   ]);
 });

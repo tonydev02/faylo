@@ -58,7 +58,7 @@ test("a JPY row has no second line", () => {
 
 test("a category row carries its path, its icon and tint, and the account as its second text line", () => {
   const coffee = row();
-  assert.equal(coffee.category, "Dining out / Coffee");
+  assert.equal(coffee.category, "Dining out › Coffee");
   // The payment method stays in the details; the list names the account only (#131 mockup).
   assert.equal(coffee.account, "Main account");
   assert.equal(coffee.tile.kind, "category");
