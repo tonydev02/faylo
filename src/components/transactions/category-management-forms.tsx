@@ -17,10 +17,6 @@ import type { CategoryFormState, TransactionKind } from "@/lib/transactions/vali
 
 const INITIAL_CATEGORY_STATE: CategoryFormState = {};
 const DEFAULT_RETURN_TO = "/categories";
-const KIND_OPTIONS: ReadonlyArray<{ value: TransactionKind; label: string }> = [
-  { value: "expense", label: "Expense" },
-  { value: "income", label: "Income" },
-];
 
 // Add category (#200, mockup add-subcategory and add-parent). Subcategory is the default: it sits under an active parent of
 // the same kind, with its own icon and a colour that is "Same as <parent>" unless the owner chooses one. Category adds a
@@ -28,16 +24,18 @@ const KIND_OPTIONS: ReadonlyArray<{ value: TransactionKind; label: string }> = [
 // under the same parent (ignoring capitals) is refused by the database and shown on the name field.
 export function CategoryCreateForm({
   categories,
+  kind,
   returnTo = DEFAULT_RETURN_TO,
   subcategories = true,
 }: {
   categories: TransactionCategory[];
+  // The type comes from the active tab (#200, mockup): Expense or Income, shown in the drawer's subtitle.
+  kind: TransactionKind;
   returnTo?: string;
   // False before the one-time setup (#198): only a top-level category can be added then.
   subcategories?: boolean;
 }) {
   const [state, formAction, pending] = useActionState(createCategoryAction, INITIAL_CATEGORY_STATE);
-  const [kind, setKind] = useState<TransactionKind>("expense");
   const [mode, setMode] = useState<"subcategory" | "category">(subcategories ? "subcategory" : "category");
   const activeParents = categories.filter((category) => category.kind === kind && category.parentId === null && category.archivedAt === null);
   const [parentId, setParentId] = useState("");
@@ -46,7 +44,9 @@ export function CategoryCreateForm({
   const nameRef = useRef<HTMLInputElement>(null);
   const nameErrorId = useId();
   const parent = mode === "subcategory" ? activeParents.find((category) => category.id === parentId) ?? activeParents[0] ?? null : null;
-  const shownIcon = icon ?? defaultCategoryIcon(name);
+  // A subcategory starts with its parent's icon selected (#200, mockup); a top-level category starts with the name's icon.
+  const iconValue = icon ?? (mode === "subcategory" && parent ? parent.icon : null);
+  const shownIcon = iconValue ?? defaultCategoryIcon(name);
   const nameError = state.errors?.name;
 
   useEffect(() => {
@@ -62,29 +62,11 @@ export function CategoryCreateForm({
       {state.message && !nameError && <p className="account-form-message" role="alert">{state.message}</p>}
       <div className="grid gap-3 sm:grid-cols-2">
         {subcategories && <div className="sm:col-span-2">
-          <p className="cat-field-label" id="new-category-what-label">What to add</p>
-          <div aria-labelledby="new-category-what-label" className="cat-kind-seg" role="radiogroup">
+          <div aria-label="What to add" className="cat-kind-seg" role="radiogroup">
             <button aria-checked={mode === "subcategory"} className="cat-kind-option" onClick={() => setMode("subcategory")} role="radio" type="button">Subcategory</button>
             <button aria-checked={mode === "category"} className="cat-kind-option" onClick={() => setMode("category")} role="radio" type="button">Category</button>
           </div>
         </div>}
-        <div className="sm:col-span-2">
-          <p className="cat-field-label" id="new-category-kind-label">Type</p>
-          <div aria-labelledby="new-category-kind-label" className="cat-kind-seg" role="radiogroup">
-            {KIND_OPTIONS.map((option) => (
-              <button
-                aria-checked={kind === option.value}
-                className="cat-kind-option"
-                key={option.value}
-                onClick={() => { setKind(option.value); setParentId(""); }}
-                role="radio"
-                type="button"
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
-        </div>
         {mode === "subcategory" && (
           <div className="sm:col-span-2">
             <label className="cat-field-label" htmlFor="new-category-parent">Under</label>
@@ -113,7 +95,7 @@ export function CategoryCreateForm({
           {nameError && <p className="account-form-message" id={nameErrorId} role="alert">{nameError}</p>}
         </div>
         <div className="sm:col-span-2">
-          <CategoryIconPicker icon={icon} labelId="new-category-icon-label" name={name} onChange={setIcon} />
+          <CategoryIconPicker icon={iconValue} labelId="new-category-icon-label" name={name} onChange={setIcon} />
         </div>
         <div className="sm:col-span-2">
           <CategoryColourPicker

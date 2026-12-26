@@ -1001,11 +1001,21 @@ button:disabled {
   min-height: 52px;
 }
 
+/* The mockup's subcategory tile is the small tile (28px, 16px icon, tile-sm) in the parent tile's column, with the name indented. */
 .cat-row-sub .cat-tile {
-  width: 32px;
-  height: 32px;
-  margin-left: 8px;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
   justify-self: start;
+}
+
+.cat-row-sub .cat-tile svg {
+  width: 16px;
+  height: 16px;
+}
+
+.cat-row-sub .cat-row-name {
+  padding-left: 16px;
 }
 
 .cat-row-src {
@@ -1015,16 +1025,10 @@ button:disabled {
   line-height: 14px;
 }
 
+/* Expand all / Collapse all is a bordered button, as in the approved mockup (#200): the secondary button, sized by it. */
 .cat-expand-all {
-  color: var(--color-muted);
-  font-size: 13px;
-  text-decoration: none;
   white-space: nowrap;
-}
-
-.cat-expand-all:hover {
-  color: var(--color-ink);
-  text-decoration: underline;
+  text-decoration: none;
 }
 
 /* The tile: a 40px box with one fixed tint per icon (data-tint, src/lib/categories/tints.ts). */

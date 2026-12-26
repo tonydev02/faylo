@@ -522,10 +522,9 @@ function appearanceOf(appearances: Appearances, id: string): Appearance {
   return appearances.get(id) ?? { icon: CATEGORY_ICON_NEUTRAL, tint: "neutral" };
 }
 
-function contextLine(subCount: number, archived: boolean): string | null {
-  if (archived) return "Archived";
-  if (subCount === 0) return null;
-  return `${subCount} ${subCount === 1 ? "subcategory" : "subcategories"}`;
+// The line under a parent's name: "Archived" only. The subcategory count lives in the parent drawer (not in the list, #200).
+function contextLine(archived: boolean): string | null {
+  return archived ? "Archived" : null;
 }
 
 // The list rows of a tab, grouped by parent. A parent's expander appears only when it has subcategories (decision 22).
@@ -593,7 +592,7 @@ function incomeRowView(
     budgetFromSubcategories: false,
     usage: null,
     note: null,
-    context: depth === 0 ? contextLine(row.subcategories.length, row.archived) : row.archived ? "Archived" : null,
+    context: depth === 0 ? contextLine(row.archived) : row.archived ? "Archived" : null,
   };
 }
 
@@ -609,7 +608,6 @@ type ExpenseRowInput = {
 
 function expenseRowView({ row, depth, state, selectedId, rowsAvailable, appearance, expander }: ExpenseRowInput): ListRowView {
   const figures = expenseFiguresFor(row.spend, rowsAvailable);
-  const activeSubs = row.subcategories.filter((sub) => !sub.archived).length;
   return {
     id: row.id,
     name: row.name,
@@ -627,7 +625,7 @@ function expenseRowView({ row, depth, state, selectedId, rowsAvailable, appearan
     budgetFromSubcategories: depth === 0 && row.budgetSource === "subcategories",
     usage: figures?.usage ? { band: figures.usage.band, fillHundredths: figures.usage.fillHundredths, percentLabel: figures.usage.percentLabel, valueText: figures.usage.valueText } : null,
     note: figures ? figures.note : "Spending data unavailable",
-    context: depth === 0 ? contextLine(activeSubs, row.archived) : row.archived ? "Archived" : null,
+    context: depth === 0 ? contextLine(row.archived) : row.archived ? "Archived" : null,
   };
 }
 
@@ -694,11 +692,12 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
   if (creating) {
     drawerTitle = "Add category";
     drawerSize = "form";
+    drawerSubtitle = <span className="cat-drawer-meta">{props.tab === "income" ? "Income" : "Expense"}</span>;
     drawerBody = categories === null
       ? <p className="cat-unavailable-note" role="alert">Categories are unavailable. Reload before creating a category.</p>
       : <>
         {props.notice && <p className="cat-notice" role="status">{NOTICE_TEXT[props.notice]}</p>}
-        <CategoryCreateForm categories={categories} key={monthStart} returnTo={closeHref} subcategories={props.setUp} />
+        <CategoryCreateForm categories={categories} key={monthStart} kind={props.tab === "income" ? "income" : "expense"} returnTo={closeHref} subcategories={props.setUp} />
       </>;
   } else if (monthlySelected) {
     drawerTitle = "Monthly budget";

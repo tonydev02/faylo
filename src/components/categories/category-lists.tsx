@@ -267,7 +267,7 @@ export function CategoryLists({ tab, tabHrefs, expense, income, expenseUnavailab
           <input autoComplete="off" onChange={(event) => setSearch(event.target.value)} placeholder="Search categories" type="search" value={search} />
         </label>
         {tab === "expense" && expandAll && list.active.length > 0 && (
-          <Link className="cat-expand-all" href={expandAll.href} scroll={false}>{expandAll.allOpen ? "Collapse all" : "Expand all"}</Link>
+          <Link className="cat-secondary-button cat-expand-all" href={expandAll.href} scroll={false}>{expandAll.allOpen ? "Collapse all" : "Expand all"}</Link>
         )}
       </div>
       {query !== "" && (
