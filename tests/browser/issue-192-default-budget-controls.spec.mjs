@@ -306,7 +306,7 @@ async function refuse(page, { url, drawer: name, later = false, amount, message,
   await openFormAny(drawer);
   if (later) await drawer.getByRole("radio", { name: LATER, exact: true }).check();
   await amountIn(drawer, name).fill(amount);
-  const before = budgetRows(ownerId);
+  const before = budgetRows(session.user.id);
   await save(drawer);
   await expect(drawer.locator(".cat-budget-message-refusal")).toHaveText(message);
   if (link) {
@@ -317,7 +317,7 @@ async function refuse(page, { url, drawer: name, later = false, amount, message,
   } else {
     await expect(drawer.locator(".cat-budget-refusal a")).toHaveCount(0);
   }
-  assert.deepEqual(budgetRows(ownerId), before, "a refused save writes nothing");
+  assert.deepEqual(budgetRows(session.user.id), before, "a refused save writes nothing");
   assertNoProblems();
 }
 
@@ -327,7 +327,7 @@ async function refuseReset(page, { url, drawer: name, message, link }) {
   await openCategories(page, url);
   const drawer = drawerOf(page, name);
   const reset = budgetButton(drawer, `Reset to default: ${name}`);
-  const before = budgetRows(ownerId);
+  const before = budgetRows(session.user.id);
   await reset.click();
   await expect(drawer.locator(".cat-budget-message-refusal")).toHaveText(message);
   await expect(reset).toBeVisible();
@@ -338,7 +338,7 @@ async function refuseReset(page, { url, drawer: name, message, link }) {
     const href = await anchor.getAttribute("href");
     for (const part of link.href) expect(href, `href of ${link.label}`).toContain(part);
   }
-  assert.deepEqual(budgetRows(ownerId), before, "a refused reset writes nothing");
+  assert.deepEqual(budgetRows(session.user.id), before, "a refused reset writes nothing");
   assertNoProblems();
 }
 
