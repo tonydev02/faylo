@@ -408,7 +408,7 @@ test.describe("Default budgets on the Categories page (#192)", () => {
         await expect(page.getByRole("link", { name: "Edit monthly budget", exact: true })).toBeVisible();
         await expect(page.locator(".cat-summary .cat-custom-tag")).toHaveCount(0);
         await expect(page.locator(".cat-custom-mini")).toHaveCount(0);
-        await expect(page.getByRole("link", { name: "Edit default budgets", exact: false })).toHaveCount(0);
+        await expect(page.locator(".cat-stat-links a:visible")).toHaveCount(1);
         assertNoProblems();
       });
 
@@ -914,7 +914,7 @@ test.describe("Default budgets on the Categories page (#192)", () => {
         await seedNoDefaults(ownerId);
         await openCategories(page, `?month=${thisMonth()}`);
         const parts = async (index) => card(page, index).evaluate((node) => [...node.children].map((child) => child.className));
-        expect(await parts(0)).toEqual(["cat-stat-head", "cat-stat-value", "cat-stat-foot"]);
+        expect(await parts(0)).toEqual(["cat-stat-head", "cat-stat-value", "cat-stat-foot", "cat-stat-links cat-stat-links-card"]);
         expect(await parts(1)).toEqual(["cat-stat-label", "cat-stat-value", "cat-stat-foot", "cat-bar cat-summary-bar"]);
         expect(await parts(2)).toEqual(["cat-stat-label", "cat-stat-value", "cat-stat-foot cat-foot-card", "cat-legend cat-legend-card"]);
         await setDefault(null, 60000);
@@ -956,6 +956,20 @@ test.describe("Default budgets on the Categories page (#192)", () => {
       }
 
       if (label === "phone") {
+        test("R6 on a phone the marker sits between the figure and the foot, with no overlap (390)", async ({ page }) => {
+          const assertNoProblems = guardConsole(page);
+          await setDefault(null, 60000);
+          await setCustom(null, 70000);
+          await openCategories(page, `?month=${thisMonth()}`);
+          await expect(card(page, 0).locator(".cat-stat-marker")).toHaveCount(1);
+          const figure = await boxOf(card(page, 0).locator(".cat-stat-value"));
+          const pill = await boxOf(card(page, 0).locator(".cat-stat-marker"));
+          const foot = await boxOf(card(page, 0).locator(".cat-stat-foot"));
+          expect(pill.y).toBeGreaterThanOrEqual(figure.y + figure.height);
+          expect(foot.y).toBeGreaterThanOrEqual(pill.y + pill.height);
+          assertNoProblems();
+        });
+
         test("B26 touch targets: the Reset button and both Apply to options are at least 44 pixels high (390)", async ({ page }) => {
           const assertNoProblems = guardConsole(page);
           await setDefault(null, 60000);

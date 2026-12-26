@@ -214,7 +214,7 @@ function keepOutsideBudgetsTogether(text: string): string {
   return text.replace("outside budgets", "outside\u00a0budgets");
 }
 
-// The link to the default budgets (#193). Hidden while DEFAULT_BUDGETS_HREF is null: its page does not exist yet (#192, D4).
+// The link to the default budgets (#193).
 function DefaultsLink({ href }: { href: string }) {
   return <Link className="cat-link" data-confirm-discard="true" href={href}>Edit default budgets <Icon className="size-3.5" name="arrow" /></Link>;
 }
@@ -584,9 +584,9 @@ export function toggled(open: string[], id: string): string[] {
 // What the list needs about each category: its stored icon and tint (a subcategory with no tint of its own takes its
 // parent's colour, decision 24), read from the category record, not from its name.
 type Appearance = { icon: CategoryIconKey; tint: CategoryTint };
-type Appearances = Map<string, Appearance>;
+export type Appearances = Map<string, Appearance>;
 
-function appearancesOf(categories: TransactionCategory[]): Appearances {
+export function appearancesOf(categories: TransactionCategory[]): Appearances {
   const byId = new Map(categories.map((category) => [category.id, category]));
   const appearances: Appearances = new Map();
   for (const category of categories) {
@@ -599,7 +599,7 @@ function appearancesOf(categories: TransactionCategory[]): Appearances {
   return appearances;
 }
 
-function appearanceOf(appearances: Appearances, id: string): Appearance {
+export function appearanceOf(appearances: Appearances, id: string): Appearance {
   return appearances.get(id) ?? { icon: CATEGORY_ICON_NEUTRAL, tint: "neutral" };
 }
 

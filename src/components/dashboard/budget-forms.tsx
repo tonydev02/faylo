@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useActionState, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { saveCategoryBudgetAction, saveMonthlyBudgetAction } from "@/app/budgets/actions";
 import { BudgetCloseContext } from "@/components/categories/budget-toggle";
-import { caretAfterDigits, formatBudgetInput, nextBudgetInput, submittedBudgetInput } from "@/lib/categories/budget-amount";
+import { BudgetAmountField } from "@/components/dashboard/budget-amount-field";
 import type { ApplyMode } from "@/lib/categories/budget-controls";
 import { mergeOpenParents, parseOpenParents } from "@/lib/categories/open-parents";
 import { monthYearName } from "@/lib/dashboard/period-navigation";
@@ -17,7 +17,7 @@ const INITIAL_STATE: BudgetActionState = {};
 // The message sits under the input, above the action row (#152).
 // The link keeps the parents the owner has open (#200 W14), and when it does not select a drawer, focus moves to the
 // expander of the parent it names once the drawer closes.
-function ActionMessage({ state, id }: { state: BudgetActionState; id: string }) {
+export function ActionMessage({ state, id }: { state: BudgetActionState; id: string }) {
   const searchParams = useSearchParams();
   if (!state.message) return null;
   const action = state.action;
@@ -90,30 +90,10 @@ export function BudgetEditor({
     if (monthRef.current) monthRef.current.checked = applyTo === "month";
     if (laterRef.current) laterRef.current.checked = applyTo === "later";
   });
-  // A refused amount (#200) puts the focus back on the field, with its typed text kept (the draft below is not reset).
-  const inputRef = useRef<HTMLInputElement>(null);
+  // A refused amount (#200) puts the focus back on the field (BudgetAmountField), with its typed text kept.
   const messageId = useId();
   const refused = state.kind !== "success" && state.field === "limitJpy" && Boolean(state.message);
-  useEffect(() => {
-    if (refused) inputRef.current?.focus();
-  }, [state, refused]);
-  // The typed text is kept only for the saved amount it was typed against: after a save or a removal the prop changes and
-  // the input shows the saved amount again, without an effect.
-  const [draft, setDraft] = useState<{ base: string; text: string } | null>(null);
-  const limit = draft !== null && draft.base === limitJpy ? draft.text : formatBudgetInput(limitJpy);
-  // The caret goes back to the owner's place after the input is regrouped (see caretAfterDigits).
-  const amountRef = useRef<HTMLInputElement>(null);
-  const caretRef = useRef<number | null>(null);
-  useLayoutEffect(() => {
-    if (caretRef.current !== null && amountRef.current) {
-      amountRef.current.setSelectionRange(caretRef.current, caretRef.current);
-      caretRef.current = null;
-    }
-  });
   const inputId = monthly ? "monthly-budget-limit" : `budget-limit-${categoryId}`;
-  // The accessible name is the visible label followed by the drawer's title (WCAG 2.5.3), e.g. "Monthly limit · JPY Groceries".
-  const labelId = useId();
-  const titleId = useId();
   return (
     <form action={formAction} className="cat-budget-form" data-draft-guard="true" data-draft-submit="true" onKeyDown={(event) => {
       // Enter saves. Remove comes before Save in the form, so an implicit submit would remove the budget (#192).
@@ -123,20 +103,8 @@ export function BudgetEditor({
     }} ref={formRef}>
       {categoryId && <input name="categoryId" type="hidden" value={categoryId} />}
       <input name="monthStart" type="hidden" value={monthStart} />
-      <input name="limitJpy" type="hidden" value={submittedBudgetInput(limit)} />
       <input name="applyTo" type="hidden" value={applyTo} />
-      <label className="cat-budget-label" htmlFor={inputId} id={labelId}>Monthly limit · JPY</label>
-      <div className="cat-budget-yen">
-        <span aria-hidden="true">¥</span>
-        <input aria-describedby={refused ? messageId : undefined} aria-invalid={refused ? true : undefined} aria-labelledby={`${labelId} ${titleId}`} autoComplete="off" disabled={!editable || pending} id={inputId} inputMode="numeric" onChange={(event) => {
-          const target = event.target;
-          const digitsBeforeCaret = target.value.slice(0, target.selectionStart ?? target.value.length).replace(/\D/g, "").length;
-          const text = nextBudgetInput(limit, target.value);
-          caretRef.current = caretAfterDigits(text, digitsBeforeCaret);
-          setDraft({ base: limitJpy, text });
-        }} ref={(node) => { inputRef.current = node; amountRef.current = node; }} type="text" value={limit} />
-      </div>
-      <span className="sr-only" id={titleId}>{categoryName}</span>
+      <BudgetAmountField budgetName={categoryName} disabled={!editable || pending} inputId={inputId} limitJpy={limitJpy} messageId={messageId} refusedBy={refused ? state : null} />
       <ActionMessage id={messageId} state={state} />
       {apply === "choice" && (
         <fieldset className="cat-apply-to">
