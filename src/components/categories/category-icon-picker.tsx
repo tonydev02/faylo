@@ -58,7 +58,8 @@ export function CategoryIconPicker({
           <button className="cat-secondary-button ip-collapse-all" onClick={() => setOpenGroups(new Set())} type="button">Collapse all</button>
         )}
       </div>
-      <label className="ip-search">
+      {/* The search sits inside the category form: Enter here must not submit it, and typing is not a draft change. */}
+      <label className="ip-search" data-draft-ignore="true">
         <span className="sr-only">Search icons</span>
         <svg aria-hidden="true" className="ip-search-glyph" fill="none" focusable="false" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" viewBox="0 0 24 24">
           <circle cx="11" cy="11" r="7" />
@@ -66,8 +67,10 @@ export function CategoryIconPicker({
         </svg>
         <input
           autoComplete="off"
-          name="iconSearch"
           onChange={(event) => setQuery(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.nativeEvent.isComposing) event.preventDefault();
+          }}
           placeholder="Search icons"
           type="search"
           value={query}

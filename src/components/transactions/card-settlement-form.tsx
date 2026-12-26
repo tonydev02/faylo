@@ -7,13 +7,9 @@ import type { TransactionPaymentMethod } from "@/lib/transactions/repository";
 import type { CardSettlementFormState } from "@/lib/transactions/validation";
 import { drawerFormSubmit, useRefusalFocus } from "@/components/ui/refusal-focus";
 import { DrawerActionRow } from "@/components/ui/drawer-action-row";
+import { FieldError } from "@/components/ui/field-error";
 
 type CardSettlementAction = (previous: CardSettlementFormState, formData: FormData) => Promise<CardSettlementFormState>;
-
-function FieldError({ id, message }: { id: string; message?: string }) {
-  if (!message) return null;
-  return <p className="account-field-error" id={id}>{message}</p>;
-}
 
 // Card payment (#133). Its values are controlled, so a refused save keeps them (P-001); the action and its validation are unchanged.
 export function CardSettlementForm({

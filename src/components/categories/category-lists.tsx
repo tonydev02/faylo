@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type KeyboardEvent } from "react";
-import { Icon } from "@/components/app-shell";
+import { Icon } from "@/components/shell/icons";
 import { Disclosure } from "@/components/ui/disclosure";
 import { CategoryIcon } from "@/components/categories/category-icon";
 import { CATEGORY_TABS, nextCategoryTab, type CategoryTab } from "@/lib/categories/tabs";

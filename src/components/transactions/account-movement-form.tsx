@@ -9,6 +9,7 @@ import { removeGroupingSeparators } from "@/lib/amount-input";
 import { formatSignedAmount } from "@/lib/transactions/presentation";
 import type { TrackedAccount } from "@/lib/accounts/repository";
 import type { AccountMovementFormState } from "@/lib/transactions/validation";
+import { FieldError } from "@/components/ui/field-error";
 
 type AccountMovementAction = (previous: AccountMovementFormState, formData: FormData) => Promise<AccountMovementFormState>;
 type MovementMode = "transfer" | "adjustment";
@@ -40,11 +41,6 @@ function normalizedAmount(value: string): string {
   const [whole, fraction = ""] = value.split(".", 2);
   const trimmedFraction = fraction.replace(/0+$/, "");
   return trimmedFraction ? `${whole}.${trimmedFraction}` : whole!;
-}
-
-function FieldError({ id, message }: { id: string; message?: string }) {
-  if (!message) return null;
-  return <p className="account-field-error" id={id}>{message}</p>;
 }
 
 function accountLabel(account: TrackedAccount): string {
@@ -139,7 +135,7 @@ export function AccountMovementForm({ mode, action, accounts, defaultDate, idemp
             <div className="grid gap-5 sm:grid-cols-2">
               <div>
                 <label className="account-field-label" htmlFor="transfer-source">From account</label>
-                <select aria-invalid={Boolean(errors.sourceAccountId)} className="account-field-control" id="transfer-source" name="sourceAccountId" onChange={(event) => setSourceAccountId(event.currentTarget.value)} required value={sourceAccountId}>
+                <select aria-describedby={errors.sourceAccountId ? "transfer-source-error" : undefined} aria-invalid={Boolean(errors.sourceAccountId)} className="account-field-control" id="transfer-source" name="sourceAccountId" onChange={(event) => setSourceAccountId(event.currentTarget.value)} required value={sourceAccountId}>
                   <option value="">Choose source account</option>
                   {accounts.map((account) => <option key={account.id} value={account.id}>{accountLabel(account)}</option>)}
                 </select>

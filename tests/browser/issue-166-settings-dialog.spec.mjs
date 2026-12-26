@@ -172,6 +172,49 @@ test.describe("Settings dialog at desktop width (#166)", () => {
     assert.ok(close && close.width >= 44 && close.height >= 44, "close target is at least 44x44");
   });
 
+  // Wrap-up S14: a drag that starts inside Settings and ends on the scrim keeps it open; a press and release on the scrim
+  // still close it. Settings locks the page scroll like the other drawers while it is open.
+  test("S14: a drag from inside Settings onto the scrim keeps it open, a scrim click closes it, and the page scroll is locked while open", async ({ page }) => {
+    await openFromAccountMenu(page);
+    const dialog = dialogOf(page);
+    const content = await dialog.locator(".settings-dialog-content").boundingBox();
+    assert.ok(content, "the Settings content is rendered");
+    expect(await page.evaluate(() => document.documentElement.style.overflow), "page scroll is locked while Settings is open").toBe("hidden");
+    await page.mouse.move(content.x + 20, content.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(8, 8, { steps: 4 });
+    await page.mouse.up();
+    await expect(dialog).toBeVisible();
+    await page.mouse.click(8, 8);
+    await expect(dialog).toBeHidden();
+    expect(await page.evaluate(() => document.documentElement.style.overflow), "page scroll is released when Settings closes").toBe("");
+  });
+
+  // R2: a declined discard keeps Settings open, and a second Escape that the browser closes natively must not leave Settings
+  // hidden with the page scroll locked. The last Escape accepts the discard, so every close path releases the scroll.
+  test("S14: Escape twice with a declined discard keeps Settings visible with its draft, and the page scroll follows each close", async ({ page }) => {
+    await openFromAccountMenu(page);
+    const dialog = dialogOf(page);
+    const computedHtmlOverflow = () => page.evaluate(() => getComputedStyle(document.documentElement).overflow);
+    await dialog.getByRole("button", { name: "Edit reporting period", exact: true }).click();
+    await dialog.locator("#period-start-day").selectOption("25");
+    for (let press = 0; press < 2; press += 1) {
+      const prompt = page.waitForEvent("dialog", { timeout: 10_000 });
+      const escape = page.keyboard.press("Escape");
+      await (await prompt).dismiss();
+      await escape;
+      await expect(dialog).toBeVisible();
+      await expect(dialog.locator("#period-start-day")).toHaveValue("25");
+      expect(await computedHtmlOverflow(), "page scroll stays locked while Settings is open").toBe("hidden");
+    }
+    const accepted = page.waitForEvent("dialog", { timeout: 10_000 });
+    const escape = page.keyboard.press("Escape");
+    await (await accepted).accept();
+    await escape;
+    await expect(dialog).toBeHidden();
+    expect(await computedHtmlOverflow(), "page scroll is released after the accepted close").not.toBe("hidden");
+  });
+
   test("item 3, F41 and F51: the add drawer opens above the dialog; Escape closes only the drawer and focus returns to its opener", async ({ page }) => {
     await openFromAccountMenu(page);
     const dialog = dialogOf(page);

@@ -10,6 +10,7 @@ import { drawerFormSubmit, useRefusalFocus } from "@/components/ui/refusal-focus
 import { CategoryPicker } from "@/components/transactions/category-picker";
 import { buildPickerGroups, hasSubcategoryGroups, initialPickerValue } from "@/lib/transactions/category-picker";
 import { DrawerActionRow } from "@/components/ui/drawer-action-row";
+import { FieldError } from "@/components/ui/field-error";
 
 type TransactionAction = (previous: TransactionFormState, formData: FormData) => Promise<TransactionFormState>;
 type MethodOption = TransactionPaymentMethod & { accountName: string | null; accountCurrency: string | null; accountKind: "bank" | "cash" | "investment" | "gold" | null };
@@ -23,11 +24,6 @@ type InitialValues = {
   merchant: string;
   note: string;
 };
-
-function FieldError({ id, message }: { id: string; message?: string }) {
-  if (!message) return null;
-  return <p className="account-field-error" id={id}>{message}</p>;
-}
 
 function methodLabel(method: MethodOption): string {
   const type = method.methodKind.replaceAll("_", " ");

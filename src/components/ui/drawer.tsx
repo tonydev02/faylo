@@ -30,12 +30,13 @@ function focusableWithin(container: HTMLElement): HTMLElement[] {
 // Shared by every drawer on the page, so stacked or sibling drawers release the page scroll only once.
 let documentScrollLock: ScrollLock | null = null;
 
-function lockDocumentScroll() {
+// Exported so Settings and the phone sheets hold the same lock: stacked layers release the page scroll only once.
+export function lockDocumentScroll() {
   documentScrollLock ??= createScrollLock(document.documentElement);
   documentScrollLock.lock();
 }
 
-function unlockDocumentScroll() {
+export function unlockDocumentScroll() {
   documentScrollLock?.unlock();
 }
 

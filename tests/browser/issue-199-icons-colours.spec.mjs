@@ -141,6 +141,28 @@ function defineSuite(label, viewport) {
       await shot(page, `add-${label}-search-empty`);
     });
 
+    // Wrap-up B3: the icon search sits inside the category form, so Enter there must not submit it.
+    test(`Enter in Search icons does not submit the Add category form (${label})`, async ({ page }) => {
+      await page.goto("/categories?create=category");
+      const dialog = page.getByRole("dialog", { name: "Add category", exact: true });
+      const name = `Enter guard ${label}`;
+      await dialog.getByLabel("Name", { exact: true }).fill(name);
+      const search = dialog.getByRole("searchbox", { name: "Search icons", exact: true });
+      await search.fill("food");
+      // A server action is a POST: none may be sent, whether the save would succeed or be refused.
+      const posts = [];
+      page.on("request", (request) => {
+        if (request.method() === "POST") posts.push(request.url());
+      });
+      await search.press("Enter");
+      await page.waitForLoadState("networkidle");
+      expect(posts, "Enter in the icon search must not submit the form").toEqual([]);
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue(name);
+      await expect(page).toHaveURL(/create=category/);
+      await expect(page).not.toHaveURL(/categoryCreated=1/);
+    });
+
     test("a pick keeps the drawer's scroll position and leaves focus on the picked icon", async ({ page }) => {
       const name = `Scroll keep ${label}`;
       await createCategory(page, { name });
@@ -265,6 +287,24 @@ function defineSuite(label, viewport) {
       await expect(dialog.locator('.colour-swatches [aria-checked="true"]')).toHaveCount(1);
       const skyDot = await dialog.getByRole("radio", { name: "Sky", exact: true }).locator(".colour-dot").evaluate((element) => getComputedStyle(element).backgroundColor);
       expect(skyDot).toBe("rgb(143, 208, 225)");
+    });
+
+    // Wrap-up S9: a colour chosen with the arrow keys announces the change to the form, as a click does (the draft guard).
+    test("a colour chosen with the arrow keys is a draft change, as a click is", async ({ page }) => {
+      await page.goto("/categories?create=category");
+      const dialog = page.getByRole("dialog", { name: "Add category", exact: true });
+      const form = dialog.locator('form[data-draft-guard="true"]');
+      await form.evaluate((element) => {
+        window.__formInputs = 0;
+        element.addEventListener("input", () => { window.__formInputs += 1; });
+      });
+      const formInputs = () => form.evaluate(() => window.__formInputs);
+      await dialog.getByRole("radio", { name: "Grey", exact: true }).focus();
+      await page.keyboard.press("ArrowRight");
+      await expect(dialog.getByRole("radio", { name: "Clay", exact: true })).toHaveAttribute("aria-checked", "true");
+      expect(await formInputs(), "an arrow-key colour change must announce an input to the form").toBe(1);
+      await dialog.getByRole("radio", { name: "Sky", exact: true }).click();
+      expect(await formInputs(), "a click announces an input as well").toBe(2);
     });
 
     if (label === "phone") {

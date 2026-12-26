@@ -92,7 +92,7 @@ function ActualMovements({ account, accounts, asOf, movementResult }: { account:
       <Disclosure count={count} title="Actual movements">
         <p className="account-movements-history-note">Recorded history may include voided or future-dated entries excluded from the current balance. A later investment valuation can supersede earlier ledger entries.</p>
         <MovementRows accounts={accounts} asOf={asOf} movementResult={movementResult} />
-        <Link className="account-drawer-see-all" href={`/transactions?account=${account.id}`} scroll={false}>See all in Transactions</Link>
+        <Link className="account-drawer-see-all" data-confirm-discard="true" href={`/transactions?account=${account.id}`} scroll={false}>See all in Transactions</Link>
       </Disclosure>
     </section>
   );
@@ -165,7 +165,7 @@ function InspectorGainRow({ archived, gain, addHref, addLabel }: { archived: boo
         <dt className="gain-label">Gain</dt>
         <dd>{archived || addHref === null
           ? <span className="investment-fact-muted">Not yet known</span>
-          : <Link className="investment-fact-link" href={addHref} scroll={false}>{addLabel}</Link>}</dd>
+          : <Link className="investment-fact-link" data-confirm-discard="true" href={addHref} scroll={false}>{addLabel}</Link>}</dd>
       </div>
     );
   }
@@ -181,7 +181,7 @@ function ActionList({ archived }: { archived: boolean }) {
       <ul>
         {actions.map((action) => (
           <li key={action.key}>
-            <Link href={action.href} scroll={false}>
+            <Link data-confirm-discard="true" href={action.href} scroll={false}>
               <svg aria-hidden="true" className="account-drawer-action-icon" fill="none" focusable="false" height="16" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24" width="16">
                 {action.key === "transfer"
                   ? <><path d="M7 7h11l-3-3" /><path d="M17 17H6l3 3" /></>
@@ -295,7 +295,7 @@ function InvestmentBody({ props, account }: { props: Props; account: TrackedAcco
       <AccountSettingsSection
         account={account}
         defaultOpen={props.editing}
-        extraAction={!archived && <Link className="account-drawer-see-all" href={investedHref} scroll={false}>{state.investedSoFar === null ? "Add invested so far" : "Change invested so far"}</Link>}
+        extraAction={!archived && <Link className="account-drawer-see-all" data-confirm-discard="true" href={investedHref} scroll={false}>{state.investedSoFar === null ? "Add invested so far" : "Change invested so far"}</Link>}
         extraRows={state.investedSoFar !== null && state.investedSoFarOn !== null && (
           <div><dt>Invested so far</dt><dd><Amount>{formatMoney(state.investedSoFar, account.currencyCode)}</Amount> from {formatOpeningDate(state.investedSoFarOn)}</dd></div>
         )}
@@ -517,12 +517,9 @@ export function AccountsWorkspace(props: Props) {
               {drawer.body}
             </AccountDrawer>
           )}
-          inspectorLabel="Account"
           inspectorOpen={drawer.open}
           list={list}
           listLabel="Accounts"
-          overlayInspector
-          pageScroll
         />
       </AppShell>
     </AmountVisibilityRoot>

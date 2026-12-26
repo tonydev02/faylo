@@ -334,5 +334,68 @@ for (const size of [DESKTOP, PHONE, SHORT_PHONE, TINY_PHONE]) {
       await expect(page.getByRole("alert").filter({ hasText: "This category filter is no longer available" })).toBeVisible();
       await shot(page, "invalid-filters", size);
     });
+
+    // Wrap-up S14: on a phone the Filters sheet is modal and holds the page scroll; on a wider screen the popover does not.
+    test(`S14: Filters holds the page scroll only on a phone sheet (${label})`, async ({ page }) => {
+      await openTransactions(page);
+      const pageOverflow = () => page.evaluate(() => document.documentElement.style.overflow);
+      const before = await pageOverflow();
+      await openFilters(page);
+      expect(await pageOverflow()).toBe(phone ? "hidden" : before);
+      await page.keyboard.press("Escape");
+      await expect(page.locator("#transaction-filter-pop")).toBeHidden();
+      expect(await pageOverflow()).toBe(before);
+    });
+
+    // Wrap-up B2: closing the panel by Escape, Close or Apply returns focus to Filters, opening moves focus into the panel,
+    // and on a phone the sheet holds Tab.
+    test(`Filters: focus moves into the panel and returns to Filters on Escape, Close and Apply (${label})`, async ({ page }) => {
+      await openTransactions(page);
+      const filtersButton = page.locator("#filter-btn");
+      const popover = page.locator("#transaction-filter-pop");
+      await openFilters(page);
+      await expect(page.locator("#transaction-kind-filter")).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(popover).toBeHidden();
+      await expect(filtersButton).toBeFocused();
+
+      await openFilters(page);
+      await page.getByRole("button", { name: "Close filters" }).click();
+      await expect(popover).toBeHidden();
+      await expect(filtersButton).toBeFocused();
+
+      await openFilters(page);
+      await page.locator("#transaction-kind-filter").selectOption("expense");
+      await page.getByRole("button", { name: "Apply filters" }).click();
+      await expect(page).toHaveURL((url) => url.searchParams.get("kind") === "expense");
+      await expect(popover).toBeHidden();
+      await expect(filtersButton).toBeFocused();
+
+      if (phone) {
+        await openFilters(page);
+        await page.getByRole("button", { name: "Close filters" }).focus();
+        await page.keyboard.press("Shift+Tab");
+        await expect(page.getByRole("button", { name: "Apply filters" })).toBeFocused();
+        await page.keyboard.press("Tab");
+        await expect(page.getByRole("button", { name: "Close filters" })).toBeFocused();
+        await page.keyboard.press("Escape");
+        await expect(filtersButton).toBeFocused();
+      }
+    });
   });
 }
+
+// R3: Apply with unchanged filters closes the panel and focuses Filters, but a later filter change from elsewhere (the
+// sidebar's Transactions link) must not pull focus back to Filters.
+test("Apply with unchanged filters does not pull focus to Filters on a later navigation", async ({ page }) => {
+  await page.setViewportSize(DESKTOP);
+  await openTransactions(page, "?kind=expense");
+  await openFilters(page);
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page.locator("#transaction-filter-pop")).toBeHidden();
+  await expect(page.locator("#filter-btn")).toBeFocused();
+  await page.locator("a.sidebar-link", { hasText: "Transactions" }).click();
+  await expect(page).toHaveURL((url) => !url.searchParams.has("kind"));
+  await expect(page.locator("#filter-count")).toHaveCount(0);
+  await expect(page.locator("#filter-btn")).not.toBeFocused();
+});

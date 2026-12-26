@@ -609,7 +609,7 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
 
   return (
     <AppShell activeSection="transactions" addTransactionHref={addHref} search={{ query: filters.search, hiddenFields: searchHiddenFields(filters) }} wide>
-      <MasterDetailFrame className="transactions-frame" inspector={drawer} inspectorLabel="Transaction details" inspectorOpen={inspectorOpen} list={list} listLabel="Transaction list" overlayInspector pageScroll />
+      <MasterDetailFrame className="transactions-frame" inspector={drawer} inspectorOpen={inspectorOpen} list={list} listLabel="Transaction list" />
     </AppShell>
   );
 }

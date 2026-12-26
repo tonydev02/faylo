@@ -72,6 +72,27 @@ test("an edit the guard never recorded asks before the account drawer closes", a
   await expect(accountName).toHaveValue("Unrecorded account");
 });
 
+// Wrap-up S15: the Categories drawer compares its forms with the server values too (as the account drawer does), so an
+// edit the change handlers never recorded asks before Close. Accepting the prompt closes the drawer with one prompt.
+test("an edit the guard never recorded asks before the Categories drawer closes, once", async ({ page }) => {
+  await page.goto("/categories?create=category");
+  const categoryName = page.locator("#new-category-name");
+  await waitForHydration(categoryName);
+  await categoryName.evaluate((element) => {
+    element.value = "Unrecorded category";
+  });
+
+  // The owner accepts the one prompt, so the drawer closes; a second prompt would be recorded here.
+  const messages = [];
+  page.on("dialog", (dialog) => {
+    messages.push(dialog.message());
+    void dialog.accept();
+  });
+  await page.getByRole("dialog", { name: "Add category", exact: true }).getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page).not.toHaveURL(/create=category/);
+  expect(messages).toHaveLength(1);
+});
+
 // No-prompt checks for the comparison: an untouched form, and a saved change, must not be treated as a draft.
 // A prompt here would cancel the navigation (Playwright dismisses the dialog), so the URL shows the outcome.
 

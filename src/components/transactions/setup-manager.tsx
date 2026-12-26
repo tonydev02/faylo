@@ -11,6 +11,7 @@ import { Drawer } from "@/components/ui/drawer";
 import type { TrackedAccount } from "@/lib/accounts/repository";
 import type { TransactionPaymentMethod } from "@/lib/transactions/repository";
 import type { PaymentMethodFormState } from "@/lib/transactions/validation";
+import { FieldError } from "@/components/ui/field-error";
 
 // The Payment methods section (#165). The list is a set of rows; add, rename and archive open in the shared drawer
 // (a bottom sheet on phone). Each form keeps the values the user typed after a failed save (B1), shows each field's
@@ -52,11 +53,6 @@ function restoreFormValues(form: HTMLFormElement | null, values: Record<string, 
     if (control instanceof HTMLInputElement && typeof value === "boolean") control.checked = value;
     else if ((control instanceof HTMLInputElement || control instanceof HTMLSelectElement) && typeof value === "string") control.value = value;
   }
-}
-
-function FieldError({ id, message }: { id: string; message: string | undefined }) {
-  if (!message) return null;
-  return <p className="account-field-error" id={id} role="alert">{message}</p>;
 }
 
 function RequiredLabel({ htmlFor, children }: { htmlFor: string; children: ReactNode }) {
@@ -113,7 +109,7 @@ function PaymentMethodCreateForm({ accounts, onCancel }: { accounts: TrackedAcco
           required
           value={name}
         />
-        <FieldError id={`${ids}-name-error`} message={errors.name} />
+        <FieldError alert id={`${ids}-name-error`} message={errors.name} />
       </div>
       <div className="settings-field">
         <RequiredLabel htmlFor={`${ids}-account`}>Linked bank or cash account</RequiredLabel>
@@ -131,7 +127,7 @@ function PaymentMethodCreateForm({ accounts, onCancel }: { accounts: TrackedAcco
           {creditCard ? <option value="">No account link</option> : <option value="">Choose an active account</option>}
           {!creditCard && activeAccounts.map((account) => <option key={account.id} value={account.id}>{account.name} · {account.currencyCode}</option>)}
         </select>
-        <FieldError id={`${ids}-account-error`} message={errors.linkedAccountId} />
+        <FieldError alert id={`${ids}-account-error`} message={errors.linkedAccountId} />
       </div>
       <div className="settings-hints">
         {accounts.length === 0 && <p className="settings-hint">A bank or cash account is needed for funded methods. <Link className="settings-inline-link" data-confirm-discard="true" href="/accounts/new">Add an account</Link></p>}
@@ -185,7 +181,7 @@ function PaymentMethodRenameForm({ method, onCancel }: { method: TransactionPaym
           required
           value={name}
         />
-        <FieldError id={`${ids}-name-error`} message={errors.name} />
+        <FieldError alert id={`${ids}-name-error`} message={errors.name} />
       </div>
       {state.message && <p className="account-form-message" role="alert">{state.message}</p>}
       <div className="settings-drawer-actions">
@@ -233,7 +229,7 @@ function PaymentMethodArchiveForm({ method }: { method: TransactionPaymentMethod
           />
           <span>Stop offering this method for new transactions</span>
         </label>
-        <FieldError id={`${ids}-confirm-error`} message={errors.confirmArchive} />
+        <FieldError alert id={`${ids}-confirm-error`} message={errors.confirmArchive} />
       </div>
       {state.message && <p className="account-form-message" role="alert">{state.message}</p>}
       <div className="settings-drawer-actions">

@@ -4,6 +4,8 @@ import { useState, type KeyboardEvent, type MouseEvent } from "react";
 import { colourDisplay, type ColourChoice } from "@/lib/categories/colour-choice";
 import { CATEGORY_TINT_SWATCHES, type CategoryTint } from "@/lib/categories/tints";
 
+const ARROW_KEYS = new Set(["ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown"]);
+
 // The colour of a category (#199, mockup colour-picker). The swatches are the ten tints, one selected at a time: the
 // selected swatch carries a check mark and a ring, not only its colour. A subcategory also has "Same as <parent>" (the
 // default) or "Choose a colour". The hidden field follows colourDisplay: absent until the owner touches the colour or one is stored.
@@ -26,7 +28,7 @@ export function CategoryColourPicker({
   const display = colourDisplay({ choice, storedTint, fixedTint, parentTint: parent?.tint ?? null });
 
   // Choosing announces the change to the form the way a field edit does (the draft guard, as the icon picker does).
-  function announce(event: MouseEvent<HTMLElement>) {
+  function announce(event: { currentTarget: HTMLElement }) {
     event.currentTarget.closest("form")?.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
@@ -34,6 +36,15 @@ export function CategoryColourPicker({
     setChoice({ mode: "tint", tint });
     onPick?.(tint);
     announce(event);
+  }
+
+  // The two options are one radio group: an arrow key selects and focuses the other one.
+  function chooseOtherOption(event: KeyboardEvent<HTMLDivElement>) {
+    if (!ARROW_KEYS.has(event.key)) return;
+    event.preventDefault();
+    const other = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')).find((option) => option !== event.target);
+    other?.focus();
+    other?.click();
   }
 
   function moveSelection(event: KeyboardEvent<HTMLDivElement>) {
@@ -45,6 +56,7 @@ export function CategoryColourPicker({
     const next = CATEGORY_TINT_SWATCHES[(at + step + CATEGORY_TINT_SWATCHES.length) % CATEGORY_TINT_SWATCHES.length];
     setChoice({ mode: "tint", tint: next.tint });
     onPick?.(next.tint);
+    announce(event);
     event.currentTarget.querySelector<HTMLButtonElement>(`[data-swatch="${next.tint}"]`)?.focus();
   }
 
@@ -52,12 +64,13 @@ export function CategoryColourPicker({
     <div className="colour-picker">
       <p className="cat-field-label" id={labelId}>Colour</p>
       {parent && (
-        <div aria-labelledby={labelId} className="seg colour-mode" role="radiogroup">
+        <div aria-labelledby={labelId} className="seg colour-mode" onKeyDown={chooseOtherOption} role="radiogroup">
           <button
             aria-checked={display.mode === "same"}
             className="colour-mode-option"
             onClick={(event) => { setChoice({ mode: "same" }); onPick?.(parent.tint); announce(event); }}
             role="radio"
+            tabIndex={display.mode === "same" ? 0 : -1}
             type="button"
           >
             Same as {parent.name}
@@ -67,6 +80,7 @@ export function CategoryColourPicker({
             className="colour-mode-option"
             onClick={(event) => { setChoice({ mode: "tint", tint: parent.tint }); onPick?.(parent.tint); announce(event); }}
             role="radio"
+            tabIndex={display.mode === "choose" ? 0 : -1}
             type="button"
           >
             Choose a colour

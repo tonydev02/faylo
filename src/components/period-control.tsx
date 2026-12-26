@@ -9,6 +9,7 @@ import { createPortal } from "react-dom";
 import { periodRangeText } from "@/lib/dashboard/period-label";
 import { useEffect, useRef, useState, useSyncExternalStore, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { loadPeriodYear } from "@/lib/dashboard/period-actions";
+import { lockDocumentScroll, unlockDocumentScroll } from "@/components/ui/drawer";
 import {
   canGoNext,
   canGoNextYear,
@@ -143,6 +144,13 @@ export function PeriodControl(props: PeriodControlProps) {
       window.removeEventListener("scroll", measure, true);
     };
   }, [open]);
+
+  // On a phone the sheet is modal: the page does not scroll behind it (the same lock as the drawers).
+  useEffect(() => {
+    if (!open || !phone) return;
+    lockDocumentScroll();
+    return unlockDocumentScroll;
+  }, [open, phone]);
 
   // A click outside the control and its panel closes the panel (the phone scrim does the same).
   useEffect(() => {
@@ -322,9 +330,9 @@ export function PeriodControl(props: PeriodControlProps) {
                     tabIndex={tabbable ? 0 : -1}
                     type="button"
                   >
-                    <span className={tile.dimmed ? "text-ash" : undefined}>{shortMonthName(key)}</span>
-                    {tile.current && <span className="text-[12px] leading-[14px] text-fog aria-[pressed=true]:text-canvas">so far</span>}
-                    {!tile.current && tile.dimmed && <span className="text-center text-[12px] leading-[14px] whitespace-normal text-slate">No activity</span>}
+                    <span className={tile.dimmed && !tile.selected ? "text-ash" : undefined}>{shortMonthName(key)}</span>
+                    {tile.current && <span className={`text-[12px] leading-[14px] ${tile.selected ? "text-canvas" : "text-fog"}`}>so far</span>}
+                    {!tile.current && tile.dimmed && <span className={`text-center text-[12px] leading-[14px] whitespace-normal ${tile.selected ? "text-canvas" : "text-slate"}`}>No activity</span>}
                   </button>
                 );
               })}

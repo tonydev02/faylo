@@ -359,6 +359,32 @@ test.describe("Dashboard period control and Monthly summary (#196)", () => {
     await expect(nameButton(card)).toHaveAttribute("aria-expanded", "false");
   });
 
+  // Wrap-up B1: the selected current month is the default selection, so its "so far" caption must read in canvas on mint.
+  test("the selected current month's so far caption is canvas on mint", async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    const currentKey = fixture.currentMonth;
+    await page.goto(`/?month=${currentKey.slice(0, 7)}`);
+    const card = page.getByRole("region", { name: "Monthly summary" });
+    await openPanel(page, card);
+    const tile = periodPanel(page).getByRole("button", { name: tileLabel(currentKey, ", so far") });
+    await expect(tile).toHaveAttribute("aria-pressed", "true");
+    await expect(tile.locator("span", { hasText: "so far" })).toHaveCSS("color", "rgb(11, 11, 12)");
+  });
+
+  // Wrap-up S14: the phone sheet holds the page scroll while it is open and gives it back when it closes.
+  test("S14: on a phone the period sheet holds the page scroll, and releases it on close", async ({ page }) => {
+    await page.setViewportSize(PHONE);
+    await page.goto(`/?month=${fixture.currentMonth.slice(0, 7)}`);
+    const card = page.getByRole("region", { name: "Monthly summary" });
+    const pageOverflow = () => page.evaluate(() => document.documentElement.style.overflow);
+    const before = await pageOverflow();
+    await openPanel(page, card);
+    expect(await pageOverflow()).toBe("hidden");
+    await page.keyboard.press("Escape");
+    await expect(periodPanel(page)).toHaveCount(0);
+    expect(await pageOverflow()).toBe(before);
+  });
+
   // Within each mode the control keeps one width: the short form beside the title on the narrow card, the full name on a wide one.
   for (const [label, viewport, expectedName] of [
     ["the short form on the 7:5 card (1440)", DESKTOP, "short"],

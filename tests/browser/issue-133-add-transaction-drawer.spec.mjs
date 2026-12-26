@@ -658,6 +658,25 @@ test.describe("Refused transfer, settlement and adjustment keep their values (14
     await expect(dialog.getByLabel("Economic date", { exact: true })).toHaveValue(threeDaysAgo);
     await expect(dialog.getByLabel("Why is the balance changing?", { exact: true })).toHaveValue(`Adjustment refused 133 ${suffix}`);
   });
+
+  // Wrap-up S12: the From account error is read with its field, not only shown beside it.
+  test("a transfer with no From account describes the error on the From account field", async ({ page }) => {
+    const { usd, suffix } = state;
+    await openAdd(page, "create=transfer");
+    const dialog = drawer(page);
+    // The native required check would stop the review first, so the browser's check is lifted for this one field.
+    await dialog.getByLabel("From account", { exact: true }).evaluate((element) => element.removeAttribute("required"));
+    // The drawer preselects an account, so the empty choice is picked explicitly.
+    await dialog.getByLabel("From account", { exact: true }).selectOption({ value: "" });
+    await dialog.getByLabel("To account", { exact: true }).selectOption({ value: usd.id });
+    await dialog.getByLabel(/Amount sent/).fill("1000");
+    await dialog.getByLabel(/Amount received/).fill("1000");
+    await dialog.getByLabel(/^Note/).fill(`From error 133 ${suffix}`);
+    await dialog.getByRole("button", { name: "Review transfer", exact: true }).click();
+    const from = dialog.getByLabel("From account", { exact: true });
+    await expect(from).toHaveAttribute("aria-invalid", "true");
+    await expect(from).toHaveAccessibleDescription("Choose two active accounts.");
+  });
 });
 
 test("the field labels and the header spacing match the Categories drawer (1440x900)", async ({ page }) => {
