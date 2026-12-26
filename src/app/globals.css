@@ -105,7 +105,9 @@ a {
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
-select:focus-visible {
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
   outline: 2px solid #80c7a2;
   outline-offset: 3px;
 }
@@ -443,24 +445,44 @@ button:disabled {
   }
 }
 
+/* One field standard (#195, P-006): 44px, 10px radius, stone border, canvas fill, a 13px muted label. The text is 15px,
+   and 16px on phone so the browser does not zoom on focus. */
 .account-field-label {
   display: block;
   margin-bottom: 8px;
-  color: #a3aaa6;
-  font-size: 14px;
+  color: var(--color-muted);
+  font-size: 13px;
   font-weight: 500;
 }
 
 .account-field-control {
   display: block;
-  min-height: 50px;
+  min-height: 44px;
   width: 100%;
-  border: 1px solid #393939;
-  border-radius: 12px;
-  background: #101011;
+  border: 1px solid var(--color-stone);
+  border-radius: 10px;
+  background-color: var(--color-canvas);
   padding: 0 14px;
   color: #f1f3f2;
-  font-size: 16px;
+  font-size: 15px;
+}
+
+@media (max-width: 700px) {
+  .account-field-control {
+    font-size: 16px;
+  }
+}
+
+/* One select chevron (#195, P-008): the native select keeps its options and keyboard; the arrow is drawn on it, not by the OS. */
+select.account-field-control,
+select.reporting-period-select {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 40px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a3aaa6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 16px 16px;
 }
 
 .account-field-control[aria-invalid="true"] {
@@ -3967,8 +3989,7 @@ button:disabled {
   min-height: 44px;
   border-color: var(--color-stone);
   border-radius: 10px;
-  background: var(--color-canvas);
-  font-size: 15px;
+  background-color: var(--color-canvas);
 }
 
 .app-drawer .transaction-drawer-form .account-field-control[aria-invalid="true"] {
@@ -4337,9 +4358,8 @@ button:disabled {
   min-height: 44px;
   border: 1px solid var(--color-stone);
   border-radius: 10px;
-  background: var(--color-canvas);
+  background-color: var(--color-canvas);
   color: var(--color-ink);
-  font-size: 14px;
 }
 
 /* Value history rows (mockup .mov): the value's title and date, and the amount in ink at 14px. */
@@ -4543,8 +4563,8 @@ button:disabled {
 
 /* Account drawers: the mockup's 44px tile (.d-head .tile). The header gap stays at the shared 14px, as the mockup. */
 .app-drawer-head > .account-tile {
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
 }
 
 /* The amount in a value history row is a <span> inside the strong (Amount). The shared .account-movement-value span rule
@@ -5657,7 +5677,7 @@ button:disabled {
   min-height: 44px;
   border-color: var(--color-stone);
   border-radius: 10px;
-  background: var(--color-canvas);
+  background-color: var(--color-canvas);
 }
 
 .settings-field-label {
@@ -6245,9 +6265,15 @@ button:disabled {
   padding: 0 12px;
   border: 1px solid var(--color-stone);
   border-radius: 10px;
-  background: var(--color-canvas);
+  background-color: var(--color-canvas);
   color: var(--color-ink);
-  font-size: 14px;
+  font-size: 15px;
+}
+
+@media (max-width: 700px) {
+  .reporting-period-select {
+    font-size: 16px;
+  }
 }
 
 .reporting-period-form .reporting-period-note {
@@ -6736,6 +6762,20 @@ button:disabled {
   align-items: flex-start;
   gap: 14px;
   padding: 24px 24px 16px;
+}
+
+/* One drawer header (#195, P-011): a 20px title that Settings' section headings cannot restyle, and the close button centred
+   on the first title line (its 44px target hangs 10px above the line box). */
+.app-drawer .app-drawer-head h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.app-drawer-close {
+  margin-top: -10px;
 }
 
 .app-drawer-title {

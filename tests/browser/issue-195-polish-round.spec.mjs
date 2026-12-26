@@ -374,3 +374,104 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
     });
   });
 }
+
+// A (P-006, P-008, P-011, P-009) outside Categories: one field (44px, 10px radius, stone border, canvas fill, 13px muted
+// label, 16px input text on phone), one select chevron (drawn on the native select, no element added), one drawer header
+// (20px title, 40px tile, close centred on the title line, also inside Settings), and a mint focus ring on textarea and summary.
+for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
+  test.describe(`A: one field, select, drawer header and focus ring (${label})`, () => {
+    test.use({ viewport });
+
+    test("P-006: a field in the Add transaction and Add account drawers is 44px, 10px radius, stone border, canvas fill; labels are 13px muted", async ({ page }) => {
+      const expectedFont = viewport === PHONE ? "16px" : "15px";
+      // The design tokens as computed colours: stone #68746e, canvas #0b0b0c, muted #a3aaa6.
+      const stone = "rgb(104, 116, 110)";
+      const canvas = "rgb(11, 11, 12)";
+      const muted = "rgb(163, 170, 166)";
+      const checkField = async (field, labelLocator) => {
+        await expect(field).toHaveCSS("min-height", "44px");
+        await expect(field).toHaveCSS("border-top-left-radius", "10px");
+        await expect(field).toHaveCSS("border-top-color", stone);
+        await expect(field).toHaveCSS("background-color", canvas);
+        await expect(field).toHaveCSS("font-size", expectedFont);
+        await expect(labelLocator).toHaveCSS("font-size", "13px");
+        await expect(labelLocator).toHaveCSS("color", muted);
+      };
+      await openAdd(page);
+      await checkField(page.locator("#transaction-note"), drawer(page).locator(".account-field-label").first());
+      await page.goto("/accounts?create=account");
+      await expect(drawer(page)).toBeVisible();
+      await checkField(drawer(page).locator("input.account-field-control").first(), drawer(page).locator(".account-field-label").first());
+
+      // Settings: the reporting period select is the same field (the Settings page is not a drawer).
+      await page.goto("/settings");
+      const periodSelect = page.locator("select.reporting-period-select");
+      await expect(periodSelect).toHaveCount(1);
+      await checkField(periodSelect, page.locator(".reporting-period-form .account-field-label, .reporting-period-form label").first());
+    });
+
+    test("P-008: every native select in the Add transaction drawer draws one chevron", async ({ page }) => {
+      await openAdd(page);
+      const selects = drawer(page).locator("select.account-field-control");
+      await expect(selects.first()).toBeVisible();
+      const images = await selects.evaluateAll((nodes) => nodes.map((node) => `${getComputedStyle(node).appearance}|${getComputedStyle(node).backgroundImage}`));
+      assert.ok(images.length >= 1, "the drawer has a native select");
+      for (const image of images) {
+        assert.notEqual(image.split("|")[1], "none", "the select draws a chevron");
+        assert.equal(image.split("|")[0], "none", "the native arrow is replaced by the drawn chevron");
+      }
+      assert.equal(new Set(images.map((image) => image.split("|")[1])).size, 1, "every select draws the same chevron");
+      // Settings: the reporting period select draws the same chevron.
+      await page.goto("/settings");
+      const periodSelect = page.locator("select.reporting-period-select");
+      await expect(periodSelect).toHaveCount(1);
+      await expect(periodSelect).toHaveCSS("appearance", "none");
+      await expect(periodSelect).not.toHaveCSS("background-image", "none");
+    });
+
+    test("P-011: the Settings drawer title is 20px, and its close button is centred on the first title line", async ({ page, request }) => {
+      const token = await authToken();
+      const name = `I195 drawer ${randomUUID().slice(0, 6)}`;
+      await apiJson(request, "/rest/v1/payment_methods", token, [{ user_id: OWNER_ID, name, method_kind: "credit_card", linked_account_id: null }]);
+      await page.goto("/settings");
+      await page.locator("#transactions .settings-method-row").filter({ hasText: name }).click();
+      const drawer195 = page.getByRole("dialog", { name, exact: true });
+      await expect(drawer195).toBeVisible();
+      const title = drawer195.locator(".app-drawer-head h2");
+      await expect(title).toHaveCSS("font-size", "20px");
+      const geometry = await drawer195.evaluate((dialog) => {
+        const h2 = dialog.querySelector(".app-drawer-head h2").getBoundingClientRect();
+        const close = dialog.querySelector(".app-drawer-close").getBoundingClientRect();
+        const lineHeight = Number.parseFloat(getComputedStyle(dialog.querySelector(".app-drawer-head h2")).lineHeight);
+        return { closeCentre: close.top + close.height / 2, firstLineCentre: h2.top + lineHeight / 2 };
+      });
+      assert.ok(Math.abs(geometry.closeCentre - geometry.firstLineCentre) <= 3, `close centre ${geometry.closeCentre} sits on the first title line ${geometry.firstLineCentre}`);
+    });
+
+    test("P-009: a textarea and a summary show the mint focus ring when focused from the keyboard", async ({ page }) => {
+      await openAdd(page);
+      const mint = await cssColor(page, "var(--color-mint)");
+      const note = page.locator("#transaction-note");
+      await page.keyboard.press("Tab");
+      await note.focus();
+      await expect(note).toBeFocused();
+      await expect(note).toHaveCSS("outline-style", "solid");
+      await expect(note).toHaveCSS("outline-width", "2px");
+      await expect(note).toHaveCSS("outline-color", mint);
+
+      // The drawer is modal and traps focus, so it closes before the test's own disclosure is added.
+      await page.keyboard.press("Escape");
+      await expect(drawer(page)).toBeHidden();
+      await page.evaluate(() => {
+        document.querySelector("main")?.insertAdjacentHTML("beforeend", '<details id="a195-disclosure"><summary id="a195-summary">Synthetic summary</summary><p>Synthetic</p></details>');
+      });
+      const summary = page.locator("#a195-summary");
+      await page.keyboard.press("Tab");
+      await summary.focus();
+      await expect(summary).toBeFocused();
+      await expect(summary).toHaveCSS("outline-style", "solid");
+      await expect(summary).toHaveCSS("outline-width", "2px");
+      await expect(summary).toHaveCSS("outline-color", mint);
+    });
+  });
+}
