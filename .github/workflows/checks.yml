@@ -70,13 +70,13 @@ jobs:
         run: supabase stop --no-backup
 
   browser:
-    name: Browser suite shard ${{ matrix.shard }} of 3
+    name: Browser suite shard ${{ matrix.shard }} of 6
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
