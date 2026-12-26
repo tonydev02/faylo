@@ -334,5 +334,41 @@ for (const size of [DESKTOP, PHONE, SHORT_PHONE, TINY_PHONE]) {
       await expect(page.getByRole("alert").filter({ hasText: "This category filter is no longer available" })).toBeVisible();
       await shot(page, "invalid-filters", size);
     });
+
+    // Wrap-up B2: closing the panel by Escape, Close or Apply returns focus to Filters, opening moves focus into the panel,
+    // and on a phone the sheet holds Tab.
+    test(`Filters: focus moves into the panel and returns to Filters on Escape, Close and Apply (${label})`, async ({ page }) => {
+      await openTransactions(page);
+      const filtersButton = page.locator("#filter-btn");
+      const popover = page.locator("#transaction-filter-pop");
+      await openFilters(page);
+      await expect(page.locator("#transaction-kind-filter")).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(popover).toBeHidden();
+      await expect(filtersButton).toBeFocused();
+
+      await openFilters(page);
+      await page.getByRole("button", { name: "Close filters" }).click();
+      await expect(popover).toBeHidden();
+      await expect(filtersButton).toBeFocused();
+
+      await openFilters(page);
+      await page.locator("#transaction-kind-filter").selectOption("expense");
+      await page.getByRole("button", { name: "Apply filters" }).click();
+      await expect(page).toHaveURL((url) => url.searchParams.get("kind") === "expense");
+      await expect(popover).toBeHidden();
+      await expect(filtersButton).toBeFocused();
+
+      if (phone) {
+        await openFilters(page);
+        await page.getByRole("button", { name: "Close filters" }).focus();
+        await page.keyboard.press("Shift+Tab");
+        await expect(page.getByRole("button", { name: "Apply filters" })).toBeFocused();
+        await page.keyboard.press("Tab");
+        await expect(page.getByRole("button", { name: "Close filters" })).toBeFocused();
+        await page.keyboard.press("Escape");
+        await expect(filtersButton).toBeFocused();
+      }
+    });
   });
 }

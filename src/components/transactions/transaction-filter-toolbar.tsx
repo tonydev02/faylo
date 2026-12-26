@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import {
   activeTransactionFilterChips,
   clearTransactionFilterChips,
@@ -9,6 +9,20 @@ import {
   type TransactionFilterChipKey,
 } from "@/lib/transactions/filter-chips";
 import { transactionFilterHref } from "@/lib/transactions/workspace-url";
+import { nextTrappedFocusIndex } from "@/lib/ui/focus-trap";
+
+// The same phone breakpoint as the period control: below it the popover is a bottom sheet and holds focus.
+const PHONE_QUERY = "(max-width: 700px)";
+
+function subscribePhone(onChange: () => void): () => void {
+  const query = window.matchMedia(PHONE_QUERY);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
+function notPhone(): boolean {
+  return false;
+}
 
 // The Filters button, its popover (a bottom sheet on phone) and the chips of applied filters (#131). The search text is
 // not here: it is the shell's top-bar search, and chips, Apply and Clear keep the applied search.
@@ -66,7 +80,9 @@ export function TransactionFilterToolbar({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const phone = useSyncExternalStore(subscribePhone, () => window.matchMedia(PHONE_QUERY).matches, notPhone);
   const filtersButtonRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const restoreFiltersFocusRef = useRef(false);
   const chips = activeTransactionFilterChips(filters, chipNames);
   const hasFilters = Boolean(filters.search) || chips.length > 0;
@@ -79,6 +95,29 @@ export function TransactionFilterToolbar({
       filtersButtonRef.current?.focus();
     }
   }, [appliedChipFilters]);
+
+  // Opening moves focus into the panel, on every width.
+  useEffect(() => {
+    if (open) document.getElementById("transaction-kind-filter")?.focus();
+  }, [open]);
+
+  // Every way out of the panel (Escape, Close, the scrim, Apply, Clear) returns focus to the Filters button.
+  function closePanel() {
+    setOpen(false);
+    filtersButtonRef.current?.focus();
+  }
+
+  // On a phone the sheet is modal: Tab and Shift+Tab stay inside it.
+  function onPanelKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key !== "Tab" || !phone || !panelRef.current) return;
+    const controls = Array.from(panelRef.current.querySelectorAll<HTMLElement>("select, input, button")).filter(
+      (element) => !(element as HTMLButtonElement | HTMLInputElement | HTMLSelectElement).disabled,
+    );
+    const target = nextTrappedFocusIndex(controls.length, controls.indexOf(document.activeElement as HTMLElement), event.shiftKey);
+    if (target === null) return;
+    event.preventDefault();
+    controls[target].focus();
+  }
 
   function withPeriod(href: string): string {
     if (period === null) return href;
@@ -130,11 +169,12 @@ export function TransactionFilterToolbar({
     if (!clear && period !== null && !occurredFrom && !occurredThrough) next.set("period", period);
     if (createMode) next.set("create", createMode);
     router.push(`/transactions${next.size ? `?${next.toString()}` : ""}`, { scroll: false });
-    setOpen(false);
+    restoreFiltersFocusRef.current = true;
+    closePanel();
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === "Escape") setOpen(false);
+    if (event.key === "Escape") closePanel();
   }
 
   return (
@@ -165,7 +205,7 @@ export function TransactionFilterToolbar({
             Filters
             {chips.length > 0 && <span className="tx-filter-count" id="filter-count">{chips.length}</span>}
           </button>
-          <div aria-label="Filter transactions" className="tx-filter-pop" hidden={!open} id="transaction-filter-pop" role="dialog">
+          <div aria-label="Filter transactions" aria-modal={phone ? "true" : undefined} className="tx-filter-pop" hidden={!open} id="transaction-filter-pop" onKeyDown={onPanelKeyDown} ref={panelRef} role="dialog">
             {/* The fields mount only while the popover is open, so each opening starts from the applied values, and a closed popover
                 adds no controls to the page (the same labels appear in the transaction drawer). */}
             {open && (
@@ -173,7 +213,7 @@ export function TransactionFilterToolbar({
               <div aria-hidden="true" className="tx-filter-grip" />
               <div className="tx-filter-head">
                 <p className="tx-filter-title">Filter transactions</p>
-                <button aria-label="Close filters" className="tx-filter-close" onClick={() => setOpen(false)} type="button">
+                <button aria-label="Close filters" className="tx-filter-close" onClick={closePanel} type="button">
                   <svg aria-hidden="true" className="tx-filter-icon" fill="none" viewBox="0 0 24 24">
                     <path d="m6 6 12 12M18 6 6 18" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" />
                   </svg>
@@ -248,7 +288,7 @@ export function TransactionFilterToolbar({
           </div>
         )}
       </form>
-      <div aria-hidden="true" className="tx-filter-scrim" hidden={!open} onClick={() => setOpen(false)} />
+      <div aria-hidden="true" className="tx-filter-scrim" hidden={!open} onClick={closePanel} />
     </>
   );
 }
