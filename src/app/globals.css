@@ -7784,6 +7784,11 @@ select.reporting-period-select,
     max-height: 44vh;
   }
 
+  /* The sheet's action row covers the bottom of the viewport: the open panel scrolls clear of it. */
+  .cp-panel {
+    scroll-margin-bottom: 96px;
+  }
+
   .cp-filter input {
     font-size: 16px;
   }
