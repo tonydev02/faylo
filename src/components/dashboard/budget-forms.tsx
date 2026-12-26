@@ -23,12 +23,12 @@ function ActionMessage({ state, id }: { state: BudgetActionState; id: string }) 
   const named = action ? parseOpenParents(new URL(action.href, "https://faylo.invalid").searchParams.get("open") ?? "")[0] : undefined;
   const focusAfterClose = action && !new URL(action.href, "https://faylo.invalid").searchParams.has("selected") && named ? `cat-expander-${named}` : undefined;
   return (
-    <>
+    <div className="cat-budget-refusal">
       <p className={state.kind === "success" ? "cat-budget-message cat-budget-message-success" : "cat-budget-message cat-budget-message-refusal"} id={id} role={state.kind === "success" ? "status" : "alert"}>
         {state.message}
       </p>
       {action && href && <Link className="cat-link" data-confirm-discard="true" data-focus-after-close={focusAfterClose} href={href}>{action.label}</Link>}
-    </>
+    </div>
   );
 }
 

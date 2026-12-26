@@ -99,6 +99,7 @@ function ListRowLink({ row }: { row: ListRowView }) {
       aria-current={row.selected ? "true" : undefined}
       className={`cat-row-open${row.selected ? " is-selected" : ""}${row.archived ? " is-archived" : ""}`}
       data-confirm-discard="true"
+      data-kind={row.kind}
       data-master-item-id={row.id}
       href={row.openHref}
       scroll={false}
@@ -117,7 +118,7 @@ function ListRowLink({ row }: { row: ListRowView }) {
               <span className="cat-row-amount">{row.spentText ?? "—"}</span>
               {row.spentNote && <span className="cat-row-sub">{row.spentNote}</span>}
             </span>
-            <span className="cat-row-budget">
+            <span className="cat-row-budget" data-none={row.budgetText === "No budget" ? "true" : undefined}>
               <span>{row.budgetText ?? "—"}</span>
               {row.budgetFromSubcategories && <span className="cat-row-src">from subcategories</span>}
             </span>
@@ -140,7 +141,7 @@ function ListRowLink({ row }: { row: ListRowView }) {
                   )
                   : <span aria-hidden="true" className="cat-usage-spacer" />}
                 <span className="cat-percent" data-band={row.usage?.percentLabel ? row.usage.band : "none"}>
-                  {row.usage?.percentLabel ? `${row.usage.percentLabel}%` : "—"}
+                  {row.usage?.percentLabel ? `${row.usage.percentLabel}%` : ""}
                 </span>
                 <span className="cat-row-budget-inline">{phoneBudget ?? ""}</span>
               </span>
@@ -155,13 +156,8 @@ function ListRowLink({ row }: { row: ListRowView }) {
               <span className="cat-row-amount">{row.spentText ?? "—"}</span>
               {row.spentNote && <span className="cat-row-sub">{row.spentNote}</span>}
             </span>
-            <span className="cat-row-budget" />
-            <span className="cat-row-usage" />
           </>
         )}
-      <svg aria-hidden="true" className="cat-row-chevron" fill="none" focusable="false" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24">
-        <path d="m9 6 6 6-6 6" />
-      </svg>
     </Link>
   );
 }
@@ -215,10 +211,10 @@ function ListGroup({ group, forceOpen = false }: { group: ListGroupView; forceOp
 
 function TableHead({ kind }: { kind: CategoryTab }) {
   return (
-    <div aria-hidden="true" className="cat-table-head">
+    <div aria-hidden="true" className="cat-table-head" data-kind={kind}>
       {kind === "expense"
-        ? <><span /><span /><span>Category</span><span>Spent</span><span>Budget</span><span>Usage</span><span /></>
-        : <><span /><span /><span>Category</span><span>Received</span><span /><span /><span /></>}
+        ? <><span /><span /><span>Category</span><span className="cat-num">Spent</span><span className="cat-num">Budget</span><span>Usage</span></>
+        : <><span /><span /><span>Category</span><span /><span /><span className="cat-num">Received</span></>}
     </div>
   );
 }
@@ -267,17 +263,19 @@ export function CategoryLists({ tab, tabHrefs, expense, income, expenseUnavailab
             );
           })}
         </div>
-        <label className="cat-search">
-          <span className="sr-only">Search categories</span>
-          <svg aria-hidden="true" className="cat-search-icon" fill="none" focusable="false" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" viewBox="0 0 24 24">
-            <circle cx="11" cy="11" r="7" />
-            <path d="m20 20-4-4" />
-          </svg>
-          <input autoComplete="off" onChange={(event) => setSearch(event.target.value)} placeholder="Search categories" type="search" value={search} />
-        </label>
-        {expandAll && list.active.length > 0 && (
-          <Link className="cat-secondary-button cat-expand-all" href={expandAll.href} scroll={false}>{expandAll.allOpen ? "Collapse all" : "Expand all"}</Link>
-        )}
+        <div className="cat-tools">
+          <label className="cat-search">
+            <span className="sr-only">Search categories</span>
+            <svg aria-hidden="true" className="cat-search-icon" fill="none" focusable="false" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" viewBox="0 0 24 24">
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-4-4" />
+            </svg>
+            <input autoComplete="off" onChange={(event) => setSearch(event.target.value)} placeholder="Search categories" type="search" value={search} />
+          </label>
+          {expandAll && list.active.length > 0 && (
+            <Link className="cat-secondary-button cat-expand-all" href={expandAll.href} scroll={false}>{expandAll.allOpen ? "Collapse all" : "Expand all"}</Link>
+          )}
+        </div>
       </div>
       {query !== "" && (
         <p className="cat-count-line" role="status">

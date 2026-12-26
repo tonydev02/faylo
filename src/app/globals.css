@@ -827,6 +827,13 @@ button:disabled {
   align-items: center;
 }
 
+.cat-tools {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
 .cat-search-icon {
   position: absolute;
   left: 12px;
@@ -875,14 +882,19 @@ button:disabled {
   background: var(--color-surface);
 }
 
+/* The desktop list (#200 V2): six columns, expander, tile, name, spent, budget, usage. Numbers are right-aligned. */
+.cat-table-head,
+.cat-row {
+  grid-template-columns: 44px 40px minmax(0, 1.8fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr);
+  padding: 0 24px 0 12px;
+}
+
 .cat-table-head {
   display: grid;
   min-height: 44px;
-  grid-template-columns: 44px 40px minmax(0, 1.8fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr) 16px;
   column-gap: 16px;
   align-items: center;
   border-bottom: 1px solid var(--color-border);
-  padding: 0 24px 0 8px;
   color: var(--color-muted);
   font-size: 12px;
 }
@@ -911,11 +923,9 @@ button:disabled {
   width: 100%;
   min-width: 0;
   min-height: 60px;
-  grid-template-columns: 44px 40px minmax(0, 1.8fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr) 16px;
   column-gap: 16px;
   align-items: center;
   border-bottom: 1px solid var(--color-border);
-  padding: 0 24px 0 8px;
 }
 
 .cat-row-open {
@@ -931,14 +941,6 @@ button:disabled {
   transition: background-color 120ms ease;
 }
 
-.cat-row-open:hover,
-.cat-row-open.is-selected {
-  background: var(--color-raised);
-}
-
-.cat-row-open:active {
-  background: var(--color-track);
-}
 
 .cat-row-open:focus-visible {
   outline: 2px solid var(--color-mint);
@@ -992,7 +994,6 @@ button:disabled {
   margin: 0;
   padding: 0;
   list-style: none;
-  background: var(--color-canvas);
 }
 
 .cat-subs[hidden] {
@@ -1001,7 +1002,6 @@ button:disabled {
 
 .cat-row-child {
   min-height: 52px;
-  background: var(--color-canvas);
 }
 
 .cat-row-child .cat-row-open {
@@ -1035,6 +1035,93 @@ button:disabled {
 .cat-row-src-phone {
   display: none;
 }
+
+/* Expand all / Collapse all is a bordered button, as in the approved mockup (#200): the secondary button, sized by it. */
+
+/* The desktop row (#200 V2): six columns; the row takes the card's hover and pressed surface, and its link covers the row. */
+.cat-table-head,
+.cat-row {
+  grid-template-columns: 44px 40px minmax(0, 1.8fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr);
+  padding: 0 24px 0 12px;
+}
+
+.cat-num {
+  text-align: right;
+}
+
+.cat-row {
+  position: relative;
+}
+
+.cat-row:has(> .cat-row-open:hover),
+.cat-row:has(> .cat-row-open.is-selected) {
+  background: var(--color-raised);
+}
+
+.cat-row:has(> .cat-row-open:active) {
+  background: var(--color-track);
+}
+
+/* The link's target is the whole row after the expander, and all of a subcategory row. */
+.cat-row-open::before {
+  position: absolute;
+  inset: 0 0 0 56px;
+  content: "";
+}
+
+.cat-row-child .cat-row-open::before {
+  left: 0;
+}
+
+.cat-expander {
+  position: relative;
+  z-index: 1;
+}
+
+.cat-expander[aria-expanded="true"] {
+  color: var(--color-ink);
+}
+
+.cat-row-child .cat-tile {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  justify-self: center;
+}
+
+.cat-row-child .cat-row-name {
+  padding-left: 16px;
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.cat-row-child .cat-row-amount {
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.cat-row-child .cat-row-budget,
+.cat-row-budget[data-none="true"] {
+  font-size: 14px;
+}
+
+.cat-row-child .cat-percent {
+  font-size: 12px;
+}
+
+.cat-row-spent {
+  justify-content: flex-end;
+  text-align: right;
+}
+
+.cat-row-budget {
+  text-align: right;
+}
+
+.cat-row-open[data-kind="income"] > .cat-row-spent {
+  grid-column: -2 / -1;
+}
+
 
 /* Expand all / Collapse all is a bordered button, as in the approved mockup (#200): the secondary button, sized by it. */
 .cat-expand-all {
@@ -1225,11 +1312,6 @@ button:disabled {
   color: var(--color-apricot);
 }
 
-.cat-row-chevron {
-  width: 16px;
-  height: 16px;
-  color: var(--color-muted);
-}
 
 .cat-section-empty,
 .cat-section-note {
@@ -1552,26 +1634,27 @@ button:disabled {
 
 /* A refusal sits in a tinted box, as in the approved mockup (#200): the danger ink on a faint danger wash. */
 .cat-budget-message-refusal {
-  padding: 12px 14px;
-  border: 1px solid color-mix(in srgb, var(--color-danger-ink) 45%, transparent);
+  padding: 12px 16px;
+  border: 0;
   border-radius: 10px;
-  background: color-mix(in srgb, var(--color-danger-ink) 12%, transparent);
-}
-
-/* The refusal's follow-up link (#152) stays inline, so the message keeps its line spacing. Its 44px tap target is a
-   pseudo-element around the text, which does not change the line box. */
-.cat-budget-message .cat-link {
-  position: relative;
-  display: inline;
-  min-height: 0;
+  background: var(--color-danger-surface);
+  color: var(--color-danger-ink);
   font-size: 13px;
-  line-height: inherit;
 }
 
-.cat-budget-message .cat-link::before {
-  position: absolute;
-  inset: -13px -6px;
-  content: "";
+/* The refusal's follow-up link sits below the box, as in the approved mockup (#200 V4). */
+.cat-budget-refusal {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.cat-budget-refusal .cat-link {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  font-size: 14px;
+  font-weight: 500;
 }
 
 .cat-budget-actions {
@@ -2017,20 +2100,35 @@ button:disabled {
   }
 
   .cat-row {
-    grid-template-columns: 44px minmax(0, 1fr);
-    column-gap: 0;
-    padding: 0 16px 0 4px;
+    grid-template-columns: 44px 40px minmax(0, 1fr) auto;
+    column-gap: 12px;
+    padding: 0 16px 0 12px;
   }
 
+  /* Tile, name and amount on the first line; the usage line under them (#200 V3). */
   .cat-row-open {
-    grid-column: 2;
-    grid-template-columns: 40px minmax(0, 1fr) auto 16px;
+    grid-column: 2 / -1;
+    grid-template-columns: subgrid;
     grid-template-areas:
-      "tile main spent chevron"
-      "tile usage usage chevron";
-    column-gap: 12px;
+      "tile main spent"
+      "tile usage usage";
     row-gap: 6px;
     padding: 10px 0;
+  }
+
+  .cat-row-child .cat-row-open {
+    padding: 8px 0;
+  }
+
+  .cat-row > .cat-row-open > .cat-tile {
+    width: 36px;
+    height: 36px;
+    justify-self: center;
+  }
+
+  .cat-row-child > .cat-row-open > .cat-tile {
+    width: 28px;
+    height: 28px;
   }
 
   .cat-row-open > .cat-tile {
@@ -2046,6 +2144,11 @@ button:disabled {
     justify-content: flex-end;
     max-width: 128px;
     text-align: right;
+  }
+
+  .cat-row-open[data-kind="income"] > .cat-row-spent {
+    grid-column: auto;
+    grid-area: spent;
   }
 
   .cat-row-open > .cat-row-spent .cat-row-sub {
@@ -2064,12 +2167,21 @@ button:disabled {
     grid-area: usage;
   }
 
-  .cat-row-open > .cat-row-chevron {
-    grid-area: chevron;
+  /* An unbudgeted row shows only "No budget" under its amount: no spacer, no empty percent (#200 V3). */
+  .cat-usage-spacer,
+  .cat-percent:empty {
+    display: none;
   }
 
-  .cat-row-child .cat-tile {
-    margin-left: 0;
+  .cat-table-head[data-kind="income"] {
+    display: flex;
+    min-height: 36px;
+    justify-content: space-between;
+    padding: 8px 16px 8px 120px;
+  }
+
+  .cat-table-head[data-kind="income"] > span:empty {
+    display: none;
   }
 
   .cat-usage-line {
@@ -2079,11 +2191,6 @@ button:disabled {
   }
 
   .cat-usage-line .cat-bar {
-    flex: 1 1 0;
-    min-width: 56px;
-  }
-
-  .cat-usage-spacer {
     flex: 1 1 0;
     min-width: 56px;
   }
