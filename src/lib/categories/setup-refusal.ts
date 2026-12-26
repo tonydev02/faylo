@@ -7,6 +7,10 @@ export type SetupFailureView = { message: string; next: "reload" | "categories" 
 
 const yen = (amount: string) => formatMoney(amount, "JPY");
 const INVALID = "One of the choices is not available. Nothing was changed. Reload the page and review them again.";
+export const CATEGORIES_CHANGED: SetupFailureView = {
+  message: "Your categories changed after this page opened. Nothing was changed. Reload the page and review them again.",
+  next: "reload",
+};
 
 export function setupFailureView(failure: StructureFailure): SetupFailureView {
   if (failure.kind === "rejected") return { message: INVALID, next: "reload" };
@@ -18,7 +22,7 @@ export function setupFailureView(failure: StructureFailure): SetupFailureView {
     case "already_set_up":
       return { message: "Your categories are already set up. Nothing was changed.", next: "categories" };
     case "setup_mapping_incomplete":
-      return { message: "Your categories changed after this page opened. Nothing was changed. Reload the page and review them again.", next: "reload" };
+      return CATEGORIES_CHANGED;
     case "name_taken":
       return { message: "Two subcategories would have the same name under one category. Nothing was changed. Choose another place for one of them.", next: null };
     case "monthly_budget":

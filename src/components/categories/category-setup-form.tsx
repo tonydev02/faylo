@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useActionState, useRef, useState } from "react";
 import { setUpCategoriesAction, type CategorySetupState } from "@/app/categories/setup/actions";
 import { drawerFormSubmit, useRefusalFocus } from "@/components/ui/refusal-focus";
-import { destinationOptions, destinationValue, type SetupCategory, type SetupProposal } from "@/lib/categories/setup-mapping";
+import { destinationOptions, destinationValue, setupFingerprint, type SetupCategory, type SetupProposal } from "@/lib/categories/setup-mapping";
 
 const INITIAL_STATE: CategorySetupState = {};
 
@@ -25,10 +25,14 @@ function outcomeText(merged: number, kept: number): string {
 // The owner's existing categories with a destination each (#202), and the button that applies the setup once.
 export function CategorySetupForm({ categories, proposals }: { categories: SetupCategory[]; proposals: SetupProposal[] }) {
   const [state, formAction, pending] = useActionState(setUpCategoriesAction, INITIAL_STATE);
-  const [choices, setChoices] = useState<Record<string, string>>(() => (
-    Object.fromEntries(proposals.map((proposal) => [proposal.categoryId, destinationValue(proposal.destination)]))
-  ));
+  const [chosen, setChosen] = useState<Record<string, string>>({});
+  // The proposal, unless the owner chose something else.
+  const choices: Record<string, string> = Object.fromEntries(proposals.map((proposal) => (
+    [proposal.categoryId, chosen[proposal.categoryId] ?? destinationValue(proposal.destination)]
+  )));
   const [confirmed, setConfirmed] = useState(false);
+  // Taken once, when the page opens: a refused page stays refused until it is reloaded.
+  const [seenCategories] = useState(() => setupFingerprint(categories));
   const formRef = useRef<HTMLFormElement>(null);
   useRefusalFocus(formRef, state);
   const proposalById = new Map(proposals.map((proposal) => [proposal.categoryId, proposal]));
@@ -45,6 +49,8 @@ export function CategorySetupForm({ categories, proposals }: { categories: Setup
       hints.push({ text: keeps ? "No close match. It keeps its own name; choose another place if you like." : "No close match. Check this one.", check: true });
     } else if (unchanged && proposal.mixed.length > 1) {
       hints.push({ text: `Could be ${proposal.mixed.join(" or ")}. Check this one.`, check: true });
+    } else if (unchanged && proposal.partial) {
+      hints.push({ text: "Only part of this name was matched. Check this one.", check: true });
     } else if (keeps) {
       hints.push({ text: "Keeps its own name.", check: false });
     }
@@ -66,7 +72,8 @@ export function CategorySetupForm({ categories, proposals }: { categories: Setup
   const checkCount = categories.filter((category) => hintsFor(category).some((hint) => hint.check)).length;
 
   return (
-    <form onSubmit={drawerFormSubmit(formAction)} ref={formRef}>
+    <form autoComplete="off" onSubmit={drawerFormSubmit(formAction)} ref={formRef}>
+      <input name="seenCategories" type="hidden" value={seenCategories} />
       <h2 className="cat-setup-heading">Your existing categories</h2>
       {categories.length === 0 ? <p className="cat-setup-intro">You have no categories yet. Setting up creates the set above.</p> : (
         <>
@@ -97,7 +104,7 @@ export function CategorySetupForm({ categories, proposals }: { categories: Setup
                     name={`destination:${category.id}`}
                     onChange={(event) => {
                       const { value } = event.currentTarget;
-                      setChoices((current) => ({ ...current, [category.id]: value }));
+                      setChosen((current) => ({ ...current, [category.id]: value }));
                       setConfirmed(false);
                     }}
                     value={choices[category.id]}
