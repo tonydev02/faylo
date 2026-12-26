@@ -515,13 +515,15 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
       period={pickedPeriod !== null ? periodParameter : null}
     />
   );
+  // A chosen period is kept by Clear search and Clear all: they clear the search, the filters and custom dates (#195, P-039).
+  const clearedHref = pickedPeriod !== null ? `/transactions?period=${encodeURIComponent(periodParameter)}` : "/transactions";
   const list = (
     <TransactionList
       alerts={(
         <>
           {invalidDateOrSearch && <p className="tx-notice" role="alert">Search or date range is invalid. Use real calendar dates and keep the start date on or before the end date.</p>}
           {!invalidDateOrSearch && unavailableReference !== null && <p className="tx-notice" role="alert">{unavailableFilterMessage(unavailableReference)}</p>}
-          {!invalidFilters && history === null && <p className="tx-notice" role="alert">Transactions could not be loaded. Your data has not changed. <Link href={transactionHref(filters, effectivePage)} scroll={false}>Try again</Link></p>}
+          {!invalidFilters && history === null && <div className="tx-notice" role="alert"><p>Transactions could not be loaded. Your data has not changed.</p><Link className="tx-notice-retry" href={transactionHref(filters, effectivePage)} scroll={false}>Try again</Link></div>}
         </>
       )}
       count={history ? history.totalCount : null}
@@ -529,13 +531,19 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
         <div className="tx-empty">
           {/* #195 (P-039): an empty search names the search; its way out is Clear search, or Clear all when other filters are on. */}
           <h2>{filters.search !== "" ? `No transactions match “${filters.search}”` : hasActiveFilters ? "No matching transactions" : "No transactions yet"}</h2>
-          {filters.search !== "" && (
-            <p className="tx-empty-links">
-              {filters.kind !== "all" || filters.status !== "all" || filters.occurredFrom !== "" || filters.occurredThrough !== "" || filters.categoryId !== "" || filters.accountId !== "" || filters.missingJpyConversion
-                ? <Link data-confirm-discard="true" href={transactionHref({ ...EMPTY_FILTERS, occurredFrom: filters.occurredFrom, occurredThrough: filters.occurredThrough }, 1)} scroll={false}>Clear all</Link>
-                : <Link data-confirm-discard="true" href={transactionHref({ ...filters, search: "" }, 1)} scroll={false}>Clear search</Link>}
-            </p>
-          )}
+          {filters.search !== "" && (() => {
+            const otherFilters = chipFilters.kind !== "all" || chipFilters.status !== "all" || chipFilters.occurredFrom !== "" || chipFilters.occurredThrough !== "" || chipFilters.categoryId !== "" || chipFilters.accountId !== "" || chipFilters.missingJpyConversion;
+            return (
+              <>
+                {!otherFilters && <p>Clear the search to see all transactions in this period.</p>}
+                <div className="tx-empty-links">
+                  {otherFilters
+                    ? <Link data-confirm-discard="true" href={clearedHref} scroll={false}>Clear all</Link>
+                    : <Link data-confirm-discard="true" href={clearedHref} scroll={false}>Clear search</Link>}
+                </div>
+              </>
+            );
+          })()}
           {filters.search === "" && <p>{hasActiveFilters ? "Change or clear the filters to see other activity." : "Record an income, expense, transfer, or account adjustment."}</p>}
           {!hasActiveFilters && <div className="tx-empty-links"><Link data-confirm-discard="true" href={transactionHref(filters, effectivePage, { create: "transfer" })} scroll={false}>Transfer</Link><Link data-confirm-discard="true" href={transactionHref(filters, effectivePage, { create: "adjustment" })} scroll={false}>Adjust balance</Link></div>}
         </div>
