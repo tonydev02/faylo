@@ -3,7 +3,11 @@
 // The loading shell is the first part of a hard load, so the test loads the page and holds its data (the proxy's
 // delay control holds every /rest/v1/ call for a few seconds). The proxy is started for this file (tests/browser/run.mjs).
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { expect, test } from "@playwright/test";
+import { AUTH_STATE_PATH } from "./constants.mjs";
 
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
@@ -19,10 +23,41 @@ const SHAPES = {
 
 const proxy = () => process.env.FAYLO_BROWSER_PROXY_URL ?? "";
 
-async function setDelay(request, delay) {
-  const response = await request.post(`${proxy()}/__control`, { data: { fail: [], delay } });
+// listOk: also let the transaction list load (the proxy fails it by default); only the B6 test on /transactions needs it.
+async function setDelay(request, delay, listOk = false) {
+  const data = { fail: [], delay, ...(listOk ? { listTransactions: "ok" } : {}) };
+  const response = await request.post(`${proxy()}/__control`, { data });
   assert.equal(response.status(), 200, "the proxy accepts the delay control");
 }
+
+// B6 (#195, P-033): the synthetic owner's API calls, to seed one JPY account for the layout check.
+const SUPABASE_URL = process.env.LOCAL_SUPABASE_URL ?? "";
+const PUBLISHABLE_KEY = process.env.LOCAL_SUPABASE_PUBLISHABLE_KEY ?? "";
+const OWNER_ID = process.env.FAYLO_BROWSER_TEST_OWNER_ID ?? "";
+
+async function authToken() {
+  const authState = JSON.parse(await readFile(path.resolve(process.cwd(), AUTH_STATE_PATH), "utf8"));
+  const cookie = authState.cookies.find((item) => item.value.startsWith("base64-"));
+  assert.ok(cookie, "the local synthetic owner session must exist");
+  const session = JSON.parse(Buffer.from(cookie.value.slice("base64-".length), "base64url").toString("utf8"));
+  assert.equal(session.user.id, OWNER_ID);
+  return session.access_token;
+}
+
+async function createJpyAccount(request, token, name) {
+  const response = await request.fetch(`${SUPABASE_URL}/rest/v1/accounts`, {
+    method: "POST",
+    headers: { apikey: PUBLISHABLE_KEY, Authorization: `Bearer ${token}`, "Content-Type": "application/json", Prefer: "return=minimal" },
+    data: [{ user_id: OWNER_ID, name, account_kind: "bank", currency_code: "JPY", opening_balance: 100000, opening_as_of: "2026-01-01" }],
+  });
+  assert.ok(response.ok(), `the synthetic account is created (${response.status()})`);
+}
+
+// The real page's first block per shape, and the loading shape it must line up with (#195 review 2, B6).
+const LOADED = {
+  "/accounts": { title: "h1:visible", figure: ".account-networth" },
+  "/transactions": { title: "h1.tx-title", period: '[role="group"][aria-label="Reporting period"]', toolbar: "button:has-text('Filters')", row: ".tx-list-card" },
+};
 
 for (const [target, expected] of Object.entries(SHAPES)) {
   for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
@@ -115,4 +150,45 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
       assert.equal(await loadWithHeldData(page, request, "/accounts"), true, "the watch sees the Accounts loading shape");
     });
   });
+}
+
+// B6 (#195, P-033): the loading shapes sit where the loaded page's blocks start. The loading shell and the loaded page
+// are measured with the same data, so the only difference is the layout itself.
+for (const target of ["/accounts", "/transactions"]) {
+  for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
+    test.describe(`B6: loading shapes line up with ${target} (${label})`, () => {
+      test.use({ viewport });
+
+      test(`the ${target} loading shapes are within 4px of the loaded page's blocks (the Accounts title within 2px)`, async ({ page, request }) => {
+        assert.ok(proxy(), "the transaction failure proxy must be running for this file");
+        const token = await authToken();
+        await createJpyAccount(request, token, `B6 account ${randomUUID().slice(0, 6)}`);
+        const topsOf = (selector) => page.locator(selector).first().evaluate((node) => Math.round(node.getBoundingClientRect().top));
+        await setDelay(request, HOLD_MS, true);
+        const loading = {};
+        try {
+          await page.goto(target, { waitUntil: "commit" });
+          for (const kind of Object.keys(LOADED[target])) {
+            await expect(page.locator(`[data-loading-shape="${kind}"]`).first()).toBeVisible();
+            loading[kind] = await topsOf(`[data-loading-shape="${kind}"]`);
+          }
+        } finally {
+          // The loaded page below needs its data; the hold is released after the loading tops are read.
+          await setDelay(request, 0, true);
+        }
+        const loaded = {};
+        for (const [kind, selector] of Object.entries(LOADED[target])) {
+          await expect(page.locator(selector).first()).toBeVisible({ timeout: 15_000 });
+          loaded[kind] = await topsOf(selector);
+        }
+        for (const kind of Object.keys(loaded)) {
+          const tolerance = target === "/accounts" && kind === "title" && viewport === PHONE ? 2 : 4;
+          assert.ok(
+            Math.abs(loading[kind] - loaded[kind]) <= tolerance,
+            `${kind}: the loading shape top ${loading[kind]}px and the loaded block top ${loaded[kind]}px differ by more than ${tolerance}px`,
+          );
+        }
+      });
+    });
+  }
 }
