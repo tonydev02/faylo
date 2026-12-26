@@ -7594,6 +7594,8 @@ select.reporting-period-select,
 
 /* Two-layer categories in the transaction form, the Transactions list and filter, and the Dashboard cards (#201). */
 .cp-button {
+  /* The chosen text is nowrap: without containment its full width would widen the drawer's grid column (#201). */
+  contain: inline-size;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='5 8 14 8' fill='none' stroke='%23a3aaa6' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 14px center;
@@ -7609,7 +7611,7 @@ select.reporting-period-select,
   white-space: nowrap;
 }
 
-.cp-button.is-open {
+.app-drawer .transaction-drawer-form .account-field-control.cp-button.is-open {
   border-color: var(--color-mint);
 }
 
@@ -7724,6 +7726,13 @@ select.reporting-period-select,
 
 .cp-option-parent {
   color: var(--color-muted);
+}
+
+.cp-option-check {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin-left: auto;
 }
 
 .cp-empty {
