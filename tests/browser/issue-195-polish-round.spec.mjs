@@ -581,7 +581,7 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
         assert.ok(count >= 1, `${surface} has a select`);
         for (let index = 0; index < count; index += 1) {
           const select = selects.nth(index);
-          const longest = await select.evaluate((node) => node.options.reduce((best, option, i, all) => (option.text.length > all[best].text.length ? i : best), 0));
+          const longest = await select.evaluate((node) => Array.from(node.options).reduce((best, option, i, all) => (option.text.length > all[best].text.length ? i : best), 0));
           await select.selectOption({ index: longest });
           await select.evaluate((node) => node.blur());
           const label = `${surface} ${await select.evaluate((node) => node.id || node.name || node.className)}`;
