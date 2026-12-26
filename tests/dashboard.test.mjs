@@ -7,7 +7,7 @@ import {
   previousMonthStart,
   sumByCurrency,
 } from "../src/lib/dashboard/presentation.ts";
-import { parseBudgetFormInput, parseBudgetRemovalInput } from "../src/lib/dashboard/validation.ts";
+import { parseApplyTo, parseBudgetFormInput, parseBudgetRemovalInput } from "../src/lib/dashboard/validation.ts";
 
 test("native balances and report comparisons use exact per-currency arithmetic", () => {
   assert.deepEqual(sumByCurrency([
@@ -95,4 +95,14 @@ test("budget form parsing accepts whole-yen limits and rejects malformed identit
   assert.deepEqual(parseBudgetFormInput({ categoryId: "not-a-uuid", monthStart: "2026-11-01", limitJpy: "5" }), { ok: false, field: "categoryId" });
   assert.deepEqual(parseBudgetFormInput({ categoryId, monthStart: "2026-11-02", limitJpy: "5" }), { ok: false, field: "monthStart" });
   assert.deepEqual(parseBudgetRemovalInput({ categoryId, monthStart: "2026-11-01" }), { ok: true, categoryId, monthStart: "2026-11-01" });
+});
+
+// #192: "Apply to" on a budget form. A form without the field saves this month; only "month" and "later" are accepted.
+test("the apply-to choice is this month when absent, and only month or later are accepted", () => {
+  assert.equal(parseApplyTo(null), "month");
+  assert.equal(parseApplyTo(undefined), "month");
+  assert.equal(parseApplyTo("month"), "month");
+  assert.equal(parseApplyTo("later"), "later");
+  assert.equal(parseApplyTo("all"), null);
+  assert.equal(parseApplyTo(new File(["x"], "x.txt")), null);
 });
