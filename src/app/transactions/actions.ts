@@ -280,7 +280,7 @@ const CATEGORY_RETURN_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 function categoryActionReturnTo(formData: FormData, notice: "categoryCreated" | "categorySaved" | "categoryArchived" | "categoryMoved"): string {
   const fallback = `/categories?${notice}=1`;
   const candidate = formData.get("returnTo");
-  if (typeof candidate !== "string" || candidate.length > 500 || !candidate.startsWith("/")
+  if (typeof candidate !== "string" || candidate.length > 8_000 || !candidate.startsWith("/")
     || candidate.startsWith("//") || candidate.includes("\\") || /[\u0000-\u001f\u007f]/.test(candidate)) return fallback;
 
   let parsed: URL;
