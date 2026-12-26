@@ -2262,6 +2262,10 @@ button:disabled {
   color: var(--color-muted);
 }
 
+.tx-stat-value.is-missing {
+  color: var(--color-amber);
+}
+
 .tx-lead {
   font-size: 13px;
   font-weight: 500;
@@ -2728,10 +2732,11 @@ button:disabled {
   background: var(--color-surface);
 }
 
-/* The mockup's alert under the toolbar: full content width, no border, the same colours as the app's error surfaces. */
+/* The mockup's alert under the toolbar: full content width, a 1px danger edge (#195, card 8), the same colours as the app's error surfaces. */
 .tx-notice {
   margin-top: 16px;
   border-radius: 10px;
+  border: 1px solid var(--color-danger-line);
   background: var(--color-danger-surface);
   padding: 12px 16px;
   font-size: 13px;
@@ -3808,7 +3813,7 @@ button:disabled {
 }
 
 .reporting-conversion-form .account-field-control {
-  @apply min-h-11 rounded-[10px] border-stone bg-canvas px-3 text-[14px];
+  @apply min-h-11 rounded-[10px] border-stone bg-canvas;
 }
 
 .reporting-conversion-form textarea.account-field-control {
@@ -3914,10 +3919,10 @@ button:disabled {
   padding-top: 16px;
 }
 
-/* The type label sits 8px above its select, as in the mockup; the form's 20px grid gap would separate them. */
+/* The type label sits 6px above its select, like every other label; the form's 20px grid gap would separate them. */
 .transaction-drawer-form.transaction-type-field {
   display: grid;
-  gap: 8px;
+  gap: 0;
 }
 
 .transaction-create-inspector .transaction-inline-notice {
@@ -4514,7 +4519,7 @@ button:disabled {
   background: var(--color-raised-hover);
 }
 
-/* Account drawers: the mockup's 44px tile (.d-head .tile). The header gap stays at the shared 14px, as the mockup. */
+/* Account drawers: the mockup's 40px tile (#195, P-011). The header gap stays at the shared 14px, as the mockup. */
 .app-drawer-head > .account-tile {
   width: 40px;
   height: 40px;
