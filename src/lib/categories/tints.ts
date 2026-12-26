@@ -65,3 +65,12 @@ export function parseCategoryTintField(value: unknown): { ok: true; value: Categ
 export function categoryTintFor(category: { icon: string | null; name: string; tint?: CategoryTint | null }): CategoryTint {
   return category.tint ?? categoryIconTint(categoryIconFor(category));
 }
+
+// The colour of a category in two layers (#194 decision 24): its own when the owner chose one, else its parent's. A
+// top-level category has no parent and shows its own.
+export function inheritedCategoryTint(
+  category: { icon: string | null; name: string; tint?: CategoryTint | null },
+  parent: { icon: string | null; name: string; tint?: CategoryTint | null } | null,
+): CategoryTint {
+  return category.tint ?? categoryTintFor(parent ?? category);
+}

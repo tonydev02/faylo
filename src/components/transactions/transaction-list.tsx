@@ -153,7 +153,7 @@ export function TransactionList({
                           <TransactionTile tile={row.tile} />
                           <span className="tx-row-main">
                             <span className="transaction-row-title tx-row-title">{row.title}</span>{" "}
-                            <span className="tx-row-sub">
+                            <span className={row.category ? "tx-row-sub has-category" : "tx-row-sub"}>
                               {row.category && <><span className="tx-sub-cat">{row.category}</span>{" "}<span aria-hidden="true" className="tx-sub-sep">· </span></>}
                               <span className="tx-sub-account">{row.account}</span>
                             </span>{" "}

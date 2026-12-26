@@ -6,7 +6,6 @@ import {
   getReportingPeriod,
   getReportingPeriodSettings,
   listEarliestPeriodKey,
-  listMonthlyCategorySpending,
   listMonthlyDailyCashFlow,
   listMonthlyDashboardTotals,
   listReportingPeriods,
@@ -14,6 +13,7 @@ import {
 } from "@/lib/dashboard/repository";
 import type { ReportingPeriod } from "@/lib/dashboard/reporting-period";
 import { requireOwner } from "@/lib/auth/server";
+import { isCategorySetUp, listMonthlyCategoryRollup } from "@/lib/categories/structure-repository";
 import { dateInTimezone } from "@/lib/transactions/presentation";
 import { getUserTimezone, listCategoryDisplay, listTransactionSetup, listTransactions, type TransactionFilters } from "@/lib/transactions/repository";
 import type { ListCategory } from "@/lib/transactions/list-rows";
@@ -86,7 +86,7 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
     : Promise.all([
       listMonthlyDashboardTotals(owner.id, selectedPeriod.periodKey, 6),
       listMonthlyDailyCashFlow(owner.id, selectedPeriod),
-      listMonthlyCategorySpending(owner.id, selectedPeriod.periodKey),
+      listMonthlyCategoryRollup(owner.id, selectedPeriod.periodKey),
     ]);
   // Gold summaries (#110): only the grams held and the entry count of each gold account, never its entries.
   const goldSummariesPromise = listGoldAccountSummaries(owner.id, today);
@@ -94,7 +94,7 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
   const earliestPromise = currentPeriod === null ? Promise.resolve(null) : listEarliestPeriodKey(owner.id, currentPeriod);
   // The owner's period start day, for the period control's note (#196). One small read, in the same parallel batch.
   const settingsPromise = getReportingPeriodSettings(owner.id);
-  const [periodData, setupResult, historyResult, trackedRates, trackedHistory, investmentResult, investmentGains, goldSummariesResult, earliestResult, periodSettingsResult, categoriesResult] = await Promise.all([
+  const [periodData, setupResult, historyResult, trackedRates, trackedHistory, investmentResult, investmentGains, goldSummariesResult, earliestResult, periodSettingsResult, categoriesResult, categorySetUp] = await Promise.all([
     periodDataPromise,
     setupPromise,
     listTransactions(owner.id, RECENT_ACTIVITY_FILTERS, 1),
@@ -107,6 +107,8 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
     settingsPromise,
     // The category icons and parents for the Recent activity tiles (#195, P-016). A failed read falls back to name-based icons.
     listCategoryDisplay(owner.id),
+    // Whether the two-layer category setup has run (#201): the Dashboard shows parents with links, else the flat cards.
+    isCategorySetUp(owner.id),
   ]);
   const totalsResult = periodData?.[0] ?? null;
   const dailyResult = periodData?.[1] ?? null;
@@ -159,5 +161,6 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
     recentTransactions={historyResult.ok ? historyResult.value.rows : null}
     recentCategories={categoriesResult.ok ? categoriesResult.value : new Map<string, ListCategory>()}
     timezone={timezone}
+    twoLayer={categorySetUp === true}
   />;
 }

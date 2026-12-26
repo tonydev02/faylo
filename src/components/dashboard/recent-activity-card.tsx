@@ -5,7 +5,7 @@ import { formatMoney } from "@/lib/accounts/money";
 import { Amount } from "@/components/dashboard/amount-visibility";
 import { activityDateLabel } from "@/lib/dashboard/presentation";
 import { NO_RATE_AVAILABLE, RATE_MISSING, RATE_PENDING } from "@/lib/missing-rate-labels";
-import { tileFor, type ListCategory } from "@/lib/transactions/list-rows";
+import { recordCategoryPath, tileFor, type ListCategory } from "@/lib/transactions/list-rows";
 import { formatSignedAmount, formatTransactionAmount } from "@/lib/transactions/presentation";
 import type { TransactionRecord } from "@/lib/transactions/repository";
 import { CARD, EMPTY_BOX, TITLE } from "@/components/dashboard/card-chrome";
@@ -22,10 +22,10 @@ function recentTitle(record: TransactionRecord): string {
 }
 
 // Second label in the "date · category" line. Transfers and adjustments have no category, so they name their kind or account.
-function recentCategory(record: TransactionRecord): string {
+function recentCategory(record: TransactionRecord, category: ListCategory | null): string {
   if (record.kind === "transfer") return "Transfer";
   if (record.kind === "balance_adjustment") return record.accountMovements[0]?.accountName ?? "Tracked account";
-  return record.categoryName;
+  return recordCategoryPath(record, category);
 }
 
 function recentAmounts(record: TransactionRecord): string[] {
@@ -100,7 +100,7 @@ export function RecentActivityCard({
                     <TransactionTile tile={tileFor(record, recentCategories.get(record.categoryId ?? "") ?? null)} />
                     <span className="min-w-0">
                       <span className="block break-words text-[14px] font-medium leading-5 text-ink">{recentTitle(record)}</span>
-                      <span className="mt-0.5 block break-words text-[12px] leading-4 text-muted">{activityDateLabel(record.occurredOn, recentFxToday)} · {recentCategory(record)}{fxMarker && <span className="text-amber sm:hidden"> · {fxMarker}</span>}</span>
+                      <span className="mt-0.5 block break-words text-[12px] leading-4 text-muted">{activityDateLabel(record.occurredOn, recentFxToday)} · {recentCategory(record, recentCategories.get(record.categoryId ?? "") ?? null)}{fxMarker && <span className="text-amber sm:hidden"> · {fxMarker}</span>}</span>
                       {reportingFx && (fxState === "resolved"
                         ? <Amount className="mt-1 hidden break-words text-[10px] leading-4 text-muted sm:block">{reportingFx}</Amount>
                         : <span className="mt-1 hidden break-words text-[10px] leading-4 text-amber sm:block">{reportingFx}</span>)}

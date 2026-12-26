@@ -2,23 +2,26 @@ import Link from "next/link";
 import { formatMoney } from "@/lib/accounts/money";
 import { RATE_MISSING } from "@/lib/missing-rate-labels";
 import { Amount } from "@/components/dashboard/amount-visibility";
-import { budgetShareText, buildBudgetRanking, type BudgetRankItem } from "@/lib/dashboard/month-cards";
-import type { MonthlyCategorySpending } from "@/lib/dashboard/repository";
-import { CARD, EMPTY_BOX, LINK_ACTION, TITLE, percentTextTone, percentTone } from "@/components/dashboard/card-chrome";
+import { PARENT_ROW_LIMIT, budgetShareText, buildBudgetRanking, categoriesHref, type BudgetRankItem } from "@/lib/dashboard/month-cards";
+import type { MonthlyCategoryRollupRow } from "@/lib/categories/rollup";
+import { CARD, EMPTY_BOX, LINK_ACTION, percentTextTone, percentTone } from "@/components/dashboard/card-chrome";
 import { BudgetBar } from "@/components/dashboard/budget-bar";
+import { CategoryCardHeader, CategoryRowLink, MoreLink } from "@/components/dashboard/category-card-parts";
 
 function money(amount: string): string {
   return formatMoney(amount, "JPY");
 }
 
-function BudgetLine({ item }: { item: BudgetRankItem }) {
+// href is null before the category setup: the name is plain text then, and the row has no link.
+function BudgetLine({ item, href }: { item: BudgetRankItem; href: string | null }) {
   const { progress } = item;
+  const name = href === null ? item.label : <CategoryRowLink href={href} name={item.label} />;
   if (progress.status === "incomplete") {
     const resolved = progress.resolvedJpyTotal;
     return (
       <>
         <div className="flex items-baseline justify-between gap-3">
-          <span className="min-w-0 break-words text-[15px] text-ink">{item.label}</span>
+          <span className="min-w-0 break-words text-[15px] text-ink">{name}</span>
           <span className="shrink-0 text-[13px] font-medium text-amber">{RATE_MISSING}</span>
         </div>
         <div className="mt-2 flex flex-wrap justify-between gap-x-3 gap-y-1 text-[13px] text-muted">
@@ -32,7 +35,7 @@ function BudgetLine({ item }: { item: BudgetRankItem }) {
     return (
       <>
         <div className="flex items-baseline justify-between gap-3">
-          <span className="min-w-0 break-words text-[15px] text-ink">{item.label}</span>
+          <span className="min-w-0 break-words text-[15px] text-ink">{name}</span>
           <span className="shrink-0 text-[13px] font-medium text-muted">Zero limit</span>
         </div>
         <div className="mt-2 flex flex-wrap justify-between gap-x-3 gap-y-1 text-[13px] text-muted">
@@ -49,13 +52,17 @@ function BudgetLine({ item }: { item: BudgetRankItem }) {
   return (
     <>
       <div className="flex items-baseline justify-between gap-3">
-        <span className="min-w-0 break-words text-[15px] text-ink">{item.label}</span>
-        <Amount className={`shrink-0 text-[15px] font-medium tabular-nums ${percentTextTone(percent)}`}>{`${share}%`}</Amount>
+        <span className="min-w-0 break-words text-[15px] text-ink">{name}</span>
+        <Amount className={`shrink-0 font-medium tabular-nums ${href === null ? "text-[15px]" : "text-[13px]"} ${percentTextTone(percent)}`}>{`${share}%`}</Amount>
       </div>
       <BudgetBar fillPercent={progress.fillPercent} label={item.label} toneClass={percentTone(percent)} />
       <div className="mt-2 flex flex-wrap justify-between gap-x-3 gap-y-1 text-[13px] text-muted">
         <span className="tabular-nums"><Amount>{money(progress.spentJpy)}</Amount> of <Amount>{money(item.limitJpy)}</Amount></span>
-        <span className="tabular-nums text-fog">{overBy === null ? <><Amount>{money(progress.remainingJpy)}</Amount> left</> : <><Amount>{money(overBy)}</Amount> over</>}</span>
+        <span className={`tabular-nums ${overBy !== null && href !== null ? "text-rose" : "text-fog"}`}>
+          {overBy === null
+            ? <><Amount>{money(progress.remainingJpy)}</Amount> left</>
+            : href === null ? <><Amount>{money(overBy)}</Amount> over</> : <>Over by <Amount>{money(overBy)}</Amount></>}
+        </span>
       </div>
     </>
   );
@@ -64,15 +71,20 @@ function BudgetLine({ item }: { item: BudgetRankItem }) {
 export function BudgetProgressCard({
   categoryRows,
   periodKey,
+  periodName,
+  twoLayer,
 }: {
-  categoryRows: MonthlyCategorySpending[] | null;
+  categoryRows: MonthlyCategoryRollupRow[] | null;
   periodKey: string | null;
+  periodName: string | null;
+  // Whether the category setup has run (#201): parents with links, else the flat card.
+  twoLayer: boolean;
 }) {
-  const ranking = categoryRows === null ? null : buildBudgetRanking(categoryRows);
-  const budgetsHref = periodKey === null ? "/categories" : `/categories?month=${periodKey.slice(0, 7)}`;
+  const ranking = categoryRows === null ? null : buildBudgetRanking(categoryRows, twoLayer ? PARENT_ROW_LIMIT : undefined);
+  const budgetsHref = categoriesHref(periodKey);
   return (
     <section aria-labelledby="budget-progress-title" className={CARD}>
-      <h2 className={TITLE} id="budget-progress-title">Budget progress</h2>
+      <CategoryCardHeader id="budget-progress-title" periodName={twoLayer ? periodName : null} title="Budget progress" />
       {ranking === null ? (
         <p className="account-form-message mt-5" role="alert">Budget progress is unavailable. Check the dashboard reporting migration.</p>
       ) : ranking.budgetedCount === 0 ? (
@@ -81,14 +93,20 @@ export function BudgetProgressCard({
         </div>
       ) : (
         <>
-          <ul className="my-5 grid flex-1 content-evenly gap-5">
-            {ranking.items.map((item) => <li key={item.categoryId}><BudgetLine item={item} /></li>)}
+          <ul className={twoLayer ? "my-3 divide-y divide-border" : "my-5 grid flex-1 content-evenly gap-5"}>
+            {ranking.items.map((item) => (
+              <li className={twoLayer ? "relative py-3" : undefined} key={item.categoryId}>
+                <BudgetLine href={twoLayer ? categoriesHref(periodKey, item.categoryId) : null} item={item} />
+              </li>
+            ))}
           </ul>
           <div className="mt-auto flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-t border-border pt-3">
             {ranking.unresolvedTransactionCount > 0
               ? <p className="text-[12px] text-amber">{RATE_MISSING} for {ranking.unresolvedTransactionCount} {ranking.unresolvedTransactionCount === 1 ? "transaction" : "transactions"} in budgeted categories.</p>
-              : <span />}
-            <Link className={LINK_ACTION} href={budgetsHref}>All budgets</Link>
+              : twoLayer ? null : <span />}
+            {twoLayer
+              ? <MoreLink count={ranking.budgetedCount - ranking.items.length} href={budgetsHref} noun="budgets" />
+              : <Link className={LINK_ACTION} href={budgetsHref}>All budgets</Link>}
           </div>
         </>
       )}

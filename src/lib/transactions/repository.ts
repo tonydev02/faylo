@@ -6,7 +6,8 @@ import { createSupabaseServerClient } from "@/lib/auth/server";
 import { parseReportingFxHistory, parseReportingFxSnapshot, type ReportingFxSnapshot } from "./fx-types";
 import { resolveTransactionReportingFx } from "./fx-service";
 import { isCategoryIconKey, type CategoryIconKey } from "../categories/icons.ts";
-import { isCategoryTint, type CategoryTint } from "../categories/tints.ts";
+import { inheritedCategoryTint, isCategoryTint, type CategoryTint } from "../categories/tints.ts";
+import { transactionCategoryRefusal } from "./category-picker.ts";
 import { hierarchyRefusalMessage, parseStructureRefusal } from "../categories/structure.ts";
 import type {
   AccountTransferInput,
@@ -369,7 +370,7 @@ function isRawDisplayCategory(value: unknown): value is RawDisplayCategory {
 
 // The icon, colour and parent name of each category, for the Transactions list rows (#131). Read on its own so the list does
 // not need the account query of the setup. Callers fall back to the name-based icon when this read fails.
-export async function listCategoryDisplay(ownerId: string): Promise<ServiceResult<Map<string, { name: string; icon: string | null; tint: CategoryTint | null; parentName: string | null; archived: boolean }>>> {
+export async function listCategoryDisplay(ownerId: string): Promise<ServiceResult<Map<string, { name: string; icon: string | null; tint: CategoryTint; parentId: string | null; parentName: string | null; archived: boolean }>>> {
   if (!UUID_PATTERN.test(ownerId)) return { ok: false, kind: "unavailable" };
   try {
     const supabase = await createSupabaseServerClient();
@@ -378,16 +379,24 @@ export async function listCategoryDisplay(ownerId: string): Promise<ServiceResul
     const tintsResult = await readStoredTints(supabase, ownerId);
     if (!tintsResult.ok) return { ok: false, kind: "unavailable" };
     const tints = tintsResult.value;
-    const names = new Map(data.map((row) => [row.id, row.name]));
+    const byId = new Map(data.map((row) => [row.id, row]));
     return {
       ok: true,
-      value: new Map(data.map((row) => [row.id, {
-        name: row.name,
-        icon: row.icon,
-        tint: tints.get(row.id) ?? null,
-        parentName: row.parent_id === null ? null : names.get(row.parent_id) ?? null,
-        archived: row.archived_at !== null,
-      }])),
+      value: new Map(data.map((row) => {
+        const parent = row.parent_id === null ? null : byId.get(row.parent_id) ?? null;
+        return [row.id, {
+          name: row.name,
+          icon: row.icon,
+          // The colour shown: a subcategory without its own takes its parent's (#201).
+          tint: inheritedCategoryTint(
+            { name: row.name, icon: row.icon, tint: tints.get(row.id) ?? null },
+            parent && { name: parent.name, icon: parent.icon, tint: tints.get(parent.id) ?? null },
+          ),
+          parentId: row.parent_id,
+          parentName: parent?.name ?? null,
+          archived: row.archived_at !== null,
+        }] as const;
+      })),
     };
   } catch {
     return { ok: false, kind: "unavailable" };
@@ -442,7 +451,9 @@ export async function listTransactions(
   }
 }
 
-function failureField(error: { message?: string }): { field?: string; message: string } {
+function failureField(error: { code?: string; message?: string; details?: string | null }): { field?: string; message: string } {
+  const categoryRefusal = transactionCategoryRefusal(error);
+  if (categoryRefusal !== null) return { field: "categoryId", message: categoryRefusal };
   const message = error.message?.toLowerCase() ?? "";
   if (message.includes("category")) return { field: "categoryId", message: "Choose an active category that matches this transaction." };
   if (message.includes("currency") || message.includes("fractional scale") || message.includes("amount")) return { field: "amount", message: "Check the amount and currency precision, then try again." };
