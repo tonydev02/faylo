@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, request as playwrightRequest, test } from "@playwright/test";
 import { AUTH_STATE_PATH } from "./constants.mjs";
@@ -1524,6 +1524,75 @@ if (SHOT_DIR) {
             clearBudgets(ownerId);
             setSetUp(ownerId, true);
           }
+        });
+      });
+    }
+  });
+}
+
+// Measurements (#192 review V1 and the figures): numbers only, written to the shot folder when FAYLO_192_SHOTS is set.
+if (SHOT_DIR) {
+  const roundBox = async (locator) => {
+    const value = await locator.first().boundingBox();
+    if (!value) return null;
+    return { top: Math.round(value.y * 10) / 10, bottom: Math.round((value.y + value.height) * 10) / 10, height: Math.round(value.height * 10) / 10 };
+  };
+  async function drawerNumbers(page, name) {
+    const dialog = drawerOf(page, name);
+    const meta = dialog.locator(".cat-budget-meta");
+    const button = await roundBox(dialog.locator(".cat-budget-toggle-button"));
+    const firstLine = await roundBox(meta.locator(":scope > *"));
+    return {
+      row: await roundBox(dialog.locator(".cat-drawer-row")),
+      rowChildren: await dialog.locator(".cat-drawer-row > *").evaluateAll((nodes) => nodes.map((node) => ({ tag: node.tagName.toLowerCase(), cls: String(node.className), height: Math.round(node.getBoundingClientRect().height * 10) / 10 }))),
+      button,
+      meta: await roundBox(meta),
+      metaMarginTop: await meta.evaluate((element) => getComputedStyle(element).marginTop),
+      firstLine,
+      gapButtonBottomToFirstLineTop: button && firstLine ? Math.round((firstLine.top - button.bottom) * 10) / 10 : null,
+    };
+  }
+  test.describe("Issue #192 measurements", () => {
+    let owner;
+    test.beforeAll(async () => {
+      session = await authSession();
+      owner = session.user.id;
+      await seedOnce(owner, session.access_token);
+      ids = idsByName(owner);
+    });
+    test.afterAll(() => {
+      if (owner) clearBudgets(owner);
+    });
+    for (const [label, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
+      test.describe(label, () => {
+        test.use({ viewport });
+        test(`measure ${label}`, async ({ page }) => {
+          const out = { size: label };
+          clearBudgets(owner);
+          await setDefault(null, 60000);
+          await setCustom(null, 70000);
+          await openCategories(page, `?month=${thisMonth()}&selected=monthly`);
+          await expect(drawerOf(page, "Monthly budget").locator(".cat-budget-meta")).toBeVisible();
+          await settled(page);
+          out.overallDrawer = await drawerNumbers(page, "Monthly budget");
+          clearBudgets(owner);
+          await setDefault("Gym", 5000);
+          await setCustom("Gym", 8000);
+          await openCategories(page, `?month=${thisMonth()}&selected=${ids.Gym}`);
+          await expect(drawerOf(page, "Gym").locator(".cat-budget-meta")).toBeVisible();
+          await settled(page);
+          out.gymDrawer = await drawerNumbers(page, "Gym");
+          clearBudgets(owner);
+          await setDefault(null, 60000);
+          await setCustom(null, 70000);
+          await openCategories(page, `?month=${thisMonth()}`);
+          await settled(page);
+          const tops = [];
+          for (const index of [0, 1, 2]) tops.push(await roundBox(card(page, index).locator(".cat-stat-value")));
+          out.figureTops = tops.map((box) => box?.top ?? null);
+          out.editLink = await roundBox(page.getByRole("link", { name: "Edit monthly budget", exact: true }));
+          await writeFile(path.join(SHOT_DIR, `measure-${label}.json`), `${JSON.stringify(out, null, 2)}\n`);
+          clearBudgets(owner);
         });
       });
     }
