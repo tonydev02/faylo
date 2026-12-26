@@ -2490,16 +2490,6 @@ button:disabled {
   color-scheme: dark;
 }
 
-.tx-select > .tx-chevron {
-  position: absolute;
-  top: 50%;
-  right: 12px;
-  width: 16px;
-  height: 16px;
-  margin-top: -8px;
-  pointer-events: none;
-}
-
 /* A real date input, styled to the selects beside it: the same 44px box, border and fill. */
 .tx-input {
   display: block;
@@ -2766,6 +2756,17 @@ button:disabled {
   padding: 12px 16px;
   font-size: 13px;
   color: var(--color-danger-ink);
+}
+
+/* #195 (P-031): the failed-load retry is its own line under the message, a mint underlined link. */
+.tx-notice-retry {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  color: var(--color-mint);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
 /* No rows: the card holds the message at its natural height (the mockup's empty state; no icon, no count line). */
@@ -3716,7 +3717,7 @@ button:disabled {
 }
 
 .reporting-conversion-status {
-  @apply min-w-0 whitespace-nowrap text-[12px] text-muted;
+  @apply min-w-0 whitespace-nowrap text-[12px] text-amber;
 }
 
 .reporting-conversion-amount {
@@ -4696,7 +4697,7 @@ button:disabled {
 .account-networth-note.is-amber,
 .account-group-note.is-amber,
 .account-balance-line.is-amber {
-  color: var(--color-apricot);
+  color: var(--color-amber);
 }
 
 .account-workspace-groups {
@@ -6250,7 +6251,7 @@ button:disabled {
   max-width: 200px;
   font-family: inherit;
   min-height: 44px;
-  padding: 0 12px;
+  padding: 0 40px 0 14px;
   border: 1px solid var(--color-stone);
   border-radius: 10px;
   background-color: var(--color-canvas);
@@ -7113,24 +7114,28 @@ button:disabled {
 }
 
 /* One select chevron for every native select in the app (#195, P-008). The select keeps its options and keyboard; the arrow is
-   drawn on it, 14px from the right edge (the field's 14px text inset), centred vertically. The right padding keeps the text clear
-   of it, and long option text ends in an ellipsis before it. The filter popover's own chevron element is hidden so there is one. */
+   drawn on it, about 10px wide, 14px from the right edge (the field's 14px text inset), centred vertically. The right padding
+   keeps the text clear of it, and long option text ends in an ellipsis before it. No other arrow element is rendered. */
 select.account-field-control,
 select.reporting-period-select,
 .tx-select select {
   -webkit-appearance: none;
   appearance: none;
   background-color: var(--color-canvas);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='5 8 14 8' fill='none' stroke='%23a3aaa6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='5 8 14 8' fill='none' stroke='%23a3aaa6' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 14px center;
-  background-size: 14px 8px;
+  background-size: 10px 6px;
   padding-right: 40px;
   text-overflow: ellipsis;
   white-space: nowrap;
   overflow: hidden;
 }
 
-.tx-select > .tx-chevron {
-  display: none;
+/* P-006: field text is 16px at 700px and below, also in the Transactions filter popover (its date and select fields). */
+@media (max-width: 700px) {
+  .tx-select select,
+  .tx-input {
+    font-size: 16px;
+  }
 }
