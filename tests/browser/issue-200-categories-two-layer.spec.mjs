@@ -708,6 +708,46 @@ test.describe("Categories two layers", () => {
         assertNoProblems();
       });
 
+      // Wrap-up S13: each two-option radio group is one tab stop, and an arrow key switches between its options.
+      test("Same as and Choose a colour are one tab stop, and an arrow key switches between them", async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        await openCategories(page, `?selected=${ids.lunch}&open=${ids.food}`);
+        const drawer = page.getByRole("dialog", { name: "Lunch", exact: true });
+        await drawer.getByRole("button", { name: "Category settings" }).click();
+        const same = drawer.getByRole("radio", { name: "Same as Food & Drinks", exact: true });
+        const choose = drawer.getByRole("radio", { name: "Choose a colour", exact: true });
+        await expect(same).toHaveAttribute("aria-checked", "true");
+        await expect(same).toHaveAttribute("tabindex", "0");
+        await expect(choose).toHaveAttribute("tabindex", "-1");
+        await same.focus();
+        await page.keyboard.press("ArrowRight");
+        await expect(choose).toHaveAttribute("aria-checked", "true");
+        await expect(choose).toBeFocused();
+        await expect(choose).toHaveAttribute("tabindex", "0");
+        await expect(same).toHaveAttribute("tabindex", "-1");
+        await page.keyboard.press("ArrowLeft");
+        await expect(same).toHaveAttribute("aria-checked", "true");
+        await expect(same).toBeFocused();
+        assertNoProblems();
+      });
+
+      test("What to add is one tab stop, and an arrow key switches between Subcategory and Category", async ({ page }) => {
+        await page.goto("/categories?create=category");
+        const dialog = page.getByRole("dialog", { name: "Add category", exact: true });
+        const subcategory = dialog.getByRole("radio", { name: "Subcategory", exact: true });
+        const category = dialog.getByRole("radio", { name: "Category", exact: true });
+        await expect(subcategory).toHaveAttribute("aria-checked", "true");
+        await expect(subcategory).toHaveAttribute("tabindex", "0");
+        await expect(category).toHaveAttribute("tabindex", "-1");
+        await subcategory.focus();
+        await page.keyboard.press("ArrowDown");
+        await expect(category).toHaveAttribute("aria-checked", "true");
+        await expect(category).toBeFocused();
+        await page.keyboard.press("ArrowUp");
+        await expect(subcategory).toHaveAttribute("aria-checked", "true");
+        await expect(subcategory).toBeFocused();
+      });
+
       test("an unsaved budget draft asks before Category transactions leaves the page, and a clean form goes to the period's transactions", async ({ page }) => {
         const assertNoProblems = guardConsole(page);
         await openCategories(page, `?selected=${ids.lunch}&open=${ids.food}`);

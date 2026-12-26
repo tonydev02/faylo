@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useId, useRef, useState } from "react";
+import { useActionState, useId, useRef, useState, type KeyboardEvent } from "react";
 import {
   archiveCategoryAction,
   createCategoryAction,
@@ -25,6 +25,8 @@ const DEFAULT_RETURN_TO = "/categories";
 // the same kind, with its own icon and a colour that is "Same as <parent>" unless the owner chooses one. Category adds a
 // top-level category, created with its "Other <Name>" subcategory. A name that is already used under the same parent
 // (ignoring capitals) is refused by the database and shown on the name field.
+const ARROW_KEYS = new Set(["ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown"]);
+
 export function CategoryCreateForm({
   categories,
   kind,
@@ -53,6 +55,14 @@ export function CategoryCreateForm({
   // A refused save returns the focus to the first invalid field, and the selects keep the chosen values (#200 W4, P-001).
   const formRef = useRef<HTMLFormElement>(null);
   useRefusalFocus(formRef, state);
+  // The two options are one radio group: an arrow key selects and focuses the other one.
+  function chooseOtherOption(event: KeyboardEvent<HTMLDivElement>) {
+    if (!ARROW_KEYS.has(event.key)) return;
+    event.preventDefault();
+    const other = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')).find((option) => option !== event.target);
+    other?.focus();
+    other?.click();
+  }
 
   return (
     <form className="transaction-drawer-form" data-draft-guard="true" data-draft-submit="true" onSubmit={drawerFormSubmit(formAction)} ref={formRef}>
@@ -62,9 +72,9 @@ export function CategoryCreateForm({
       <input name="parentId" type="hidden" value={mode === "subcategory" && parent ? parent.id : ""} />
       {state.message && !nameError && <p className="cat-budget-message cat-budget-message-refusal" data-refusal-message role="alert" tabIndex={-1}>{state.message}</p>}
       {subcategories && (
-        <div aria-label="What to add" className="cat-kind-seg" role="radiogroup">
-          <button aria-checked={mode === "subcategory"} className="cat-kind-option" onClick={() => setMode("subcategory")} role="radio" type="button">Subcategory</button>
-          <button aria-checked={mode === "category"} className="cat-kind-option" onClick={() => setMode("category")} role="radio" type="button">Category</button>
+        <div aria-label="What to add" className="cat-kind-seg" onKeyDown={chooseOtherOption} role="radiogroup">
+          <button aria-checked={mode === "subcategory"} className="cat-kind-option" onClick={() => setMode("subcategory")} role="radio" tabIndex={mode === "subcategory" ? 0 : -1} type="button">Subcategory</button>
+          <button aria-checked={mode === "category"} className="cat-kind-option" onClick={() => setMode("category")} role="radio" tabIndex={mode === "category" ? 0 : -1} type="button">Category</button>
         </div>
       )}
       {mode === "subcategory" && (
