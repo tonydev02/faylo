@@ -66,6 +66,50 @@ export async function setUpCategories(ownerId: string, entries: readonly Categor
   }
 }
 
+// Whether the owner has at least one subcategory, archived or not. Null when the read fails.
+export async function hasSubcategories(ownerId: string): Promise<boolean | null> {
+  if (!UUID_PATTERN.test(ownerId)) return null;
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.from("categories").select("id").eq("user_id", ownerId).not("parent_id", "is", null).limit(1);
+    if (error) return null;
+    return (data ?? []).length > 0;
+  } catch {
+    return null;
+  }
+}
+
+// Whether the owner has run the one-time setup (#198): a category_setups row exists. Null when the read fails, so the page
+// does not claim either state.
+export async function isCategorySetUp(ownerId: string): Promise<boolean | null> {
+  if (!UUID_PATTERN.test(ownerId)) return null;
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.from("category_setups").select("user_id").eq("user_id", ownerId).maybeSingle();
+    if (error) return null;
+    return data !== null;
+  } catch {
+    return null;
+  }
+}
+
+// The name of a category and its parent, for the texts of a budget refusal (#200). Null when the owner has no such category.
+export async function getCategoryWithParent(ownerId: string, categoryId: string): Promise<{ name: string; parentId: string | null; parentName: string | null } | null> {
+  if (!UUID_PATTERN.test(ownerId) || !UUID_PATTERN.test(categoryId)) return null;
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.from("categories").select("name,parent_id").eq("user_id", ownerId).eq("id", categoryId).maybeSingle();
+    if (error || !data || typeof data.name !== "string") return null;
+    if (data.parent_id === null) return { name: data.name, parentId: null, parentName: null };
+    if (typeof data.parent_id !== "string" || !UUID_PATTERN.test(data.parent_id)) return null;
+    const { data: parent, error: parentError } = await supabase.from("categories").select("name").eq("user_id", ownerId).eq("id", data.parent_id).maybeSingle();
+    if (parentError || !parent || typeof parent.name !== "string") return null;
+    return { name: data.name, parentId: data.parent_id, parentName: parent.name };
+  } catch {
+    return null;
+  }
+}
+
 // One row per category with spend or a budget in the period, top-level rows rolled up. monthStart is the first day of the month.
 export async function listMonthlyCategoryRollup(ownerId: string, monthStart: string): Promise<StructureResult<MonthlyCategoryRollupRow[]>> {
   if (!UUID_PATTERN.test(ownerId) || !MONTH_START_PATTERN.test(monthStart)) return { ok: false, kind: "rejected" };

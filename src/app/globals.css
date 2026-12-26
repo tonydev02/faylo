@@ -105,7 +105,9 @@ a {
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
-select:focus-visible {
+select:focus-visible,
+summary:focus-visible,
+textarea:focus-visible {
   outline: 2px solid #80c7a2;
   outline-offset: 3px;
 }
@@ -827,6 +829,13 @@ button:disabled {
   align-items: center;
 }
 
+.cat-tools {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
 .cat-search-icon {
   position: absolute;
   left: 12px;
@@ -878,11 +887,9 @@ button:disabled {
 .cat-table-head {
   display: grid;
   min-height: 44px;
-  grid-template-columns: 40px minmax(0, 1.8fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr) 16px;
   column-gap: 16px;
   align-items: center;
   border-bottom: 1px solid var(--color-border);
-  padding: 0 24px;
   color: var(--color-muted);
   font-size: 12px;
 }
@@ -893,41 +900,218 @@ button:disabled {
   list-style: none;
 }
 
-.cat-rows > li:last-child .cat-row {
+.cat-rows > li:last-child > .cat-row {
   border-bottom: 0;
 }
 
+.cat-rows > li:last-child > .cat-subs {
+  border-top: 1px solid var(--color-border);
+}
+
+.cat-rows > li:last-child > .cat-subs > li:last-child > .cat-row {
+  border-bottom: 0;
+}
+
+/* One row: the expander (the only expander) in column 1, the link that opens the drawer across the rest (subgrid). */
 .cat-row {
   display: grid;
   width: 100%;
   min-width: 0;
   min-height: 60px;
-  grid-template-columns: 40px minmax(0, 1.8fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr) 16px;
-  align-items: center;
+  transition: background-color 120ms ease;
   column-gap: 16px;
+  align-items: center;
   border-bottom: 1px solid var(--color-border);
-  padding: 10px 24px;
+}
+
+.cat-row-open {
+  grid-column: 2 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-width: 0;
+  min-height: 64px;
+  padding: 10px 0;
   color: inherit;
   text-decoration: none;
-  transition: background-color 120ms ease;
 }
 
-.cat-row:hover,
-.cat-row.is-selected {
-  background: var(--color-raised);
-}
 
-.cat-row:active {
-  background: var(--color-track);
-}
-
-.cat-row:focus-visible {
+.cat-row-open:focus-visible {
   outline: 2px solid var(--color-mint);
   outline-offset: -2px;
 }
 
-.cat-row.is-archived .cat-row-name {
+.cat-row-open.is-archived .cat-row-name {
   color: var(--color-muted);
+}
+
+/* The far-left expander: a 44px target with a chevron that turns when the parent is open. */
+.cat-expander {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--color-muted);
+  cursor: pointer;
+}
+
+.cat-expander:hover {
+  background: var(--color-raised-hover);
+  color: var(--color-ink);
+}
+
+.cat-expander:focus-visible {
+  outline: 2px solid var(--color-mint);
+  outline-offset: 2px;
+}
+
+.cat-expander-chevron {
+  width: 16px;
+  height: 16px;
+  transition: transform 120ms ease;
+}
+
+.cat-expander-chevron[data-open="true"] {
+  transform: rotate(90deg);
+}
+
+.cat-expander-slot {
+  display: block;
+  width: 44px;
+  height: 44px;
+}
+
+.cat-subs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cat-subs[hidden] {
+  display: none;
+}
+
+.cat-row-child {
+  min-height: 52px;
+}
+
+.cat-row-child .cat-row-open {
+  min-height: 51px;
+}
+
+/* The mockup's subcategory tile is the small tile (28px, 16px icon, tile-sm) in the parent tile's column, with the name indented. */
+.cat-row-child .cat-tile svg {
+  width: 16px;
+  height: 16px;
+}
+
+.cat-row-src {
+  display: block;
+  color: var(--color-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.cat-row-src-phone {
+  display: none;
+}
+
+/* The desktop row (#200 V2): six columns; the row takes the card's hover and pressed surface, and its link covers the row. */
+.cat-table-head,
+.cat-row {
+  grid-template-columns: 44px 40px minmax(0, 1.8fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr);
+  padding: 0 24px 0 12px;
+}
+
+.cat-num {
+  text-align: right;
+}
+
+.cat-row {
+  position: relative;
+}
+
+.cat-row:has(> .cat-row-open:hover),
+.cat-row:has(> .cat-row-open.is-selected) {
+  background: var(--color-raised);
+}
+
+.cat-row:has(> .cat-row-open:active) {
+  background: var(--color-track);
+}
+
+/* The link's target is the whole row after the expander, and all of a subcategory row. */
+.cat-row-open::before {
+  position: absolute;
+  inset: 0 0 0 56px;
+  content: "";
+}
+
+.cat-row-child .cat-row-open::before {
+  left: 0;
+}
+
+.cat-expander {
+  position: relative;
+  z-index: 1;
+}
+
+.cat-expander[aria-expanded="true"] {
+  color: var(--color-ink);
+}
+
+.cat-row-child .cat-tile {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  justify-self: center;
+}
+
+.cat-row-child .cat-row-main {
+  padding-left: 16px;
+}
+
+.cat-row-child .cat-row-name {
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.cat-row-child .cat-row-amount {
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.cat-row-child .cat-row-budget,
+.cat-row-budget[data-none="true"] {
+  font-size: 14px;
+}
+
+.cat-row-child .cat-percent {
+  font-size: 12px;
+}
+
+.cat-row-spent {
+  justify-content: flex-end;
+  text-align: right;
+}
+
+.cat-row-budget {
+  text-align: right;
+}
+
+.cat-row-open[data-kind="income"] > .cat-row-spent {
+  grid-column: -2 / -1;
+}
+
+
+/* Expand all / Collapse all is a bordered button, as in the approved mockup (#200): the secondary button, sized by it. */
+.cat-expand-all {
+  white-space: nowrap;
+  text-decoration: none;
 }
 
 /* The tile: a 40px box with one fixed tint per icon (data-tint, src/lib/categories/tints.ts). */
@@ -1068,6 +1252,12 @@ button:disabled {
   column-gap: 10px;
 }
 
+@media (min-width: 960px) {
+  .cat-usage-line:has(> .cat-usage-spacer) {
+    display: none;
+  }
+}
+
 .cat-usage-spacer {
   display: block;
   height: 6px;
@@ -1113,11 +1303,6 @@ button:disabled {
   color: var(--color-apricot);
 }
 
-.cat-row-chevron {
-  width: 16px;
-  height: 16px;
-  color: var(--color-muted);
-}
 
 .cat-section-empty,
 .cat-section-note {
@@ -1438,20 +1623,40 @@ button:disabled {
   color: var(--color-mint);
 }
 
-/* The refusal's follow-up link (#152) stays inline, so the message keeps its line spacing. Its 44px tap target is a
-   pseudo-element around the text, which does not change the line box. */
-.cat-budget-message .cat-link {
-  position: relative;
-  display: inline;
-  min-height: 0;
+/* A refusal sits in a tinted box, as in the approved mockup (#200): the danger ink on a faint danger wash. */
+.cat-budget-message-refusal {
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--color-danger-surface);
+  color: var(--color-danger-ink);
   font-size: 13px;
-  line-height: inherit;
 }
 
-.cat-budget-message .cat-link::before {
-  position: absolute;
-  inset: -13px -6px;
-  content: "";
+/* The refusal's follow-up link sits below the box, as in the approved mockup (#200 V4). */
+.cat-budget-refusal {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.cat-budget-refusal .cat-link {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  font-size: 14px;
+  font-weight: 500;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* A field's own error is plain text under the field, as in the approved mockup (#200 V4). */
+.cat-field-error {
+  margin-top: 6px;
+  color: var(--color-danger-ink);
+  font-size: 13px;
+  line-height: 1.5;
 }
 
 .cat-budget-actions {
@@ -1800,6 +2005,11 @@ button:disabled {
   background: var(--color-raised-hover);
 }
 
+.cat-secondary-button:disabled {
+  background: var(--color-raised);
+  opacity: 0.6;
+}
+
 /* The Type control of Add category: a segmented Expense / Income choice, as in the mockup. */
 .cat-kind-seg {
   display: inline-flex;
@@ -1876,65 +2086,117 @@ button:disabled {
 }
 
 .cat-tile-lg {
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   border-radius: 10px;
 }
 
 .cat-tile-lg .cat-tile-icon {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
+}
+
+/* The drawer title sits centred beside the 40px tile (#200 V5). Other drawers keep .app-drawer-title as it is. */
+.cat-form-scope .app-drawer-title {
+  display: flex;
+  min-height: 44px;
+  flex-direction: column;
+  justify-content: center;
 }
 
 /* Under 960px (phone and small tablet): no table header; each row is the compact two-line layout of the mockup. */
 @media (max-width: 959px) {
+  .cat-row-src-phone {
+    display: block;
+  }
+
   .cat-table-head {
     display: none;
   }
 
   .cat-row {
-    grid-template-columns: 40px minmax(0, 1fr) auto 16px;
-    grid-template-areas:
-      "tile main spent chevron"
-      "tile usage usage chevron";
+    grid-template-columns: 44px 40px minmax(0, 1fr) auto;
     column-gap: 12px;
-    row-gap: 6px;
-    padding: 10px 16px;
+    padding: 0 16px 0 12px;
   }
 
-  .cat-row > .cat-tile {
+  /* Tile, name and amount on the first line; the usage line under them (#200 V3). */
+  .cat-row-open {
+    grid-column: 2 / -1;
+    grid-template-columns: subgrid;
+    grid-template-areas:
+      "tile main spent"
+      "tile usage usage";
+    row-gap: 6px;
+    padding: 10px 0;
+  }
+
+  .cat-row-child .cat-row-open {
+    padding: 8px 0;
+  }
+
+  .cat-row > .cat-row-open > .cat-tile {
+    width: 36px;
+    height: 36px;
+    justify-self: center;
+  }
+
+  .cat-row-child > .cat-row-open > .cat-tile {
+    width: 28px;
+    height: 28px;
+  }
+
+  .cat-row-open > .cat-tile {
     grid-area: tile;
   }
 
-  .cat-row > .cat-row-main {
+  .cat-row-open > .cat-row-main {
     grid-area: main;
   }
 
-  .cat-row > .cat-row-spent {
+  .cat-row-open > .cat-row-spent {
     grid-area: spent;
     justify-content: flex-end;
     max-width: 128px;
     text-align: right;
   }
 
-  .cat-row > .cat-row-spent .cat-row-sub {
+  .cat-row-open[data-kind="income"] > .cat-row-spent {
+    grid-column: auto;
+    grid-area: spent;
+  }
+
+  .cat-row-open > .cat-row-spent .cat-row-sub {
     white-space: normal;
   }
 
-  .cat-row > .cat-row-usage:empty {
+  .cat-row-open > .cat-row-usage:empty {
     display: none;
   }
 
-  .cat-row > .cat-row-budget {
+  .cat-row-open > .cat-row-budget {
     display: none;
   }
 
-  .cat-row > .cat-row-usage {
+  .cat-row-open > .cat-row-usage {
     grid-area: usage;
   }
 
-  .cat-row > .cat-row-chevron {
-    grid-area: chevron;
+  /* An unbudgeted row shows only "No budget" under its amount: no spacer, no empty percent (#200 V3). */
+  .cat-usage-spacer,
+  .cat-percent:empty {
+    display: none;
+  }
+
+  .cat-table-head[data-kind="income"] {
+    display: flex;
+    min-height: 36px;
+    justify-content: space-between;
+    padding: 8px 16px 8px 120px;
+  }
+
+  .cat-table-head[data-kind="income"] > span:empty {
+    display: none;
   }
 
   .cat-usage-line {
@@ -1944,11 +2206,6 @@ button:disabled {
   }
 
   .cat-usage-line .cat-bar {
-    flex: 1 1 0;
-    min-width: 56px;
-  }
-
-  .cat-usage-spacer {
     flex: 1 1 0;
     min-width: 56px;
   }
@@ -6958,7 +7215,9 @@ button:disabled {
 }
 
 .colour-mode {
-  display: flex;
+  display: inline-flex;
+  max-width: 100%;
+  align-self: start;
   min-height: 44px;
   gap: 4px;
   padding: 4px;
@@ -6968,14 +7227,19 @@ button:disabled {
 }
 
 .colour-mode-option {
-  flex: 1;
-  min-height: 36px;
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 44px;
   padding: 0 12px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 7px;
   background: transparent;
   color: var(--color-muted);
   font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .colour-mode-option[aria-checked="true"] {
@@ -7012,8 +7276,9 @@ button:disabled {
 
 .colour-dot {
   display: grid;
-  width: 28px;
-  height: 28px;
+  width: 100%;
+  max-width: 28px;
+  aspect-ratio: 1 / 1;
   place-items: center;
   border-radius: 50%;
   background: var(--color-chip-neutral-ink);
@@ -7043,5 +7308,230 @@ button:disabled {
 @media (max-width: 359px) {
   .colour-swatches {
     grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+/* Issue #200: the parent and subcategory drawers. The Category transactions row and the subcategory line. */
+.cat-drawer-quiet {
+  margin: 0 0 12px;
+  padding: 0;
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.cat-drawer-link {
+  display: flex;
+  min-height: 52px;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--color-ink);
+  font-size: 15px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.cat-drawer-link:hover {
+  color: var(--color-mint);
+  text-decoration: none;
+}
+
+.cat-drawer-chevron {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--color-muted);
+}
+
+/* A drawer block (#200 V5): the spend, the budget, the transactions link and the settings are four blocks with a rule between them. */
+.cat-drawer-block {
+  padding: 24px 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.cat-drawer-block:first-of-type {
+  padding-top: 4px;
+  border-top: 0;
+}
+
+.cat-drawer-block .cat-drawer-section {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.cat-drawer-block .cat-drawer-list {
+  margin-top: 0;
+}
+
+.cat-drawer-block .cat-drawer-line span:not([data-band]) {
+  color: var(--color-ink);
+}
+
+.cat-drawer-block .cat-budget-actions {
+  margin-top: 12px;
+}
+
+.cat-drawer-block .cat-budget-toggle > div:not([hidden]) {
+  padding: 4px 0 0;
+}
+
+@media (max-width: 700px) {
+  .cat-drawer-block .cat-budget-form {
+    margin-bottom: 0;
+  }
+
+  .cat-drawer-amount {
+    font-size: 26px;
+  }
+}
+
+/* The settings disclosure's chevron points right when closed and down when open (#200 V5). The shared icon points down. */
+.cat-settings-disclosure .app-disclosure-chevron {
+  transform: rotate(-90deg);
+}
+
+.cat-settings-disclosure .app-disclosure-toggle[aria-expanded="true"] .app-disclosure-chevron {
+  transform: rotate(0deg);
+}
+
+.cat-settings-form {
+  gap: 18px;
+}
+
+/* The move form (#200 V6): the target select and its button on one row, with the message above. */
+.cat-settings-move {
+  display: grid;
+  gap: 6px;
+  margin-top: 18px;
+}
+
+.cat-settings-move-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.cat-drawer-link:focus-visible {
+  outline: 2px solid var(--color-mint);
+  outline-offset: 2px;
+}
+
+/* Issue #200 (polish P-006, P-008, P-009): the Categories drawers use the one field standard: 44px, 10px radius, stone
+   border, canvas fill, 13px label; a native select with one drawn chevron; a visible focus ring on summaries and notes. */
+.cat-form-scope .app-drawer .account-field-control {
+  min-height: 44px;
+  border: 1px solid var(--color-stone);
+  border-radius: 10px;
+  background: var(--color-canvas);
+  padding: 0 12px;
+  font-size: 14px;
+}
+
+.cat-form-scope .app-drawer .account-field-control:hover {
+  border-color: var(--color-haze);
+}
+
+.cat-form-scope .app-drawer .account-field-control[aria-invalid="true"] {
+  border-color: #c26d6d;
+}
+
+.cat-form-scope .app-drawer select.account-field-control {
+  appearance: none;
+  padding-right: 36px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a3aaa6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-position: right 12px center;
+  background-repeat: no-repeat;
+  background-size: 16px 16px;
+}
+
+@media (max-width: 700px) {
+  .cat-form-scope .app-drawer .account-field-control {
+    font-size: 16px;
+  }
+}
+
+/* The add form uses the shared drawer form rhythm, with the mockup's 14px between blocks (#200 B1). */
+.cat-form-scope .transaction-drawer-form {
+  gap: 14px;
+  padding-top: 0;
+}
+
+/* The add form's kind choice hugs its two buttons; its notes sit close to the colour (#200 round 4 C, D). */
+.cat-form-scope .transaction-drawer-form > .cat-kind-seg {
+  justify-self: start;
+  margin-bottom: 4px;
+}
+
+.cat-form-scope .transaction-drawer-form > .cat-settings-note {
+  margin-top: 0;
+}
+
+.cat-form-scope .colour-picker {
+  gap: 6px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.cat-form-scope .colour-picker .cat-field-label {
+  margin-top: 0;
+}
+
+.cat-form-scope .colour-mode {
+  margin-top: 6px;
+}
+
+.cat-form-scope .cat-colour-note {
+  margin-top: 12px;
+}
+
+/* The settings column is as wide as the sheet, whatever its content (#200 round 4, P12). */
+.cat-form-scope .cat-settings-form {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* The name field fills its column and never widens the sheet (#200 round 4, P12). */
+.cat-form-scope .cat-settings-form > div {
+  min-width: 0;
+}
+
+.cat-form-scope .cat-settings-input {
+  width: 100%;
+  min-width: 0;
+}
+
+/* The archive note sits directly under its checkbox (#200 round 4 E). */
+.cat-settings-archive .cat-settings-note {
+  margin-top: 0;
+}
+
+/* The not-set-up line sits above the list with space above it, not on the rows' indent (#200 round 4 F). */
+.cat-setup-note {
+  margin-top: 16px;
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
+/* Phone (#200 B6, P-013): the budget and settings action rows stay on screen at the foot of the drawer. */
+@media (max-width: 700px) {
+  .cat-form-scope .cat-budget-actions,
+  .cat-form-scope .cat-settings-form .cat-settings-actions {
+    position: sticky;
+    bottom: calc(-16px - env(safe-area-inset-bottom));
+    z-index: 1;
+    margin: 6px -16px 0;
+    border-top: 1px solid var(--color-border);
+    background: var(--color-surface);
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  }
+
+  .cat-form-scope .cat-settings-form .cat-settings-actions > * {
+    flex: 1 1 auto;
+  }
+
+  /* Text fields at 16px, so iOS does not zoom on focus (#200 V8, P-006). */
+  .cat-budget-yen input,
+  .cat-search input,
+  .cat-form-scope input[type="search"] {
+    font-size: 16px;
   }
 }

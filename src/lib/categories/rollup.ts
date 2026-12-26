@@ -1,7 +1,8 @@
 import { isRecord, wholeCount } from "./structure.ts";
 
 // Issue #198: one row of monthly_category_rollup. Top-level rows carry their subcategories' spend (each transaction once)
-// and the budget in effect (own row, else the active subcategories' sum, as budget_source says). Money is text, as the
+// and the budget in effect (own row, else the sum of the subcategories' rows for the period, archived ones included as
+// decision 29 of #194 says; budget_source tells which). Money is text, as the
 // database returns it: whole yen for JPY fields, decimal text for native totals.
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

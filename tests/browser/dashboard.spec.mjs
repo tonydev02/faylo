@@ -131,10 +131,10 @@ async function createAccount(page, { name, kind, currency = "JPY", balance, open
 }
 
 async function createCategory(page, { name, kind = "expense" }) {
-  await page.goto("/categories?create=category");
-  await page.getByRole("radiogroup", { name: "Type", exact: true }).getByRole("radio", { name: kind === "income" ? "Income" : "Expense", exact: true }).click();
-  await page.getByLabel("Category name").fill(name);
-  await page.getByRole("button", { name: "Add category" }).click();
+    // The type comes from the active tab (#200): an income category is added from the Income tab.
+  await page.goto(kind === "income" ? "/categories?tab=income&create=category" : "/categories?create=category");
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page).toHaveURL(/categoryCreated=1/);
 }
 
@@ -468,7 +468,8 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
     if (surface.name === "categories") {
       const longCategory = categoryRow(mobile, longCategoryName);
       await expect(longCategory).toBeVisible();
-      await expect(longCategory).toHaveAccessibleName(new RegExp(longCategoryName));
+      // The row's name lives on its link (the expander is a separate control, #200), so the name is checked there.
+      await expect(longCategory.locator(".cat-row-open")).toHaveAccessibleName(new RegExp(longCategoryName));
     }
     if (surface.name === "accounts") {
       const investmentRow = mobile.locator(".account-workspace-row").filter({ hasText: longInvestmentAccountName });

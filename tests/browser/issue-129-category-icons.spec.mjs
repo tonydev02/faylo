@@ -24,10 +24,10 @@ async function openDrawer(page, name) {
 }
 
 async function createCategory(page, { name, kind = "expense" }) {
-  await page.goto("/categories?create=category");
-  await page.getByRole("radiogroup", { name: "Type", exact: true }).getByRole("radio", { name: kind === "income" ? "Income" : "Expense", exact: true }).click();
-  await page.getByLabel("Category name").fill(name);
-  await page.getByRole("button", { name: "Add category" }).click();
+    // The type comes from the active tab (#200): an income category is added from the Income tab.
+  await page.goto(kind === "income" ? "/categories?tab=income&create=category" : "/categories?create=category");
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page).toHaveURL(/categoryCreated=1/);
 }
 
@@ -41,14 +41,14 @@ function defineSuite(name, viewport) {
       const dialog = page.getByRole("dialog", { name: "Add category", exact: true });
       await expect(dialog).toBeVisible();
       // #199: groups other than Most used are collapsed, so the default icon is checked in its open group.
-      await dialog.getByLabel("Category name").fill("Dining shop");
+      await dialog.getByLabel("Name", { exact: true }).fill("Dining shop");
       await expect(dialog.getByRole("button", { name: "Dining", exact: true })).toHaveAttribute("aria-pressed", "true");
-      await dialog.getByLabel("Category name").fill("Zebra");
+      await dialog.getByLabel("Name", { exact: true }).fill("Zebra");
       // The neutral icon (tag) is in the Shopping group.
       await dialog.getByRole("button", { name: /^Shopping \d+ icons$/ }).click();
       await expect(dialog.getByRole("button", { name: "General", exact: true })).toHaveAttribute("aria-pressed", "true");
-      await dialog.getByLabel("Category name").fill(`Dining out ${name}`);
-      await dialog.getByRole("button", { name: "Add category", exact: true }).click();
+      await dialog.getByLabel("Name", { exact: true }).fill(`Dining out ${name}`);
+      await dialog.getByRole("button", { name: "Save", exact: true }).click();
       await expect(page).toHaveURL(/categoryCreated=1/);
       await expect(rowFor(page, `Dining out ${name}`).locator("svg[data-icon]")).toHaveAttribute("data-icon", "fork");
     });

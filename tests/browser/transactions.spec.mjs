@@ -84,19 +84,19 @@ test("fresh-owner start: accounts, net worth, empty categories, the first catego
   await page.getByRole("link", { name: "Create a category" }).click();
 
   const createDialog = page.getByRole("dialog", { name: "Add category", exact: true });
-  await createDialog.getByLabel("Category name").fill("Food");
-  await createDialog.getByRole("button", { name: "Add category", exact: true }).click();
+  await createDialog.getByLabel("Name", { exact: true }).fill("Food");
+  await createDialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(categoryRow(page, "Food")).toBeVisible();
 
   await page.goto("/categories?create=category");
-  await createDialog.getByLabel("Category name").fill("Transport");
-  await createDialog.getByRole("button", { name: "Add category", exact: true }).click();
+  await createDialog.getByLabel("Name", { exact: true }).fill("Transport");
+  await createDialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(categoryRow(page, "Transport")).toBeVisible();
 
-  await page.goto("/categories?create=category");
-  await createDialog.getByRole("radio", { name: "Income", exact: true }).click();
-  await createDialog.getByLabel("Category name").fill("Salary");
-  await createDialog.getByRole("button", { name: "Add category", exact: true }).click();
+  // The add form takes its type from the active tab (#200): an income category is added from the Income tab.
+  await page.goto("/categories?tab=income&create=category");
+  await createDialog.getByLabel("Name", { exact: true }).fill("Salary");
+  await createDialog.getByRole("button", { name: "Save", exact: true }).click();
   // The save must finish (the drawer closes on its redirect) before the next navigation, or the request is cut off mid-write.
   await expect(createDialog).toBeHidden();
   // Income categories live under the Income tab (#144 tabs), not the default Expenses tab.
@@ -118,7 +118,7 @@ test("fresh-owner start: accounts, net worth, empty categories, the first catego
   const transportDrawer = categoryDrawer(page, "Transport");
   await expect(transportDrawer).toBeVisible();
   await transportDrawer.getByRole("button", { name: "Category settings", exact: true }).click();
-  await transportDrawer.getByLabel("Category name", { exact: true }).fill("Transit");
+  await transportDrawer.getByLabel("Name", { exact: true }).fill("Transit");
   await transportDrawer.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page).toHaveURL(/categorySaved=1$/);
   const transitDrawer = categoryDrawer(page, "Transit");

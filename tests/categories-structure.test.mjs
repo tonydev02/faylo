@@ -259,3 +259,26 @@ test("the setup summary and the rollup row parsers reject a raw error object ins
   assert.equal(parseCategorySetupSummary({ code: "23505", message: "categories_already_set_up" }), null);
   assert.equal(parseMonthlyCategoryRollupRow({ code: "42501", message: "database owner authorization required" }), null);
 });
+
+// #200 B5: a refused new subcategory says why, for the two reasons the owner can act on. Other reasons keep the generic text.
+test("a refused subcategory names the parent's transactions or archive state, and other reasons have no text of their own", async () => {
+  const { hierarchyRefusalMessage } = await import("../src/lib/categories/structure.ts");
+  assert.equal(hierarchyRefusalMessage("parent_has_transactions"), "This category has transactions of its own, so it cannot take subcategories.");
+  assert.equal(hierarchyRefusalMessage("parent_archived"), "This category is archived, so it cannot take a subcategory.");
+  assert.equal(hierarchyRefusalMessage("parent_is_a_subcategory"), null);
+  assert.equal(hierarchyRefusalMessage("subcategory_has_children"), null);
+});
+
+// #200 round 4 U1: a top-level category gets its "Other" subcategory whenever the owner is set up or has subcategories,
+// and a failed read is never taken as "no".
+test("a top-level create is with-other for any true, plain only when both reads say no, and unavailable on a failed read", async () => {
+  const { topLevelCreateMode } = await import("../src/lib/categories/structure.ts");
+  const states = [true, false, null];
+  for (const setUp of states) {
+    for (const withSubs of states) {
+      const expected = setUp === true || withSubs === true ? "with-other" : setUp === null || withSubs === null ? "unavailable" : "plain";
+      assert.equal(topLevelCreateMode(setUp, withSubs), expected, `setUp=${setUp} withSubcategories=${withSubs}`);
+    }
+  }
+  assert.equal(topLevelCreateMode(false, false), "plain");
+});
