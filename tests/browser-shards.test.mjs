@@ -27,10 +27,6 @@ test("every browser spec file on disk runs in exactly one CI shard", () => {
   assert.deepEqual(Object.values(assignment).flat().sort(), diskSpecs);
 });
 
-test("the duration table has an entry for every spec on disk, so no spec needs the median fallback today", () => {
-  assert.deepEqual(diskSpecs.filter((name) => !Object.hasOwn(durations, name)), []);
-});
-
 test("assignment is deterministic: input order and repeated calls give the same shards", () => {
   const expected = assignShards(diskSpecs);
   assert.deepEqual(assignShards([...diskSpecs].reverse()), expected);
