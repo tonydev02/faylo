@@ -13,6 +13,7 @@ import { formatGrams, type GoldEntryKind } from "@/lib/gold/ledger";
 import { goldPaidText, goldSellPreviewText } from "@/lib/gold/summary";
 import type { GoldEntryFormState } from "@/lib/gold/validation";
 import { isValidLocalDate } from "@/lib/investments/validation";
+import { FieldError } from "@/components/ui/field-error";
 
 // Gold entry forms (#110): a starting holding, Buy, Sell and Price update, and the Entries list with Edit and Delete.
 // Each form posts to a server action that repeats the rules; the database refuses an oversell and a bad shape.
@@ -24,11 +25,6 @@ const ICON_BUTTON_CLASS = "inline-flex min-h-11 min-w-11 items-center justify-ce
 const SEGMENT_BUTTON = "inline-flex min-h-11 flex-1 items-center justify-center rounded-xl px-3 text-[13px] font-medium transition-colors";
 
 const KIND_NAMES: Record<GoldEntryKind, string> = { starting: "Starting holding", buy: "Buy", sell: "Sell", price: "Price update" };
-
-function FieldError({ id, message }: { id: string; message?: string }) {
-  if (!message) return null;
-  return <p className="account-field-error" id={id}>{message}</p>;
-}
 
 // One entry form. A new entry sends its kind; an edit (entry given) keeps the stored kind and sends the entry id. A sell
 // also shows the cost it removes (#111), worked out from the account's entries (the entry being edited is left out).

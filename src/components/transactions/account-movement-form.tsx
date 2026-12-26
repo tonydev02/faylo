@@ -9,6 +9,7 @@ import { removeGroupingSeparators } from "@/lib/amount-input";
 import { formatSignedAmount } from "@/lib/transactions/presentation";
 import type { TrackedAccount } from "@/lib/accounts/repository";
 import type { AccountMovementFormState } from "@/lib/transactions/validation";
+import { FieldError } from "@/components/ui/field-error";
 
 type AccountMovementAction = (previous: AccountMovementFormState, formData: FormData) => Promise<AccountMovementFormState>;
 type MovementMode = "transfer" | "adjustment";
@@ -40,11 +41,6 @@ function normalizedAmount(value: string): string {
   const [whole, fraction = ""] = value.split(".", 2);
   const trimmedFraction = fraction.replace(/0+$/, "");
   return trimmedFraction ? `${whole}.${trimmedFraction}` : whole!;
-}
-
-function FieldError({ id, message }: { id: string; message?: string }) {
-  if (!message) return null;
-  return <p className="account-field-error" id={id}>{message}</p>;
 }
 
 function accountLabel(account: TrackedAccount): string {

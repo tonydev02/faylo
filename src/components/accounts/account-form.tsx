@@ -10,15 +10,11 @@ import { ACCOUNT_KINDS, type AccountKind } from "@/lib/accounts/account-kinds";
 import type { CurrencyOption } from "@/lib/accounts/money";
 import { openingBalanceNote } from "@/lib/accounts/drawer-view";
 import type { AccountFormState, AccountField } from "@/lib/accounts/validation";
+import { FieldError } from "@/components/ui/field-error";
 
 const INITIAL_STATE: AccountFormState = {};
 const KIND_LABELS: Record<AccountKind, string> = { bank: "Bank", cash: "Cash", investment: "Investment ledger", gold: "Gold" };
 const DEFAULT_CURRENCY = "JPY";
-
-function FieldError({ id, message }: { id: string; message?: string }) {
-  if (!message) return null;
-  return <p className="account-field-error" id={id}>{message}</p>;
-}
 
 // Add account (#136, #137): the drawer's form. Every value is controlled, so a refused save keeps what the owner typed
 // (P-001), and focus moves to the first invalid field (P-002). The fields, their names and the server action are unchanged.

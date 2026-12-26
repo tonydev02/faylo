@@ -13,17 +13,13 @@ import { drawerFormSubmit, useRefusalFocus } from "@/components/ui/refusal-focus
 import { formatMoney } from "@/lib/accounts/money";
 import { formatOpeningDate } from "@/lib/accounts/presentation";
 import type { InvestmentValueFormState } from "@/lib/investments/validation";
+import { FieldError } from "@/components/ui/field-error";
 
 const INITIAL_STATE: InvestmentValueFormState = {};
 const SUBMIT_CLASS = "inline-flex min-h-12 items-center justify-center rounded-2xl bg-mint px-5 text-[14px] font-semibold text-canvas transition-colors hover:bg-mint-hover disabled:cursor-wait disabled:opacity-60";
 const DANGER_CLASS = "inline-flex min-h-12 items-center justify-center rounded-2xl border border-danger-line bg-danger-surface px-4 text-[14px] font-medium text-danger-ink transition-colors hover:bg-danger-hover disabled:cursor-wait disabled:opacity-60";
 const ICON_BUTTON_CLASS = "inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-border bg-raised px-3 text-[13px] font-medium text-ink transition-colors hover:bg-raised-hover";
 const BARE_ICON_BUTTON_CLASS = "inline-flex h-11 w-11 items-center justify-center rounded-[10px] border border-transparent bg-transparent text-muted transition-colors hover:text-ink";
-
-function FieldError({ id, message }: { id: string; message?: string }) {
-  if (!message) return null;
-  return <p className="account-field-error" id={id}>{message}</p>;
-}
 
 // The currency's symbol for the value field's prefix (¥ for JPY, $ for USD), or the code when the locale has none.
 function currencySymbol(currencyCode: string): string {
