@@ -289,6 +289,24 @@ function defineSuite(label, viewport) {
       expect(skyDot).toBe("rgb(143, 208, 225)");
     });
 
+    // Wrap-up S9: a colour chosen with the arrow keys announces the change to the form, as a click does (the draft guard).
+    test("a colour chosen with the arrow keys is a draft change, as a click is", async ({ page }) => {
+      await page.goto("/categories?create=category");
+      const dialog = page.getByRole("dialog", { name: "Add category", exact: true });
+      const form = dialog.locator('form[data-draft-guard="true"]');
+      await form.evaluate((element) => {
+        window.__formInputs = 0;
+        element.addEventListener("input", () => { window.__formInputs += 1; });
+      });
+      const formInputs = () => form.evaluate(() => window.__formInputs);
+      await dialog.getByRole("radio", { name: "Grey", exact: true }).focus();
+      await page.keyboard.press("ArrowRight");
+      await expect(dialog.getByRole("radio", { name: "Clay", exact: true })).toHaveAttribute("aria-checked", "true");
+      expect(await formInputs(), "an arrow-key colour change must announce an input to the form").toBe(1);
+      await dialog.getByRole("radio", { name: "Sky", exact: true }).click();
+      expect(await formInputs(), "a click announces an input as well").toBe(2);
+    });
+
     if (label === "phone") {
       test("a row of eight icons fits 390px with targets of at least 44px", async ({ page }) => {
         await page.goto("/categories?create=category");

@@ -26,7 +26,7 @@ export function CategoryColourPicker({
   const display = colourDisplay({ choice, storedTint, fixedTint, parentTint: parent?.tint ?? null });
 
   // Choosing announces the change to the form the way a field edit does (the draft guard, as the icon picker does).
-  function announce(event: MouseEvent<HTMLElement>) {
+  function announce(event: { currentTarget: HTMLElement }) {
     event.currentTarget.closest("form")?.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
@@ -45,6 +45,7 @@ export function CategoryColourPicker({
     const next = CATEGORY_TINT_SWATCHES[(at + step + CATEGORY_TINT_SWATCHES.length) % CATEGORY_TINT_SWATCHES.length];
     setChoice({ mode: "tint", tint: next.tint });
     onPick?.(next.tint);
+    announce(event);
     event.currentTarget.querySelector<HTMLButtonElement>(`[data-swatch="${next.tint}"]`)?.focus();
   }
 
