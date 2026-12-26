@@ -4,6 +4,8 @@ import { removeGroupingSeparators } from "../src/lib/amount-input.ts";
 import { validateTransactionInput, validateCardSettlementInput, validateAccountTransferInput, validateBalanceAdjustmentInput } from "../src/lib/transactions/validation.ts";
 import { validateOpeningBalance } from "../src/lib/accounts/validation.ts";
 import { formatBudgetInput, submittedBudgetInput } from "../src/lib/categories/budget-amount.ts";
+import { validateInvestmentValueInput, validateInvestedSoFarInput } from "../src/lib/investments/validation.ts";
+import { validateGoldEntryInput } from "../src/lib/gold/validation.ts";
 
 // #195 H (P-003): correctly grouped thousands separators are accepted in every amount field. Anything else is returned
 // unchanged, so the existing validators refuse it and nothing is guessed.
@@ -109,4 +111,38 @@ test("the budget amount accepts grouped yen and refuses malformed separators", (
   assert.equal(formatBudgetInput("1200000"), "1,200,000");
   assert.equal(submittedBudgetInput("1,2,3"), "1,2,3");
   assert.equal(submittedBudgetInput("1,20"), "1,20");
+});
+
+// U1 (#195 H, P-003): the investment and gold amount fields use the same parser. Correctly grouped text loses its commas;
+// everything else is refused, never saved as another number.
+const U1_TODAY = "2026-12-21";
+const U1_DATE = "2026-12-15";
+
+test("U1: investment value, invested so far, gold price and gold total paid accept \"1,200\" as 1200", () => {
+  const value = validateInvestmentValueInput({ valuedOn: U1_DATE, value: "1,200" }, U1_TODAY);
+  assert.ok(value.ok);
+  assert.equal(value.value.value, "1200");
+
+  const invested = validateInvestedSoFarInput({ investedSoFar: "1,200", investedSoFarOn: U1_DATE }, U1_TODAY);
+  assert.ok(invested.ok);
+  assert.equal(invested.value.investedSoFar, "1200");
+
+  const price = validateGoldEntryInput({ kind: "price", occurredOn: U1_DATE, pricePerGram: "1,200" }, U1_TODAY);
+  assert.ok(price.ok);
+  assert.equal(price.value.pricePerGram, "1200");
+
+  const paid = validateGoldEntryInput({ kind: "buy", occurredOn: U1_DATE, grams: "2", totalPaid: "1,200" }, U1_TODAY);
+  assert.ok(paid.ok);
+  assert.equal(paid.value.totalPaid, "1200");
+});
+
+test("U1: the same fields refuse badly placed commas, spaces and signs, and gold refuses decimal yen", () => {
+  for (const bad of ["1,5", "1,2,3", ",200", "1,200,", "1 200", "-1,200"]) {
+    assert.equal(validateInvestmentValueInput({ valuedOn: U1_DATE, value: bad }, U1_TODAY).ok, false, `value ${bad}`);
+    assert.equal(validateInvestedSoFarInput({ investedSoFar: bad, investedSoFarOn: U1_DATE }, U1_TODAY).ok, false, `invested ${bad}`);
+    assert.equal(validateGoldEntryInput({ kind: "price", occurredOn: U1_DATE, pricePerGram: bad }, U1_TODAY).ok, false, `price ${bad}`);
+    assert.equal(validateGoldEntryInput({ kind: "buy", occurredOn: U1_DATE, grams: "2", totalPaid: bad }, U1_TODAY).ok, false, `paid ${bad}`);
+  }
+  assert.equal(validateGoldEntryInput({ kind: "price", occurredOn: U1_DATE, pricePerGram: "1,200.50" }, U1_TODAY).ok, false);
+  assert.equal(validateGoldEntryInput({ kind: "buy", occurredOn: U1_DATE, grams: "2", totalPaid: "1,200.50" }, U1_TODAY).ok, false);
 });
