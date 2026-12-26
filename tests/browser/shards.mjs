@@ -34,6 +34,7 @@ export const BROWSER_SHARDS = Object.freeze({
     "issue-196-period-control.spec.mjs",
     "issue-131-unavailable.spec.mjs",
     "issue-132-transaction-drawer.spec.mjs",
+    "issue-195-polish-round.spec.mjs",
     "issue-136-account-drawer.spec.mjs",
     "issue-155-remaining-card.spec.mjs",
     "dashboard.spec.mjs",
