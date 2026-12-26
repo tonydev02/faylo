@@ -1,80 +1,92 @@
-// CI shards for the browser suite (#148). Every tests/browser/*.spec.mjs file belongs to exactly one shard.
-// A shard runs its files one at a time, in name order, with one run per file, exactly as the single-job runner did.
-// `node tests/browser/shards.mjs --check` fails when a spec is unassigned, assigned twice, listed but missing, or
-// when files that must stay together are split. The PostgreSQL and RLS integration job runs it on every push.
-import { readdirSync } from "node:fs";
+// CI shards for the browser suite (#148, #213). Every tests/browser/**/*.spec.mjs file belongs to exactly one shard.
+// Assignment is automatic: a greedy balance over the committed durations in shard-durations.json (seconds per file).
+// A spec missing from that table gets the median duration. Adding a spec needs no edit here.
+// A shard runs its files one at a time, in name order, one run per file, exactly as the single-job runner did.
+//
+// CLI (no dependencies, so the coverage job needs no npm install):
+//   node tests/browser/shards.mjs --check      prove every spec on disk is in exactly one shard; print estimates
+//   node tests/browser/shards.mjs <shard>      print the files of one shard in run order
+import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-// Timings from the main push run 51222739463 (seconds per file): 1: ~242, 2: ~225, 3: ~238. The redesign specs
-// (#129-#164) were spread across the shards by test count when main was merged into redesign-integration; re-time them.
-export const BROWSER_SHARDS = Object.freeze({
-  1: Object.freeze([
-    "issue-134-transactions-filters.spec.mjs",
-    "issue-135-accounts-list.spec.mjs",
-    "issue-137-add-account-drawer.spec.mjs",
-    "issue-144-categories-fidelity.spec.mjs",
-    "issue-161-transactions-pager.spec.mjs",
-    "issue-164-settings-failures.spec.mjs",
-    "issue-167-logo.spec.mjs",
-    "issue-108-investments-in-net-worth.spec.mjs",
-    "issue-93-conversion-section.spec.mjs",
-    "issue-94-suggested-rate.spec.mjs",
-    "issue-95-keep-resolved-row.spec.mjs",
-    "shell.spec.mjs",
-    "tracked-assets-line.spec.mjs",
-    "transactions.spec.mjs",
-    "transactions-expense-budgets.spec.mjs",
-    "transactions-corrections.spec.mjs",
-    "transactions-pagination.spec.mjs",
-  ]),
-  2: Object.freeze([
-    "issue-133-add-transaction-drawer.spec.mjs",
-    "issue-130-income-per-category.spec.mjs",
-    "issue-152-budget-form.spec.mjs",
-    "issue-196-period-control.spec.mjs",
-    "issue-131-unavailable.spec.mjs",
-    "issue-132-transaction-drawer.spec.mjs",
-    "issue-136-account-drawer.spec.mjs",
-    "dashboard.spec.mjs",
-    "issue-110-gold-accounts.spec.mjs",
-    "issue-128-categories-redesign.spec.mjs",
-    "issue-199-icons-colours.spec.mjs",
-    "issue-154-pre-hydration-draft.spec.mjs",
-    "issue-88-missing-jpy-conversion.spec.mjs",
-    "issue-92-filter-chips.spec.mjs",
-    "tracked-assets.spec.mjs",
-  ]),
-  3: Object.freeze([
-    "issue-131-transactions-list.spec.mjs",
-    "issue-145-monthly-budget.spec.mjs",
-    "issue-162-sidebar.spec.mjs",
-    "issue-164-settings-frame.spec.mjs",
-    "issue-165-settings-methods.spec.mjs",
-    "issue-165-section-nav.spec.mjs",
-    "issue-155-remaining-card.spec.mjs",
-    "issue-129-category-icons.spec.mjs",
-    "issue-166-settings-dialog.spec.mjs",
-    "issue-173-topbar-add.spec.mjs",
-    "issue-107-investment-valuations.spec.mjs",
-    "issue-109-investment-gain.spec.mjs",
-    "issue-111-gold-gain.spec.mjs",
-    "issue-40-transaction-error.spec.mjs",
-    "settings.spec.mjs",
-    "zz-issue-8-fx-reporting.spec.mjs",
-    "zzz-accounts.spec.mjs",
-  ]),
-});
+// Must equal the browser job's matrix in .github/workflows/checks.yml.
+export const SHARD_COUNT = 6;
 
-// Files that must share one shard. Each run in name order, so the zz- files stay last, as in the single-job suite.
-// No spec reads another spec's writes (every write is scoped to its own owner), but the grouping is kept as a guard.
+// Files that must share one shard. Within a shard files run in name order, so the zz- file runs before zzz-accounts and
+// both stay last in their shard, as the zz- prefix intends. Kept together as a guard: no spec reads another spec's writes,
+// because run.mjs gives every file its own synthetic owner and fx_rate_cache is owner-scoped.
 export const SAME_SHARD_GROUPS = Object.freeze([
   Object.freeze(["zz-issue-8-fx-reporting.spec.mjs", "zzz-accounts.spec.mjs"]),
 ]);
 
-// Pure: returns a list of problems (empty when the assignment covers every spec exactly once).
-export function checkShardCoverage(specNames, shards = BROWSER_SHARDS) {
+const DURATIONS_PATH = fileURLToPath(new URL("./shard-durations.json", import.meta.url));
+
+// Seconds per spec file, measured from the wall time of each file's Playwright run in a green CI run (see the PR for
+// the source run). Returns a plain object: file name -> positive number.
+export function loadShardDurations(file = DURATIONS_PATH) {
+  const parsed = JSON.parse(readFileSync(file, "utf8"));
+  for (const [name, seconds] of Object.entries(parsed)) {
+    if (!name.endsWith(".spec.mjs") || !Number.isFinite(seconds) || seconds <= 0) {
+      throw new Error(`shard-durations.json has an invalid entry: ${name}`);
+    }
+  }
+  return parsed;
+}
+
+export function medianSeconds(values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  if (sorted.length === 0) throw new Error("Cannot take the median of an empty duration table.");
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+// Pure: the estimated seconds of one spec. A spec missing from the table gets the table's median.
+export function specSeconds(name, durations) {
+  return Object.hasOwn(durations, name) ? durations[name] : medianSeconds(Object.values(durations));
+}
+
+// Pure: assigns every spec name to one shard ("1".."shardCount") by a greedy balance. Units (a same-shard group, or one
+// spec) are taken longest first, ties by the unit's first name, and each goes to the shard with the least seconds so far
+// (ties to the lowest shard). The result depends only on the names and the table, never on input order or file-system order.
+export function assignShards(specNames, { durations = loadShardDurations(), shardCount = SHARD_COUNT, groups = SAME_SHARD_GROUPS } = {}) {
+  const names = [...new Set(specNames)].sort();
+  const onDisk = new Set(names);
+  const units = [];
+  const grouped = new Set();
+  for (const group of groups) {
+    const members = group.filter((name) => onDisk.has(name));
+    if (members.length === 0) continue;
+    members.forEach((name) => grouped.add(name));
+    units.push({ key: members[0], members, seconds: members.reduce((sum, name) => sum + specSeconds(name, durations), 0) });
+  }
+  for (const name of names) {
+    if (!grouped.has(name)) units.push({ key: name, members: [name], seconds: specSeconds(name, durations) });
+  }
+  units.sort((a, b) => b.seconds - a.seconds || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+
+  const loads = Array.from({ length: shardCount }, () => ({ names: [], seconds: 0 }));
+  for (const unit of units) {
+    let target = 0;
+    for (let index = 1; index < shardCount; index += 1) {
+      if (loads[index].seconds < loads[target].seconds) target = index;
+    }
+    loads[target].names.push(...unit.members);
+    loads[target].seconds += unit.seconds;
+  }
+  return Object.fromEntries(loads.map((load, index) => [String(index + 1), load.names.sort()]));
+}
+
+// Pure: estimated seconds per shard for an assignment.
+export function estimateShardSeconds(assignment, durations = loadShardDurations()) {
+  return Object.fromEntries(Object.entries(assignment).map(([shard, names]) => [
+    shard,
+    names.reduce((sum, name) => sum + specSeconds(name, durations), 0),
+  ]));
+}
+
+// Pure: returns a list of problems (empty when the assignment covers every spec exactly once and keeps groups together).
+export function checkShardCoverage(specNames, shards = assignShards(specNames), { groups = SAME_SHARD_GROUPS } = {}) {
   const problems = [];
   const assignments = new Map();
   for (const [shard, names] of Object.entries(shards)) {
@@ -94,7 +106,7 @@ export function checkShardCoverage(specNames, shards = BROWSER_SHARDS) {
     if (!onDisk.has(name)) problems.push(`${name} is listed in a shard but does not exist`);
   }
 
-  for (const group of SAME_SHARD_GROUPS) {
+  for (const group of groups) {
     const groupShards = new Set(group.map((name) => assignments.get(name)?.[0]));
     if (groupShards.size > 1) problems.push(`${group.join(" and ")} must share a shard`);
   }
@@ -102,10 +114,11 @@ export function checkShardCoverage(specNames, shards = BROWSER_SHARDS) {
 }
 
 // Returns the spec file names of one shard, in the order they run.
-export function filesForShard(shard, shards = BROWSER_SHARDS) {
+export function filesForShard(shard, { specNames = listSpecNames(), ...options } = {}) {
   const key = String(shard);
-  if (!Object.hasOwn(shards, key)) throw new Error(`Unknown browser shard "${key}"; expected one of ${Object.keys(shards).join(", ")}.`);
-  return [...shards[key]].sort();
+  const valid = Array.from({ length: options.shardCount ?? SHARD_COUNT }, (_, index) => String(index + 1));
+  if (!valid.includes(key)) throw new Error(`Unknown browser shard "${key}"; expected one of ${valid.join(", ")}.`);
+  return assignShards(specNames, options)[key];
 }
 
 // Every spec under the directory, relative to it, matching Playwright's testMatch (**/*.spec.mjs).
@@ -120,15 +133,25 @@ export function listSpecNames(directory = new URL(".", import.meta.url), relativ
   return names.sort();
 }
 
-// `node tests/browser/shards.mjs --check`: exit code 0 only when every spec is assigned exactly once.
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const [argument] = process.argv.slice(2);
   const specNames = listSpecNames();
-  const problems = checkShardCoverage(specNames);
-  if (problems.length > 0) {
-    console.error(`Browser shard assignment is invalid (${specNames.length} spec files):\n- ${problems.join("\n- ")}`);
-    process.exitCode = 1;
+  const durations = loadShardDurations();
+  const assignment = assignShards(specNames, { durations });
+  if (argument === "--check") {
+    const problems = checkShardCoverage(specNames, assignment);
+    if (problems.length > 0) {
+      console.error(`Browser shard assignment is invalid (${specNames.length} spec files):\n- ${problems.join("\n- ")}`);
+      process.exitCode = 1;
+    } else {
+      const seconds = estimateShardSeconds(assignment, durations);
+      const lines = Object.keys(assignment).map((shard) => `shard ${shard}: ${assignment[shard].length} files, ~${Math.round(seconds[shard])} s`);
+      console.log(`All ${specNames.length} browser spec files run in exactly one shard (${lines.join("; ")}).`);
+    }
+  } else if (argument !== undefined && /^\d+$/.test(argument)) {
+    for (const name of filesForShard(argument, { specNames, durations })) console.log(name);
   } else {
-    const counts = Object.keys(BROWSER_SHARDS).map((shard) => `shard ${shard}: ${filesForShard(shard).length}`);
-    console.log(`All ${specNames.length} browser spec files run in exactly one shard (${counts.join(", ")}).`);
+    console.error("Usage: node tests/browser/shards.mjs --check | <shard>");
+    process.exitCode = 2;
   }
 }
