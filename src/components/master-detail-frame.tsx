@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
+import { registerBackGuard } from "@/components/back-guard";
 import { DISCARD_MESSAGE } from "@/lib/forms/draft-rules";
 import { formDiffersFromServerValues } from "@/lib/forms/draft-snapshot";
 
@@ -109,12 +110,12 @@ export function MasterDetailFrame({
 
     document.addEventListener("click", guardExternalNavigation, true);
     document.addEventListener("submit", guardExternalSubmit, true);
-    window.addEventListener("popstate", guardBackNavigation, true);
+    const unregisterBackGuard = registerBackGuard(guardBackNavigation);
     window.addEventListener("beforeunload", guardUnload);
     return () => {
       document.removeEventListener("click", guardExternalNavigation, true);
       document.removeEventListener("submit", guardExternalSubmit, true);
-      window.removeEventListener("popstate", guardBackNavigation, true);
+      unregisterBackGuard();
       window.removeEventListener("beforeunload", guardUnload);
     };
   }, [clearDraftForms, hasDraftEdits, router]);

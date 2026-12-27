@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, type MouseEvent as ReactMouseEvent, type ReactNode, type SyntheticEvent } from "react";
+import { registerBackGuard } from "@/components/back-guard";
 import { DrawerPreviewProvider } from "@/components/categories/drawer-preview";
 import { Drawer } from "@/components/ui/drawer";
 import { DISCARD_MESSAGE } from "@/lib/forms/draft-rules";
@@ -121,10 +122,10 @@ export function CategoryDrawer({
       event.returnValue = "";
     }
 
-    window.addEventListener("popstate", guardBackNavigation, true);
+    const unregisterBackGuard = registerBackGuard(guardBackNavigation);
     window.addEventListener("beforeunload", guardUnload);
     return () => {
-      window.removeEventListener("popstate", guardBackNavigation, true);
+      unregisterBackGuard();
       window.removeEventListener("beforeunload", guardUnload);
     };
   }, []);
