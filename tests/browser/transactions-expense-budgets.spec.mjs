@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { expect, test } from "@playwright/test";
 import { captureIssue36, expectWorkspaceAction, seedFlowOwner } from "./transactions-flow.mjs";
+import { chooseAccount } from "./account-chooser.mjs";
 
 // Fresh owner, part 2 of 4 (#187): one expense through the UI, the dashboard budget preview, and the category budget drawer
 // (budgets set, changed, guarded and removed). The owner is seeded through the API: accounts, Food, Transit and Pocket cash.
@@ -20,7 +21,7 @@ test("fresh-owner expense: the Lunch entry, the dashboard budget preview and the
   await page.getByLabel("Amount", { exact: true }).fill("1200");
   const economicDate = await page.getByLabel("Transaction date").inputValue();
   await page.getByLabel("Category").selectOption({ label: "Food" });
-  await page.getByLabel("Payment method and account").selectOption({ label: "Pocket cash · cash · Browser cash account" });
+  await chooseAccount(page, "Payment method and account", { name: "Browser cash account", detail: "Pocket cash · Cash" });
   await page.getByLabel(/Merchant or source/).fill("Lunch");
   await page.getByLabel(/^Note/).fill("Synthetic browser smoke entry");
   await page.getByRole("button", { name: "Save transaction" }).click();

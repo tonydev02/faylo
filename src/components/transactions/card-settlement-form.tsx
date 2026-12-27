@@ -8,6 +8,9 @@ import type { CardSettlementFormState } from "@/lib/transactions/validation";
 import { drawerFormSubmit, useRefusalFocus } from "@/components/ui/refusal-focus";
 import { DrawerActionRow } from "@/components/ui/drawer-action-row";
 import { FieldError } from "@/components/ui/field-error";
+import { AccountChooser } from "@/components/transactions/account-chooser";
+import type { AccountDisplays } from "@/lib/accounts/chooser-displays";
+import { accountOptions } from "@/lib/transactions/account-chooser";
 
 type CardSettlementAction = (previous: CardSettlementFormState, formData: FormData) => Promise<CardSettlementFormState>;
 
@@ -15,6 +18,7 @@ type CardSettlementAction = (previous: CardSettlementFormState, formData: FormDa
 export function CardSettlementForm({
   action,
   accounts,
+  accountDisplays,
   creditCards,
   defaultDate,
   idempotencyKey,
@@ -23,6 +27,8 @@ export function CardSettlementForm({
 }: {
   action: CardSettlementAction;
   accounts: TrackedAccount[];
+  // The tile and the current balance of each active account (#234).
+  accountDisplays: AccountDisplays;
   creditCards: TransactionPaymentMethod[];
   defaultDate: string;
   idempotencyKey: string;
@@ -68,21 +74,18 @@ export function CardSettlementForm({
       </div>
 
       <div className="transaction-drawer-full">
-        <label className="account-field-label" htmlFor="settlement-account">Pay from funded account</label>
-        <select
-          aria-describedby={errors?.accountId ? "settlement-account-error" : errors?.currencyCode ? "settlement-currency-error" : undefined}
-          aria-invalid={Boolean(errors?.accountId || errors?.currencyCode)}
-          className="account-field-control"
+        <AccountChooser
+          error={errors?.accountId}
           id="settlement-account"
+          label="Pay from funded account"
           name="accountId"
-          onChange={(event) => setAccountId(event.currentTarget.value)}
+          onChange={setAccountId}
+          options={accountOptions(accounts, accountDisplays)}
+          otherErrorId={errors?.currencyCode ? "settlement-currency-error" : undefined}
+          placeholder="Choose a bank or cash account"
           required
           value={accountId}
-        >
-          <option value="">Choose a bank or cash account</option>
-          {accounts.map((account) => <option key={account.id} value={account.id}>{account.name} · {account.accountKind} · {account.currencyCode}</option>)}
-        </select>
-        <FieldError id="settlement-account-error" message={errors?.accountId} />
+        />
         <p className="account-field-help">This account is debited once. Settlement currency follows its currency: {selectedAccount?.currencyCode ?? "choose an account"}.</p>
         <FieldError id="settlement-currency-error" message={errors?.currencyCode} />
       </div>

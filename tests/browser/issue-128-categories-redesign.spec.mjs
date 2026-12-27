@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { expect, test } from "@playwright/test";
 import { openAddPaymentMethod } from "./payment-method-drawer.mjs";
+import { chooseAccount } from "./account-chooser.mjs";
 
 // #128: the Categories page redesign. The drawer and the disclosure (#127) are checked here on the real page; the
 // #127 test route is retired. Fixtures are synthetic and created through the page, in the owner's own data.
@@ -93,7 +94,7 @@ async function createExpense(page, { amount, category, merchant, date }) {
   await page.getByLabel("Amount", { exact: true }).fill(amount);
   await page.getByLabel("Transaction date").fill(date);
   await page.getByLabel("Category").selectOption({ label: category });
-  await page.getByLabel("Payment method and account").selectOption({ label: "Everyday debit · debit card · Everyday account" });
+  await chooseAccount(page, "Payment method and account", { name: "Everyday account", detail: "Everyday debit · Debit card" });
   await page.getByLabel(/Merchant or source/).fill(merchant);
   await page.getByRole("button", { name: "Save transaction" }).click();
   await expect.poll(() => new URL(page.url()).searchParams.get("notice")).toBe("created");

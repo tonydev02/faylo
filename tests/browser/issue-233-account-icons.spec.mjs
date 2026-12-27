@@ -747,15 +747,20 @@ test("T16 the ten colours paint the tile button with the tokens of the category 
   }
 });
 
-test("T17 elsewhere nothing changes: no account tile on the dashboard, the transactions list or the add transaction page", async ({ page, request }) => {
+test("T17 elsewhere nothing changes: no account tile on the dashboard or the transactions list, and only the account chooser's on the add transaction page", async ({ page, request }) => {
   try {
     await setChoice(request, state.firstBank, { icon: "vault", tint: "pink" });
     await page.setViewportSize(DESKTOP);
-    for (const href of ["/", "/transactions", "/transactions/new"]) {
+    for (const href of ["/", "/transactions"]) {
       await page.goto(href);
       await page.waitForLoadState("networkidle");
       await expect(page.locator(".account-tile")).toHaveCount(0);
     }
+    // #234 (decision 10 of #233): the closed account chooser shows the chosen row's tile. There is no other tile on the page.
+    await page.goto("/transactions/new");
+    await page.waitForLoadState("networkidle");
+    await expect(page.locator(".ac-button > .account-tile")).toHaveCount(1);
+    await expect(page.locator(".account-tile")).toHaveCount(1);
   } finally {
     await setChoice(request, state.firstBank, { icon: null, tint: null });
   }

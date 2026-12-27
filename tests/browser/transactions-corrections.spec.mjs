@@ -4,6 +4,7 @@ import { expect, test } from "@playwright/test";
 import { APP_ORIGIN, AUTH_STATE_PATH } from "./constants.mjs";
 import { openAddPaymentMethod } from "./payment-method-drawer.mjs";
 import { capture, captureIssue36, expectWorkspaceAction, seedBudget, seedExpense, seedFlowOwner, tokyoDate } from "./transactions-flow.mjs";
+import { chooseAccount } from "./account-chooser.mjs";
 
 // Fresh owner, part 3 of 4 (#187): category add, rename, archive and the mobile category layout, then corrections, voids,
 // the filters, the card and transfer and adjustment forms. The owner is seeded through the API: accounts, Food, Transit,
@@ -140,7 +141,7 @@ test("fresh-owner categories, corrections, voids, filters, transfers and adjustm
   await page.goto("/transactions?create=income&q=Salary&kind=income&status=posted&page=2");
   await page.getByLabel("Amount", { exact: true }).fill("5000");
   await page.getByLabel("Category").selectOption({ label: "Salary" });
-  await page.getByLabel("Payment method and account").selectOption({ label: "Pocket cash · cash · Browser cash account" });
+  await chooseAccount(page, "Payment method and account", { name: "Browser cash account", detail: "Pocket cash · Cash" });
   await page.getByLabel(/Merchant or source/).fill("Salary");
   await page.getByRole("button", { name: "Save transaction" }).click();
   await expectWorkspaceAction(page, "notice", "created", { q: "Salary", kind: "income", status: "posted", page: null });
@@ -242,7 +243,7 @@ test("fresh-owner categories, corrections, voids, filters, transfers and adjustm
   futureSettlementDate.setUTCDate(futureSettlementDate.getUTCDate() + 1);
   const futurePaymentDate = futureSettlementDate.toISOString().slice(0, 10);
   await page.getByLabel("Category").selectOption({ label: "Transit" });
-  await page.getByLabel("Payment method and account").selectOption({ label: "Travel card · credit card" });
+  await chooseAccount(page, "Payment method and account", { name: "Travel card", detail: "Credit card" });
   await page.getByLabel(/Merchant or source/).fill("Card purchase");
   await page.getByRole("button", { name: "Save transaction" }).click();
   await expectWorkspaceAction(page, "notice", "created", { q: "Card", kind: "expense", status: "posted", page: null });
@@ -259,7 +260,7 @@ test("fresh-owner categories, corrections, voids, filters, transfers and adjustm
   await page.getByLabel("Settlement amount").fill("10000");
   // #132: the settlement form is in the drawer, whose accessible name also contains "Credit card"; the exact label is the select.
   await page.getByLabel("Credit card", { exact: true }).selectOption({ label: "Travel card" });
-  await page.getByLabel("Pay from funded account").selectOption({ label: "Browser cash account · cash · JPY" });
+  await chooseAccount(page, "Pay from funded account", { name: "Browser cash account" });
   await page.getByLabel("Payment date").fill(futurePaymentDate);
   await page.getByLabel(/Note/).fill("Card payment");
   await expect(page.getByText(/Faylo does not track outstanding card balances/)).toBeVisible();
@@ -282,8 +283,8 @@ test("fresh-owner categories, corrections, voids, filters, transfers and adjustm
   await expect(page.getByRole("link", { name: /Card settlement/ })).toHaveCount(1);
 
   await page.goto("/transactions/transfer?q=Browser&kind=transfer&status=posted&page=2");
-  await page.getByLabel("From account").selectOption({ label: "Browser cash account · cash · JPY" });
-  await page.getByLabel("To account").selectOption({ label: "Browser investment account · investment · JPY" });
+  await chooseAccount(page, "From account", { name: "Browser cash account" });
+  await chooseAccount(page, "To account", { name: "Browser investment account" });
   await page.getByLabel("Amount sent").fill("3000");
   await page.getByLabel("Amount received").fill("2999");
   await page.getByRole("button", { name: "Review transfer" }).click();
@@ -312,8 +313,8 @@ test("fresh-owner categories, corrections, voids, filters, transfers and adjustm
   await expect(page.getByRole("dialog").getByText("Voided", { exact: true }).first()).toBeVisible();
 
   await page.goto("/transactions/transfer");
-  await page.getByLabel("From account").selectOption({ label: "Browser cash account · cash · JPY" });
-  await page.getByLabel("To account").selectOption({ label: "Browser VND account · cash · VND" });
+  await chooseAccount(page, "From account", { name: "Browser cash account" });
+  await chooseAccount(page, "To account", { name: "Browser VND account" });
   await page.getByLabel("Amount sent").fill("1000");
   await page.getByLabel("Amount received").fill("180000");
   await page.getByRole("button", { name: "Review transfer" }).click();
@@ -326,7 +327,7 @@ test("fresh-owner categories, corrections, voids, filters, transfers and adjustm
   await expect(page.getByText("+₫180,000", { exact: true }).first()).toBeVisible();
 
   await page.goto(`/transactions/adjustment?q=Synthetic&kind=balance_adjustment&status=posted&from=${cardDate}&to=${cardDate}&page=2`);
-  await page.getByLabel("Account", { exact: true }).selectOption({ label: "Browser VND account · cash · VND" });
+  await chooseAccount(page, "Account", { name: "Browser VND account" });
   await page.getByLabel("Signed amount").fill("100");
   await page.getByLabel("Why is the balance changing?").fill("Synthetic VND reconciliation");
   await page.getByRole("button", { name: "Review adjustment" }).click();
@@ -360,8 +361,8 @@ test("fresh-owner categories, corrections, voids, filters, transfers and adjustm
   await page.getByRole("button", { name: "Apply filters" }).click();
   await expect(page.getByRole("link", { name: /Balance adjustment/ })).toHaveCount(1);
   await page.goto("/transactions/transfer");
-  await page.getByLabel("From account").selectOption({ label: "Browser cash account · cash · JPY" });
-  await page.getByLabel("To account").selectOption({ label: "Browser VND account · cash · VND" });
+  await chooseAccount(page, "From account", { name: "Browser cash account" });
+  await chooseAccount(page, "To account", { name: "Browser VND account" });
   await page.getByLabel("Amount sent").fill("2500");
   await page.getByLabel("Amount received").fill("450000");
   await page.getByLabel("Economic date").fill(futurePaymentDate);
@@ -373,7 +374,7 @@ test("fresh-owner categories, corrections, voids, filters, transfers and adjustm
   await expect(page.getByText(/^Recorded at ·/)).toBeVisible();
 
   await page.goto("/transactions/adjustment");
-  await page.getByLabel("Account", { exact: true }).selectOption({ label: "Browser VND account · cash · VND" });
+  await chooseAccount(page, "Account", { name: "Browser VND account" });
   await page.getByLabel("Signed amount").fill("350");
   await page.getByLabel("Economic date").fill(futurePaymentDate);
   await page.getByLabel("Why is the balance changing?").fill("Synthetic future-effective adjustment");
@@ -433,7 +434,7 @@ test("fresh-owner categories, corrections, voids, filters, transfers and adjustm
   await mobile.goto("/transactions/settlement");
   await mobile.getByLabel("Settlement amount").fill("10000");
   await mobile.getByLabel("Credit card", { exact: true }).selectOption({ label: "Travel card" });
-  await mobile.getByLabel("Pay from funded account").selectOption({ label: "Browser cash account · cash · JPY" });
+  await chooseAccount(mobile, "Pay from funded account", { name: "Browser cash account" });
   await mobile.getByLabel("Payment date").fill(cardDate);
   await mobile.getByLabel(/Note/).fill("Card payment");
   await expect(mobile.getByText(/Faylo does not track outstanding card balances/)).toBeVisible();
@@ -444,7 +445,7 @@ test("fresh-owner categories, corrections, voids, filters, transfers and adjustm
   await capture(mobile, "issue-6-card-settlement-mobile.png", false);
   await mobile.setViewportSize({ width: 390, height: 844 });
   await mobile.goto("/transactions/adjustment");
-  await mobile.getByLabel("Account", { exact: true }).selectOption({ label: "Browser investment account · investment · JPY" });
+  await chooseAccount(mobile, "Account", { name: "Browser investment account" });
   await mobile.getByLabel("Signed amount").fill("-250");
   await mobile.getByLabel("Why is the balance changing?").fill("Synthetic mobile balance reconciliation");
   await mobile.getByRole("button", { name: "Review adjustment" }).click();

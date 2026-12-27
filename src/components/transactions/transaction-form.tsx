@@ -11,6 +11,9 @@ import { CategoryPicker } from "@/components/transactions/category-picker";
 import { buildPickerGroups, initialPickerValue } from "@/lib/transactions/category-picker";
 import { DrawerActionRow } from "@/components/ui/drawer-action-row";
 import { FieldError } from "@/components/ui/field-error";
+import { AccountChooser } from "@/components/transactions/account-chooser";
+import type { AccountDisplays } from "@/lib/accounts/chooser-displays";
+import { methodOptions } from "@/lib/transactions/account-chooser";
 
 type TransactionAction = (previous: TransactionFormState, formData: FormData) => Promise<TransactionFormState>;
 type MethodOption = TransactionPaymentMethod & { accountName: string | null; accountCurrency: string | null; accountKind: "bank" | "cash" | "investment" | "gold" | null };
@@ -25,11 +28,6 @@ type InitialValues = {
   note: string;
 };
 
-function methodLabel(method: MethodOption): string {
-  const type = method.methodKind.replaceAll("_", " ");
-  return method.accountName ? `${method.name} · ${type} · ${method.accountName}` : `${method.name} · ${type}`;
-}
-
 // Expense and income, and the correction of a manual one. Every value is controlled, so a refused save keeps what the
 // owner typed, the date included (P-001). The fields keep their names and validation; the server action is unchanged.
 export function TransactionForm({
@@ -37,6 +35,7 @@ export function TransactionForm({
   categories,
   categoriesSetUp,
   paymentMethods,
+  accountDisplays,
   currencies,
   defaultDate,
   idempotencyKey,
@@ -52,6 +51,8 @@ export function TransactionForm({
   // Whether the one-time category setup has run (#198). The picker needs it; before it the native select stays.
   categoriesSetUp: boolean;
   paymentMethods: MethodOption[];
+  // The tile and the current balance of each active account (#234).
+  accountDisplays: AccountDisplays;
   currencies: readonly CurrencyOption[];
   defaultDate: string;
   idempotencyKey: string;
@@ -206,20 +207,16 @@ export function TransactionForm({
         )}
 
         <div className="transaction-drawer-full">
-          <label className="account-field-label" htmlFor="transaction-payment-method">Payment method and account</label>
-          <select
-            aria-describedby={paymentMethodError ? "transaction-payment-method-error" : undefined}
-            aria-invalid={Boolean(paymentMethodError)}
-            className="account-field-control"
+          <AccountChooser
+            error={paymentMethodError}
             id="transaction-payment-method"
+            label="Payment method and account"
             name="paymentMethodId"
-            onChange={(event) => chooseMethod(event.currentTarget.value)}
+            onChange={chooseMethod}
+            options={methodOptions(availableMethods, accountDisplays)}
+            placeholder=""
             value={paymentMethodId}
-          >
-            <option value="">Unassigned · needs reconciliation</option>
-            {availableMethods.map((method) => <option key={method.id} value={method.id}>{methodLabel(method)}</option>)}
-          </select>
-          <FieldError id="transaction-payment-method-error" message={paymentMethodError} />
+          />
           <p className="account-field-help">
             {selectedMethod?.methodKind === "credit_card"
               ? "Credit-card purchases count as spending without changing a bank balance. Faylo does not track outstanding card balances or reconcile statements; Estimated net worth can overstate true net worth."

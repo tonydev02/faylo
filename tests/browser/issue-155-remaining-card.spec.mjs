@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { openAddPaymentMethod } from "./payment-method-drawer.mjs";
+import { chooseAccount, chooserRows, openChooser } from "./account-chooser.mjs";
 
 // #155: the Remaining card on /categories (Expenses tab) shows category health. Under 80% of a budget is Healthy, 80% to
 // 100% inclusive is Near limit, above 100% is Over. The card's line names the over categories ("K of N categories over
@@ -130,10 +131,10 @@ async function createExpense(page, { amount, category, merchant, date, paymentHi
   await page.getByLabel("Amount", { exact: true }).fill(amount);
   await page.getByLabel("Transaction date").fill(date);
   await page.getByLabel("Category").selectOption({ label: category });
-  const payment = page.getByLabel("Payment method and account");
-  const value = await payment.locator("option", { hasText: paymentHint }).first().getAttribute("value");
-  expect(value, `a payment method matching ${paymentHint} exists`).toBeTruthy();
-  await payment.selectOption(value);
+  const { list } = await openChooser(page, "Payment method and account");
+  const row = (await chooserRows(list)).find((candidate) => candidate.detail?.includes(paymentHint));
+  expect(row, `a payment method matching ${paymentHint} exists`).toBeTruthy();
+  await chooseAccount(page, "Payment method and account", row.id);
   await page.getByLabel(/Merchant or source/).fill(merchant);
   await page.getByRole("button", { name: "Save transaction" }).click();
   await expect.poll(() => new URL(page.url()).searchParams.get("notice")).toBe("created");

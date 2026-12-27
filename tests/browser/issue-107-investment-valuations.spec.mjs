@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
+import { chooseAccount } from "./account-chooser.mjs";
 
 // Investment values (#107) at 1440×900 and 390×844: first value, a later transfer, update, edit, delete and the Stale chip.
 // Synthetic accounts and amounts only. Set FAYLO_107_SCREENSHOT_DIR to save the review screenshots.
@@ -50,12 +51,6 @@ async function createAccount(page, { name, kind, openingDate, balance }) {
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page).toHaveURL(/notice=created/);
   return new URL(page.url()).searchParams.get("selected");
-}
-
-async function chooseAccount(page, label, accountName) {
-  const select = page.getByLabel(label, { exact: true });
-  const option = select.locator("option", { hasText: accountName });
-  await select.selectOption(await option.getAttribute("value"));
 }
 
 function accountRow(page, accountName) {
@@ -113,8 +108,8 @@ for (const viewport of VIEWPORTS) {
 
       // A transfer after the valuation is counted once: 1,182,400 + 30,000 = 1,212,400.
       await page.goto("/transactions?create=transfer");
-      await chooseAccount(page, "From account", bankName);
-      await chooseAccount(page, "To account", sbiName);
+      await chooseAccount(page, "From account", { name: bankName });
+      await chooseAccount(page, "To account", { name: sbiName });
       await page.getByLabel("Amount sent (JPY)").fill("30000");
       await page.getByLabel("Amount received (JPY)").fill("30000");
       await page.getByLabel("Economic date").fill(transferDate);

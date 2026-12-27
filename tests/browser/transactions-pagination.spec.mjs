@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { expect, test } from "@playwright/test";
 import { expectWorkspaceAction, seedFlowOwner } from "./transactions-flow.mjs";
+import { chooseAccount } from "./account-chooser.mjs";
 
 // Fresh owner, part 4 of 4 (#187): a seeded history pages, keeps its scroll position, and asks before a drawer with edits is
 // closed. Its own owner (run.mjs), seeded through the API with the cash account, Pocket cash and Transit.
@@ -12,7 +13,7 @@ test("fresh-owner pagination: a seeded history pages, keeps its scroll position 
     await page.goto("/transactions?create=expense");
     await page.getByLabel("Amount", { exact: true }).fill("1");
     await page.getByLabel("Category").selectOption({ label: "Transit" });
-    await page.getByLabel("Payment method and account").selectOption({ label: "Pocket cash · cash · Browser cash account" });
+    await chooseAccount(page, "Payment method and account", { name: "Browser cash account", detail: "Pocket cash · Cash" });
     await page.getByLabel(/Merchant or source/).fill(`Pagination seed ${index + 1}`);
     await page.getByRole("button", { name: "Save transaction" }).click();
     await expectWorkspaceAction(page, "notice", "created");
@@ -40,7 +41,7 @@ test("fresh-owner pagination: a seeded history pages, keeps its scroll position 
   await page.getByRole("link", { name: "Add transaction" }).click();
   await page.getByLabel("Amount", { exact: true }).fill("25");
   await page.getByLabel("Category").selectOption({ label: "Transit" });
-  await page.getByLabel("Payment method and account").selectOption({ label: "Pocket cash · cash · Browser cash account" });
+  await chooseAccount(page, "Payment method and account", { name: "Browser cash account", detail: "Pocket cash · Cash" });
   await page.getByLabel(/Merchant or source/).fill("Scroll-preserved action");
   await page.getByRole("button", { name: "Save transaction" }).click();
   await expectWorkspaceAction(page, "notice", "created");

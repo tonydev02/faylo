@@ -4,6 +4,7 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE_PATH } from "./constants.mjs";
 import { openAddPaymentMethod } from "./payment-method-drawer.mjs";
+import { chooseAccount } from "./account-chooser.mjs";
 
 const artifacts = path.resolve(process.cwd(), "artifacts/issue-38");
 
@@ -29,7 +30,7 @@ async function createUsdExpense(page, { amount, merchant, date }) {
   await page.getByLabel("Amount", { exact: true }).fill(amount);
   if (date) await page.getByLabel("Transaction date").fill(date);
   await page.getByLabel("Category").selectOption({ label: "Accounts movement" });
-  await page.getByLabel("Payment method and account").selectOption({ label: "USD debit · debit card · Travel cash" });
+  await chooseAccount(page, "Payment method and account", { name: "Travel cash", detail: "USD debit · Debit card" });
   await page.getByLabel(/Merchant or source/).fill(merchant);
   await page.getByRole("button", { name: "Save transaction" }).click();
   await expect.poll(() => new URL(page.url()).searchParams.get("notice"), { timeout: 15_000 }).toBe("created");
@@ -123,8 +124,8 @@ test("Accounts workspace preserves native balances, real movements, account edit
   await expect.poll(() => new URL(page.url()).searchParams.get("notice")).toBe("voided");
 
   await page.goto("/transactions?create=transfer");
-  await page.getByLabel("From account").selectOption(bankId);
-  await page.getByLabel("To account").selectOption(investmentId);
+  await chooseAccount(page, "From account", bankId);
+  await chooseAccount(page, "To account", investmentId);
   await page.getByLabel(/Amount sent/).fill("15000");
   await page.getByLabel(/Amount received/).fill("15000");
   await page.getByRole("button", { name: "Review transfer" }).click();
@@ -139,8 +140,8 @@ test("Accounts workspace preserves native balances, real movements, account edit
 
 
   await page.goto("/transactions?create=transfer");
-  await page.getByLabel("From account").selectOption(cashId);
-  await page.getByLabel("To account").selectOption(bankId);
+  await chooseAccount(page, "From account", cashId);
+  await chooseAccount(page, "To account", bankId);
   await page.getByLabel("Amount sent").fill("12.34");
   await page.getByLabel("Amount received").fill("1234");
   await page.getByRole("button", { name: "Review transfer" }).click();
