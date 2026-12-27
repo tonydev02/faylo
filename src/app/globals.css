@@ -7724,6 +7724,13 @@ button:disabled {
   }
 }
 
+/* The phone search opened by the browser before the page is interactive (#215): under the 64px header, across the screen. */
+#header-search:popover-open {
+  display: flex;
+  position: fixed;
+  inset: 64px 0 auto 0;
+}
+
 /* One select chevron for every native select in the app (#195, P-008). The select keeps its options and keyboard; the arrow is
    drawn on it, about 10px wide, 14px from the right edge (the field's 14px text inset), centred vertically. The right padding
    keeps the text clear of it, and long option text ends in an ellipsis before it. No other arrow element is rendered. */

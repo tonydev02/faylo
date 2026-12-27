@@ -136,4 +136,54 @@ test.describe("phone shell", () => {
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(overflow <= 0, `no horizontal scroll at 390px (overflow ${overflow}px)`);
   });
+
+  // #215: the search opens before React has attached its handlers. The browser opens the form itself.
+  test("before the page is interactive, the search opens, keeps its text and is taken over by the page", async ({ page }) => {
+    let release;
+    const released = new Promise((resolve) => { release = resolve; });
+    // Only the scripts wait; the styles live under the same path and must load.
+    await page.route("**/_next/static/**", async (route) => {
+      if (route.request().resourceType() === "script") await released;
+      await route.continue();
+    });
+    const isHydrated = (locator) => locator.evaluate((element) => Object.keys(element).some((key) => key.startsWith("__reactProps")));
+    const button = page.getByRole("button", { name: "Search transactions" });
+    const input = page.locator("#header-search-input");
+    const form = page.locator("#header-search");
+    try {
+      await page.goto("/", { waitUntil: "commit" });
+      await expect(button).toBeVisible();
+      await button.click();
+      await expect(input).toBeVisible();
+      expect(await isHydrated(button), "the page is not interactive yet").toBe(false);
+      const header = await page.locator(".app-header").boundingBox();
+      const overlay = await form.boundingBox();
+      assert.ok(header && overlay && Math.abs(overlay.width - header.width) < 2, "the search spans the header");
+      assert.ok(Math.abs(overlay.y - (header.y + header.height)) <= 1.5, "the search sits under the header");
+      await input.fill("Lun");
+    } finally {
+      release();
+    }
+    await expect.poll(() => isHydrated(button), { timeout: 90_000 }).toBe(true);
+    await expect(button).toHaveAttribute("aria-expanded", "true");
+    await expect(input).toBeVisible();
+    await expect(input).toHaveValue("Lun");
+    await expect(input).toBeFocused();
+    expect(await form.evaluate((element) => element.matches(":popover-open"))).toBe(false);
+    await page.keyboard.press("Escape");
+    await expect(input).toBeHidden();
+    await expect(button).toBeFocused();
+  });
+
+  test.describe("without scripts", () => {
+    test.use({ javaScriptEnabled: false });
+
+    test("the search opens and submits", async ({ page }) => {
+      await page.goto("/");
+      await page.getByRole("button", { name: "Search transactions" }).click();
+      await page.locator("#header-search-input").fill("Lunch");
+      await page.locator("#header-search-input").press("Enter");
+      await expect(page).toHaveURL(/\/transactions\?q=Lunch$/);
+    });
+  });
 });

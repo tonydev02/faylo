@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { isSearchShortcut } from "@/lib/shell/search-shortcut";
 import { Icon } from "@/components/shell/icons";
 import { SEARCH_FIELD_RADIUS_CLASS } from "@/components/shell/top-bar-classes";
@@ -17,6 +17,11 @@ function readShortcutLabel() {
   return readIsMac() ? "⌘ K" : "Ctrl K";
 }
 
+// Opened by the browser itself, before React had attached its handlers (#215).
+function isNativelyOpen(form: HTMLFormElement | null): form is HTMLFormElement {
+  return form !== null && typeof form.hidePopover === "function" && form.matches(":popover-open");
+}
+
 // The applied search text and the other filters a search keeps (#131). Typing does not apply the text: Enter does, and the
 // Enter hint shows while the field differs from what the list is showing.
 export function SearchForm({ applied = "", hiddenFields = {} }: { applied?: string; hiddenFields?: Record<string, string> }) {
@@ -27,6 +32,7 @@ export function SearchForm({ applied = "", hiddenFields = {} }: { applied?: stri
   const shortcutLabel = useSyncExternalStore(noopSubscribe, readShortcutLabel, () => "Ctrl K");
   const inputRef = useRef<HTMLInputElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -44,6 +50,24 @@ export function SearchForm({ applied = "", hiddenFields = {} }: { applied?: stri
     if (focusRequest > 0) inputRef.current?.focus();
   }, [focusRequest]);
 
+  // What the owner did before hydration is taken over: a form the browser opened, and text typed into it (#215).
+  useEffect(() => {
+    const input = inputRef.current;
+    if (!input || (!isNativelyOpen(formRef.current) && input.value === input.defaultValue)) return;
+    const frame = window.requestAnimationFrame(() => {
+      setDraft(input.value);
+      if (!isNativelyOpen(formRef.current)) return;
+      setOpen(true);
+      setFocusRequest((count) => count + 1);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
+
+  // Once the form is shown by its own class, it leaves the browser's top layer in the same paint, so nothing moves.
+  useLayoutEffect(() => {
+    if (open && isNativelyOpen(formRef.current)) formRef.current.hidePopover();
+  }, [open]);
+
   function openSearch() {
     setOpen(true);
     setFocusRequest((count) => count + 1);
@@ -57,7 +81,13 @@ export function SearchForm({ applied = "", hiddenFields = {} }: { applied?: stri
         aria-label="Search transactions"
         ref={toggleRef}
         className={`inline-flex size-11 items-center justify-center ${SEARCH_FIELD_RADIUS_CLASS} border border-border text-muted transition-colors hover:bg-raised hover:text-ink sm:hidden`}
-        onClick={() => (open ? setOpen(false) : openSearch())}
+        onClick={(event) => {
+          // React handles the tap; without this the browser would also open the form as a popover.
+          event.preventDefault();
+          if (open) setOpen(false);
+          else openSearch();
+        }}
+        popoverTarget="header-search"
         type="button"
       >
         <Icon className="size-[18px]" name="search" />
@@ -65,10 +95,12 @@ export function SearchForm({ applied = "", hiddenFields = {} }: { applied?: stri
       <form
         action="/transactions"
         aria-label="Search transactions"
-        className={`${open ? "flex" : "hidden"} absolute inset-x-0 top-full z-30 border-b border-border bg-chrome p-3 sm:static sm:flex sm:w-[min(30vw,348px)] sm:border-0 sm:bg-transparent sm:p-0`}
+        className={`${open ? "flex" : "hidden"} absolute inset-x-0 top-full z-30 bottom-auto h-auto w-auto overflow-visible text-ink border-b border-border bg-chrome p-3 sm:static sm:flex sm:w-[min(30vw,348px)] sm:border-0 sm:bg-transparent sm:p-0`}
         id="header-search"
         method="get"
         onSubmit={() => setOpen(false)}
+        popover="manual"
+        ref={formRef}
         role="search"
       >
         <div className={`flex min-h-11 min-w-0 flex-1 items-center gap-2.5 ${SEARCH_FIELD_RADIUS_CLASS} border border-border bg-surface px-3 transition-colors focus-within:border-mint/60`}>
@@ -90,7 +122,7 @@ export function SearchForm({ applied = "", hiddenFields = {} }: { applied?: stri
             placeholder="Search transactions"
             ref={inputRef}
             type="search"
-            value={draft}
+            defaultValue={applied}
           />
           {dirty && <span aria-hidden="true" className="shrink-0 rounded border border-mint px-1.5 py-0.5 text-[11px] text-mint">Enter</span>}
           {!dirty && <kbd aria-hidden="true" className="hidden shrink-0 rounded border border-border bg-raised px-1.5 py-0.5 text-[12px] text-muted lg:inline-block">{shortcutLabel}</kbd>}
