@@ -265,7 +265,7 @@ function defineSuite(label, viewport) {
       const dialog = page.getByRole("dialog", { name: "Add category", exact: true });
       await dialog.getByLabel("Name", { exact: true }).fill(name);
       await dialog.getByRole("radio", { name: "Pink", exact: true }).click();
-      await groupHeader(dialog, "Money").click();
+      await groupHeader(dialog, "Accounts & money").click();
       await picker(dialog).locator('button[data-icon-pick="piggy-bank"]').click();
       await dialog.getByRole("button", { name: "Save", exact: true }).click();
       await expect(page).toHaveURL(/categoryCreated=1/);

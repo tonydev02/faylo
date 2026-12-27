@@ -1,7 +1,10 @@
 import "server-only";
 
 import { createSupabaseServerClient } from "@/lib/auth/server";
+import { isCategoryIconKey } from "@/lib/categories/icons";
+import { isCategoryTint } from "@/lib/categories/tints";
 import { deleteUnusedAccountWithClient } from "./delete-unused-account";
+import type { AccountAppearance } from "./tile";
 import type { AccountKind, NewAccountInput } from "./validation";
 
 export type TrackedAccount = {
@@ -16,6 +19,8 @@ export type TrackedAccount = {
   balance: string | null;
   asOf: string;
 };
+
+export type AccountWithAppearance = TrackedAccount & AccountAppearance;
 
 type ServiceResult<T> = { ok: true; value: T } | { ok: false; kind: "unavailable" | "not-found" | "blocked" | "confirmation-required" };
 
@@ -90,7 +95,29 @@ export async function getAccount(ownerId: string, accountId: string): Promise<Se
   return { ok: true, value: result.value.find((account) => account.id === accountId) ?? null };
 }
 
-export async function createAccount(ownerId: string, input: NewAccountInput): Promise<ServiceResult<string>> {
+// The icon and colour the owner chose per account (#233). It is a read of its own, so the balance function stays as it is.
+// Null when it fails: the tiles are then automatic, and no form writes a choice the owner did not make.
+export async function listAccountAppearances(ownerId: string): Promise<ReadonlyMap<string, AccountAppearance> | null> {
+  if (!UUID_PATTERN.test(ownerId)) return null;
+
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.from("accounts").select("id,icon,tint").eq("user_id", ownerId);
+    if (error || !Array.isArray(data)) return null;
+    return new Map(data.map((row) => [String(row.id), {
+      icon: isCategoryIconKey(row.icon) ? row.icon : null,
+      tint: isCategoryTint(row.tint) ? row.tint : null,
+    }]));
+  } catch {
+    return null;
+  }
+}
+
+export async function createAccount(
+  ownerId: string,
+  input: NewAccountInput,
+  appearance: Partial<AccountAppearance> = {},
+): Promise<ServiceResult<string>> {
   if (!UUID_PATTERN.test(ownerId)) return { ok: false, kind: "unavailable" };
 
   try {
@@ -105,6 +132,7 @@ export async function createAccount(ownerId: string, input: NewAccountInput): Pr
         opening_balance: input.openingBalance,
         opening_as_of: input.openingAsOf,
         include_in_assets: input.includeInAssets,
+        ...appearance,
       })
       .select("id")
       .single();
@@ -119,7 +147,7 @@ export async function createAccount(ownerId: string, input: NewAccountInput): Pr
 export async function updateActiveAccount(
   ownerId: string,
   accountId: string,
-  values: { name: string; includeInAssets: boolean },
+  values: { name: string; includeInAssets: boolean; appearance?: Partial<AccountAppearance> },
 ): Promise<ServiceResult<string>> {
   if (!UUID_PATTERN.test(ownerId) || !UUID_PATTERN.test(accountId)) return { ok: false, kind: "not-found" };
 
@@ -127,7 +155,7 @@ export async function updateActiveAccount(
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase
       .from("accounts")
-      .update({ name: values.name, include_in_assets: values.includeInAssets })
+      .update({ name: values.name, include_in_assets: values.includeInAssets, ...values.appearance })
       .eq("user_id", ownerId)
       .eq("id", accountId)
       .eq("status", "active")

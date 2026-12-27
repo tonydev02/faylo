@@ -5,6 +5,11 @@ import { archiveAccountAction, deleteAccountAction, updateAccountAction } from "
 import { DrawerActionRow } from "@/components/ui/drawer-action-row";
 import { drawerFormSubmit, useRefusalFocus } from "@/components/ui/refusal-focus";
 import type { AccountFormState } from "@/lib/accounts/validation";
+import { AccountTileField } from "@/components/accounts/account-tile-field";
+import type { AccountKind } from "@/lib/accounts/account-kinds";
+import type { AccountAppearance } from "@/lib/accounts/tile";
+import type { CategoryIconKey } from "@/lib/categories/icons";
+import type { CategoryTint } from "@/lib/categories/tints";
 
 const INITIAL_STATE: AccountFormState = {};
 
@@ -16,13 +21,25 @@ export function AccountSettingsForm({
   accountId,
   name,
   includeInAssets,
+  kind,
+  currencyCode,
+  icon,
+  tint,
 }: {
   accountId: string;
   name: string;
   includeInAssets: boolean;
+  kind: AccountKind;
+  currencyCode: string;
+  icon: CategoryIconKey | null;
+  tint: CategoryTint | null;
 }) {
   const [state, formAction, pending] = useActionState(updateAccountAction, INITIAL_STATE);
   const [nameDraft, setNameDraft] = useState(name);
+  // Only the halves the owner picked here. An untouched half follows the stored value, so a refresh never turns it into a change.
+  const [picked, setPicked] = useState<Partial<AccountAppearance>>({});
+  const appearance: AccountAppearance = { icon, tint, ...picked };
+  const [tileOpen, setTileOpen] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   useRefusalFocus(formRef, state);
   const submit = drawerFormSubmit(formAction);
@@ -30,19 +47,32 @@ export function AccountSettingsForm({
 
   function cancelEdit(event: MouseEvent<HTMLButtonElement>) {
     setNameDraft(name);
+    setPicked({});
+    setTileOpen(false);
     // The draft guard keeps a form marked as changed until it is saved; a Cancel that restores the saved name clears the mark.
     event.currentTarget.form?.dispatchEvent(new Event("masterdetaildraftsaved", { bubbles: true }));
   }
 
   return (
-    <form className="transaction-drawer-form account-settings-form" data-draft-guard="true" data-draft-submit="true" onSubmit={submit} ref={formRef}>
+    <form className="transaction-drawer-form account-settings-form" data-draft-guard="true" data-draft-submit="true" onSubmit={(event) => { setTileOpen(false); submit(event); }} ref={formRef}>
       <input name="returnScrollTop" type="hidden" value="0" />
       {state.message && <p className="account-form-message" data-refusal-message role="alert" tabIndex={-1}>{state.message}</p>}
       <input name="accountId" type="hidden" value={accountId} />
       {includeInAssets && <input name="includeInAssets" type="hidden" value="on" />}
+      {/* Sent only when changed: an unchanged tile writes nothing. */}
+      {appearance.icon !== icon && <input name="icon" type="hidden" value={appearance.icon ?? ""} />}
+      {appearance.tint !== tint && <input name="tint" type="hidden" value={appearance.tint ?? ""} />}
 
-      <div>
-        <label className="account-field-label" htmlFor="rename-account">Account name</label>
+      <AccountTileField
+        currencyCode={currencyCode}
+        error={errors?.name && <p className="account-field-error" id="rename-account-error">{errors.name}</p>}
+        inputId="rename-account"
+        kind={kind}
+        onChange={(change) => setPicked((current) => ({ ...current, ...change }))}
+        onOpenChange={setTileOpen}
+        open={tileOpen}
+        value={appearance}
+      >
         <input
           aria-describedby={errors?.name ? "rename-account-error" : undefined}
           aria-invalid={Boolean(errors?.name)}
@@ -55,8 +85,7 @@ export function AccountSettingsForm({
           type="text"
           value={nameDraft}
         />
-        {errors?.name && <p className="account-field-error" id="rename-account-error">{errors.name}</p>}
-      </div>
+      </AccountTileField>
 
       <DrawerActionRow>
         <button className="cat-secondary-button" onClick={cancelEdit} type="button">Cancel</button>

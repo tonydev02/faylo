@@ -26,7 +26,7 @@ test("each of the nineteen #129 icons renders the markup it rendered before #199
 });
 
 test("every key of the database's known set renders its drawing, and the reverse holds", () => {
-  assert.equal(CATEGORY_ICON_KEYS.length, 162);
+  assert.equal(CATEGORY_ICON_KEYS.length, 172);
   assert.deepEqual(Object.keys(CATEGORY_ICON_NODES).sort(), [...CATEGORY_ICON_KEYS].sort());
   for (const icon of CATEGORY_ICON_KEYS) {
     assert.ok(CATEGORY_ICON_NODES[icon].length > 0, `${icon} has drawing nodes`);

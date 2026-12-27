@@ -1,3 +1,5 @@
+import type { CategoryIconKey } from "../categories/icons.ts";
+import type { CategoryTint } from "../categories/tints.ts";
 import { goldRowDisplay, type GoldAccountSummary, type GoldRowDisplay } from "../gold/summary.ts";
 import type { TrackedAssetAccountStatus, TrackedAssetNote, TrackedAssetsView } from "../tracked-assets/conversion.ts";
 
@@ -16,6 +18,8 @@ export type AccountListSource = {
   includeInAssets: boolean;
   asOf: string;
   openingAsOf: string;
+  icon?: CategoryIconKey | null;
+  tint?: CategoryTint | null;
 };
 
 // The investment value read (#107) that the rows and the total use. Gold accounts share it (#110).
@@ -34,6 +38,9 @@ export type AccountRowModel = {
   name: string;
   kind: AccountListSource["accountKind"];
   currencyCode: string;
+  // The owner's chosen tile (#233); null is automatic.
+  icon: CategoryIconKey | null;
+  tint: CategoryTint | null;
   group: AccountGroupKey;
   archived: boolean;
   // Active, but not marked Include in net worth.
@@ -139,6 +146,8 @@ export function buildAccountsListModel(input: {
       name: account.name,
       kind: account.accountKind,
       currencyCode: account.currencyCode,
+      icon: account.icon ?? null,
+      tint: account.tint ?? null,
       group,
       archived,
       excluded: !archived && !account.includeInAssets,

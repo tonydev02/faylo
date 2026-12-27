@@ -11,7 +11,7 @@ import { gramsHeldOn, latestPriceUpdate, milligramsToGrams } from "@/lib/gold/le
 import { GOLD_ADD_PRICE_LABEL, goldAddPriceHref, goldInspectorSections, type GoldAccountSummary } from "@/lib/gold/summary";
 import { MasterDetailFrame } from "@/components/master-detail-frame";
 import type { AccountMovement, AccountMovementResult } from "@/lib/accounts/movement-history";
-import type { TrackedAccount } from "@/lib/accounts/repository";
+import type { AccountWithAppearance, TrackedAccount } from "@/lib/accounts/repository";
 import { formatEffectiveBalance, formatOpeningDate } from "@/lib/accounts/presentation";
 import { formatMoney, supportedCurrencies } from "@/lib/accounts/money";
 import { accountDrawerActions, accountDrawerSubtitle, formatDrawerAsOfDate } from "@/lib/accounts/drawer-view";
@@ -20,7 +20,8 @@ import type { AccountGain } from "@/lib/investments/gain";
 import type { InvestmentAccountState, InvestmentValuation } from "@/lib/investments/repository";
 import { valuationRowKey } from "@/lib/investments/valuation-state.ts";
 import { formatSignedAmount, formatTransactionDate } from "@/lib/transactions/presentation";
-import { AccountsList, KindIcon, NOTICE_TEXT, accountsHref, type AccountNotice } from "@/components/accounts/accounts-list";
+import { AccountTile } from "@/components/accounts/account-tile";
+import { AccountsList, NOTICE_TEXT, accountsHref, type AccountNotice } from "@/components/accounts/accounts-list";
 import { Fragment, type ReactNode } from "react";
 import { Amount, AmountVisibilityRoot } from "@/components/dashboard/amount-visibility";
 import type { AccountRowModel, AccountsListModel } from "@/lib/accounts/list-model";
@@ -31,7 +32,7 @@ import { Disclosure } from "@/components/ui/disclosure";
 type Props = {
   email: string | null;
   ownerId: string;
-  accounts: TrackedAccount[] | null;
+  accounts: AccountWithAppearance[] | null;
   selectedId: string | null;
   creating: boolean;
   editing: boolean;
@@ -214,7 +215,7 @@ function ForeignConversion({ row }: { row: AccountRowModel | null }) {
 }
 
 // Investment account (#107): current value, update or first value, value history and the movements it shares with the ledger.
-function InvestmentBody({ props, account }: { props: Props; account: TrackedAccount }) {
+function InvestmentBody({ props, account }: { props: Props; account: AccountWithAppearance }) {
   const state = props.investments?.find((candidate) => candidate.accountId === account.id);
   const row = listRowFor(props, account.id);
   const archived = account.status === "archived";
@@ -306,7 +307,7 @@ function InvestmentBody({ props, account }: { props: Props; account: TrackedAcco
 
 // Gold (#110): the value is grams held times the latest price on or before today, with the holding and the entries below.
 // The cost and gain (#111) sit in the value block; a cost that is not known links to the entry that needs a total paid.
-function GoldBody({ props, account }: { props: Props; account: TrackedAccount }) {
+function GoldBody({ props, account }: { props: Props; account: AccountWithAppearance }) {
   const state = props.investments?.find((candidate) => candidate.accountId === account.id);
   const entries = props.goldEntries;
   const archived = account.status === "archived";
@@ -325,7 +326,7 @@ function GoldBody({ props, account }: { props: Props; account: TrackedAccount })
 }
 
 function GoldBodySections({ account, archived, entries, gainState, openGoldEntryId, state }: {
-  account: TrackedAccount;
+  account: AccountWithAppearance;
   archived: boolean;
   entries: GoldEntryRecord[];
   gainState: AccountGain | "unavailable" | null;
@@ -428,7 +429,7 @@ function GoldBodySections({ account, archived, entries, gainState, openGoldEntry
 }
 
 // Bank and cash accounts: the current native balance, the real movements, the actions and the settings.
-function BankBody({ props, account }: { props: Props; account: TrackedAccount }) {
+function BankBody({ props, account }: { props: Props; account: AccountWithAppearance }) {
   const archived = account.status === "archived";
   return (
     <>
@@ -446,7 +447,7 @@ function BankBody({ props, account }: { props: Props; account: TrackedAccount })
 }
 
 // What the drawer shows for the current URL: the header (title and subtitle), the leading tile, the size and the body.
-function drawerFor(props: Props, account: TrackedAccount | null): {
+function drawerFor(props: Props, account: AccountWithAppearance | null): {
   open: boolean;
   title: string;
   subtitle?: string;
@@ -491,7 +492,7 @@ function drawerFor(props: Props, account: TrackedAccount | null): {
 
   const archived = account.status === "archived";
   const subtitle = accountDrawerSubtitle({ kind: account.accountKind, currencyCode: account.currencyCode, archived, includeInAssets: account.includeInAssets });
-  const leading = <KindIcon row={{ kind: account.accountKind, currencyCode: account.currencyCode, archived }} />;
+  const leading = <AccountTile account={{ kind: account.accountKind, currencyCode: account.currencyCode, archived, icon: account.icon, tint: account.tint }} />;
 
   const body = account.accountKind === "investment"
     ? <InvestmentBody account={account} props={props} />

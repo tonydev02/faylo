@@ -199,3 +199,20 @@ test("with no counted account the total is not shown (the list says a dash, neve
 test("the rates to load are the included accounts' currencies and every investment currency, once each", () => {
   assert.deepEqual(netWorthRateCurrencyCodes(ACCOUNTS, ["JPY", "JPY", "USD"]), ["JPY", "VND", "USD"]);
 });
+
+// #233: the owner's icon and colour reach the row; without them the row has none, and the total does not change.
+test("a row carries the owner's icon and colour (null without them), and the net worth total does not change", () => {
+  const plain = buildAccountsListModel({ accounts: ACCOUNTS, view: view(), investmentStates: INVESTMENT_STATES, goldSummaries: GOLD_SUMMARIES });
+  const chosen = buildAccountsListModel({
+    accounts: ACCOUNTS.map((account) => (account.name === "Everyday" ? { ...account, icon: "vault", tint: "pink" } : account)),
+    view: view(),
+    investmentStates: INVESTMENT_STATES,
+    goldSummaries: GOLD_SUMMARIES,
+  });
+  const rowNamed = (model, name) => model.groups.flatMap((group) => group.rows).find((row) => row.name === name);
+  assert.equal(rowNamed(chosen, "Everyday").icon, "vault");
+  assert.equal(rowNamed(chosen, "Everyday").tint, "pink");
+  assert.equal(rowNamed(plain, "Everyday").icon, null);
+  assert.equal(rowNamed(plain, "Everyday").tint, null);
+  assert.equal(chosen.netWorth.total, plain.netWorth.total);
+});

@@ -5154,6 +5154,107 @@ button:disabled {
   color: var(--color-tint-violet);
 }
 
+/* The other colours an owner can choose for an account (#233), as on category tiles. */
+.account-tile[data-tint="clay"] {
+  background: var(--color-tint-clay-bg);
+  color: var(--color-tint-clay);
+}
+
+.account-tile[data-tint="gold"] {
+  background: var(--color-tint-gold-bg);
+  color: var(--color-tint-gold);
+}
+
+.account-tile[data-tint="sky"] {
+  background: var(--color-tint-sky-bg);
+  color: var(--color-tint-sky);
+}
+
+.account-tile[data-tint="indigo"] {
+  background: var(--color-tint-indigo-bg);
+  color: var(--color-tint-indigo);
+}
+
+.account-tile[data-tint="pink"] {
+  background: var(--color-tint-pink-bg);
+  color: var(--color-tint-pink);
+}
+
+/* The tile button beside an account's name (#233): it looks like a field, is 44px tall and opens the picker below. */
+.account-tile-field {
+  min-width: 0;
+  scroll-margin: 8px 0;
+}
+
+.account-tile-row {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 8px;
+}
+
+.account-tile-button {
+  display: flex;
+  width: 64px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0;
+  border: 1px solid var(--color-stone);
+  border-radius: 10px;
+  background: var(--color-canvas);
+  color: var(--color-muted);
+}
+
+.account-tile-button:hover {
+  border-color: var(--color-haze);
+}
+
+.account-tile-button[aria-expanded="true"] {
+  border-color: var(--color-mint);
+}
+
+.account-tile-button:focus-visible {
+  outline: 2px solid var(--color-mint);
+  outline-offset: 2px;
+}
+
+.account-tile-button .account-tile {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+}
+
+.account-tile-chevron {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.account-tile-button[aria-expanded="true"] .account-tile-chevron {
+  transform: rotate(180deg);
+}
+
+.account-tile-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.account-tile-panel-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Phone: the action row covers the bottom 69px of the sheet, so a focused control in the picker stops above it. */
+@media (max-width: 700px) {
+  .app-drawer-body:has(.account-tile-panel) {
+    scroll-padding-bottom: calc(69px + env(safe-area-inset-bottom));
+  }
+}
+
 .account-workspace-row-main {
   display: grid;
   gap: 2px;

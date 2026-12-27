@@ -4,7 +4,8 @@ import { readAccountsListModel } from "@/lib/accounts/list-read";
 import { dateInTokyo } from "@/lib/accounts/validation";
 import { AMOUNT_VISIBILITY_COOKIE, amountsHiddenFromCookie } from "@/lib/dashboard/amount-visibility-cookie";
 import { listAccountMovements } from "@/lib/accounts/movement-history";
-import { listAccounts } from "@/lib/accounts/repository";
+import { listAccountAppearances, listAccounts } from "@/lib/accounts/repository";
+import { withAppearance } from "@/lib/accounts/tile";
 import { getUserTimezone } from "@/lib/transactions/repository";
 import { requireOwner } from "@/lib/auth/server";
 import { listInvestmentAccountStates, listInvestmentValuations } from "@/lib/investments/repository";
@@ -28,18 +29,21 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
   const owner = await requireOwner();
   // The gold summaries (#110 review item 4) run beside the main reads, once the owner's timezone is known: no extra round trip.
   const timezonePromise = getUserTimezone(owner.id);
-  const [result, query, investmentStates, timezone, goldSummaries] = await Promise.all([
+  const [result, query, investmentStates, timezone, goldSummaries, appearances] = await Promise.all([
     listAccounts(owner.id),
     searchParams,
     listInvestmentAccountStates(owner.id),
     timezonePromise,
     timezonePromise.then((tz) => listGoldAccountSummaries(owner.id, dateInTimezone(new Date(), tz))),
+    listAccountAppearances(owner.id),
   ]);
+  // The owner's icon and colour per account (#233); a failed read leaves every tile automatic.
+  const accounts = result.ok ? withAppearance(result.value, appearances) : null;
   // The Estimated net worth and the list rows (#135): the Dashboard's rules, from the same reads.
   const today = dateInTimezone(new Date(), timezone);
   const investmentRows = investmentStates.ok ? investmentStates.value : null;
   const goldRows = goldSummaries.ok ? goldSummaries.value : null;
-  const listModel = result.ok ? await readAccountsListModel({ accounts: result.value, investmentStates: investmentRows, goldSummaries: goldRows, timezone, today }) : null;
+  const listModel = accounts ? await readAccountsListModel({ accounts, investmentStates: investmentRows, goldSummaries: goldRows, timezone, today }) : null;
   const cookieStore = await cookies();
   const amountsHidden = amountsHiddenFromCookie(cookieStore.get(AMOUNT_VISIBILITY_COOKIE)?.value);
 
@@ -62,7 +66,7 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
   const openGoldEntryId = requestedEntry && UUID_PATTERN.test(requestedEntry) ? requestedEntry : null;
 
   return <AccountsWorkspace
-    accounts={result.ok ? result.value : null}
+    accounts={accounts}
     creating={creating}
     defaultDate={dateInTokyo()}
     editing={editing}

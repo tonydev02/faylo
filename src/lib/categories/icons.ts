@@ -1,4 +1,4 @@
-// #129: category icons. #198: the set is the mockup's Lucide-based list (162 keys: the 19 of #129 and 143 more). A category shows the icon the owner saved; with none saved, the icon is picked from the current
+// #129: category icons. #198: the set is the mockup's Lucide-based list (172 keys: the 19 of #129, 143 of #198 and the ten account icons of #233). A category shows the icon the owner saved; with none saved, the icon is picked from the current
 // name. The rule is pure and deterministic: the same name always gives the same icon. The stored key set here must match
 // the categories_icon_known check (the newest migration that defines it); tests/category-icons.test.mjs enforces that.
 
@@ -30,6 +30,8 @@ export const CATEGORY_ICON_KEYS = [
   "train-front", "tram-front", "trash-2", "trend", "trending-up", "trophy",
   "truck", "tv", "umbrella", "user", "user-round", "utensils-crossed",
   "volleyball", "washing-machine", "watch", "wifi", "wine", "zap",
+  "vault", "wallet-cards", "smartphone-nfc", "japanese-yen", "dollar-sign", "euro",
+  "bitcoin", "chart-candlestick", "shield", "target",
 ] as const;
 
 export type CategoryIconKey = (typeof CATEGORY_ICON_KEYS)[number];

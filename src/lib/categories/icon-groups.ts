@@ -52,9 +52,15 @@ export const CATEGORY_ICON_GROUPS: readonly CategoryIconGroup[] = [
     icons: ["book-open", "graduation-cap", "notebook", "pen-tool", "pencil", "presentation", "briefcase", "laptop", "award", "badge-check", "code", "monitor", "printer", "calculator", "library"],
   },
   {
+    // #233: "Money" and the account icons are one group. The first row holds the icons an account most often needs.
     id: "money",
-    label: "Money",
-    icons: ["banknote", "wallet", "coins", "piggy-bank", "trending-up", "percent", "landmark", "hand-coins", "credit-card", "chart-pie", "receipt", "handshake", "circle-dollar-sign", "refund", "trend"],
+    label: "Accounts & money",
+    icons: [
+      "landmark", "wallet", "credit-card", "piggy-bank", "vault", "coins", "banknote", "people",
+      "wallet-cards", "smartphone-nfc", "japanese-yen", "dollar-sign", "euro", "bitcoin", "circle-dollar-sign", "hand-coins",
+      "chart-candlestick", "trending-up", "trend", "chart-pie", "percent", "shield", "target", "receipt",
+      "handshake", "refund",
+    ],
   },
   {
     id: "people",

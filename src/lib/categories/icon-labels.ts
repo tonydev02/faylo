@@ -1,4 +1,4 @@
-// The name a screen reader hears for each icon key on the picker (#199). The nineteen #129 keys keep their labels; the rest
+// The name a screen reader hears for each icon key on the picker (#199). The nineteen #129 keys keep their labels, except "wallet" (#233); the rest
 // are the key's name with a capital, as the approved mockup names them. The labels are unique, so each icon is one name.
 import type { CategoryIconKey } from "./icons.ts";
 
@@ -16,7 +16,7 @@ export const CATEGORY_ICON_LABELS: Readonly<Record<CategoryIconKey, string>> = {
   "pulse": "Health",
   "gift": "Gifts",
   "dumbbell": "Fitness",
-  "wallet": "Income",
+  "wallet": "Wallet",
   "laptop": "Work",
   "percent": "Interest",
   "refund": "Refund",
@@ -94,7 +94,7 @@ export const CATEGORY_ICON_LABELS: Readonly<Record<CategoryIconKey, string>> = {
   "hotel": "Hotel",
   "ice-cream-cone": "Ice cream cone",
   "key": "Key",
-  "landmark": "Landmark",
+  "landmark": "Bank",
   "leaf": "Leaf",
   "library": "Library",
   "lightbulb": "Lightbulb",
@@ -165,4 +165,14 @@ export const CATEGORY_ICON_LABELS: Readonly<Record<CategoryIconKey, string>> = {
   "wifi": "Wifi",
   "wine": "Wine",
   "zap": "Zap",
+  "vault": "Safe",
+  "wallet-cards": "Card wallet",
+  "smartphone-nfc": "Phone payment",
+  "japanese-yen": "Yen",
+  "dollar-sign": "Dollar",
+  "euro": "Euro",
+  "bitcoin": "Bitcoin",
+  "chart-candlestick": "Stock chart",
+  "shield": "Shield",
+  "target": "Target",
 };

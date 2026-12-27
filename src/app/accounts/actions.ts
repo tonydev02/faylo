@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireOwner } from "@/lib/auth/server";
 import { archiveActiveAccount, createAccount, deleteUnusedAccount, getAccount, updateActiveAccount } from "@/lib/accounts/repository";
+import { parseAccountAppearance } from "@/lib/accounts/tile";
 import { dateInTimezone } from "@/lib/transactions/presentation";
 import { getUserTimezone } from "@/lib/transactions/repository";
 import {
@@ -72,8 +73,10 @@ export async function createAccountAction(_previousState: AccountFormState, form
   });
 
   if (!validation.ok) return { message: "Review the highlighted account details.", errors: validation.errors };
+  const appearance = parseAccountAppearance({ icon: stringField(formData, "icon"), tint: stringField(formData, "tint") });
+  if (!appearance.ok) return { message: appearance.message };
 
-  const result = await createAccount(owner.id, validation.value);
+  const result = await createAccount(owner.id, validation.value, appearance.value);
   if (!result.ok) return { message: "The account could not be saved. Try again." };
 
   revalidatePath("/");
@@ -92,8 +95,10 @@ export async function updateAccountAction(_previousState: AccountFormState, form
     checkboxField(formData, "includeInAssets"),
   );
   if (!validation.ok) return { message: "Review the highlighted account details.", errors: validation.errors };
+  const appearance = parseAccountAppearance({ icon: stringField(formData, "icon"), tint: stringField(formData, "tint") });
+  if (!appearance.ok) return { message: appearance.message };
 
-  const result = await updateActiveAccount(owner.id, accountId, validation.value);
+  const result = await updateActiveAccount(owner.id, accountId, { ...validation.value, appearance: appearance.value });
   if (!result.ok) {
     return {
       message: result.kind === "not-found"
