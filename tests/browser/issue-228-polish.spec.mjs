@@ -476,8 +476,8 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
         await page.waitForLoadState("networkidle", { timeout: 30_000 });
         assert.equal(await page.evaluate(() => window.__loadingShapeSeen), false, "no loading shape was inserted");
       } finally {
-        await control(request);
         setSetUp(true);
+        await control(request);
       }
     });
 
@@ -631,6 +631,17 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
       const field = drawer.getByLabel("Account name", { exact: true });
       await field.fill("Everyday renamed");
       await expectBackAsks(page, field, "Everyday renamed", /[?&]selected=/);
+    });
+
+    test("31. Transactions: Back with an unsaved amount asks first", async ({ page }) => {
+      await visit(page, "/transactions");
+      // The link, not a goto: Back must stay in the same document, or the browser's own unload prompt answers instead.
+      await page.getByRole("link", { name: "Add transaction", exact: true }).click();
+      await expect(page).toHaveURL(/[?&]create=expense/);
+      const field = drawerOf(page).getByLabel("Amount", { exact: true });
+      await field.fill("700");
+      await expect(field).toHaveValue("700");
+      await expectBackAsks(page, field, "700", /[?&]create=expense/);
     });
   });
 }
