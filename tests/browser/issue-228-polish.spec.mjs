@@ -719,6 +719,37 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
       await expectMoveAsks(page, field, "7,000", /[?&]selected=/, 1);
       await expect(drawerOf(page)).toBeHidden();
     });
+
+    test("35. Accounts: Escape right after a save closes the drawer", async ({ page, request }) => {
+      // The race made certain: frames run 600 ms late, and the answer to the close is held for 1500 ms.
+      await page.addInitScript(() => {
+        const timers = new Map();
+        let last = 0;
+        window.requestAnimationFrame = (callback) => {
+          last += 1;
+          const id = last;
+          timers.set(id, window.setTimeout(() => { timers.delete(id); callback(performance.now()); }, 600));
+          return id;
+        };
+        window.cancelAnimationFrame = (id) => { window.clearTimeout(timers.get(id)); timers.delete(id); };
+      });
+      await visit(page, `/accounts?selected=${state.bankId}&edit=1`);
+      await page.route((url) => url.pathname === "/accounts" && !url.searchParams.has("selected"), async (route) => {
+        if (route.request().headers().rsc) await new Promise((resolve) => setTimeout(resolve, 1500));
+        await route.continue();
+      });
+      try {
+        await page.locator("#rename-account").fill("Everyday plus");
+        await drawerOf(page).getByRole("button", { name: "Save account changes", exact: true }).click();
+        await expect(page).toHaveURL(/notice=saved/);
+        await page.keyboard.press("Escape");
+        await expect(drawerOf(page)).toBeHidden({ timeout: 10_000 });
+        await expect(page).not.toHaveURL(/[?&](selected|listScroll)=/);
+      } finally {
+        await page.unrouteAll({ behavior: "ignoreErrors" });
+        await api(request, "PATCH", `/rest/v1/accounts?id=eq.${state.bankId}`, state.token, { name: "Everyday" });
+      }
+    });
   });
 }
 
