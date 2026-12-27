@@ -270,6 +270,7 @@ function defineSuite(name, viewport) {
 
     test("Enter on a row opens the drawer from the keyboard, and Escape returns focus to the row", async ({ page }) => {
       await page.goto("/categories");
+      await expect(page.locator("h1:visible")).toBeVisible();
       const row = rowFor(page, "Dining out");
       await row.locator(".cat-row-open").focus();
       await page.keyboard.press("Enter");
