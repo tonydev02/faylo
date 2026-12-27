@@ -231,8 +231,11 @@ function moveWithinGrid(event: KeyboardEvent<HTMLDivElement>) {
   items[Math.max(0, Math.min(items.length - 1, next))].focus();
 }
 
+// Names an icon had before #233, so an old search word still finds it. ("landmark" is the bank icon's key and is found anyway.)
+const FORMER_LABELS: Partial<Record<CategoryIconKey, string>> = { wallet: "Income" };
+
 // Search matches an icon's label, its key and the names of its groups, so "car" finds Transport and "Transport" lists it.
 function iconMatches(icon: CategoryIconKey, query: string, groups: readonly CategoryIconGroup[]): boolean {
   const labels = groups.filter((group) => group.icons.includes(icon)).map((group) => group.label);
-  return [CATEGORY_ICON_LABELS[icon], icon, ...labels].join(" ").toLowerCase().includes(query);
+  return [CATEGORY_ICON_LABELS[icon], icon, FORMER_LABELS[icon] ?? "", ...labels].join(" ").toLowerCase().includes(query);
 }
