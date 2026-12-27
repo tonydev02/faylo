@@ -2,8 +2,13 @@ import assert from "node:assert/strict";
 import { expect } from "@playwright/test";
 
 // The account choosers of the money-entry forms (#234). `root` is the page or the drawer; `label` is the field's label.
+// The field itself. The open listbox has the same label, so getByLabel alone finds two elements then.
+export function chooserField(root, label) {
+  return root.locator('button[role="combobox"]').and(root.getByLabel(label, { exact: true }));
+}
+
 export async function openChooser(root, label) {
-  const id = await root.getByLabel(label, { exact: true }).getAttribute("id");
+  const id = await chooserField(root, label).getAttribute("id");
   const button = root.locator(`#${id}`);
   const list = root.locator(`#${id}-list`);
   // A press before hydration does nothing (#154), so it is repeated until the list shows.
