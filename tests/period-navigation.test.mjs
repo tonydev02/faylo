@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   canGoNext,
+  latestPeriodKey,
   canGoPrevious,
   canGoNextYear,
   canGoPreviousYear,
@@ -30,7 +31,7 @@ test("previous and next period keys step by calendar month across years", () => 
   assert.equal(nextPeriodKey("2023-12-01"), "2024-01-01");
 });
 
-test("the previous arrow stops at the earliest period and the next arrow at the current one", () => {
+test("the previous arrow stops at the earliest period and the next arrow at the last period the page opens", () => {
   assert.equal(canGoPrevious("2023-10-01", EARLIEST), false);
   assert.equal(canGoPrevious("2023-11-01", EARLIEST), true);
   assert.equal(canGoNext("2027-01-01", CURRENT), false);
@@ -62,7 +63,7 @@ test("the comparison label is the short month name of the previous period", () =
 
 test("a month tile is dimmed without transactions and disabled outside the bounds", () => {
   const dec2023 = monthTile({ key: "2023-12-01", earliestKey: EARLIEST, currentKey: CURRENT, withTransactions, selectedKey: "2027-01-01" });
-  assert.deepEqual(dec2023, { key: "2023-12-01", disabled: false, dimmed: true, current: false, selected: false });
+  assert.deepEqual(dec2023, { key: "2023-12-01", disabled: false, dimmed: true, current: false, upcoming: false, selected: false });
 
   const before = monthTile({ key: "2023-09-01", earliestKey: EARLIEST, currentKey: CURRENT, withTransactions, selectedKey: "2027-01-01" });
   assert.equal(before.disabled, true, "before the earliest transaction");
@@ -72,15 +73,15 @@ test("a month tile is dimmed without transactions and disabled outside the bound
   assert.equal(after.disabled, true, "after the current period");
 
   const current = monthTile({ key: "2027-01-01", earliestKey: EARLIEST, currentKey: CURRENT, withTransactions, selectedKey: "2027-01-01" });
-  assert.deepEqual(current, { key: "2027-01-01", disabled: false, dimmed: false, current: true, selected: true });
+  assert.deepEqual(current, { key: "2027-01-01", disabled: false, dimmed: false, current: true, upcoming: false, selected: true });
 });
 
 test("a month with transactions is not dimmed and a selectable month is never disabled", () => {
   const apr2025 = monthTile({ key: "2025-04-01", earliestKey: EARLIEST, currentKey: CURRENT, withTransactions, selectedKey: null });
-  assert.deepEqual(apr2025, { key: "2025-04-01", disabled: false, dimmed: false, current: false, selected: false });
+  assert.deepEqual(apr2025, { key: "2025-04-01", disabled: false, dimmed: false, current: false, upcoming: false, selected: false });
 });
 
-test("the year switcher stops at the earliest transaction year and the current year", () => {
+test("the year switcher stops at the earliest transaction year and the last reachable year", () => {
   assert.equal(canGoPreviousYear(2023, 2023), false);
   assert.equal(canGoPreviousYear(2024, 2023), true);
   assert.equal(canGoNextYear(2027, 2027), false);
@@ -126,4 +127,35 @@ test("the short name keeps so far and shortens the month to three letters, for t
   assert.equal(shortPeriodNameFor({ selectedKey: CURRENT, currentKey: CURRENT, customRange: false }), "Jan 2027 · so far");
   assert.equal(shortPeriodNameFor({ selectedKey: null, currentKey: CURRENT, customRange: true }), "Custom dates");
   assert.equal(shortPeriodNameFor({ selectedKey: null, currentKey: CURRENT, customRange: false }), "All dates");
+});
+
+test("the latest period is twelve months after the current one", () => {
+  assert.equal(latestPeriodKey("2027-01-01"), "2028-01-01");
+  assert.equal(latestPeriodKey("2026-12-01"), "2027-12-01");
+});
+
+test("the next arrow stops at the last period the page opens, twelve months ahead (#231)", () => {
+  const last = latestPeriodKey(CURRENT);
+  assert.equal(canGoNext("2027-12-01", last), true);
+  assert.equal(canGoNext("2028-01-01", last), false);
+});
+
+test("a period after the current one is named upcoming, with the short name too (#231)", () => {
+  assert.equal(controlName("2027-02-01", CURRENT), "February 2027 · upcoming");
+  assert.equal(shortControlName("2027-02-01", CURRENT), "Feb 2027 · upcoming");
+});
+
+test("a tile for a future month is enabled and upcoming where the page opens it, disabled past the last period (#231)", () => {
+  const open = monthTile({ key: "2027-02-01", earliestKey: EARLIEST, currentKey: CURRENT, withTransactions, selectedKey: null, lastKey: "2028-01-01" });
+  assert.deepEqual(open, { key: "2027-02-01", disabled: false, dimmed: true, current: false, upcoming: true, selected: false });
+  const beyond = monthTile({ key: "2028-02-01", earliestKey: EARLIEST, currentKey: CURRENT, withTransactions, selectedKey: null, lastKey: "2028-01-01" });
+  assert.equal(beyond.disabled, true);
+  assert.equal(beyond.upcoming, false);
+});
+
+test("on the Dashboard, without a last period, a future month is disabled but still upcoming (#231)", () => {
+  const closed = monthTile({ key: "2027-02-01", earliestKey: EARLIEST, currentKey: CURRENT, withTransactions, selectedKey: null });
+  assert.equal(closed.disabled, true);
+  assert.equal(closed.dimmed, false);
+  assert.equal(closed.upcoming, true);
 });

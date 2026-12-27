@@ -157,11 +157,12 @@ export function TransactionList({
                               {row.category && <><span className="tx-sub-cat">{row.category}</span>{" "}<span aria-hidden="true" className="tx-sub-sep">· </span></>}
                               <span className="tx-sub-account">{row.account}</span>
                             </span>{" "}
-                            {(kept || row.marker) && (
-                              <span className="tx-row-meta">
+                            {(kept || row.marker || row.upcoming) && (
+                              <span className={row.upcoming ? "tx-row-meta has-tag" : "tx-row-meta"}>
+                                {row.upcoming && <><span className="tx-upcoming-tag">Upcoming</span>{" "}</>}
                                 {kept
                                   ? <>Posted · <span className="transaction-row-resolved tx-mint">Resolved</span></>
-                                  : <span className={row.marker?.tone === "amber" ? "tx-amber" : undefined}>{row.marker?.text}</span>}
+                                  : row.marker && <span className={row.marker.tone === "amber" ? "tx-amber" : undefined}>{row.marker.text}</span>}
                               </span>
                             )}
                           </span>{" "}

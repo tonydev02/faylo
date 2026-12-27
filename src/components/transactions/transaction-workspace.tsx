@@ -20,13 +20,13 @@ import { CREATE_TYPE_OPTIONS, type CreateTypeValue } from "@/lib/transactions/cr
 import { VoidTransactionForm } from "@/components/transactions/void-transaction-form";
 import { supportedCurrencies } from "@/lib/accounts/money";
 import { periodCashFlow, periodTotalsFilterNote } from "@/lib/dashboard/period-totals";
-import { getReportingPeriod, getReportingPeriodSettings, listEarliestPeriodKey, listMonthlyDashboardTotals, listReportingPeriods } from "@/lib/dashboard/repository";
+import { getReportingPeriod, getReportingPeriodSettings, listEarliestPeriodKey, listMonthlyDashboardTotals, listReportingPeriods, listUpcomingReportingPeriods } from "@/lib/dashboard/repository";
 import { matchPeriodToRange } from "@/lib/dashboard/reporting-period";
 import { clampPage, pageCount, pageItems, pageSpan, parsePageParam, TRANSACTION_LIST_PAGE_SIZE } from "@/lib/transactions/pager";
 import { dateInTimezone, formatRecordingTime, formatSignedAmount, formatTransactionAmount, formatTransactionDate } from "@/lib/transactions/presentation";
 import { tokyoDateToday } from "@/lib/transactions/fx-types";
 import { isWarningNotice, parseSuccessNotice, successMessage } from "@/lib/transactions/drawer-notice";
-import { recordCategoryPath, transactionListRow, transactionTitle, fundingLabel, type ListCategory, type TransactionListRow } from "@/lib/transactions/list-rows";
+import { isUpcoming, recordCategoryPath, transactionListRow, transactionTitle, fundingLabel, type ListCategory, type TransactionListRow } from "@/lib/transactions/list-rows";
 import { getUserTimezone, listCategoryDisplay, listTransactionSetup, listTransactions, type TransactionFilters, type TransactionRecord, type TransactionSetup } from "@/lib/transactions/repository";
 import { isValidTransactionDate, validateTransactionId, type TransactionEventKind, type TransactionStatus } from "@/lib/transactions/validation";
 import { categoryFilterOptions, filterCategoryLabel, filterOptionList, unavailableFilterMessage, unknownFilterReferenceKind } from "@/lib/transactions/filter-references";
@@ -115,10 +115,11 @@ function eventLabel(record: TransactionRecord): string {
 }
 
 // The list receives only what each row shows (#131): the row view model comes from the pure list-rows module.
-function listRow(record: TransactionRecord, filters: TransactionFilters, page: number, today: string, categories: Map<string, ListCategory>): TransactionListRow {
+function listRow(record: TransactionRecord, filters: TransactionFilters, page: number, today: string, asOf: string, categories: Map<string, ListCategory>): TransactionListRow {
   return transactionListRow(record, {
     href: transactionHref(filters, page, { selected: record.id }),
     today,
+    asOf,
     category: record.categoryId ? categories.get(record.categoryId) ?? null : null,
   });
 }
@@ -132,6 +133,7 @@ function TransactionDetails({
   page,
   timezone,
   today,
+  asOf,
   success,
 }: {
   record: TransactionRecord;
@@ -140,6 +142,7 @@ function TransactionDetails({
   page: number;
   timezone: string | null;
   today: string;
+  asOf: string;
   success: string | null;
   // "Food & Drinks › Lunch", or the recorded name (#201).
   categoryLabel: string;
@@ -158,7 +161,10 @@ function TransactionDetails({
       <div className="transaction-inspector-primary">
         <div className="transaction-inspector-amount-row">
           <p>{record.kind === "transfer" ? "Actual account movements" : record.kind === "balance_adjustment" ? "Signed adjustment amount" : record.kind === "card_settlement" ? "Settlement amount" : "Original currency amount"}</p>
-          <span className={record.status === "posted" ? "transaction-status is-posted" : "transaction-status"}>{statusLabel}</span>
+          <span className="transaction-status-group">
+            {isUpcoming(record, asOf) && <span className="tx-upcoming-tag">Upcoming</span>}
+            <span className={record.status === "posted" ? "transaction-status is-posted" : "transaction-status"}>{statusLabel}</span>
+          </span>
         </div>
         {record.kind === "transfer" ? (
           <div className="transaction-transfer-amounts">
@@ -225,6 +231,7 @@ function TransactionCreateInspector({
   setup,
   filters,
   page,
+  startOn,
   timezone,
 }: {
   categoriesSetUp: boolean;
@@ -233,6 +240,8 @@ function TransactionCreateInspector({
   setup: TransactionSetup | null;
   filters: TransactionFilters;
   page: number;
+  // The first day of the future period on screen (#231): a new entry starts there. Null: today.
+  startOn: string | null;
   timezone: string;
 }) {
   const editing = mode === null && selectedRecord !== null;
@@ -252,6 +261,7 @@ function TransactionCreateInspector({
   const typeHrefs = Object.fromEntries(CREATE_TYPE_OPTIONS.map((option) => [option.value, transactionHref(filters, page, { create: option.value })])) as Record<CreateTypeValue, string>;
   const canEdit = editing && selectedRecord && (selectedRecord.kind === "income" || selectedRecord.kind === "expense") && selectedRecord.status === "posted" && selectedRecord.source === "manual";
 
+  const defaultDate = startOn ?? dateInTimezone(new Date(), timezone);
   return (
     <div className="transaction-inspector-scroll transaction-create-inspector">
       {!editing && <TransactionTypeSelect hrefs={typeHrefs} value={createMode} />}
@@ -286,7 +296,7 @@ function TransactionCreateInspector({
             } : {
               transactionKind,
               currencyCode: defaultAccount?.currencyCode ?? "JPY",
-              occurredOn: dateInTimezone(new Date(), timezone),
+              occurredOn: defaultDate,
               categoryId: "",
               paymentMethodId: defaultMethod?.id ?? "",
             };
@@ -312,7 +322,7 @@ function TransactionCreateInspector({
                 categoriesSetUp={categoriesSetUp}
                 correcting={editing}
                 currencies={supportedCurrencies()}
-                defaultDate={dateInTimezone(new Date(), timezone)}
+                defaultDate={defaultDate}
                 idempotencyKey={randomUUID()}
                 initialValues={initialValues}
                 key={editing ? `correct-${selectedRecord!.id}` : createMode}
@@ -327,14 +337,14 @@ function TransactionCreateInspector({
           })()}
         </>
       ) : kind === "transfer" ? (
-        <AccountMovementForm action={postAccountTransferAction} accounts={activeAccounts} cancelHref={cancelHref} defaultDate={dateInTimezone(new Date(), timezone)} idempotencyKey={randomUUID()} mode="transfer" returnTo={transactionHref(filters, page)} />
+        <AccountMovementForm action={postAccountTransferAction} accounts={activeAccounts} cancelHref={cancelHref} defaultDate={defaultDate} idempotencyKey={randomUUID()} mode="transfer" returnTo={transactionHref(filters, page)} />
       ) : kind === "settlement" ? (
         <>
           <p className="transaction-semantic-note">Faylo does not track outstanding card balances.</p>
-          <CardSettlementForm action={recordCardSettlementAction} accounts={activeAccounts.filter((account) => account.accountKind === "bank" || account.accountKind === "cash")} cancelHref={cancelHref} creditCards={activeMethods.filter((method) => method.methodKind === "credit_card")} defaultDate={dateInTimezone(new Date(), timezone)} idempotencyKey={randomUUID()} returnTo={transactionHref(filters, page)} />
+          <CardSettlementForm action={recordCardSettlementAction} accounts={activeAccounts.filter((account) => account.accountKind === "bank" || account.accountKind === "cash")} cancelHref={cancelHref} creditCards={activeMethods.filter((method) => method.methodKind === "credit_card")} defaultDate={defaultDate} idempotencyKey={randomUUID()} returnTo={transactionHref(filters, page)} />
         </>
       ) : (
-        <AccountMovementForm action={postBalanceAdjustmentAction} accounts={activeAccounts} cancelHref={cancelHref} defaultDate={dateInTimezone(new Date(), timezone)} idempotencyKey={randomUUID()} mode="adjustment" returnTo={transactionHref(filters, page)} />
+        <AccountMovementForm action={postBalanceAdjustmentAction} accounts={activeAccounts} cancelHref={cancelHref} defaultDate={defaultDate} idempotencyKey={randomUUID()} mode="adjustment" returnTo={transactionHref(filters, page)} />
       )}
     </div>
   );
@@ -379,11 +389,12 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
   const periodParameter = scalar(query, "period");
   const pickedKey = PERIOD_KEY_PARAMETER.test(periodParameter) ? `${periodParameter}-01` : null;
   const today = tokyoDateToday();
+  const asOf = new Date().toISOString();
   const needsSetup = createMode !== null || editing;
   const needsTimezone = needsSetup || selectedId !== null;
 
   // Phase one: the listed periods, a picked period's bounds and the setup queries run together. A picked period that is
-  // in the future is refused by the database, so it resolves to null here.
+  // more than 12 months ahead is refused by the database, so it resolves to null here (#231).
   const [periodsResult, pickedResult, selectedResult, setupResult, timezone, categoriesResult, accountsResult, categoriesSetUp] = await Promise.all([
     listReportingPeriods(owner.id, 12),
     pickedKey !== null ? getReportingPeriod(owner.id, pickedKey) : Promise.resolve(null),
@@ -415,7 +426,14 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
   // A picked period (?period=YYYY-MM) sets the From/To range to its bounds. Without one, the selected period is the listed
   // period that the From/To range matches exactly, if any.
   const pickedPeriod = pickedKey !== null && pickedResult?.ok ? pickedResult.value : null;
-  const selectedPeriod = pickedKey !== null ? pickedPeriod : matchPeriodToRange(periods, parsedFilters.occurredFrom, parsedFilters.occurredThrough);
+  // Links carry the From/To range, not ?period, so a future period is found again from its range (#231). The upcoming periods are
+  // read only for a range that starts after the current period.
+  const upcomingResult = pickedKey === null && currentPeriod !== null && parsedFilters.occurredThrough !== "" && parsedFilters.occurredFrom > currentPeriod.endOn
+    ? await listUpcomingReportingPeriods(owner.id)
+    : null;
+  const matchable = upcomingResult?.ok ? upcomingResult.value : periods;
+  const selectedPeriod = pickedKey !== null ? pickedPeriod : matchPeriodToRange(matchable, parsedFilters.occurredFrom, parsedFilters.occurredThrough);
+  const upcomingPeriod = selectedPeriod !== null && currentPeriod !== null && selectedPeriod.periodKey > currentPeriod.periodKey ? selectedPeriod : null;
   // The From/To range of a picked period is what the list and paging use. Paging and inspector links are built from these
   // filters, which carry the range but not ?period, so an older period that is not in the recent list keeps its range
   // after paging while its totals row disappears: the totals only appear when the range matches a listed period.
@@ -498,6 +516,7 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
       selected={selectedPeriod}
       totals={periodTotals}
       totalsUnavailable={selectedPeriod !== null && periodTotals === null}
+      upcoming={upcomingPeriod !== null}
     />
   );
   const picker = (
@@ -571,7 +590,7 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
       page={effectivePage}
       showing={history && pageTotal !== null && pageTotal > 1 ? pageSpan(effectivePage, TRANSACTION_LIST_PAGE_SIZE, history.rows.length) : null}
       resolvedId={resolvedId}
-      rows={history ? history.rows.map((record) => listRow(record, filters, effectivePage, today, categories)) : []}
+      rows={history ? history.rows.map((record) => listRow(record, filters, effectivePage, today, asOf, categories)) : []}
       scope={transactionHref(filters, effectivePage)}
       selectedId={selectedId}
       summary={summary}
@@ -592,14 +611,14 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
         ? { kicker: "", title: "Transaction unavailable" }
         : { kicker: "", title: "Transaction details" };
   const drawerBody = isCreating || editing
-    ? <TransactionCreateInspector categoriesSetUp={categoriesSetUp === true} mode={isCreating ? createMode : null} selectedRecord={selectedRecord} setup={setup} filters={filters} page={effectivePage} timezone={timezone ?? "Asia/Tokyo"} />
+    ? <TransactionCreateInspector categoriesSetUp={categoriesSetUp === true} mode={isCreating ? createMode : null} selectedRecord={selectedRecord} setup={setup} filters={filters} page={effectivePage} startOn={upcomingPeriod?.startOn ?? null} timezone={timezone ?? "Asia/Tokyo"} />
     : selectedId && selectedRecord
-      ? <TransactionDetails categoryLabel={recordCategoryPath(selectedRecord, categories.get(selectedRecord.categoryId ?? "") ?? null)} record={selectedRecord} filters={filters} ownerId={owner.id} page={effectivePage} timezone={timezone} today={today} success={success} />
+      ? <TransactionDetails categoryLabel={recordCategoryPath(selectedRecord, categories.get(selectedRecord.categoryId ?? "") ?? null)} record={selectedRecord} filters={filters} ownerId={owner.id} page={effectivePage} timezone={timezone} today={today} asOf={asOf} success={success} />
       : selectedId
         ? <div className="transaction-inspector-unavailable"><p>Faylo could not load this transaction.</p><Link aria-label="Back to transactions" className="transaction-inspector-unavailable-link" href={transactionHref(filters, effectivePage)} scroll={false}>Back to transactions</Link></div>
         : null;
   const selectedTile = selectedId && selectedRecord && !isCreating && !editing
-    ? <TransactionTile tile={listRow(selectedRecord, filters, effectivePage, today, categories).tile} />
+    ? <TransactionTile tile={listRow(selectedRecord, filters, effectivePage, today, asOf, categories).tile} />
     : undefined;
   const drawer = (
     <TransactionDrawer closeHref={drawerClose} kicker={drawerHeading.kicker || undefined} leading={selectedTile} open={inspectorOpen} size={isCreating || editing ? "form" : "default"} title={drawerHeading.title}>

@@ -267,6 +267,21 @@ export async function listReportingPeriods(
   }
 }
 
+// The 12 periods after the current one, nearest first (#231).
+export async function listUpcomingReportingPeriods(ownerId: string): Promise<DashboardServiceResult<ReportingPeriod[]>> {
+  if (!UUID_PATTERN.test(ownerId)) return { ok: false, kind: "rejected" };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc("upcoming_reporting_periods");
+    if (error || !Array.isArray(data) || data.length === 0) return { ok: false, kind: "unavailable" };
+    const periods = data.map(parseReportingPeriod);
+    if (periods.some((period) => period === null)) return { ok: false, kind: "unavailable" };
+    return { ok: true, value: periods as ReportingPeriod[] };
+  } catch {
+    return { ok: false, kind: "unavailable" };
+  }
+}
+
 // One period by key, for a month picked from outside the recent list (#101).
 export async function getReportingPeriod(
   ownerId: string,

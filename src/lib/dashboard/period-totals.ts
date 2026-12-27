@@ -1,7 +1,7 @@
 // Period totals shared by the Dashboard Monthly summary and the Transactions period totals (#103), so both read the
 // same figures and wording for one period. Pure: the rows come from monthly_dashboard_totals.
 import { formatMoney } from "../accounts/money.ts";
-import { RATE_MISSING } from "../missing-rate-labels.ts";
+import { RATE_MISSING, RATE_PENDING } from "../missing-rate-labels.ts";
 import { summarizeMonthlyCashFlow, type MonthlyCashFlowSummary, type MonthlyKindJpyTotals } from "./monthly-summary.ts";
 import type { MonthlyDashboardTotal } from "./repository.ts";
 
@@ -102,21 +102,24 @@ function netText(summary: MonthlyCashFlowSummary): string {
 }
 
 // A side's figure. With nothing resolved (or a zero with rates missing) it reads Rate missing, never a zero.
-function totalFigure(amount: string | null, sign: "+" | "−", sides: SideCounts): TotalFigure {
+// upcoming: a future period (#231). Its rates cannot be looked up before the date, so the words are Rate pending.
+function totalFigure(amount: string | null, sign: "+" | "−", sides: SideCounts, upcoming: boolean): TotalFigure {
   const { posted, missing } = sides;
-  if (amount === null || (missing > 0 && /^0+$/.test(amount))) return { text: RATE_MISSING, atLeast: false, posted, missing };
+  if (amount === null || (missing > 0 && /^0+$/.test(amount))) return { text: upcoming ? RATE_PENDING : RATE_MISSING, atLeast: false, posted, missing };
   return { text: signedFigure(amount, sign), atLeast: missing > 0, posted, missing };
 }
 
+// upcoming: a future period (#231). Its rates cannot be looked up before the date, so the words are Rate pending.
 export function periodTotalsDisplay(
   summary: MonthlyCashFlowSummary,
   coverageStatus: CoverageStatus,
   sides: PeriodSides = { income: { posted: 0, missing: 0 }, expense: { posted: 0, missing: 0 } },
+  upcoming = false,
 ): PeriodTotalsDisplay {
   if (summary.isEmpty) {
     return {
       kind: "empty",
-      message: coverageStatus === "insufficient_history" ? "Insufficient tracking history." : "No posted income or spending this period.",
+      message: coverageStatus === "insufficient_history" ? "Insufficient tracking history." : upcoming ? "No upcoming income or spending entered for this period." : "No posted income or spending this period.",
     };
   }
   const markers: string[] = [];
@@ -124,8 +127,8 @@ export function periodTotalsDisplay(
   if (coverageStatus === "insufficient_history") markers.push("Insufficient tracking history.");
   return {
     kind: "figures",
-    income: totalFigure(summary.income.amount, "+", sides.income),
-    expense: totalFigure(summary.expense.amount, "−", sides.expense),
+    income: totalFigure(summary.income.amount, "+", sides.income, upcoming),
+    expense: totalFigure(summary.expense.amount, "−", sides.expense, upcoming),
     net: { text: netText(summary), missing: summary.missingRateCount },
     markers,
   };

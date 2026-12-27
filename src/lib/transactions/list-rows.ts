@@ -29,6 +29,8 @@ export type TransactionListRow = {
   account: string;
   tile: RowTile;
   voided: boolean;
+  // Shows the Upcoming tag beside any marker (#231).
+  upcoming: boolean;
   income: boolean;
   // The native amount, signed. Always first.
   primary: string;
@@ -70,6 +72,11 @@ export function fundingLabel(record: TransactionRecord): string {
 
 function isForeignEvent(record: TransactionRecord): boolean {
   return (record.kind === "income" || record.kind === "expense") && record.currencyCode !== null && record.currencyCode !== "JPY";
+}
+
+// Entered ahead of its date (#231): posted, and not in any balance or current figure yet. The same instant rule as the balances.
+export function isUpcoming(record: Pick<TransactionRecord, "status" | "occurredAt">, asOf: string): boolean {
+  return record.status === "posted" && Date.parse(record.occurredAt) > Date.parse(asOf);
 }
 
 // The JPY reference of a resolved foreign row, or the marker that says why there is none.
@@ -116,7 +123,7 @@ function primaryAmount(record: TransactionRecord): string {
 
 export function transactionListRow(
   record: TransactionRecord,
-  options: { href: string; today: string; category: ListCategory | null },
+  options: { href: string; today: string; asOf: string; category: ListCategory | null },
 ): TransactionListRow {
   const voided = record.status === "voided";
   const isEvent = record.kind !== "income" && record.kind !== "expense";
@@ -144,6 +151,7 @@ export function transactionListRow(
     account: listAccountLabel(record),
     tile: tileFor(record, options.category),
     voided,
+    upcoming: isUpcoming(record, options.asOf),
     income: record.kind === "income" && !voided,
     primary: primaryAmount(record),
     secondary,

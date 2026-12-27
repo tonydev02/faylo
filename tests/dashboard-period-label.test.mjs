@@ -10,6 +10,11 @@ test("a past period reads its name, its year and its range", () => {
   assert.equal(periodLabel(period("2026-12-01", "2026-11-25", "2026-12-24"), "2027-01-01"), "December 2026 · Nov 25 – Dec 24");
 });
 
+test("a future period reads upcoming, with its range when the start day is not the 1st (#231)", () => {
+  assert.equal(periodLabel(period("2027-01-01", "2027-01-01", "2027-01-31"), "2026-12-01"), "January 2027 · upcoming");
+  assert.equal(periodLabel(period("2027-01-01", "2026-12-25", "2027-01-24"), "2026-12-01"), "January 2027 · upcoming (Dec 25 – Jan 24)");
+});
+
 test("the current period reads so far, with the range up to today", () => {
   const january = period("2027-01-01", "2026-12-25", "2027-01-24");
   assert.equal(periodLabel(january, "2027-01-01"), "January · so far (Dec 25 – today)");

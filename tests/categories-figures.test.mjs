@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { budgetSummaryModel, expenseFigures, outsideBudgetsFoot } from "../src/lib/categories/figures.ts";
+import { budgetSummaryModel, expenseFigures, outsideBudgetsFoot, withPendingRates } from "../src/lib/categories/figures.ts";
 
 // #128: the Categories figures that the row, the drawer and the summary all read. These are pure functions over the
 // numbers the page already reads from monthly_category_spending. Amounts are whole yen (strings) or minor units for
@@ -294,4 +294,31 @@ test("the coverage note is on Total spent in every summary state, including no b
   assert.equal(none.spent.note, "Insufficient tracking history");
   assert.equal(none.budget.note, null, "only Total spent carries the note");
   assert.equal(none.remaining.note, null);
+});
+
+test("a future month reads every missing rate as pending, and keeps the numbers, booleans and nulls (#231)", () => {
+  const nothing = expenseFigures(spend({
+    budgetLimitJpy: "5000",
+    resolvedJpyTotal: "0",
+    resolvedTransactionCount: 0,
+    unresolvedTransactionCount: 1,
+    includedTransactionCount: 1,
+    natives: [{ currencyCode: "USD", amount: "45" }],
+  }));
+  const pending = withPendingRates(nothing);
+  assert.equal(pending.spentText, "Rate pending");
+  assert.equal(pending.drawerAmount, "Rate pending / ¥5,000");
+  assert.equal(pending.spentNote, "$45.00 not converted");
+  assert.equal(pending.usage, null);
+  const partly = expenseFigures(spend({
+    budgetLimitJpy: "10000",
+    resolvedJpyTotal: "3000",
+    resolvedTransactionCount: 1,
+    unresolvedTransactionCount: 1,
+    includedTransactionCount: 2,
+    natives: [{ currencyCode: "JPY", amount: "3000" }, { currencyCode: "USD", amount: "5" }],
+  }));
+  assert.equal(withPendingRates(partly).note, "Rate pending · no %");
+  assert.equal(withPendingRates("2 rates missing · no % shown"), "2 rates pending · no % shown");
+  assert.deepEqual(withPendingRates({ count: 2, flag: true, none: null }), { count: 2, flag: true, none: null });
 });

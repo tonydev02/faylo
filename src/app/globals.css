@@ -771,7 +771,8 @@ button:disabled {
 .cat-stat-links-row {
   display: none;
 }
-.cat-custom-tag {
+.cat-custom-tag,
+.tx-upcoming-tag {
   display: inline-flex;
   max-width: 100%;
   min-height: 24px;
@@ -2407,6 +2408,10 @@ button:disabled {
   .period-name {
     width: 168px;
   }
+
+  .period-name--upcoming {
+    width: 190px;
+  }
 }
 
 @container period-row (max-width: 424px) {
@@ -3337,6 +3342,14 @@ button:disabled {
   color: var(--color-muted);
 }
 
+.tx-row-meta.has-tag {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 4px;
+}
+
 .tx-row.is-void .tx-row-title,
 .tx-row.is-void .tx-amount-primary {
   color: var(--color-muted);
@@ -3828,6 +3841,13 @@ button:disabled {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+.transaction-status-group {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
 }
 
 .transaction-inspector-amount-row > p {
@@ -5425,6 +5445,11 @@ button:disabled {
   color: #89938d;
   font-size: 12px;
   line-height: 1.4;
+}
+
+.account-movement-main .tx-upcoming-tag {
+  display: inline-flex;
+  color: var(--color-chip-sage-ink);
 }
 
 .account-movement-value {

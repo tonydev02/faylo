@@ -170,24 +170,30 @@ test("a blocked month's parent rule offers the subcategories when that parent is
   assert.deepEqual(k4.action, { label: "Open November 2026", target: "parent", periodKey: "2026-11-01" });
 });
 
-test("a blocking month after the current one has no link and ends with the choice of this month only (K1-K4)", () => {
+test("a later blocking month links to that month and still offers this month only (K1-K4)", () => {
   const later = { period_key: "2026-12-01" };
   const k1 = parseBudgetRefusal(blockedDetail({ ...CATEGORIES_BREACH, ...later, period_key: "2026-12-01" }));
   const k1Text = budgetRefusalText(k1, NAMES, { editing: { target: "category", categoryId: "g1" }, currentPeriodKey: "2026-11-01" });
-  assert.equal(k1Text.message, "December 2026 has a monthly budget of ¥10,000, lower than these category budgets (¥11,000). Choose “This month only”, or enter another amount.");
-  assert.equal(k1Text.action, null);
+  assert.equal(k1Text.message, "December 2026 has a monthly budget of ¥10,000, lower than these category budgets (¥11,000). Raise December’s budget first. You can also choose “This month only”.");
+  assert.deepEqual(k1Text.action, { label: "Open December 2026", target: "monthly", periodKey: "2026-12-01" });
 
   const k2Text = budgetRefusalText(parseBudgetRefusal(blockedDetail({ ...CATEGORIES_BREACH, period_key: "2026-12-01" })), NAMES, { editing: { target: "monthly" }, currentPeriodKey: "2026-11-01" });
-  assert.equal(k2Text.message, "December 2026 has ¥11,000 in category budgets, more than this ¥10,000 monthly budget. Choose “This month only”, or enter another amount.");
-  assert.equal(k2Text.action, null);
+  assert.equal(k2Text.message, "December 2026 has ¥11,000 in category budgets, more than this ¥10,000 monthly budget. Set at least ¥11,000, or lower a category budget in December first. You can also choose “This month only”.");
+  assert.deepEqual(k2Text.action, { label: "Open December 2026", target: "list", periodKey: "2026-12-01" });
 
   const k3Text = budgetRefusalText(parseBudgetRefusal(blockedDetail({ ...PARENT_BREACH, period_key: "2026-12-01" })), FOOD, { editing: { target: "category", categoryId: "p1" }, currentPeriodKey: "2026-11-01" });
-  assert.equal(k3Text.message, "December 2026 has ¥5,000 in Food & Drinks’ subcategory budgets, more than its ¥4,000 budget. Choose “This month only”, or enter another amount.");
-  assert.equal(k3Text.action, null);
+  assert.equal(k3Text.message, "December 2026 has ¥5,000 in Food & Drinks’ subcategory budgets, more than its ¥4,000 budget. Set at least ¥5,000, or lower a subcategory in December first. You can also choose “This month only”.");
+  assert.deepEqual(k3Text.action, { label: "Open December 2026", target: "subcategories", periodKey: "2026-12-01" });
 
   const k4Text = budgetRefusalText(parseBudgetRefusal(blockedDetail({ ...PARENT_BREACH, period_key: "2026-12-01" })), LUNCH, { editing: { target: "category", categoryId: "l1" }, currentPeriodKey: "2026-11-01" });
-  assert.equal(k4Text.message, "In December 2026, Food & Drinks’ subcategory budgets would add up to ¥5,000, more than its ¥4,000 budget. Choose “This month only”, or enter another amount.");
-  assert.equal(k4Text.action, null);
+  assert.equal(k4Text.message, "In December 2026, Food & Drinks’ subcategory budgets would add up to ¥5,000, more than its ¥4,000 budget. Raise Food & Drinks’ budget in December first. You can also choose “This month only”.");
+  assert.deepEqual(k4Text.action, { label: "Open December 2026", target: "parent", periodKey: "2026-12-01" });
+});
+
+test("a blocking month more than 12 months ahead has no link and reads the choice of this month only (K1, #231)", () => {
+  const far = budgetRefusalText(parseBudgetRefusal(blockedDetail({ ...CATEGORIES_BREACH, period_key: "2026-12-01" })), NAMES, { editing: { target: "category", categoryId: "g1" }, currentPeriodKey: "2025-11-01" });
+  assert.equal(far.message, "December 2026 has a monthly budget of ¥10,000, lower than these category budgets (¥11,000). Choose “This month only”, or enter another amount.");
+  assert.equal(far.action, null);
 });
 
 test("the link of a blocked month opens that month, not the form's month", () => {

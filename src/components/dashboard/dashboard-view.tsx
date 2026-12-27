@@ -113,7 +113,7 @@ function MonthlySummaryCard({
   unresolvedCurrencies: string[] | null;
 }) {
   const picker = period !== null && currentPeriodKey !== null
-    ? <PeriodControl align="end" currentKey={currentPeriodKey} earliestKey={earliestKey ?? currentPeriodKey} keptParams={keptParams} param="month" pathname="/" periodStartDay={periodStartDay} selectedBounds={period} selectedKey={period.periodKey} />
+    ? <PeriodControl align="end" currentKey={currentPeriodKey} futureMonths="closed" earliestKey={earliestKey ?? currentPeriodKey} keptParams={keptParams} param="month" pathname="/" periodStartDay={periodStartDay} selectedBounds={period} selectedKey={period.periodKey} />
     : null;
   const heading = <h2 className={TITLE} id="monthly-summary-title">Monthly summary</h2>;
   if (period === null || totals === null || currentPeriodKey === null) {

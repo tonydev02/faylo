@@ -42,6 +42,7 @@ import {
   type SummaryCard as SummaryCardModel,
   type SummaryEntry,
   type Tone,
+  withPendingRates,
 } from "@/lib/categories/figures";
 import {
   buildExpenseTree,
@@ -290,7 +291,7 @@ function IncomeSummaryCardView({ card }: { card: IncomeSummaryCard }) {
 function CategoryPeriodPicker({ period, currentPeriodKey, earliestKey, keptParams, periodStartDay }: { period: ReportingPeriod; currentPeriodKey: string; earliestKey: string | null; keptParams: Record<string, string>; periodStartDay: number | null }) {
   return (
     <div className="cat-period">
-      <PeriodControl align="end" currentKey={currentPeriodKey} earliestKey={earliestKey ?? currentPeriodKey} keptParams={keptParams} param="month" pathname="/categories" periodStartDay={periodStartDay} selectedBounds={period} selectedKey={period.periodKey} />
+      <PeriodControl align="end" currentKey={currentPeriodKey} futureMonths="open" earliestKey={earliestKey ?? currentPeriodKey} keptParams={keptParams} param="month" pathname="/categories" periodStartDay={periodStartDay} selectedBounds={period} selectedKey={period.periodKey} />
     </div>
   );
 }
@@ -502,7 +503,7 @@ function CategoryDrawerBody({
   currentPeriodKey: string;
   setUp: boolean;
 }) {
-  const figures = category.kind === "expense" ? expenseFiguresFor(row ? row.spend : emptySpend(), rowsAvailable) : null;
+  const figures = category.kind === "expense" ? expenseFiguresFor(row ? row.spend : emptySpend(), rowsAvailable, monthStart > currentPeriodKey) : null;
   const summary = row ? subcategorySummary(row) : null;
   return (
     <>
@@ -563,9 +564,10 @@ function CategoryDrawerBody({
   );
 }
 
-function expenseFiguresFor(spend: SpendInput | null, rowsAvailable: boolean): ExpenseFigures | null {
+function expenseFiguresFor(spend: SpendInput | null, rowsAvailable: boolean, futureMonth: boolean): ExpenseFigures | null {
   if (!rowsAvailable || spend === null) return null;
-  return expenseFigures(spend);
+  const figures = expenseFigures(spend);
+  return futureMonth ? withPendingRates(figures) : figures;
 }
 
 // The Transactions link of a row: the category (a parent includes its subcategories, list_transactions does that) and the
@@ -609,7 +611,7 @@ function contextLine(archived: boolean): string | null {
 }
 
 // The list rows of a tab, grouped by parent. A parent's expander appears only when it has subcategories (decision 22).
-function expenseGroups(parents: ExpenseTreeRow[], state: ListState, selectedId: string | null, rowsAvailable: boolean, appearances: Appearances, pastMonth: boolean): ListGroupView[] {
+function expenseGroups(parents: ExpenseTreeRow[], state: ListState, selectedId: string | null, rowsAvailable: boolean, appearances: Appearances, pastMonth: boolean, futureMonth: boolean): ListGroupView[] {
   return parents.map((parent) => {
     const parentView = expenseRowView({
       row: parent,
@@ -618,6 +620,7 @@ function expenseGroups(parents: ExpenseTreeRow[], state: ListState, selectedId: 
       selectedId,
       rowsAvailable,
       pastMonth,
+      futureMonth,
       appearance: appearanceOf(appearances, parent.id),
       expander: parent.subcategories.length > 0 ? { expanded: state.open.includes(parent.id), href: listHref({ ...state, open: toggled(state.open, parent.id) }), controls: `cat-subs-${parent.id}` } : null,
     });
@@ -630,6 +633,7 @@ function expenseGroups(parents: ExpenseTreeRow[], state: ListState, selectedId: 
         selectedId,
         rowsAvailable,
         pastMonth,
+        futureMonth,
         appearance: appearanceOf(appearances, sub.id),
         expander: null,
       })),
@@ -637,14 +641,14 @@ function expenseGroups(parents: ExpenseTreeRow[], state: ListState, selectedId: 
   });
 }
 
-function incomeGroups(parents: IncomeTreeRow[], state: ListState, selectedId: string | null, appearances: Appearances): ListGroupView[] {
+function incomeGroups(parents: IncomeTreeRow[], state: ListState, selectedId: string | null, appearances: Appearances, futureMonth: boolean): ListGroupView[] {
   return parents.map((parent) => {
     const parentView = incomeRowView(parent, 0, state, selectedId, appearanceOf(appearances, parent.id), parent.subcategories.length > 0
       ? { expanded: state.open.includes(parent.id), href: listHref({ ...state, open: toggled(state.open, parent.id) }), controls: `cat-subs-${parent.id}` }
-      : null);
+      : null, futureMonth);
     return {
       parent: parentView,
-      subcategories: parent.subcategories.map((sub) => incomeRowView(sub, 1, state, selectedId, appearanceOf(appearances, sub.id), null)),
+      subcategories: parent.subcategories.map((sub) => incomeRowView(sub, 1, state, selectedId, appearanceOf(appearances, sub.id), null, futureMonth)),
     };
   });
 }
@@ -656,8 +660,10 @@ function incomeRowView(
   selectedId: string | null,
   appearance: Appearance,
   expander: ListRowView["expander"],
+  futureMonth: boolean,
 ): ListRowView {
-  const figures = incomeFigures(row.income);
+  const base = incomeFigures(row.income);
+  const figures = futureMonth ? withPendingRates(base) : base;
   return {
     id: row.id,
     name: row.name,
@@ -688,12 +694,13 @@ type ExpenseRowInput = {
   rowsAvailable: boolean;
   // A past month shows no custom tag (#192, the approved mockup).
   pastMonth: boolean;
+  futureMonth: boolean;
   appearance: Appearance;
   expander: ListRowView["expander"];
 };
 
-function expenseRowView({ row, depth, state, selectedId, rowsAvailable, pastMonth, appearance, expander }: ExpenseRowInput): ListRowView {
-  const figures = expenseFiguresFor(row.spend, rowsAvailable);
+function expenseRowView({ row, depth, state, selectedId, rowsAvailable, pastMonth, futureMonth, appearance, expander }: ExpenseRowInput): ListRowView {
+  const figures = expenseFiguresFor(row.spend, rowsAvailable, futureMonth);
   return {
     id: row.id,
     name: row.name,
@@ -722,6 +729,9 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
   const monthStart = props.period?.periodKey ?? "";
   // A past month shows no marker or tag on the card and rows; its drawer still does (#192, D6).
   const pastMonth = props.currentPeriodKey !== null && monthStart !== "" && monthStart < props.currentPeriodKey;
+  // One of the next 12 months (#231): the same layout, with rates that are pending rather than missing.
+  const futureMonth = props.currentPeriodKey !== null && monthStart > props.currentPeriodKey;
+  const worded = <T,>(figures: T): T => (futureMonth ? withPendingRates(figures) : figures);
   const periodText = props.period && props.currentPeriodKey ? periodLabel(props.period, props.currentPeriodKey) : "Unavailable";
   const state: ListState = { monthStart, tab, open: props.open };
   const closeHref = listHref(state);
@@ -755,7 +765,7 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
   const expenseSpend = periodExpenseSpend(props.monthlyTotals);
   const coverage = expenseCoverage(props.monthlyTotals);
   // With a monthly budget (#145) the card and Remaining come from it; without one the card is the sum of category budgets.
-  const summary: BudgetSummaryModel | null = categoryRows === null || props.monthlyBudgetUnavailable ? null
+  const summary: BudgetSummaryModel | null = worded(categoryRows === null || props.monthlyBudgetUnavailable ? null
     : monthlyLimit !== null
       ? monthlyBudgetSummaryModel({
         monthlyLimitJpy: monthlyLimit,
@@ -766,13 +776,13 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
         coverage,
         health: healthCounts(entries),
       })
-      : budgetSummaryModel(entries, coverage);
+      : budgetSummaryModel(entries, coverage));
   // The drawer's figures for the monthly budget: the monthly budget against every expense, or the budgeted categories against their sum.
   const budgetedSpends = [...expenseActive, ...expenseArchived].filter((row) => row.spend.budgetLimitJpy !== null).map((row) => row.spend);
-  const monthlyFigures: ExpenseFigures | null = monthlyLimit !== null
+  const monthlyFigures: ExpenseFigures | null = worded(monthlyLimit !== null
     ? (expenseSpend === null ? null : expenseFigures({ ...expenseSpend, budgetLimitJpy: monthlyLimit }))
     : totals.budgetedCount === 0 ? null
-      : expenseFigures({ ...sumPeriodSpend(budgetedSpends), budgetLimitJpy: totals.sumJpy });
+      : expenseFigures({ ...sumPeriodSpend(budgetedSpends), budgetLimitJpy: totals.sumJpy }));
 
   let drawerTitle = "Category unavailable";
   let drawerSize: "default" | "form" = "default";
@@ -846,10 +856,10 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
   // The Received card counts every income category, archived ones included, as the mockup does.
   const incomeMissingCount = categoryIncome === null ? 0
     : (categories ?? []).filter((category) => category.kind === "income" && (groupIncome(categoryIncome).get(category.id)?.unresolvedTransactionCount ?? 0) > 0).length;
-  const expenseGroupsActive = expenseGroups(expenseActive, state, selectedId, rowsAvailable, appearances, pastMonth);
-  const expenseGroupsArchived = expenseGroups(expenseArchived, state, selectedId, rowsAvailable, appearances, pastMonth);
-  const incomeGroupsActive = incomeGroups(incomeActive, state, selectedId, appearances);
-  const incomeGroupsArchived = incomeGroups(incomeArchived, state, selectedId, appearances);
+  const expenseGroupsActive = expenseGroups(expenseActive, state, selectedId, rowsAvailable, appearances, pastMonth, futureMonth);
+  const expenseGroupsArchived = expenseGroups(expenseArchived, state, selectedId, rowsAvailable, appearances, pastMonth, futureMonth);
+  const incomeGroupsActive = incomeGroups(incomeActive, state, selectedId, appearances, futureMonth);
+  const incomeGroupsArchived = incomeGroups(incomeArchived, state, selectedId, appearances, futureMonth);
   // Expand all covers the tab's own parents: the expense parents, or the income parents (W15).
   const listedParents = tab === "income" ? [...incomeActive, ...incomeArchived] : [...expenseActive, ...expenseArchived];
   const parentsWithSubs = listedParents.filter((row) => row.subcategories.length > 0).map((row) => row.id);
@@ -860,7 +870,7 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
   const incomeList: ListTab = { active: incomeGroupsActive, archived: incomeGroupsArchived };
 
   return (
-    <AppShell activeSection="categories" wide>
+    <AppShell activeSection="categories" addTransactionHref={futureMonth ? `/transactions?period=${monthStart.slice(0, 7)}&create=expense` : undefined} wide>
       <div className="cat-page">
         <header className="cat-header">
           <h1>Categories</h1>
@@ -875,7 +885,7 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
         {pastMonth && tab === "expense" && <p className="cat-past-note">Past month. Budgets are shown as they were for this month.</p>}
 
         {tab === "income"
-          ? <IncomeSummaryCardView card={incomeSummary(categories === null ? null : props.monthlyTotals, incomeActive.length, incomeMissingCount)} />
+          ? <IncomeSummaryCardView card={worded(incomeSummary(categories === null ? null : props.monthlyTotals, incomeActive.length, incomeMissingCount))} />
           : <BudgetSummary
             defaultsHref={DEFAULT_BUDGETS_HREF}
             edit={summary !== null && props.period

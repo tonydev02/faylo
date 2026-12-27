@@ -1,5 +1,5 @@
 import { formatMoney } from "../accounts/money.ts";
-import { comparisonMonthName, monthYearName } from "../dashboard/period-navigation.ts";
+import { comparisonMonthName, latestPeriodKey, monthYearName } from "../dashboard/period-navigation.ts";
 import type { BudgetRefusal } from "./budget-refusal.ts";
 import { possessive } from "./possessive.ts";
 
@@ -18,8 +18,9 @@ const STUCK = "No default can change until this is fixed.";
 
 const yen = (amount: string) => formatMoney(amount, "JPY");
 
-// The month that blocks a default change. parentName is the parent named by the parent rule. A later month has no link,
-// because Categories does not open it. When this change cannot be the cause, the text says that every change is blocked.
+// The month that blocks a default change. parentName is the parent named by the parent rule. A later month opens on
+// Categories (#231), so it has a link, unless it is more than 12 months ahead: then it has none, because Categories does not
+// open it. When this change cannot be the cause, the text says that every change is blocked.
 export function blockedDefaultText(
   refusal: Extract<BudgetRefusal, { kind: "blocked_by_period" }>,
   change: DefaultChange,
@@ -30,7 +31,8 @@ export function blockedDefaultText(
   const monthYear = monthYearName(periodKey);
   const month = comparisonMonthName(periodKey);
   const later = periodKey > currentPeriodKey;
-  const link = (target: MonthTarget) => (later ? null : { label: `Open ${monthYear}`, target });
+  const outOfReach = periodKey > latestPeriodKey(currentPeriodKey);
+  const link = (target: MonthTarget) => (outOfReach ? null : { label: `Open ${monthYear}`, target });
   const amount = change.target === "month" ? null : change.amountJpy;
   const copying = change.target === "month";
   const removing = !copying && amount === null;
@@ -43,18 +45,18 @@ export function blockedDefaultText(
     // The month shows exactly the amount typed, so the amount is the cause.
     if (change.target === "monthly" && amount === breach.monthlyBudgetJpy) {
       return {
-        message: `${monthYear} has ${categories} in category budgets, more than this ${monthly} monthly budget. Set at least ${categories}${later ? "." : `, or lower a category budget in ${month} first.`}`,
+        message: `${monthYear} has ${categories} in category budgets, more than this ${monthly} monthly budget. Set at least ${categories}${outOfReach ? "." : `, or lower a category budget in ${month} first.`}`,
         link: link("list"),
       };
     }
     if (change.target === "monthly" || removing || (copying && !later)) {
       return {
-        message: `${monthYear} has a monthly budget of ${monthly}, lower than its category budgets (${categories}). ${STUCK} ${later ? wait : `Raise ${possessive(month)} budget first.`}`,
+        message: `${monthYear} has a monthly budget of ${monthly}, lower than its category budgets (${categories}). ${STUCK} ${outOfReach ? wait : `Raise ${possessive(month)} budget first.`}`,
         link: link("monthly"),
       };
     }
     return {
-      message: `${monthYear} has a monthly budget of ${monthly}, lower than these category budgets (${categories}). ${later ? `${instead}, or raise ${possessive(month)} budget once ${month} starts.` : `Raise ${possessive(month)} budget first.`}`,
+      message: `${monthYear} has a monthly budget of ${monthly}, lower than these category budgets (${categories}). ${outOfReach ? `${instead}, or raise ${possessive(month)} budget once ${month} starts.` : later ? `${instead}, or raise ${possessive(month)} budget first.` : `Raise ${possessive(month)} budget first.`}`,
       link: link("monthly"),
     };
   }
@@ -65,18 +67,18 @@ export function blockedDefaultText(
     const parent = possessive(parentName);
     if (change.target === "category" && change.categoryId === refusal.categoryId && amount === breach.parentBudgetJpy) {
       return {
-        message: `${monthYear} has ${subcategories} in ${parent} subcategory budgets, more than its ${parentBudget} budget. Set at least ${subcategories}${later ? "." : `, or lower a subcategory in ${month} first.`}`,
+        message: `${monthYear} has ${subcategories} in ${parent} subcategory budgets, more than its ${parentBudget} budget. Set at least ${subcategories}${outOfReach ? "." : `, or lower a subcategory in ${month} first.`}`,
         link: link("subcategories"),
       };
     }
     if ((change.target === "category" && amount !== null && change.parentId !== null && change.parentId === refusal.categoryId) || (copying && later)) {
       return {
-        message: `In ${monthYear}, ${parent} subcategory budgets would add up to ${subcategories}, more than its ${parentBudget} budget. ${later ? `${instead}, or raise ${parent} budget once ${month} starts.` : `Raise ${parent} budget in ${month} first.`}`,
+        message: `In ${monthYear}, ${parent} subcategory budgets would add up to ${subcategories}, more than its ${parentBudget} budget. ${outOfReach ? `${instead}, or raise ${parent} budget once ${month} starts.` : later ? `${instead}, or raise ${parent} budget in ${month} first.` : `Raise ${parent} budget in ${month} first.`}`,
         link: link("parent"),
       };
     }
     return {
-      message: `In ${monthYear}, ${parent} subcategory budgets add up to ${subcategories}, more than its ${parentBudget} budget. ${STUCK} ${later ? wait : `Raise ${parent} budget in ${month} first.`}`,
+      message: `In ${monthYear}, ${parent} subcategory budgets add up to ${subcategories}, more than its ${parentBudget} budget. ${STUCK} ${outOfReach ? wait : `Raise ${parent} budget in ${month} first.`}`,
       link: link("parent"),
     };
   }

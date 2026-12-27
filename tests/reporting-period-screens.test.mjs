@@ -18,11 +18,13 @@ test("with start day 25 the days from 25 to 31 December belong to the January 20
   assert.equal(periodForLocalDate("2026-12-24", 25).periodKey, "2026-12-01");
 });
 
-test("the current period key is accepted for a budget on 25 to 31 December with start day 25, and later keys are refused", () => {
+test("the current period key is accepted for a budget on 25 to 31 December with start day 25, and keys more than 12 months ahead are refused", () => {
   const currentPeriodKey = "2027-01-01";
   assert.equal(isBudgetablePeriodKey("2027-01-01", currentPeriodKey), true);
   assert.equal(isBudgetablePeriodKey("2026-12-01", currentPeriodKey), true);
-  assert.equal(isBudgetablePeriodKey("2027-02-01", currentPeriodKey), false);
+  assert.equal(isBudgetablePeriodKey("2027-02-01", currentPeriodKey), true, "a future month is budgetable (#231)");
+  assert.equal(isBudgetablePeriodKey("2028-01-01", currentPeriodKey), true, "the twelfth month ahead (#231)");
+  assert.equal(isBudgetablePeriodKey("2028-02-01", currentPeriodKey), false, "more than 12 months ahead (#231)");
   assert.equal(isBudgetablePeriodKey("2027-01-15", currentPeriodKey), false);
   assert.equal(isBudgetablePeriodKey("not-a-key", currentPeriodKey), false);
 });
@@ -31,6 +33,11 @@ test("a period key from the Categories month parameter is not clamped to the cal
   assert.equal(parseMonthParameter("2027-01", "2027-01-01"), "2027-01-01");
   assert.equal(parseMonthParameter("2027-02", "2027-01-01"), "2027-01-01");
   assert.equal(parseMonthParameter("2026-12", "2027-01-01"), "2026-12-01");
+});
+
+test("a month parameter may name a month up to the last one the page opens, and falls back to the current month after it (#231)", () => {
+  assert.equal(parseMonthParameter("2027-02", "2027-01-01", "2028-01-01"), "2027-02-01");
+  assert.equal(parseMonthParameter("2028-02", "2027-01-01", "2028-01-01"), "2027-01-01");
 });
 
 test("a date range matches the listed period only when both ends are that period's bounds", () => {

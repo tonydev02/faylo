@@ -42,3 +42,11 @@ test("a past month is saved for that month only, also before the setup", () => {
   assert.equal(budgetControls({ isCustom: false, defaultJpy: null, monthStart: PAST, currentPeriodKey: NOW, defaultsAllowed: true }).apply, "past");
   assert.equal(budgetControls({ isCustom: false, defaultJpy: null, monthStart: PAST, currentPeriodKey: NOW, defaultsAllowed: false }).apply, "past");
 });
+
+test("a future month is saved for that month only, and a custom value with a default resets to the default (#231)", () => {
+  const future = "2027-01-01";
+  assert.equal(budgetControls({ isCustom: false, defaultJpy: null, monthStart: future, currentPeriodKey: NOW, defaultsAllowed: true }).apply, "past");
+  const custom = budgetControls({ isCustom: true, defaultJpy: "5000", monthStart: future, currentPeriodKey: NOW, defaultsAllowed: true });
+  assert.equal(custom.marker, true);
+  assert.equal(custom.canReset, true);
+});
