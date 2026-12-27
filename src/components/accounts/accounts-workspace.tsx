@@ -455,7 +455,7 @@ function drawerFor(props: Props, account: TrackedAccount | null): {
   notice: ReactNode;
   body: ReactNode;
 } {
-  const notice = props.notice ? <p className={props.notice.endsWith("-failed") ? "tx-notice" : "cat-notice"} role="status">{NOTICE_TEXT[props.notice]}</p> : null;
+  const notice = props.notice ? <p className={`${props.notice.endsWith("-failed") ? "tx-notice" : "cat-notice"} account-drawer-notice`} role="status">{NOTICE_TEXT[props.notice]}</p> : null;
 
   if (props.creating) return {
     open: true,

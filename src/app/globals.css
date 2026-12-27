@@ -3756,6 +3756,7 @@ button:disabled {
     justify-content: center;
   }
 }
+
 /* The transaction drawer body (#132): the shared drawer scrolls; the content keeps the mockup's plain sections, no cards. */
 .transaction-inspector-scroll {
   display: flex;
@@ -3809,7 +3810,7 @@ button:disabled {
 
 /* Notices in the transaction drawer use the shared looks (#228); only the spacing is set here. */
 .transaction-inspector-scroll:not(.transaction-create-inspector) > .cat-notice {
-  margin-top: 14px;
+  margin: 14px 0;
 }
 
 .transaction-create-inspector > .tx-notice {
@@ -4541,6 +4542,11 @@ button:disabled {
   margin-top: 16px;
   color: var(--color-muted);
   font-size: 13px;
+}
+
+/* The saved or failed notice at the top of the account drawer (#228): the same gap for both looks. */
+.account-drawer-notice {
+  margin-top: 14px;
 }
 
 /* Account drawer (#136): the sections of the drawer body. The shared drawer supplies the header, the close control and the
@@ -6362,6 +6368,9 @@ button:disabled {
   background: var(--color-danger-surface);
 }
 
+#general > .settings-notice {
+  margin-top: 16px;
+}
 
 .settings-card .reporting-period {
   margin: 0;
@@ -6859,6 +6868,11 @@ button:disabled {
 
 .investment-history-edit {
   padding-block: 12px;
+}
+
+/* One form fills the row: no second column, so its right edge is the list's right edge (#228). */
+.account-movement-list > .investment-history-edit {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 /* Investment gain and loss (#109): mint for a gain, clay for a loss, muted for the "Gain" label. The sign is in the text. */
