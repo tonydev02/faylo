@@ -571,19 +571,23 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
 
     // Browser Back with an unsaved edit asks first (#228). Dismiss keeps the drawer and the typed text; accept goes back.
     async function expectBackAsks(page, field, typed, dirtyUrl) {
+      // Every dialog is recorded and answered by the test, so a second prompt for one Back is counted, not left open.
+      const prompts = [];
+      page.on("dialog", (dialog) => prompts.push(dialog));
       const back = () => page.evaluate(() => window.history.back());
-      const first = page.waitForEvent("dialog", { timeout: 10_000 });
       await back();
-      const prompt = await first;
-      assert.match(prompt.message(), /unsaved changes/);
-      await prompt.dismiss();
+      await expect.poll(() => prompts.length, { timeout: 10_000 }).toBe(1);
+      assert.match(prompts[0].message(), /unsaved changes/);
+      await prompts[0].dismiss();
       await expect(page).toHaveURL(dirtyUrl);
       await expect(field).toHaveValue(typed);
-      const second = page.waitForEvent("dialog", { timeout: 10_000 });
+      assert.equal(prompts.length, 1, "one prompt for the first Back");
       await back();
-      await (await second).accept();
+      await expect.poll(() => prompts.length, { timeout: 10_000 }).toBe(2);
+      await prompts[1].accept();
       await expect(drawerOf(page)).toBeHidden();
       await expect(page).not.toHaveURL(dirtyUrl);
+      assert.equal(prompts.length, 2, "one prompt for the second Back");
     }
 
     async function editGymBudget(page) {
