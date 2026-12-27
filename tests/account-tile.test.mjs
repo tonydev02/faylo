@@ -85,6 +85,29 @@ test("U1: an unknown stored key is treated as nothing chosen", () => {
   assert.deepEqual(tile({ kind: "cash", currencyCode: "USD", icon: "skull", tint: "amber" }), { icon: { source: "automatic", key: "globe" }, tint: "violet" });
 });
 
+test("U1: every type, currency, state, icon and colour together", () => {
+  let cases = 0;
+  for (const kind of ["bank", "cash", "investment", "gold"]) {
+    for (const currencyCode of kind === "gold" ? ["JPY"] : ["JPY", "USD", "VND"]) {
+      for (const archived of [false, true]) {
+        for (const icon of [null, "vault"]) {
+          for (const tint of [null, "pink"]) {
+            const foreign = currencyCode !== "JPY";
+            const automaticKey = foreign ? "globe" : ICON_OF[kind];
+            const automaticTint = foreign ? "violet" : AUTOMATIC[kind];
+            const expected = archived
+              ? { icon: { source: "automatic", key: "archive" }, tint: "neutral" }
+              : { icon: icon ? { source: "chosen", key: icon } : { source: "automatic", key: automaticKey }, tint: tint ?? automaticTint };
+            assert.deepEqual(tile({ kind, currencyCode, archived, icon, tint }), expected, `${kind} ${currencyCode} ${archived} ${icon} ${tint}`);
+            cases += 1;
+          }
+        }
+      }
+    }
+  }
+  assert.equal(cases, 80);
+});
+
 // U2: the six automatic tiles, byte for byte. The drawings are the ones the Accounts list drew before #233.
 const SIX = [
   ["bank", "JPY", false, "blue", '<path d="M3 10l9-6 9 6"></path><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"></path>'],
