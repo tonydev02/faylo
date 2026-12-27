@@ -1,15 +1,37 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
-import { saveCategoryBudgetAction } from "@/app/budgets/actions";
-import type { TransactionCategory } from "@/lib/transactions/repository";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { useActionState, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { saveCategoryBudgetAction, saveMonthlyBudgetAction } from "@/app/budgets/actions";
+import { BudgetCloseContext } from "@/components/categories/budget-toggle";
+import { BudgetAmountField } from "@/components/dashboard/budget-amount-field";
+import type { ApplyMode } from "@/lib/categories/budget-controls";
+import { mergeOpenParents, parseOpenParents } from "@/lib/categories/open-parents";
+import { monthYearName } from "@/lib/dashboard/period-navigation";
 import type { BudgetActionState } from "@/lib/dashboard/validation";
 
 const INITIAL_STATE: BudgetActionState = {};
 
-function ActionMessage({ state }: { state: BudgetActionState }) {
+// A refusal can carry one follow-up link (#145): "Raise the monthly budget first." opens the monthly budget drawer.
+// The message sits under the input, above the action row (#152).
+// The link keeps the parents the owner has open (#200 W14), and when it does not select a drawer, focus moves to the
+// expander of the parent it names once the drawer closes.
+export function ActionMessage({ state, id }: { state: BudgetActionState; id: string }) {
+  const searchParams = useSearchParams();
   if (!state.message) return null;
-  return <p className={state.kind === "success" ? "account-success-message" : "account-form-message"} role={state.kind === "success" ? "status" : "alert"}>{state.message}</p>;
+  const action = state.action;
+  const href = action ? mergeOpenParents(action.href, searchParams.get("open") ?? "") : null;
+  const named = action ? parseOpenParents(new URL(action.href, "https://faylo.invalid").searchParams.get("open") ?? "")[0] : undefined;
+  const focusAfterClose = action && !new URL(action.href, "https://faylo.invalid").searchParams.has("selected") && named ? `cat-expander-${named}` : undefined;
+  return (
+    <div className="cat-budget-refusal">
+      <p className={state.kind === "success" ? "cat-budget-message cat-budget-message-success" : "cat-budget-message cat-budget-message-refusal"} id={id} role={state.kind === "success" ? "status" : "alert"}>
+        {state.message}
+      </p>
+      {action && href && <Link className="cat-link" data-confirm-discard="true" data-focus-after-close={focusAfterClose} href={href} scroll={false}>{action.label}</Link>}
+    </div>
+  );
 }
 
 function useDraftSaveSignal(state: BudgetActionState) {
@@ -22,77 +44,115 @@ function useDraftSaveSignal(state: BudgetActionState) {
   return formRef;
 }
 
-export function AddBudgetForm({
-  monthStart,
-  categories,
-  budgetedCategoryIds,
-}: {
-  monthStart: string;
-  categories: TransactionCategory[];
-  budgetedCategoryIds: string[];
-}) {
-  const [state, formAction, pending] = useActionState(saveCategoryBudgetAction, INITIAL_STATE);
-  const formRef = useDraftSaveSignal(state);
-  const budgeted = new Set(budgetedCategoryIds);
-  const availableCategories = categories.filter((category) => category.kind === "expense" && category.archivedAt === null && !budgeted.has(category.id));
-  const [categoryId, setCategoryId] = useState(availableCategories[0]?.id ?? "");
-  const [limitJpy, setLimitJpy] = useState("");
-  const selectedCategoryId = availableCategories.some((category) => category.id === categoryId)
-    ? categoryId
-    : availableCategories[0]?.id ?? "";
-  if (categories.length === 0) return <p className="text-[13px] leading-5 text-muted">Create an active expense category before setting a budget.</p>;
-  if (availableCategories.length === 0) return <p className="text-[13px] leading-5 text-muted">Every active expense category already has a budget for this period.</p>;
-
-  return (
-    <form action={formAction} className="mt-4 grid gap-3 rounded-2xl border border-border bg-canvas/45 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(130px,0.7fr)_auto] sm:items-end" data-draft-guard="true" data-draft-submit="true" ref={formRef}>
-      <input name="monthStart" type="hidden" value={monthStart} />
-      <div>
-        <label className="account-field-label" htmlFor="new-budget-category">Expense category</label>
-        <select className="account-field-control" id="new-budget-category" name="categoryId" onChange={(event) => setCategoryId(event.target.value)} required value={selectedCategoryId}>
-          {availableCategories.map((category) => {
-            const parent = category.parentId ? categories.find((item) => item.id === category.parentId) : undefined;
-            return <option key={category.id} value={category.id}>{parent ? `${parent.name} / ` : ""}{category.name}</option>;
-          })}
-        </select>
-      </div>
-      <div>
-        <label className="account-field-label" htmlFor="new-budget-limit">Monthly limit · JPY</label>
-        <input className="account-field-control" id="new-budget-limit" min="0" name="limitJpy" onChange={(event) => setLimitJpy(event.target.value)} placeholder="e.g. 30000" step="1" type="number" value={limitJpy} />
-      </div>
-      <button className="inline-flex min-h-12 items-center justify-center rounded-xl bg-mint px-4 text-[13px] font-semibold text-canvas transition-colors hover:bg-mint-hover disabled:cursor-wait disabled:opacity-60" disabled={pending} name="intent" type="submit" value="save">{pending ? "Saving…" : "Add budget"}</button>
-      <div className="sm:col-span-3"><ActionMessage state={state} /></div>
-    </form>
-  );
-}
-
+// The budget form of the Categories drawers (#152, the mockup's edit-budget state), for one category or for the period's
+// monthly budget (#145, monthly = true, no categoryId). The input shows thousands separators; the submitted limitJpy is
+// the whole-yen digits (see src/lib/categories/budget-amount.ts). An empty limitJpy means no budget is set yet: the form
+// saves a first budget and offers no removal. Cancel is shown only inside the drawer's toggle, which closes the form (not
+// for archived rows, which have no toggle).
 export function BudgetEditor({
   categoryId,
   categoryName,
   monthStart,
   limitJpy,
   editable,
+  monthly = false,
+  removable = true,
+  apply,
+  custom = false,
 }: {
-  categoryId: string;
+  categoryId?: string;
   categoryName: string;
   monthStart: string;
   limitJpy: string;
   editable: boolean;
+  monthly?: boolean;
+  // False for a budget with no row of its own to remove: a parent's subcategory sum (#200 W6), a default (#191), or a
+  // custom value that a default takes over (#192, Reset to default instead).
+  removable?: boolean;
+  // What a save applies to (#192). Absent for the archived form, which saves nothing.
+  apply?: ApplyMode;
+  // The month has its own value (#192): the later-months note says it is replaced.
+  custom?: boolean;
 }) {
-  const [state, formAction, pending] = useActionState(saveCategoryBudgetAction, INITIAL_STATE);
+  const closeForm = useContext(BudgetCloseContext);
+  const [state, formAction, pending] = useActionState(monthly ? saveMonthlyBudgetAction : saveCategoryBudgetAction, INITIAL_STATE);
   const formRef = useDraftSaveSignal(state);
-  const [limit, setLimit] = useState(limitJpy);
-  const inputId = `budget-limit-${categoryId}`;
+  const saveRef = useRef<HTMLButtonElement>(null);
+  const radioName = useId();
+  const noteId = useId();
+  // The Apply to choice (#192). A save returns it to this month; a refusal keeps it.
+  const [choice, setChoice] = useState<{ after: BudgetActionState; value: "month" | "later" } | null>(null);
+  const applyTo = apply === "choice" && choice !== null && (state.kind !== "success" || choice.after === state) ? choice.value : "month";
+  const monthRef = useRef<HTMLInputElement>(null);
+  const laterRef = useRef<HTMLInputElement>(null);
+  // React resets a form after its action, which puts the radios back to their first state; the choice above is the truth.
+  useLayoutEffect(() => {
+    if (monthRef.current) monthRef.current.checked = applyTo === "month";
+    if (laterRef.current) laterRef.current.checked = applyTo === "later";
+  });
+  // A refused amount (#200) puts the focus back on the field (BudgetAmountField), with its typed text kept.
+  const messageId = useId();
+  const refused = state.kind !== "success" && state.field === "limitJpy" && Boolean(state.message);
+  const inputId = monthly ? "monthly-budget-limit" : `budget-limit-${categoryId}`;
   return (
-    <form action={formAction} className="mt-3 grid gap-2 sm:grid-cols-[minmax(130px,190px)_auto_auto] sm:items-end" data-draft-guard="true" data-draft-submit="true" ref={formRef}>
-      <input name="categoryId" type="hidden" value={categoryId} />
+    <form action={formAction} className="cat-budget-form" data-draft-guard="true" data-draft-submit="true" onKeyDown={(event) => {
+      // Enter saves. Remove comes before Save in the form, so an implicit submit would remove the budget (#192).
+      if (event.key !== "Enter" || event.nativeEvent.isComposing || !(event.target instanceof HTMLInputElement)) return;
+      event.preventDefault();
+      if (saveRef.current && !saveRef.current.disabled) event.currentTarget.requestSubmit(saveRef.current);
+    }} ref={formRef}>
+      {categoryId && <input name="categoryId" type="hidden" value={categoryId} />}
       <input name="monthStart" type="hidden" value={monthStart} />
-      <div>
-        <label className="account-field-label" htmlFor={inputId}>Monthly limit · JPY</label>
-        <input aria-label={`${categoryName} monthly limit in JPY`} className="account-field-control" disabled={!editable || pending} id={inputId} min="0" name="limitJpy" onChange={(event) => setLimit(event.target.value)} step="1" type="number" value={limit} />
+      <input name="applyTo" type="hidden" value={applyTo} />
+      <BudgetAmountField budgetName={categoryName} disabled={!editable || pending} inputId={inputId} limitJpy={limitJpy} messageId={messageId} refusedBy={refused ? state : null} />
+      <ActionMessage id={messageId} state={state} />
+      {apply === "choice" && (
+        <fieldset className="cat-apply-to">
+          <legend className="cat-budget-label">Apply to</legend>
+          <label className="cat-apply-option"><input checked={applyTo === "month"} disabled={pending} name={radioName} onChange={() => setChoice({ after: state, value: "month" })} ref={monthRef} type="radio" value="month" /><span>This month only</span></label>
+          <label className="cat-apply-option"><input aria-describedby={applyTo === "later" ? noteId : undefined} checked={applyTo === "later"} disabled={pending} name={radioName} onChange={() => setChoice({ after: state, value: "later" })} ref={laterRef} type="radio" value="later" /><span>This month and later months (changes the default)</span></label>
+          <p className="cat-apply-note" hidden={applyTo !== "later"} id={noteId}>Later months with a custom value keep it. Past months do not change.{custom && " This month’s custom value is replaced by the new default."}</p>
+        </fieldset>
+      )}
+      {apply === "past" && <p className="cat-apply-single">Applies to {monthYearName(monthStart)} only.</p>}
+      {apply === "not-set-up" && <p className="cat-apply-single">Applies to this month only. Defaults for categories are available once your categories are set up.</p>}
+      <div className="cat-budget-actions">
+        {removable && limitJpy !== "" && <button className="cat-budget-remove" disabled={pending} formNoValidate name="intent" type="submit" value="remove">Remove budget</button>}
+        {closeForm && <button className="cat-secondary-button" onClick={closeForm} type="button">Cancel</button>}
+        <button className="cat-primary-button" disabled={!editable || pending} name="intent" ref={saveRef} type="submit" value="save">{pending ? "Saving…" : "Save"}</button>
       </div>
-      <button className="inline-flex min-h-11 items-center justify-center rounded-xl bg-mint px-4 text-[12px] font-semibold text-canvas transition-colors hover:bg-mint-hover disabled:cursor-not-allowed disabled:opacity-50" disabled={!editable || pending} name="intent" type="submit" value="save">{pending ? "Saving…" : "Save"}</button>
-      <button className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border px-4 text-[12px] font-medium text-muted transition-colors hover:bg-raised disabled:cursor-wait disabled:opacity-60" disabled={pending} formNoValidate name="intent" type="submit" value="remove">Remove</button>
-      <div className="sm:col-span-3"><ActionMessage state={state} /></div>
+    </form>
+  );
+}
+
+// "Reset to default" (#192): removes the month's own value, so the default takes its place. Shown while viewing, not while
+// editing. It stays mounted after a reset so that its message is read; the focus then goes to the budget button.
+export function BudgetReset({ available, categoryId, categoryName, monthStart, monthly = false }: {
+  available: boolean; categoryId?: string; categoryName: string; monthStart: string; monthly?: boolean;
+}) {
+  const [state, formAction, pending] = useActionState(monthly ? saveMonthlyBudgetAction : saveCategoryBudgetAction, INITIAL_STATE);
+  const formRef = useDraftSaveSignal(state);
+  const messageId = useId();
+  useEffect(() => {
+    const form = formRef.current;
+    if (state.kind === "success") {
+      // An archived category has no budget button; the drawer's Close takes the focus instead.
+      const target = form?.closest(".cat-drawer-item")?.querySelector<HTMLElement>(".cat-budget-toggle-button")
+        ?? form?.closest("dialog")?.querySelector<HTMLElement>(".app-drawer-close");
+      target?.focus();
+    } else if (state.kind === "error") {
+      // The button was disabled while the reset ran, which drops its focus.
+      form?.querySelector<HTMLElement>("button[name=intent]")?.focus();
+    }
+  }, [state, formRef]);
+  const showMessage = Boolean(state.message) && (available ? state.kind === "error" : state.kind === "success");
+  if (!available && !showMessage) return null;
+  return (
+    <form action={formAction} className="cat-budget-reset" data-draft-guard="true" data-draft-submit="true" ref={formRef}>
+      {categoryId && <input name="categoryId" type="hidden" value={categoryId} />}
+      <input name="monthStart" type="hidden" value={monthStart} />
+      {available && <button aria-describedby={showMessage ? messageId : undefined} aria-label={`Reset to default: ${categoryName}`} className="cat-text-button" disabled={pending} name="intent" type="submit" value="reset">{pending ? "Resetting…" : "Reset to default"}</button>}
+      {showMessage && <ActionMessage id={messageId} state={state} />}
     </form>
   );
 }

@@ -7,7 +7,13 @@ export type TransactionWorkspaceState = {
 };
 
 const RETURN_ORIGIN = "https://faylo.invalid";
-const RETURN_KEYS = ["q", "kind", "status", "from", "to", "page", "missingJpy"] as const;
+const RETURN_KEYS = ["q", "kind", "status", "from", "to", "category", "account", "page", "missingJpy"] as const;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// A category or account id in a URL is only checked for shape here; the page checks that the owner has it.
+export function isTransactionReferenceId(value: string): boolean {
+  return UUID_PATTERN.test(value);
+}
 const TRANSACTION_KINDS = new Set(["expense", "income", "card_settlement", "transfer", "balance_adjustment"]);
 const TRANSACTION_STATUSES = new Set(["posted", "voided"]);
 const TRANSACTION_NOTICES = new Set(["created", "settled", "transferred", "adjusted", "corrected", "voided"]);
@@ -37,6 +43,9 @@ export type TransactionFilterValues = {
   occurredFrom: string;
   occurredThrough: string;
   missingJpyConversion: boolean;
+  // Empty string when not applied. Ids are lowercase UUIDs.
+  categoryId: string;
+  accountId: string;
 };
 
 // Listing URL for applied filter values only. Omits page, so the result is page one.
@@ -48,6 +57,8 @@ export function transactionFilterHref(filters: TransactionFilterValues, state: P
     from: filters.occurredFrom,
     to: filters.occurredThrough,
     missingJpy: filters.missingJpyConversion ? "1" : undefined,
+    category: filters.categoryId || undefined,
+    account: filters.accountId || undefined,
   }, state);
 }
 
@@ -72,6 +83,8 @@ export function safeTransactionReturnTo(value: unknown): string {
     const to = url.searchParams.get("to");
     const page = url.searchParams.get("page");
     const missingJpy = url.searchParams.get("missingJpy");
+    const category = url.searchParams.get("category");
+    const account = url.searchParams.get("account");
 
     if (search !== null) {
       if (search.length > 120) return "/transactions";
@@ -94,6 +107,12 @@ export function safeTransactionReturnTo(value: unknown): string {
     if (missingJpy !== null) {
       if (missingJpy !== "1") return "/transactions";
       query.missingJpy = "1";
+    }
+    for (const [key, reference] of [["category", category], ["account", account]] as const) {
+      if (reference !== null) {
+        if (!isTransactionReferenceId(reference)) return "/transactions";
+        query[key] = reference.toLowerCase();
+      }
     }
     if (page !== null) {
       const numericPage = Number(page);

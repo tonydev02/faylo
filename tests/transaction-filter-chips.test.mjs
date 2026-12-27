@@ -6,13 +6,15 @@ import {
   removeTransactionFilterChip,
 } from "../src/lib/transactions/filter-chips.ts";
 
-const none = { search: "", kind: "all", status: "all", occurredFrom: "", occurredThrough: "", missingJpyConversion: false };
+const none = { search: "", kind: "all", status: "all", occurredFrom: "", occurredThrough: "", categoryId: "", accountId: "", missingJpyConversion: false };
 const everything = {
   search: "Lunch",
   kind: "expense",
   status: "posted",
   occurredFrom: "2026-10-01",
   occurredThrough: "2026-10-31",
+  categoryId: "",
+  accountId: "",
   missingJpyConversion: true,
 };
 
@@ -84,4 +86,41 @@ test("clear all removes every chip filter and keeps the search text", () => {
     missingJpyConversion: false,
   });
   assert.deepEqual(activeTransactionFilterChips(clearTransactionFilterChips(everything)), []);
+});
+
+// #134: category and account chips. The names come from the owner's own categories and accounts.
+const categoryId = "6f1c2a4e-1b2c-4d5e-8f90-a1b2c3d4e5f6";
+const accountId = "0a9b8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d";
+const withReferences = { ...none, categoryId, accountId };
+
+test("a category and an account each get one chip labelled with the owner's name", () => {
+  const chips = activeTransactionFilterChips(withReferences, { category: "Groceries", account: "Main account" });
+  assert.deepEqual(chips.map((chip) => chip.key), ["category", "account"]);
+  assert.deepEqual(chips.map((chip) => chip.label), ["Category: Groceries", "Account: Main account"]);
+});
+
+test("a category or account id the names do not contain gets an Unknown chip, not a blank one", () => {
+  const chips = activeTransactionFilterChips(withReferences, {});
+  assert.deepEqual(chips.map((chip) => chip.label), ["Unknown category", "Unknown account"]);
+});
+
+test("the category and account chips sit after Type and Status and before Missing JPY conversion", () => {
+  const chips = activeTransactionFilterChips({ ...everything, categoryId, accountId }, { category: "Groceries", account: "Main account" });
+  assert.deepEqual(chips.map((chip) => chip.key), ["occurredRange", "kind", "status", "category", "account", "missingJpyConversion"]);
+});
+
+test("removing the category chip clears only the category; removing the account chip clears only the account", () => {
+  const removedCategory = removeTransactionFilterChip(withReferences, "category");
+  assert.equal(removedCategory.categoryId, "");
+  assert.equal(removedCategory.accountId, accountId);
+  const removedAccount = removeTransactionFilterChip(withReferences, "account");
+  assert.equal(removedAccount.accountId, "");
+  assert.equal(removedAccount.categoryId, categoryId);
+});
+
+test("clear all removes the category and account too, and keeps the search text", () => {
+  const cleared = clearTransactionFilterChips({ ...everything, categoryId, accountId });
+  assert.equal(cleared.categoryId, "");
+  assert.equal(cleared.accountId, "");
+  assert.equal(cleared.search, "Lunch");
 });

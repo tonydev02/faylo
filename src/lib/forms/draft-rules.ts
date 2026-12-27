@@ -1,5 +1,8 @@
 // Pure rules for the draft guards (#154): whether a form differs from its saved values, and which discard prompt names
 // the dirty draft. No DOM or React here.
+// The prompt before a draft is discarded (every drawer and settings form uses this wording).
+export const DISCARD_MESSAGE = "Discard your unsaved changes and continue?";
+
 export type DraftValue = { name: string; index: number; value: string | string[]; checked?: boolean };
 
 function sameValue(a: string | string[], b: string | string[]): boolean {
@@ -21,13 +24,18 @@ export function draftsMatch(current: readonly DraftValue[], saved: readonly Draf
   });
 }
 
-const GENERIC_DISCARD_MESSAGE = "Discard your unsaved changes and continue?";
+// The prompt's ending: "continue" for navigation and sign out, "close Settings" for the dialog's own close (#166).
+export type DiscardAction = "continue" | "close";
 
-// Names the form when exactly one draft is dirty; several dirty drafts get the generic prompt.
-export function discardMessageFor(draftKeys: readonly string[]): string {
-  if (draftKeys.length !== 1) return GENERIC_DISCARD_MESSAGE;
+function discardMessage(subject: string, action: DiscardAction): string {
+  return `Discard your unsaved ${subject} ${action === "close" ? "and close Settings?" : "and continue?"}`;
+}
+
+// Names the draft when exactly one draft is dirty; several dirty drafts get the generic prompt.
+export function discardMessageFor(draftKeys: readonly string[], action: DiscardAction = "continue"): string {
+  if (draftKeys.length !== 1) return discardMessage("changes", action);
   const [key] = draftKeys;
-  if (key.startsWith("reporting-period")) return "Discard your unsaved reporting period change and continue?";
-  if (key === "create" || key.startsWith("rename:") || key.startsWith("archive:")) return "Discard your unsaved payment-method changes and continue?";
-  return GENERIC_DISCARD_MESSAGE;
+  if (key.startsWith("reporting-period")) return discardMessage("reporting period change", action);
+  if (key === "create" || key.startsWith("rename:") || key.startsWith("archive:")) return discardMessage("payment-method changes", action);
+  return discardMessage("changes", action);
 }

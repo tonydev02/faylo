@@ -116,7 +116,11 @@ for (const viewport of VIEWPORTS) {
       await expect(value.locator(".investment-facts")).toContainText("Incomplete");
       const link = value.getByRole("link", { name: "Add buy price to see gain" });
       await expect(link).toBeVisible();
-      const entries = sectionWithHeading(page, "Entries");
+      // Entries is a collapsed disclosure in the drawer (#136): open it before reading its rows.
+      const entriesRegion = page.getByRole("region", { name: "Entries", exact: true });
+      const entriesToggle = entriesRegion.getByRole("button", { name: /^Entries/ });
+      if ((await entriesToggle.getAttribute("aria-expanded")) === "false") await entriesToggle.click();
+      const entries = entriesRegion;
       const markedRow = entries.locator("li").filter({ has: page.locator(".gold-no-price-chip") });
       await expect(markedRow).toHaveCount(1);
       await expect(markedRow).toContainText("Buy");

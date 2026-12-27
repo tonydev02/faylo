@@ -20,6 +20,7 @@
     "test:stack:stop": "node tests/isolated-stack.mjs stop",
     "review:capture": "node tests/review/capture.mjs",
     "test:browser": "node tests/browser/run.mjs",
+    "icons": "node scripts/render-app-icons.mjs",
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit"
   },

@@ -23,6 +23,12 @@ function dateLabel(isoDate) {
     .format(new Date(`${isoDate}T00:00:00Z`));
 }
 
+// The Accounts list row drops the year (#135: the mockup's "Value Dec 20"); the inspector keeps dateLabel.
+function listDateLabel(isoDate) {
+  return new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short", timeZone: "UTC" })
+    .format(new Date(`${isoDate}T00:00:00Z`));
+}
+
 async function screenshot(page, viewport, name) {
   if (!SCREENSHOT_DIR) return;
   await mkdir(SCREENSHOT_DIR, { recursive: true });
@@ -55,6 +61,13 @@ async function chooseAccount(page, label, accountName) {
 function accountRow(page, accountName) {
   return page.locator(".account-workspace-row", { hasText: accountName });
 }
+
+// Value history and Actual movements are collapsed disclosures by default (#136): open one only when its rows are needed.
+async function openDisclosure(page, regionName) {
+  const toggle = page.getByRole("region", { name: regionName }).getByRole("button", { name: new RegExp(`^${regionName}`) });
+  if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
+}
+const openValueHistory = (page) => openDisclosure(page, "Value history");
 
 function currentValue(page) {
   return page.getByRole("region", { name: "Current account value" });
@@ -94,7 +107,7 @@ for (const viewport of VIEWPORTS) {
       // No transfers since the value yet, so the inspector does not mention them.
       await expect(currentValue(page)).toContainText(`Value as of ${dateLabel(firstDate)}`);
       await expect(currentValue(page)).not.toContainText("transfers since");
-      await expect(accountRow(page, sbiName)).toContainText(`Value ${dateLabel(firstDate)}`);
+      await expect(accountRow(page, sbiName)).toContainText(`Value ${listDateLabel(firstDate)}`);
       await expectNoHorizontalOverflow(page);
       await screenshot(page, viewport, "accounts-first-value-saved");
 
@@ -115,15 +128,21 @@ for (const viewport of VIEWPORTS) {
 
       // A later value replaces the balance from its date; the transfer before it is already in the value.
       await page.goto(`/accounts?selected=${sbiId}`);
+      // Update value is collapsed until chosen (#136).
+      await page.getByRole("button", { name: "Update value", exact: true }).click();
       await page.getByLabel("Date", { exact: true }).fill(latestDate);
       await page.getByLabel("Value in JPY", { exact: true }).fill("1200000");
       await page.getByRole("button", { name: "Save", exact: true }).click();
       await expect(currentValue(page)).toContainText("¥1,200,000");
-      const history = page.locator(".account-movement-list > li");
-      await expect(history).toHaveCount(3);
+      // Value history is collapsed by default (#136); its rows and Edit/Delete controls live inside it.
+      await openValueHistory(page);
+      const history = page.getByRole("region", { name: "Value history" }).locator(".account-movement-list > li");
+      // Value history lists valuations only, newest first; the transfer is in Actual movements (#136).
+      await expect(history).toHaveCount(2);
       await expect(history.nth(0)).toContainText(dateLabel(latestDate));
-      await expect(history.nth(1)).toContainText("Transfer in");
-      await expect(history.nth(2)).toContainText(dateLabel(firstDate));
+      await expect(history.nth(1)).toContainText(dateLabel(firstDate));
+      await openDisclosure(page, "Actual movements");
+      await expect(page.getByRole("region", { name: "Actual movements" }).locator(".account-movement-list > li").filter({ hasText: bankName })).toHaveCount(1);
       await expectNoHorizontalOverflow(page);
       await screenshot(page, viewport, "accounts-sbi");
 
@@ -149,7 +168,7 @@ for (const viewport of VIEWPORTS) {
       await expect(page).toHaveURL(/notice=value-deleted/);
       await expect(page.getByRole("status")).toContainText("Value deleted");
       await expect(currentValue(page)).toContainText("¥1,212,400");
-      await expect(page.locator(".account-movement-list > li")).toHaveCount(2);
+      await expect(page.getByRole("region", { name: "Value history" }).locator(".account-movement-list > li")).toHaveCount(1);
 
       // A value more than 30 days old is marked Stale in the row and the inspector.
       const staleId = await createAccount(page, { name: staleName, kind: "investment", openingDate: tokyoDaysAgo(90), balance: "0" });
@@ -178,6 +197,20 @@ for (const viewport of VIEWPORTS) {
       await expect(page.getByLabel("Date", { exact: true })).toHaveValue(tokyoDaysAgo(-1));
     });
 
+    // Wrap-up S11: a refused save moves focus to the first invalid field, as every other drawer form does.
+    test("a refused first value focuses its invalid field and keeps what was typed", async ({ page }) => {
+      const accountName = `107 refusal focus ${viewport.label}-${Date.now()}`;
+      const accountId = await createAccount(page, { name: accountName, kind: "investment", openingDate: tokyoDaysAgo(30), balance: "0" });
+      await page.goto(`/accounts?selected=${accountId}`);
+      await page.getByLabel("Date", { exact: true }).fill(tokyoDaysAgo(-1));
+      await page.getByLabel("Value in JPY", { exact: true }).fill("1000");
+      await page.getByRole("button", { name: "Save first value" }).click();
+      await expect(page.getByText("A value cannot be dated after today.")).toBeVisible();
+      await expect(page.getByLabel("Date", { exact: true })).toBeFocused();
+      await expect(page.getByLabel("Value in JPY", { exact: true })).toHaveValue("1000");
+      await expect(page.getByLabel("Date", { exact: true })).toHaveValue(tokyoDaysAgo(-1));
+    });
+
     test("switching accounts does not carry an unsaved value across", async ({ page }) => {
       const firstName = `107 switch a ${viewport.label}-${Date.now()}`;
       const secondName = `107 switch b ${viewport.label}-${Date.now()}`;
@@ -187,8 +220,8 @@ for (const viewport of VIEWPORTS) {
       await page.getByLabel("Value in JPY", { exact: true }).fill("1000");
       // The owner confirms discarding the unsaved form when leaving it.
       page.on("dialog", (dialog) => dialog.accept());
-      // On a phone the account list sits behind the open inspector, so the owner closes it first.
-      if (viewport.width < 768) await page.getByRole("link", { name: "Close account inspector" }).click();
+      // The open account drawer is modal and covers the list, so the owner closes it first (#136).
+      await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
       await accountRow(page, secondName).click();
       await expect(page.getByRole("heading", { name: secondName })).toBeVisible();
       await expect(page.getByLabel("Value in JPY", { exact: true })).toHaveValue("");

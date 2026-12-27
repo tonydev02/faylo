@@ -56,6 +56,9 @@ for (const viewport of VIEWPORTS) {
       const oversell = page.getByText(/Selling more grams than are held/);
       await expect(oversell).toHaveCount(1);
       await expect(oversell).toBeVisible();
+      // Wrap-up S11: a refused sell keeps what was typed and moves focus to the invalid field (its grams).
+      await expect(add.getByLabel("Grams")).toBeFocused();
+      await expect(add.getByLabel("Grams")).toHaveValue("71");
 
       await add.getByLabel("Grams").fill("10");
       await add.getByRole("button", { name: "Save entry" }).click();

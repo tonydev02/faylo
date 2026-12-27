@@ -1,11 +1,16 @@
 import assert from "node:assert/strict";
 import { expect, test } from "@playwright/test";
+import { openAddPaymentMethod } from "./payment-method-drawer.mjs";
 
 // #128: the Categories page redesign. The drawer and the disclosure (#127) are checked here on the real page; the
 // #127 test route is retired. Fixtures are synthetic and created through the page, in the owner's own data.
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
 const FOREST_RGB = "rgb(23, 74, 57)";
+// Mockup .btn-add values: forest-hover, ink text and icon, and the mint border at 30% (rgba(128,199,162,.3)).
+const FOREST_HOVER_RGB = "rgb(32, 92, 69)";
+const INK_RGB = "rgb(241, 243, 242)";
+const MINT_30_RGBA = "rgba(128, 199, 162, 0.3)";
 
 test.describe.configure({ mode: "serial" });
 
@@ -35,6 +40,21 @@ async function openDrawer(page, name) {
   return dialog;
 }
 
+// A Categories Add category button is filled forest like the mockup's .btn-add (#144 owner decision). Checked on the
+// computed style: fill, text and icon colour, border, height, radius, and the hover fill.
+async function expectFilledAddButton(button) {
+  await expect(button).toHaveCSS("background-color", FOREST_RGB);
+  await expect(button).toHaveCSS("color", INK_RGB);
+  await expect(button.locator("svg")).toHaveCSS("color", INK_RGB);
+  await expect(button).toHaveCSS("border-top-width", "1px");
+  await expect(button).toHaveCSS("border-top-color", MINT_30_RGBA);
+  await expect(button).toHaveCSS("height", "44px");
+  await expect(button).toHaveCSS("border-top-left-radius", "10px");
+  await expect(button).toHaveCSS("font-weight", "600");
+  await button.hover();
+  await expect(button).toHaveCSS("background-color", FOREST_HOVER_RGB);
+}
+
 async function overflowOf(page) {
   return page.evaluate(() => getComputedStyle(document.documentElement).overflow);
 }
@@ -51,19 +71,20 @@ async function createAccount(page, { name, kind, currency = "JPY", balance, open
 }
 
 async function createCategory(page, { name, kind = "expense" }) {
-  await page.goto("/categories?create=category");
-  await page.getByLabel("Kind").selectOption(kind);
-  await page.getByLabel("Category name").fill(name);
-  await page.getByRole("button", { name: "Add category" }).click();
+  // The type comes from the active tab (#200): the income category is added from the Income tab.
+  await page.goto(kind === "income" ? "/categories?tab=income&create=category" : "/categories?create=category");
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page).toHaveURL(/categoryCreated=1/);
 }
 
 async function createPaymentMethod(page, { name, accountName, currency }) {
   await page.goto("/settings");
-  await page.getByLabel("Method type").selectOption("debit_card");
-  await page.getByLabel("Method name").fill(name);
-  await page.getByLabel("Linked bank or cash account").selectOption({ label: `${accountName} · ${currency}` });
-  await page.getByRole("button", { name: "Add payment method" }).click();
+  const drawer = await openAddPaymentMethod(page);
+  await drawer.getByLabel("Method type").selectOption("debit_card");
+  await drawer.getByLabel("Method name").fill(name);
+  await drawer.getByLabel("Linked bank or cash account").selectOption({ label: `${accountName} · ${currency}` });
+  await drawer.getByRole("button", { name: "Add payment method", exact: true }).click();
   await expect(page).toHaveURL(/methodCreated=1/);
 }
 
@@ -82,8 +103,9 @@ async function setBudget(page, name, limit) {
   const dialog = await openDrawer(page, name);
   await dialog.getByRole("button", { name: "Set budget", exact: true }).click();
   await dialog.getByLabel("Monthly limit · JPY").fill(limit);
-  await dialog.getByRole("button", { name: "Add budget", exact: true }).click();
-  await expect(dialog.getByLabel(`${name} monthly limit in JPY`)).toHaveValue(limit);
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog.getByRole("status").filter({ hasText: "Budget saved." })).toBeVisible();
+  await expect(dialog.getByLabel("Monthly limit · JPY")).toHaveValue(Number(limit).toLocaleString("en-US"));
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 }
@@ -95,7 +117,10 @@ test.describe("Categories with no data", () => {
   test("an owner with no categories sees the empty state and no budget", async ({ page }) => {
     await page.goto("/categories");
     await expect(page.getByRole("heading", { name: "No categories yet", exact: true })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Create first category", exact: true })).toBeVisible();
+    // The empty state sits in the list panel, with the mockup's Add category action (#144).
+    const emptyAdd = page.getByRole("tabpanel").getByRole("link", { name: "Add category", exact: true });
+    await expect(emptyAdd).toBeVisible();
+    await expectFilledAddButton(emptyAdd);
     const summary = page.getByRole("region", { name: "Monthly budget summary", exact: true });
     await expect(summary.locator(".cat-stat").filter({ hasText: "Monthly budget" })).toContainText("No budget set");
   });
@@ -126,8 +151,8 @@ test.describe("Categories fixtures", () => {
     await page.goto("/categories");
     const dialog = await openDrawer(page, "Gym membership");
     await dialog.getByRole("button", { name: "Category settings", exact: true }).click();
-    await dialog.getByLabel("Archive", { exact: true }).check();
-    await dialog.getByRole("button", { name: "Archive", exact: true }).click();
+    await dialog.getByLabel("Archive this category", { exact: true }).check();
+    await dialog.getByRole("button", { name: "Archive category", exact: true }).click();
     await expect(page).toHaveURL(/categoryArchived=1$/);
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
@@ -141,16 +166,16 @@ function defineSuite(name, viewport) {
   test.describe(`categories at ${name} ${viewport.width}x${viewport.height}`, () => {
     test.use({ viewport });
 
-    test("Add transaction is in the top bar, and the page header Add category is a forest outline", async ({ page }) => {
+    test("Add transaction is in the top bar as quiet chrome, and the page header Add category is filled as in the mockup", async ({ page }) => {
       await page.goto("/categories");
       const topBarAdd = page.locator(".app-header").getByRole("link", { name: "Add transaction", exact: true });
       await expect(topBarAdd).toBeVisible();
-      await expect(topBarAdd).toHaveCSS("background-color", FOREST_RGB);
+      // #173: the top bar's Add transaction is quiet chrome now (surface fill); the page's own add action is the filled one.
+      await expect(topBarAdd).toHaveCSS("background-color", "rgb(23, 23, 23)");
 
-      const pageAdd = page.locator(".page-add-button");
+      const pageAdd = page.locator(".cat-header .page-add-button");
       await expect(pageAdd).toHaveCount(1);
-      await expect(pageAdd).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-      await expect(pageAdd).toHaveCSS("border-top-color", FOREST_RGB);
+      await expectFilledAddButton(pageAdd);
     });
 
     test("the summary shows the budget, the spending and what remains", async ({ page }) => {
@@ -160,7 +185,7 @@ function defineSuite(name, viewport) {
       // 25,000 + 10,000 + 10,000 budgeted; 21,000 + 2,000 + 12,000 spent (77.77%, under 80%); 10,000 left.
       await expect(summary.locator(".cat-stat").filter({ hasText: "Monthly budget" })).toContainText("¥45,000");
       // The desktop run creates "Pets desktop" (an active, unbudgeted category) before the phone run, so phone counts four.
-      await expect(summary.locator(".cat-stat").filter({ hasText: "Monthly budget" }).locator(".cat-stat-foot")).toHaveText(isDesktop ? "3 of 3 budgeted" : "3 of 4 budgeted");
+      await expect(summary.locator(".cat-stat").filter({ hasText: "Monthly budget" }).locator(".cat-stat-foot")).toHaveText(isDesktop ? "Sum of category budgets · 3 of 3 budgeted" : "Sum of category budgets · 3 of 4 budgeted");
       const spent = summary.locator(".cat-stat").filter({ hasText: "Total spent" });
       await expect(spent).toContainText("¥35,000");
       await expect(spent).toContainText("77.77% of budget");
@@ -172,7 +197,8 @@ function defineSuite(name, viewport) {
       await page.goto("/categories");
       const groceries = rowFor(page, "Groceries");
       await expect(groceries).toContainText("¥21,000");
-      await expect(groceries).toContainText("of ¥25,000");
+      // The budget is its own column, plain and muted (#144); the phone line carries "of" instead.
+      await expect(groceries.locator(".cat-row-budget")).toHaveText("¥25,000");
       await expect(groceries).toContainText("84.00%");
       await expect(groceries.getByRole("progressbar", { name: "Groceries usage: 80% to 100%", exact: true })).toHaveAttribute("aria-valuetext", "84.00% used, ¥4,000 remaining");
 
@@ -209,20 +235,26 @@ function defineSuite(name, viewport) {
       await expect(dialog.getByRole("heading", { name: "Groceries", exact: true })).toBeFocused();
       assert.equal(await overflowOf(page), "hidden", "the page behind the drawer does not scroll");
 
-      // The order is Close, Edit budget, Category settings (collapsed), then Close again. Shift+Tab walks it back.
+      // The order is Close, Edit budget, Category transactions (#200 added this link), Category settings (collapsed), then
+      // Close again. Shift+Tab walks it back.
       const close = dialog.getByRole("button", { name: "Close", exact: true });
       const editBudget = dialog.getByRole("button", { name: "Edit budget", exact: true });
+      const transactions = dialog.getByRole("link", { name: /Category transactions/ });
       const settings = dialog.getByRole("button", { name: "Category settings", exact: true });
       await page.keyboard.press("Tab");
       await expect(close).toBeFocused();
       await page.keyboard.press("Tab");
       await expect(editBudget).toBeFocused();
       await page.keyboard.press("Tab");
+      await expect(transactions).toBeFocused();
+      await page.keyboard.press("Tab");
       await expect(settings).toBeFocused();
       await page.keyboard.press("Tab");
       await expect(close).toBeFocused();
       await page.keyboard.press("Shift+Tab");
       await expect(settings).toBeFocused();
+      await page.keyboard.press("Shift+Tab");
+      await expect(transactions).toBeFocused();
       await page.keyboard.press("Shift+Tab");
       await expect(editBudget).toBeFocused();
       await page.keyboard.press("Shift+Tab");
@@ -230,7 +262,8 @@ function defineSuite(name, viewport) {
 
       await page.keyboard.press("Escape");
       await expect(dialog).toBeHidden();
-      await expect(row).toBeFocused();
+      // Focus returns to the opener, which is the row's link (the row itself is a container, #200).
+      await expect(row.locator(".cat-row-open")).toBeFocused();
       // The parent resyncs one task after the dialog hides, so the lock is read with a poll.
       await expect.poll(() => overflowOf(page)).not.toBe("hidden");
     });
@@ -238,13 +271,13 @@ function defineSuite(name, viewport) {
     test("Enter on a row opens the drawer from the keyboard, and Escape returns focus to the row", async ({ page }) => {
       await page.goto("/categories");
       const row = rowFor(page, "Dining out");
-      await row.focus();
+      await row.locator(".cat-row-open").focus();
       await page.keyboard.press("Enter");
       const dialog = drawerFor(page, "Dining out");
       await expect(dialog).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(dialog).toBeHidden();
-      await expect(row).toBeFocused();
+      await expect(row.locator(".cat-row-open")).toBeFocused();
     });
 
     test("a click on the scrim or the close button closes the drawer, and focus returns to the row", async ({ page }) => {
@@ -255,20 +288,20 @@ function defineSuite(name, viewport) {
       await expect(dialog).toBeVisible();
       await page.mouse.click(scrimPoint.x, scrimPoint.y);
       await expect(dialog).toBeHidden();
-      await expect(row).toBeFocused();
+      await expect(row.locator(".cat-row-open")).toBeFocused();
 
       await row.click();
       await expect(dialog).toBeVisible();
       await dialog.getByRole("button", { name: "Close", exact: true }).click();
       await expect(dialog).toBeHidden();
-      await expect(row).toBeFocused();
+      await expect(row.locator(".cat-row-open")).toBeFocused();
     });
 
     test("after a declined discard, a second Escape keeps the drawer, the draft and the page lock, and a confirmed close releases them", async ({ page }) => {
       await page.goto("/categories");
       const dialog = await openDrawer(page, "Dining out");
       await dialog.getByRole("button", { name: "Edit budget", exact: true }).click();
-      const limit = dialog.getByLabel("Dining out monthly limit in JPY", { exact: true });
+      const limit = dialog.getByLabel("Monthly limit · JPY");
       await limit.fill("12345");
       // The first Escape asks about the draft; declining keeps the drawer open.
       page.once("dialog", (prompt) => prompt.dismiss());
@@ -278,13 +311,13 @@ function defineSuite(name, viewport) {
       page.once("dialog", (prompt) => prompt.dismiss());
       await page.keyboard.press("Escape");
       await expect(dialog).toBeVisible();
-      await expect(limit).toHaveValue("12345");
+      await expect(limit).toHaveValue("12,345");
       assert.equal(await overflowOf(page), "hidden", "the page stays locked while the drawer is open");
       // A native close that is declined is shown again in the same way.
       page.once("dialog", (prompt) => prompt.dismiss());
       await dialog.evaluate((element) => element.close());
       await expect(dialog).toBeVisible();
-      await expect(limit).toHaveValue("12345");
+      await expect(limit).toHaveValue("12,345");
       // Closing with the discard confirmed releases the page.
       page.once("dialog", (prompt) => prompt.accept());
       await dialog.getByRole("button", { name: "Close", exact: true }).click();
@@ -297,7 +330,7 @@ function defineSuite(name, viewport) {
       await page.goto("/categories");
       const dialog = await openDrawer(page, "Dining out");
       await dialog.getByRole("button", { name: "Category settings", exact: true }).click();
-      const field = dialog.getByLabel("Rename Dining out", { exact: true });
+      const field = dialog.getByLabel("Name", { exact: true });
       await field.scrollIntoViewIfNeeded();
       await field.fill("Dining draft");
       const fieldBox = await field.boundingBox();
@@ -323,7 +356,7 @@ function defineSuite(name, viewport) {
       await dialog.evaluate((element) => element.close());
       await expect(dialog).toBeHidden();
       await expect(page).not.toHaveURL(/selected=/);
-      await expect(row).toBeFocused();
+      await expect(row.locator(".cat-row-open")).toBeFocused();
       await expect.poll(() => overflowOf(page), { message: "the scroll lock is released after a native close" }).not.toBe("hidden");
     });
 
@@ -424,7 +457,7 @@ function defineSuite(name, viewport) {
       await page.goto("/categories");
       const dialog = await openDrawer(page, "Dining out");
       await dialog.getByRole("button", { name: "Edit budget", exact: true }).click();
-      const limit = dialog.getByLabel("Dining out monthly limit in JPY", { exact: true });
+      const limit = dialog.getByLabel("Monthly limit · JPY");
       await limit.fill("20000");
       await dialog.getByRole("button", { name: "Save", exact: true }).click();
       await expect(dialog.getByRole("status").filter({ hasText: "Budget saved." })).toBeVisible();
@@ -434,7 +467,7 @@ function defineSuite(name, viewport) {
       // Put the budget back so the rest of the file sees the same figures.
       await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
       await dialog.getByRole("button", { name: "Edit budget", exact: true }).click();
-      await dialog.getByLabel("Dining out monthly limit in JPY", { exact: true }).fill("10000");
+      await dialog.getByLabel("Monthly limit · JPY").fill("10000");
       await dialog.getByRole("button", { name: "Save", exact: true }).click();
       await expect(dialog.getByRole("status").filter({ hasText: "Budget saved." })).toBeVisible();
       await expect(dialog.locator(".cat-drawer-amount")).toContainText("/ ¥10,000");
@@ -442,13 +475,14 @@ function defineSuite(name, viewport) {
       await expect(dialog).toBeHidden();
     });
 
-    test("the settings panel shows the category's name for renaming, with archive behind a confirmation", async ({ page }) => {
+    test("the settings panel shows the category's name and icon to save, with archive behind a confirmation", async ({ page }) => {
       await page.goto("/categories");
       const dialog = await openDrawer(page, "Shopping");
       await dialog.getByRole("button", { name: "Category settings", exact: true }).click();
-      await expect(dialog.getByLabel("Rename Shopping", { exact: true })).toHaveValue("Shopping");
-      await expect(dialog.getByLabel("Archive", { exact: true })).not.toBeChecked();
-      await expect(dialog.getByRole("button", { name: "Archive", exact: true })).toBeVisible();
+      await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue("Shopping");
+      await expect(dialog.getByRole("group", { name: "Icon", exact: true })).toBeVisible();
+      await expect(dialog.getByLabel("Archive this category", { exact: true })).not.toBeChecked();
+      await expect(dialog.getByRole("button", { name: "Archive category", exact: true })).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(dialog).toBeHidden();
     });
@@ -459,8 +493,8 @@ function defineSuite(name, viewport) {
       await page.locator(".page-add-button").click();
       const dialog = page.getByRole("dialog", { name: "Add category", exact: true });
       await expect(dialog).toBeVisible();
-      await dialog.getByLabel("Category name").fill(name);
-      await dialog.getByRole("button", { name: "Add category", exact: true }).click();
+      await dialog.getByLabel("Name", { exact: true }).fill(name);
+      await dialog.getByRole("button", { name: "Save", exact: true }).click();
       await expect(page).toHaveURL(/categoryCreated=1$/);
       await expect(page.getByRole("status").filter({ hasText: "Category added." })).toBeVisible();
       await expect(rowFor(page, name)).toBeVisible();
@@ -496,7 +530,7 @@ function defineSuite(name, viewport) {
       const dialog = await openDrawer(page, "Shopping");
       await dialog.getByRole("button", { name: "Edit budget", exact: true }).click();
       // The total budget becomes 120,210,920: 25,000 + 10,000 + 120,175,920.
-      await dialog.getByLabel("Shopping monthly limit in JPY", { exact: true }).fill("120175920");
+      await dialog.getByLabel("Monthly limit · JPY").fill("120175920");
       await dialog.getByRole("button", { name: "Save", exact: true }).click();
       await expect(dialog.getByRole("status").filter({ hasText: "Budget saved." })).toBeVisible();
       await page.keyboard.press("Escape");
@@ -513,20 +547,24 @@ function defineSuite(name, viewport) {
       // Put the budget back so the rest of the file sees the same figures.
       await openDrawer(page, "Shopping");
       await dialog.getByRole("button", { name: "Edit budget", exact: true }).click();
-      await dialog.getByLabel("Shopping monthly limit in JPY", { exact: true }).fill("10000");
+      await dialog.getByLabel("Monthly limit · JPY").fill("10000");
       await dialog.getByRole("button", { name: "Save", exact: true }).click();
       await expect(dialog.getByRole("status").filter({ hasText: "Budget saved." })).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(dialog).toBeHidden();
     });
 
-    test("the income section shows the income total and says income is not budgeted", async ({ page }) => {
+    test("the income tab shows the Received card and each income category's amount, with no footnote", async ({ page }) => {
       await page.goto("/categories");
-      // The section is named by its heading, which carries the category count after the title.
-      const income = page.getByRole("region", { name: /^Income/ });
-      await expect(income.getByText("Received this period", { exact: true })).toBeVisible();
-      await expect(income.getByText("Income is shown as a total. Income categories are not budgeted.")).toBeVisible();
-      await expect(rowFor(page, "Salary")).toContainText("Not budgeted");
+      // Income is a tab since #144; its panel is named by the tab, which carries the category count.
+      await page.getByRole("tab", { name: /^Income \(/ }).click();
+      const income = page.getByRole("tabpanel", { name: /^Income/ });
+      // #130: the period's total is the one Received card above the tabs; the old block and footnote are gone.
+      await expect(page.getByRole("region", { name: "Income summary" }).getByText("Received", { exact: true })).toBeVisible();
+      await expect(page.getByText("Received this period", { exact: true })).toHaveCount(0);
+      await expect(income.getByText("Income is shown as a total. Income categories are not budgeted.")).toHaveCount(0);
+      await expect(rowFor(page, "Salary")).not.toContainText("Not budgeted");
+      await expect(rowFor(page, "Salary").locator(".cat-row-amount")).toBeVisible();
     });
   });
 }

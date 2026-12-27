@@ -59,10 +59,11 @@ test("movement decimal validation accepts exact fractional strings without numer
 });
 
 test("blank, malformed, exponent, and invalid-currency amounts are rejected", () => {
-  for (const amount of ["", " ", "NaN", "1e3", "12,000", "+", "-", ".", "1.", "12.3.4", "1.0 "]) {
+  // #195 (P-003): a correctly grouped "12,000" is now accepted (see tests/amount-input.test.mjs); "1,2,000" is not.
+  for (const amount of ["", " ", "NaN", "1e3", "1,2,000", "+", "-", ".", "1.", "12.3.4", "1.0 "]) {
     assert.notEqual(validateOpeningBalance(amount, "USD"), null, amount);
   }
-  for (const amount of ["0001", ".50", "+1", "-1.25"]) {
+  for (const amount of ["0001", ".50", "+1", "-1.25", "12,000"]) {
     assert.equal(validateOpeningBalance(amount, "USD"), null, amount);
   }
   assert.notEqual(validateOpeningBalance("100", "ZZZ"), null);

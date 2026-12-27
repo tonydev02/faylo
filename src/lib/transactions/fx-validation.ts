@@ -1,5 +1,5 @@
-import { isPositiveDecimal } from "./fx-decimal";
-import { isValidTransactionDate } from "./validation";
+import { isPositiveDecimal } from "./fx-decimal.ts";
+import { isValidTransactionDate } from "./validation.ts";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

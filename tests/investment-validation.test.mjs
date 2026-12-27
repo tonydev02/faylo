@@ -38,5 +38,7 @@ test("invested so far is validated only when it is typed", () => {
   );
   assert.equal(result.ok, false);
   assert.ok(result.errors.investedSoFar);
-  assert.equal(normalizeAmountInput(" 1 000,000 "), "1000000");
+  assert.equal(normalizeAmountInput(" 1,000,000 "), "1000000");
+  assert.equal(normalizeAmountInput(" 1 000,000 "), "1 000,000");
+  assert.equal(normalizeAmountInput("1,5"), "1,5");
 });

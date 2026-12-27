@@ -5,6 +5,12 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE_PATH } from "./constants.mjs";
 
+// #131: the count line reads "N transactions", or "Showing N of M transactions" while a filter or search narrows the list.
+const transactionCount = (count) => new RegExp(`^(Showing ${count} of \\d+|${count}) transactions?$`);
+// A paged list (#161, 10 rows per page): "Showing 41–50 of 50 transactions".
+const pagedCount = (first, last, count) => new RegExp(`^Showing ${first}–${last} of ${count} transactions$`);
+
+
 const SUPABASE_URL = process.env.LOCAL_SUPABASE_URL ?? "";
 const PUBLISHABLE_KEY = process.env.LOCAL_SUPABASE_PUBLISHABLE_KEY ?? "";
 const OWNER_ID = process.env.FAYLO_BROWSER_TEST_OWNER_ID ?? "";
@@ -249,26 +255,26 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
   let activeUrl = filteredUrl(page.url());
   assert.equal(activeUrl.searchParams.get("from"), reportMonth);
   assert.equal(activeUrl.searchParams.get("to"), reportEnd);
-  await expect(page.locator(".transaction-list-title-row p")).toHaveText("3 transactions");
+  await expect(page.locator(".tx-count")).toHaveText(transactionCount(3));
   await expect(page.getByRole("button", { name: "Remove Missing JPY conversion filter" })).toBeVisible();
-  const historyRows = page.locator(".transaction-list-row");
+  const historyRows = page.locator(".tx-row");
   await expect(historyRows).toHaveCount(3);
   const noSnapshotRow = historyRows.filter({ hasText: "Issue 88 no-snapshot expense" });
   const unavailableRow = historyRows.filter({ hasText: "Issue 88 unavailable expense" });
   const unresolvedIncomeRow = historyRows.filter({ hasText: "Issue 88 unresolved income" });
   await expect(noSnapshotRow).toContainText("$8.12");
-  await expect(noSnapshotRow).toContainText("JPY conversion unresolved");
+  await expect(noSnapshotRow).toContainText("Rate missing"); // #195 (P-029): was "JPY conversion unresolved"
   await expect(unavailableRow).toContainText("$20.00");
-  await expect(unavailableRow).toContainText("JPY conversion unavailable");
+  await expect(unavailableRow).toContainText("No rate available"); // #195 (P-029): was "JPY conversion unavailable"
   await expect(unresolvedIncomeRow).toContainText("₫30,000");
-  await expect(unresolvedIncomeRow).toContainText("JPY conversion unresolved");
+  await expect(unresolvedIncomeRow).toContainText("Rate missing"); // #195 (P-029)
   await expect(historyRows.filter({ hasText: "Issue 88 resolved control" })).toHaveCount(0);
   await expect(historyRows.filter({ hasText: "Issue 88 voided control" })).toHaveCount(0);
   await expect(historyRows.filter({ hasText: "Issue 88 adjacent-month control" })).toHaveCount(0);
   await capture(page, "transactions-missing-rate-desktop.png");
 
   await page.reload();
-  await expect(page.locator(".transaction-list-title-row p")).toHaveText("3 transactions");
+  await expect(page.locator(".tx-count")).toHaveText(transactionCount(3));
   const removeFilterButton = page.getByRole("button", { name: "Remove Missing JPY conversion filter" });
   await expect(removeFilterButton).toBeVisible();
   await removeFilterButton.focus();
@@ -277,24 +283,24 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
   await expect(page.getByRole("button", { name: /Filters/ })).toBeFocused();
   assert.equal(new URL(page.url()).searchParams.get("from"), reportMonth);
   assert.equal(new URL(page.url()).searchParams.get("to"), reportEnd);
-  await expect(page.locator(".transaction-list-row").filter({ hasText: "Issue 88 resolved control" })).toBeVisible();
+  await expect(page.locator(".tx-row").filter({ hasText: "Issue 88 resolved control" })).toBeVisible();
 
   await page.getByRole("button", { name: /Filters/ }).click();
-  const filterDialog = page.getByRole("dialog", { name: "Transaction filters" });
+  const filterDialog = page.getByRole("dialog", { name: "Filter transactions" });
   const missingSwitch = filterDialog.getByRole("switch", { name: "Missing JPY conversion" });
   await missingSwitch.check();
   await filterDialog.getByRole("button", { name: "Apply filters" }).click();
   await expect(page).toHaveURL((url) => url.pathname === "/transactions" && url.searchParams.get("missingJpy") === "1" && url.searchParams.get("from") === reportMonth && url.searchParams.get("to") === reportEnd);
   activeUrl = filteredUrl(page.url());
   assert.equal(activeUrl.searchParams.get("page"), null, "applying a filter starts on page one");
-  await expect(page.locator(".transaction-list-title-row p")).toHaveText("3 transactions");
-  await page.locator("#transaction-search").fill("Issue 88 unresolved income");
-  await page.locator("#transaction-search").press("Enter");
-  await expect(page.locator(".transaction-list-title-row p")).toHaveText("1 transaction");
-  await expect(page.locator(".transaction-list-row")).toContainText("Issue 88 unresolved income");
-  await page.locator("#transaction-search").fill("");
-  await page.locator("#transaction-search").press("Enter");
-  await expect(page.locator(".transaction-list-title-row p")).toHaveText("3 transactions");
+  await expect(page.locator(".tx-count")).toHaveText(transactionCount(3));
+  await page.locator("#header-search-input").fill("Issue 88 unresolved income");
+  await page.locator("#header-search-input").press("Enter");
+  await expect(page.locator(".tx-count")).toHaveText(transactionCount(1));
+  await expect(page.locator(".tx-row")).toContainText("Issue 88 unresolved income");
+  await page.locator("#header-search-input").fill("");
+  await page.locator("#header-search-input").press("Enter");
+  await expect(page.locator(".tx-count")).toHaveText(transactionCount(3));
 
   const mobileContext = await browser.newContext({
     viewport: { width: 390, height: 844 },
@@ -311,7 +317,7 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
   assert.ok(warningTarget && warningTarget.width >= 44 && warningTarget.height >= 44, "the Dashboard warning must have a 44px mobile tap target");
   await capture(mobile, "dashboard-missing-rate-mobile.png");
   await mobileWarning.click();
-  await expect(mobile.locator(".transaction-list-title-row p")).toHaveText("3 transactions");
+  await expect(mobile.locator(".tx-count")).toHaveText(transactionCount(3));
   const mobileRemoveFilter = mobile.getByRole("button", { name: "Remove Missing JPY conversion filter" });
   await expect(mobileRemoveFilter).toBeVisible();
   const removeTarget = await mobileRemoveFilter.boundingBox();
@@ -319,27 +325,27 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
   const mobileDimensions = await mobile.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, viewportWidth: window.innerWidth }));
   assert.ok(mobileDimensions.scrollWidth <= mobileDimensions.viewportWidth, `mobile missing-conversion results overflow by ${mobileDimensions.scrollWidth - mobileDimensions.viewportWidth}px`);
   await capture(mobile, "transactions-missing-rate-mobile.png");
-  await mobile.locator(".transaction-list-row").filter({ hasText: "Issue 88 unavailable expense" }).click();
+  await mobile.locator(".tx-row").filter({ hasText: "Issue 88 unavailable expense" }).click();
   await expect(mobile).toHaveURL((url) => url.pathname === "/transactions" && url.searchParams.has("selected"));
   filteredUrl(mobile.url());
   assert.ok(new URL(mobile.url()).searchParams.has("selected"), "opening a result preserves the active missing-conversion context");
   await expect(mobile.getByRole("region", { name: "Reporting conversion" })).toBeVisible();
-  await mobile.getByRole("link", { name: "Back to transactions" }).click();
+  await mobile.getByRole("button", { name: "Close", exact: true }).click();
   await expect(mobile).toHaveURL((url) => url.pathname === "/transactions" && url.searchParams.get("missingJpy") === "1" && !url.searchParams.has("selected"));
   filteredUrl(mobile.url());
-  await expect(mobile.locator(".transaction-list-title-row p")).toHaveText("3 transactions");
-  await mobile.locator(".transaction-list-row").filter({ hasText: "Issue 88 unavailable expense" }).click();
+  await expect(mobile.locator(".tx-count")).toHaveText(transactionCount(3));
+  await mobile.locator(".tx-row").filter({ hasText: "Issue 88 unavailable expense" }).click();
   await expect(mobile).toHaveURL((url) => url.pathname === "/transactions" && url.searchParams.get("missingJpy") === "1" && url.searchParams.has("selected"));
   await expect(mobile.getByRole("region", { name: "Reporting conversion" })).toBeVisible();
   await mobile.goBack();
   await expect(mobile).toHaveURL((url) => url.pathname === "/transactions" && url.searchParams.get("missingJpy") === "1" && !url.searchParams.has("selected"));
   filteredUrl(mobile.url());
-  await expect(mobile.locator(".transaction-list-title-row p")).toHaveText("3 transactions");
+  await expect(mobile.locator(".tx-count")).toHaveText(transactionCount(3));
   await mobileRemoveFilter.click();
   await expect(mobile).toHaveURL((url) => url.pathname === "/transactions" && !url.searchParams.has("missingJpy"));
   await mobileContext.close();
 
-  await page.locator(".transaction-list-row").filter({ hasText: "Issue 88 unavailable expense" }).click();
+  await page.locator(".tx-row").filter({ hasText: "Issue 88 unavailable expense" }).click();
   await expect(page).toHaveURL((url) => url.pathname === "/transactions" && url.searchParams.get("missingJpy") === "1" && url.searchParams.has("selected"));
   filteredUrl(page.url());
   const reportingPanel = page.getByRole("region", { name: "Reporting conversion" });
@@ -356,8 +362,8 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
   await expect(reportingPanel.getByText("Manual override", { exact: true }).filter({ visible: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Issue 88 unavailable expense" })).toBeVisible();
   // Issue 95: the resolved row stays in the list, marked Resolved, until reload; the count includes it.
-  await expect(page.locator(".transaction-list-title-row p")).toHaveText("3 transactions");
-  await expect(page.locator(".transaction-list-row").filter({ hasText: "Issue 88 unavailable expense" }).locator(".transaction-row-resolved")).toHaveText("Resolved");
+  await expect(page.locator(".tx-count")).toHaveText(transactionCount(3));
+  await expect(page.locator(".tx-row").filter({ hasText: "Issue 88 unavailable expense" }).locator(".transaction-row-resolved")).toHaveText("Resolved");
   await capture(page, "transaction-resolved-detail-desktop.png");
 
   await page.goto(dashboardPath);
@@ -370,7 +376,7 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
 
   await page.goto(warningHref);
   await expect(page.getByRole("heading", { name: "No matching transactions" })).toBeVisible();
-  await expect(page.locator(".transaction-list-pane").getByRole("alert")).toHaveCount(0);
+  await expect(page.locator(".tx-page").getByRole("alert")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Remove Missing JPY conversion filter" })).toBeVisible();
   await capture(page, "transactions-no-missing-matches-desktop.png");
   await page.getByRole("button", { name: "Remove Missing JPY conversion filter" }).click();
@@ -383,7 +389,7 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
   await expect(currentSummary.getByRole("link", { name: /rates? missing.*matching Transactions/i })).toHaveCount(0);
   await page.goto(`/transactions?missingJpy=1&from=${futureMonth}&to=${monthEnd(futureMonth)}`);
   await expect(page.getByRole("heading", { name: "No matching transactions" })).toBeVisible();
-  await expect(page.locator(".transaction-list-row").filter({ hasText: "Issue 88 future-effective control" })).toHaveCount(0);
+  await expect(page.locator(".tx-row").filter({ hasText: "Issue 88 future-effective control" })).toHaveCount(0);
 
   const pageTwoDate = `${reportMonth.slice(0, 7)}-22`;
   let pageTwoSelectedId = "";
@@ -400,10 +406,10 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
     });
     await addSnapshot(request, token, transactionId, "unavailable");
   }
-  await page.goto(`/transactions?missingJpy=1&from=${reportMonth}&to=${reportEnd}&page=2`);
-  await expect(page.locator(".transaction-list-title-row p")).toHaveText("51 transactions");
-  await expect(page.locator(".transaction-page-indicator")).toHaveText("Page 2");
-  const pageTwoRows = page.locator(".transaction-list-row").filter({ hasText: "Issue 88 pagination fixture" });
+  await page.goto(`/transactions?missingJpy=1&from=${reportMonth}&to=${reportEnd}&page=6`);
+  await expect(page.locator(".tx-count")).toHaveText(pagedCount(51, 51, 51));
+  await expect(page.getByRole("navigation", { name: "Transaction history pages" }).getByRole("link", { name: "Previous" })).toBeVisible();
+  const pageTwoRows = page.locator(".tx-row").filter({ hasText: "Issue 88 pagination fixture" });
   await expect(pageTwoRows).toHaveCount(1);
   pageTwoMerchant = (await pageTwoRows.locator(".transaction-row-title").innerText()).trim();
   await pageTwoRows.click();
@@ -417,22 +423,44 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
   await pageTwoPanel.getByLabel("Rate effective date").fill(pageTwoDate);
   await pageTwoPanel.getByLabel("Explanation · required").fill("Synthetic Issue 88 page-two override; not an executed rate.");
   await pageTwoPanel.getByRole("button", { name: "Save rate" }).click();
-  await expect(page).toHaveURL((url) => url.pathname === "/transactions" && url.searchParams.get("missingJpy") === "1" && url.searchParams.get("selected") === pageTwoSelectedId && url.searchParams.get("fx") === "updated" && url.searchParams.get("page") === "2");
+  await expect(page).toHaveURL((url) => url.pathname === "/transactions" && url.searchParams.get("missingJpy") === "1" && url.searchParams.get("selected") === pageTwoSelectedId && url.searchParams.get("fx") === "updated" && url.searchParams.get("page") === "6");
   await expect(pageTwoPanel.getByText("Manual override", { exact: true }).filter({ visible: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: pageTwoMerchant })).toBeVisible();
-  await expect(page.locator(".transaction-list-title-row p")).toHaveText("50 transactions");
-  await expect(page.locator(".transaction-list-row")).toHaveCount(50);
+  await expect(page.locator(".tx-count")).toHaveText(pagedCount(41, 50, 50));
+  await expect(page.locator(".tx-row")).toHaveCount(10);
   await expect(page.getByRole("heading", { name: "No matching transactions" })).toHaveCount(0);
   await capture(page, "transactions-page-two-resolution-fallback-desktop.png");
-  await page.getByRole("link", { name: "Close transaction inspector" }).click();
-  await expect(page).toHaveURL((url) => url.pathname === "/transactions" && url.searchParams.get("missingJpy") === "1" && !url.searchParams.has("page") && !url.searchParams.has("selected"));
-  await expect(page.locator(".transaction-list-title-row p")).toHaveText("50 transactions");
-  await expect(page.locator(".transaction-list-row")).toHaveCount(50);
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  // Closing returns to the same page: the last page the resolved row left (#161), not page one.
+  await expect(page).toHaveURL((url) => url.pathname === "/transactions" && url.searchParams.get("missingJpy") === "1" && url.searchParams.get("page") === "5" && !url.searchParams.has("selected"));
+  await expect(page.locator(".tx-count")).toHaveText(pagedCount(41, 50, 50));
+  await expect(page.locator(".tx-row")).toHaveCount(10);
   await expect(page.getByRole("heading", { name: "No matching transactions" })).toHaveCount(0);
   await capture(page, "transactions-page-two-resolution-list-desktop.png");
 
+  // #161: a resolved row stays in its place on the page it was on. The range and the total come from the server's rows
+  // only, so a page that shows the kept row still reads "Showing 11–20 of 49" and the pager counts the same total.
+  await page.goto(`/transactions?missingJpy=1&from=${reportMonth}&to=${reportEnd}&page=2`);
+  await expect(page.locator(".tx-count")).toHaveText(pagedCount(11, 20, 50));
+  await expect(page.locator(".tx-row")).toHaveCount(10);
+  const keptRowTarget = page.locator(".tx-row").filter({ hasText: "Issue 88 pagination fixture" }).first();
+  const keptRowMerchant = (await keptRowTarget.locator(".transaction-row-title").innerText()).trim();
+  await keptRowTarget.click();
+  await expect(page).toHaveURL((url) => url.pathname === "/transactions" && url.searchParams.has("selected"));
+  const keptRowPanel = page.getByRole("region", { name: "Reporting conversion" });
+  await keptRowPanel.getByRole("button", { name: "Enter rate", exact: true }).click();
+  await keptRowPanel.getByLabel("Rate · JPY per $1").fill("150.00");
+  await keptRowPanel.getByLabel("Rate effective date").fill(pageTwoDate);
+  await keptRowPanel.getByLabel("Explanation · required").fill("Synthetic Issue 88 page-two kept-row override; not an executed rate.");
+  await keptRowPanel.getByRole("button", { name: "Save rate" }).click();
+  await expect(page).toHaveURL((url) => url.pathname === "/transactions" && url.searchParams.get("fx") === "updated" && url.searchParams.get("page") === "2");
+  await expect(page.getByRole("heading", { name: keptRowMerchant })).toBeVisible();
+  await expect(page.locator(".tx-count")).toHaveText(pagedCount(11, 20, 49));
+  await expect(page.locator(".tx-row")).toHaveCount(11);
+  await expect(page.locator(".tx-row").filter({ has: page.locator(".transaction-row-resolved") })).toHaveCount(1);
+
   await page.goto(`/transactions?missingJpy=1&q=${encodeURIComponent("Issue 88 synthetic failure query")}&from=${reportMonth}&to=${reportEnd}`);
-  await expect(page.locator(".transaction-list-pane").getByRole("alert")).toContainText("Transaction history is unavailable.", { timeout: 15_000 });
+  await expect(page.locator(".tx-page").getByRole("alert")).toContainText("Transactions could not be loaded.", { timeout: 15_000 }); // #195 (P-031)
   await expect(page.getByRole("heading", { name: "No matching transactions" })).toHaveCount(0);
   await capture(page, "transactions-missing-rate-load-failure-desktop.png");
 });
@@ -440,7 +468,7 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
 test("Issue 88 missing-JPY control is a 44px switch row in the Filters popover", async ({ page }) => {
   await page.goto("/transactions");
   await page.getByRole("button", { name: /Filters/ }).click();
-  const filterDialog = page.getByRole("dialog", { name: "Transaction filters" });
+  const filterDialog = page.getByRole("dialog", { name: "Filter transactions" });
   // Issue 92 replaces the checkbox with a full-width switch row (label left, switch right).
   const toggle = filterDialog.getByRole("switch", { name: "Missing JPY conversion" });
   const labelText = filterDialog.getByText("Missing JPY conversion", { exact: true });
@@ -460,7 +488,7 @@ test("Issue 88 missing-JPY control is a 44px switch row in the Filters popover",
   // Size guards: a giant native checkbox or a wrong track would break these. The hit box is 44×44; the visible track is 44×26.
   assert.ok(Math.abs(switchBox.width - 44) <= 1 && Math.abs(switchBox.height - 44) <= 1, `switch hit box should be 44×44, got ${switchBox.width}×${switchBox.height}`);
   const trackBox = await toggle.evaluate((element) => {
-    const track = element.parentElement?.querySelector(".transaction-switch-track");
+    const track = element.parentElement?.querySelector(".tx-switch-track");
     const box = track?.getBoundingClientRect();
     return box ? { width: box.width, height: box.height } : null;
   });
@@ -472,7 +500,7 @@ test("Issue 88 missing-JPY control is a 44px switch row in the Filters popover",
   await page.keyboard.press("Shift+Tab");
   await expect(toggle).toBeFocused();
   const outline = await toggle.evaluate((element) => {
-    const track = element.parentElement?.querySelector(".transaction-switch-track");
+    const track = element.parentElement?.querySelector(".tx-switch-track");
     const style = window.getComputedStyle(track ?? element);
     return { style: style.outlineStyle, width: Number.parseFloat(style.outlineWidth) };
   });
@@ -539,18 +567,18 @@ test("Issue 88 removing the Missing JPY chip applies only that removal and ignor
 
   // Applied filters: Type expense, Status posted, the chip month, Missing JPY, and page two.
   await page.goto(`/transactions?kind=expense&status=posted&from=${chipMonth}&to=${chipEnd}&missingJpy=1&page=2`);
-  await expect(page.locator(".transaction-list-title-row p")).toHaveText("51 transactions");
-  await expect(page.locator(".transaction-page-indicator")).toHaveText("Page 2");
+  await expect(page.locator(".tx-count")).toHaveText(pagedCount(11, 20, 51));
+  await expect(page.getByRole("navigation", { name: "Transaction history pages" }).getByRole("link", { name: "Previous" })).toBeVisible();
 
   // Unapplied edits in the popover (From, Type, Status) and the search field, closed without Apply.
   await page.getByRole("button", { name: /Filters/ }).click();
-  const filterDialog = page.getByRole("dialog", { name: "Transaction filters" });
+  const filterDialog = page.getByRole("dialog", { name: "Filter transactions" });
   await filterDialog.getByLabel("From").fill(`${chipMonthPrefix}-06`);
   await filterDialog.getByLabel("Type").selectOption("income");
   await filterDialog.getByLabel("Status").selectOption("voided");
   await filterDialog.getByRole("button", { name: "Close filters" }).click();
   await expect(filterDialog).toBeHidden();
-  await page.locator("#transaction-search").fill("Issue 88 chip filter unrelated");
+  await page.locator("#header-search-input").fill("Issue 88 chip filter unrelated");
 
   await page.getByRole("button", { name: "Remove Missing JPY conversion filter" }).click();
 
@@ -565,11 +593,11 @@ test("Issue 88 removing the Missing JPY chip applies only that removal and ignor
   });
 
   // The list reflects the applied filters on page one.
-  await expect(page.locator(".transaction-list-title-row p")).toHaveText("51 transactions");
-  await expect(page.locator(".transaction-page-indicator")).toHaveText("Page 1");
-  await expect(page.locator(".transaction-list-row")).toHaveCount(50);
-  await expect(page.locator(".transaction-list-row").filter({ hasText: "Issue 88 chip filter unrelated income" })).toHaveCount(0);
-  await expect(page.locator("#transaction-search")).toHaveValue("");
+  await expect(page.locator(".tx-count")).toHaveText(pagedCount(1, 10, 51));
+  await expect(page.getByRole("navigation", { name: "Transaction history pages" }).getByRole("link", { name: "Previous" })).toHaveCount(0);
+  await expect(page.locator(".tx-row")).toHaveCount(10);
+  await expect(page.locator(".tx-row").filter({ hasText: "Issue 88 chip filter unrelated income" })).toHaveCount(0);
+  await expect(page.locator("#header-search-input")).toHaveValue("");
 
   // Focus returns to the Filters button after the chip disappears.
   await expect(page.getByRole("button", { name: /Filters/ })).toBeFocused();
@@ -609,38 +637,30 @@ test("Issue 88 removing the Missing JPY chip from a dirty correction form asks b
   await merchant.fill("Issue 88 guard edited merchant");
   const listUrl = page.url();
 
+  // #132: the drawer is modal, so the list's chips are not reachable while it is open. Its close control asks first.
   const dialogs = recordDialogs(page);
-  await page.getByRole("button", { name: "Remove Missing JPY conversion filter" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
   await expect.poll(() => dialogs.messages.length).toBe(1);
   dialogs.stop();
   assert.equal(dialogs.messages[0], "Discard your unsaved changes and continue?");
 
-  // Dismissing the prompt keeps the URL, the chip and the unsaved correction.
+  // Dismissing the prompt keeps the URL and the unsaved correction in the drawer.
   await expect(page).toHaveURL(listUrl);
-  await expect(page.getByRole("button", { name: "Remove Missing JPY conversion filter" })).toBeVisible();
   await expect(merchant).toHaveValue("Issue 88 guard edited merchant");
 });
 
-test("Issue 88 removing the Missing JPY chip from a create draft keeps the leave-page guard for the draft", async ({ page }) => {
+test("Issue 88 closing a create draft from the drawer keeps the discard guard for the draft", async ({ page }) => {
   await page.goto("/transactions?missingJpy=1&create=expense");
   const merchant = page.locator("#transaction-merchant");
   await merchant.fill("Issue 88 guard create merchant");
-
-  // Applying the chip removal keeps the create draft without asking, as Apply does.
-  const chipDialogs = recordDialogs(page);
-  await page.getByRole("button", { name: "Remove Missing JPY conversion filter" }).click();
-  await expect(page).toHaveURL((url) => url.pathname === "/transactions" && !url.searchParams.has("missingJpy") && url.searchParams.get("create") === "expense");
-  await expect(merchant).toHaveValue("Issue 88 guard create merchant");
-  chipDialogs.stop();
-  assert.deepEqual(chipDialogs.messages, []);
-
-  // Leaving through the dashboard link still asks before discarding the draft.
-  const leaveDialogs = recordDialogs(page);
   const listUrl = page.url();
-  await page.getByRole("link", { name: "Faylo dashboard" }).click();
-  await expect.poll(() => leaveDialogs.messages.length).toBe(1);
-  leaveDialogs.stop();
-  assert.equal(leaveDialogs.messages[0], "Discard your unsaved changes and continue?");
+
+  // #132: the drawer is modal; closing it asks before the unsaved create draft is discarded.
+  const dialogs = recordDialogs(page);
+  await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
+  await expect.poll(() => dialogs.messages.length).toBe(1);
+  dialogs.stop();
+  assert.equal(dialogs.messages[0], "Discard your unsaved changes and continue?");
   await expect(page).toHaveURL(listUrl);
   await expect(merchant).toHaveValue("Issue 88 guard create merchant");
 });

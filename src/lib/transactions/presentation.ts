@@ -60,7 +60,7 @@ export function dateInTimezone(now = new Date(), timezone = "Asia/Tokyo"): strin
 
 
 export function categoryPath(categoryName: string, parentName: string | null): string {
-  return parentName ? `${parentName} / ${categoryName}` : categoryName;
+  return parentName ? `${parentName} › ${categoryName}` : categoryName;
 }
 
 export function reportingSourceLabel(sourceKind: ReportingFxSource): string {

@@ -100,7 +100,8 @@ test("card settlement validation preserves exact amounts and rejects invalid dat
   assert.equal(exactUsd.ok, true);
   if (exactUsd.ok) assert.equal(exactUsd.value.amount, "9007199254740993.45");
 
-  for (const amount of ["", "0", "0.00", "1e3", "1,000", "01", "-1", "1.001"]) {
+  // #195 (P-003): correctly grouped "1,000" is accepted now; "1,2000" is malformed and still refused.
+  for (const amount of ["", "0", "0.00", "1e3", "1,2000", "01", "-1", "1.001"]) {
     assert.equal(validateCardSettlementInput(validSettlement({ amount, currencyCode: "USD" })).ok, false, amount);
   }
   assert.equal(validateCardSettlementInput(validSettlement({ currencyCode: "JPY", amount: "1.5" })).ok, false);
@@ -111,7 +112,8 @@ test("card settlement validation preserves exact amounts and rejects invalid dat
 });
 
 test("transaction form rejects non-decimal, zero, malformed date, and invalid identifiers", () => {
-  for (const amount of ["", "0", "0.00", "1e3", "1,200", "01", ".5", "1.", "-1", "+1"]) {
+  // #195 (P-003): "1,200" is accepted now; "1,20" is malformed and still refused.
+  for (const amount of ["", "0", "0.00", "1e3", "1,20", "01", ".5", "1.", "-1", "+1"]) {
     assert.equal(validateTransactionInput(validTransaction({ amount })).ok, false, amount);
   }
   for (const occurredOn of ["2026-02-30", "2026-2-01", "2026-01-01T12:00:00Z"]) {
@@ -134,8 +136,14 @@ test("credit cards have no account link; funded methods require an account", () 
 test("categories keep their optional parent id and reject malformed parent ids", () => {
   assert.deepEqual(validateCategoryInput({ kind: "expense", name: "  Travel  ", parentId: id }), {
     ok: true,
-    value: { kind: "expense", name: "Travel", parentId: id },
+    value: { kind: "expense", name: "Travel", parentId: id, icon: null },
   });
+  // #129: a picked icon is kept; a value outside the icon set is refused on the icon field.
+  assert.deepEqual(validateCategoryInput({ kind: "expense", name: "Travel", parentId: "", icon: "gift" }), {
+    ok: true,
+    value: { kind: "expense", name: "Travel", parentId: null, icon: "gift" },
+  });
+  assert.deepEqual(Object.keys(validateCategoryInput({ kind: "expense", name: "Travel", parentId: "", icon: "skull" }).errors ?? {}), ["icon"]);
   assert.equal(validateCategoryInput({ kind: "expense", name: "Food", parentId: "bad" }).ok, false);
   assert.equal(validateCategoryInput({ kind: "transfer", name: "Transfer", parentId: "" }).ok, false);
 });
@@ -167,7 +175,7 @@ test("own-account transfer validation retains both actual decimal amounts", () =
   }
 
   assert.equal(validateAccountTransferInput(validTransfer({ destinationAccountId: id })).ok, false);
-  for (const amount of ["", "0", "0.00", "1e3", "1,000", "01", "-1", "+1"]) {
+  for (const amount of ["", "0", "0.00", "1e3", "1,2000", "01", "-1", "+1"]) {
     assert.equal(validateAccountTransferInput(validTransfer({ sentAmount: amount })).ok, false, amount);
   }
   assert.equal(validateAccountTransferInput(validTransfer({ occurredOn: "2026-02-30" })).ok, false);
@@ -183,7 +191,7 @@ test("balance adjustments preserve signed values and require a concise explanati
     assert.equal(negative.value.reason, "Reconciled statement");
   }
   assert.equal(validateBalanceAdjustmentInput(validAdjustment({ amount: "500" })).ok, true);
-  for (const amount of ["", "0", "0.00", "-0", "-0.00", "1e3", "1,000", "+1"]) {
+  for (const amount of ["", "0", "0.00", "-0", "-0.00", "1e3", "1,2000", "+1"]) {
     assert.equal(validateBalanceAdjustmentInput(validAdjustment({ amount })).ok, false, amount);
   }
   assert.equal(validateBalanceAdjustmentInput(validAdjustment({ reason: "   " })).ok, false);
@@ -285,4 +293,51 @@ test("the rate line uses a short source label so the phone rate line does not wr
   assert.equal(rateSourceLabel("manual"), "Manual override");
   assert.equal(rateSourceLabel("frankfurter_blended"), "Frankfurter");
   assert.equal(rateSourceLabel("identity"), "JPY identity conversion");
+});
+
+// #134: category and account filters round-trip through the URL. The ids are synthetic UUIDs.
+const categoryId = "6f1c2a4e-1b2c-4d5e-8f90-a1b2c3d4e5f6";
+const accountId = "0a9b8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d";
+
+test("category and account filters are written to the URL and read back unchanged", () => {
+  const applied = {
+    search: "",
+    kind: "all",
+    status: "all",
+    occurredFrom: "",
+    occurredThrough: "",
+    missingJpyConversion: false,
+    categoryId,
+    accountId,
+  };
+  const href = transactionFilterHref(applied);
+  assert.equal(href, `/transactions?category=${categoryId}&account=${accountId}`);
+  assert.equal(safeTransactionReturnTo(href), href);
+
+  const onlyCategory = transactionFilterHref({ ...applied, accountId: "" });
+  assert.equal(onlyCategory, `/transactions?category=${categoryId}`);
+  assert.equal(new URL(onlyCategory, "https://faylo.invalid").searchParams.has("account"), false);
+});
+
+test("category and account filters keep the other filters and the page", () => {
+  const source = `/transactions?q=Lunch&kind=expense&category=${categoryId}&account=${accountId}&page=3`;
+  assert.equal(safeTransactionReturnTo(source), source);
+});
+
+test("a malformed or duplicated category or account id resets the return link to the plain listing", () => {
+  for (const unsafe of [
+    "/transactions?category=not-a-uuid",
+    "/transactions?account=",
+    "/transactions?account=0a9b8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d'%20OR%201=1",
+    `/transactions?category=${categoryId}&category=${categoryId}`,
+  ]) {
+    assert.equal(safeTransactionReturnTo(unsafe), "/transactions", unsafe);
+  }
+});
+
+test("an uppercase category id is normalised to lowercase in the URL", () => {
+  assert.equal(
+    safeTransactionReturnTo(`/transactions?category=${categoryId.toUpperCase()}`),
+    `/transactions?category=${categoryId}`,
+  );
 });

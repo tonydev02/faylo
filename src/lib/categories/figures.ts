@@ -1,5 +1,6 @@
 import { formatMoney } from "../accounts/money.ts";
-import { calculateBudgetProgress } from "../dashboard/presentation.ts";
+import { calculateBudgetProgress, sumByCurrency } from "../dashboard/presentation.ts";
+import { healthCounts, healthLine, type HealthCounts } from "./health.ts";
 import { usageBand, usageFillHundredths, usagePercentLabel, type UsageBand } from "./usage.ts";
 
 // The Categories figures (#128): what a row, its drawer and the summary say. Pure functions over the reads the page
@@ -45,6 +46,8 @@ export type SummaryCard = {
   bar: { fillHundredths: number; band: UsageBand; valueText: string } | null;
   // Coverage of the period's spending, under Total spent only (requirements M2).
   note: string | null;
+  // The Remaining card's health legend (#155): the category counts behind its line. Null when no category has a budget.
+  legend: HealthCounts | null;
 };
 
 // The period's coverage as the monthly reporting reads report it for expenses.
@@ -209,7 +212,20 @@ export function outsideBudgetsFoot(rows: { resolvedJpyTotal: string | null; unre
 }
 
 function card(label: string, value: string, options: Partial<Omit<SummaryCard, "label" | "value">> = {}): SummaryCard {
-  return { label, value, tone: "default", foot: null, footTone: "default", bar: null, note: null, ...options };
+  return { label, value, tone: "default", foot: null, footTone: "default", bar: null, note: null, legend: null, ...options };
+}
+
+// The Remaining card's line and legend (#155). The line replaces the card's foot and carries the outside-budgets figure
+// after a middle dot when there is one. With no budgeted category there is no line or legend, and the card keeps its foot.
+function withHealth(remaining: SummaryCard, health: HealthCounts, remainingOver: boolean, outside: TextTone | null): SummaryCard {
+  const line = healthLine(health, remainingOver);
+  if (line === null) return remaining;
+  return {
+    ...remaining,
+    foot: outside ? `${line} · ${outside.text}` : line,
+    footTone: outside?.tone === "amber" ? "amber" : "default",
+    legend: health,
+  };
 }
 
 // The three figures at the top of the page, for the expense categories. Budgetable means budgeted or active: the
@@ -225,6 +241,7 @@ function budgetSummaryFigures(entries: SummaryEntry[]): BudgetSummaryModel {
   const budgeted = entries.filter((entry) => entry.budgetLimitJpy !== null);
   const outsideFoot = outsideBudgetsFoot(entries.filter((entry) => entry.budgetLimitJpy === null));
   const outsideFootOptions = { foot: outsideFoot?.text ?? null, footTone: outsideFoot?.tone ?? "default" } as const;
+  const health = healthCounts(entries);
 
   if (budgetable === 0) {
     return {
@@ -233,7 +250,8 @@ function budgetSummaryFigures(entries: SummaryEntry[]): BudgetSummaryModel {
       remaining: card("Remaining", "—", { tone: "muted", ...outsideFootOptions }),
     };
   }
-  const budgetCount = `${budgeted.length} of ${budgetable} budgeted`;
+  // Without a monthly budget (#145) the Monthly budget card is the sum of the category budgets, and its foot says so.
+  const budgetCount = `Sum of category budgets · ${budgeted.length} of ${budgetable} budgeted`;
 
   if (budgeted.length === 0) {
     return {
@@ -273,7 +291,7 @@ function budgetSummaryFigures(entries: SummaryEntry[]): BudgetSummaryModel {
     return {
       budget: budgetCard,
       spent: card("Total spent", spentValue, { foot: spentFoot, footTone: "amber" }),
-      remaining: card("Remaining", "—", { tone: "muted", ...outsideFootOptions }),
+      remaining: withHealth(card("Remaining", "—", { tone: "muted" }), health, false, outsideFoot),
     };
   }
 
@@ -285,9 +303,9 @@ function budgetSummaryFigures(entries: SummaryEntry[]): BudgetSummaryModel {
     return {
       budget: budgetCard,
       spent: card("Total spent", yen(resolvedTotal), { foot: "— of ¥0 budget", footTone: over ? "red" : "default", bar }),
-      remaining: over
+      remaining: withHealth(over
         ? card("Over budget", yen(resolvedTotal), { tone: "red", foot: `Over by ${yen(resolvedTotal)} on ¥0 budgets`, footTone: "red" })
-        : card("Remaining", yen(ZERO), { foot: "Zero budget" }),
+        : card("Remaining", yen(ZERO), { foot: "Zero budget" }), health, over, outsideFoot),
     };
   }
 
@@ -305,8 +323,164 @@ function budgetSummaryFigures(entries: SummaryEntry[]): BudgetSummaryModel {
   return {
     budget: budgetCard,
     spent: card("Total spent", yen(spent), { foot: `${percentLabel ?? "0.00"}% of budget`, footTone, bar }),
-    remaining: remaining < ZERO
-      ? card("Over budget", yen(-remaining), { tone: "red", ...outsideFootOptions })
-      : card("Remaining", yen(remaining), { tone: "green", ...outsideFootOptions }),
+    remaining: withHealth(remaining < ZERO
+      ? card("Over budget", yen(-remaining), { tone: "red" })
+      : card("Remaining", yen(remaining), { tone: "green" }), health, remaining < ZERO, outsideFoot),
+  };
+}
+
+// The period's spending as the Dashboard's expense total reads it: every expense of the period, with the same
+// stored-snapshot and missing-rate fields the monthly reads return. The budget is the caller's, not part of the total.
+export type PeriodSpend = Omit<SpendInput, "budgetLimitJpy">;
+
+// The summary when a monthly budget is set for the period (#145). The Monthly budget card is that amount, Total spent
+// counts all of the period's expenses (not only budgeted categories), and Remaining is the monthly budget minus all
+// spending. The spent card and the drawer read expenseFigures, so they cannot disagree.
+export function monthlyBudgetSummaryModel(input: {
+  monthlyLimitJpy: string;
+  categoryBudgetsJpy: string;
+  budgetedCount: number;
+  budgetableCount: number;
+  expense: PeriodSpend | null;
+  coverage: CoverageStatus | null;
+  // The category health counts of the budgeted categories (#155), for the Remaining legend.
+  health: HealthCounts;
+}): BudgetSummaryModel {
+  const budget = card("Monthly budget", yen(input.monthlyLimitJpy), {
+    foot: `${input.budgetedCount} of ${input.budgetableCount} budgeted`,
+  });
+  if (input.expense === null) {
+    return {
+      budget,
+      spent: card("Total spent", "Unavailable", { tone: "muted", foot: "Spending could not be loaded." }),
+      remaining: card("Remaining", "Unavailable", { tone: "muted" }),
+    };
+  }
+  const figures = expenseFigures({ ...input.expense, budgetLimitJpy: input.monthlyLimitJpy });
+  const spentNote = coverageNote(input.coverage);
+  const limit = BigInt(input.monthlyLimitJpy);
+
+  if (figures.state === "incomplete") {
+    const rateMissing = input.expense.unresolvedTransactionCount > 0;
+    return {
+      budget,
+      spent: card("Total spent", figures.spentText, {
+        foot: rateMissing ? "Rate missing · no % shown" : "Coverage incomplete · no % shown",
+        footTone: "amber",
+        note: spentNote,
+      }),
+      remaining: withHealth(card("Remaining", "—", { tone: "muted" }), input.health, false, null),
+    };
+  }
+
+  const spent = BigInt(input.expense.resolvedJpyTotal ?? "0");
+  if (limit === ZERO) {
+    const over = spent > ZERO;
+    const bar = figures.usage ? { fillHundredths: figures.usage.fillHundredths, band: figures.usage.band, valueText: figures.usage.valueText } : null;
+    return {
+      budget,
+      spent: card("Total spent", yen(spent), { foot: "— of ¥0 budget", footTone: over ? "red" : "default", bar, note: spentNote }),
+      remaining: withHealth(over
+        ? card("Over budget", yen(spent), { tone: "red", foot: `Over by ${yen(spent)} on ¥0 budget`, footTone: "red" })
+        : card("Remaining", yen(ZERO), { foot: "Zero budget" }), input.health, over, null),
+    };
+  }
+
+  const usage = figures.usage;
+  if (usage === null) throw new Error("A non-zero complete monthly budget always has usage.");
+  const band = usage.band;
+  const footTone: Tone = band === "red" ? "red" : band === "amber" ? "amber" : "default";
+  const bar = { fillHundredths: usage.fillHundredths, band, valueText: usage.valueText };
+  const over = spent > limit;
+  return {
+    budget,
+    spent: card("Total spent", yen(spent), { foot: `${usage.percentLabel ?? "0.00"}% of budget`, footTone, bar, note: spentNote }),
+    remaining: withHealth(over
+      ? card("Over budget", yen(spent - limit), { tone: "red" })
+      : card("Remaining", yen(limit - spent), { tone: "green" }), input.health, over, null),
+  };
+}
+
+// The drawer's allocation line (#145): what the category budgets set, and what the monthly budget leaves unallocated.
+// Without a monthly budget there is no unallocated amount to show.
+export function monthlyAllocationLine(monthlyLimitJpy: string | null, categoryBudgetsJpy: string): string {
+  const set = `${yen(categoryBudgetsJpy)} set on categories`;
+  if (monthlyLimitJpy === null) return set;
+  return `${set} · ${yen(BigInt(monthlyLimitJpy) - BigInt(categoryBudgetsJpy))} not allocated`;
+}
+
+// The URL selection of the monthly budget drawer (#145): ?selected=monthly. Category ids are UUIDs, so it cannot clash.
+export const MONTHLY_SELECTION = "monthly";
+
+// The budget counts and total the Monthly budget card and drawer read: "N of M budgeted" and the category budgets' sum.
+export function budgetTotals(entries: SummaryEntry[]): { budgetedCount: number; budgetableCount: number; sumJpy: string } {
+  return {
+    budgetedCount: entries.filter((entry) => entry.budgetLimitJpy !== null).length,
+    budgetableCount: entries.filter((entry) => entry.budgetLimitJpy !== null || !entry.archived).length,
+    sumJpy: sumOf(entries.map((entry) => entry.budgetLimitJpy)).toString(),
+  };
+}
+
+// Adds spending together, for example the budgeted categories of a period (#145, no monthly budget).
+export function sumPeriodSpend(spends: PeriodSpend[]): PeriodSpend {
+  const total = (pick: (spend: PeriodSpend) => number) => spends.reduce((sum, spend) => sum + pick(spend), 0);
+  return {
+    resolvedJpyTotal: sumOf(spends.map((spend) => spend.resolvedJpyTotal)).toString(),
+    resolvedTransactionCount: total((spend) => spend.resolvedTransactionCount),
+    unresolvedTransactionCount: total((spend) => spend.unresolvedTransactionCount),
+    includedTransactionCount: total((spend) => spend.includedTransactionCount),
+    natives: sumByCurrency(spends.flatMap((spend) => spend.natives)),
+  };
+}
+
+// Income (#130): what an income category received in the period, from monthly_category_income. It is the sum of the
+// stored conversions only; an unconverted transaction is never counted as zero (the same rule as expenses).
+export type IncomeInput = Omit<SpendInput, "budgetLimitJpy">;
+
+export type IncomeFigures = { amountText: string; rateMissing: boolean; nativeNote: string | null };
+
+export function incomeFigures(input: IncomeInput): IncomeFigures {
+  const resolved = BigInt(input.resolvedJpyTotal ?? "0");
+  const rateMissing = input.unresolvedTransactionCount > 0;
+  const amountText = rateMissing ? (resolved === ZERO ? "Rate missing" : `At least ${yen(resolved)}`) : yen(resolved);
+  return { amountText, rateMissing, nativeNote: nativeNote(input.natives, input.unresolvedTransactionCount) };
+}
+
+export type IncomeSummaryInput = {
+  // The period's income total from monthly_dashboard_totals (the first income row carries the kind total).
+  resolvedJpyTotal: string | null;
+  unresolvedTransactionCount: number;
+  activeCategoryCount: number;
+  rateMissingCategoryCount: number;
+  // Partial coverage and insufficient history are caveats and show their note (the same labels as the expense side);
+  // full coverage has none.
+  coverage: CoverageStatus | null;
+};
+
+// The one card on the Income tab (the mockup's "Received" card). The rate-missing part of the foot is amber, so it is
+// returned apart from the rest of the foot.
+export type IncomeSummaryCard = {
+  label: string;
+  value: string;
+  foot: string;
+  missingFoot: string | null;
+  note: string | null;
+};
+
+// Null when the period's income totals could not be read.
+export function incomeSummaryCard(input: IncomeSummaryInput | null): IncomeSummaryCard {
+  if (input === null) return { label: "Received", value: "Unavailable", foot: "Income could not be loaded.", missingFoot: null, note: null };
+  const resolved = BigInt(input.resolvedJpyTotal ?? "0");
+  const value = input.unresolvedTransactionCount > 0
+    ? (resolved === ZERO ? "Rate missing" : `At least ${yen(resolved)}`)
+    : yen(resolved);
+  const categories = input.activeCategoryCount;
+  const missing = input.rateMissingCategoryCount;
+  return {
+    label: "Received",
+    value,
+    foot: `${categories} income ${categories === 1 ? "category" : "categories"} · not budgeted`,
+    missingFoot: missing === 0 ? null : `${missing} ${missing === 1 ? "rate" : "rates"} missing`,
+    note: coverageNote(input.coverage),
   };
 }

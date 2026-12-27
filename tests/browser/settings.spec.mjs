@@ -13,7 +13,41 @@ async function capture(page, filename) {
 
 async function captureHeader(page, filename) {
   await mkdir(screenshots, { recursive: true });
-  await page.locator(".app-header").screenshot({ path: path.join(screenshots, filename) });
+  // #173: a loading route shows a placeholder top bar, so wait for the real one (it alone has the enabled Account menu).
+  const header = page.locator(".app-header").filter({ has: page.getByRole("button", { name: "Account menu", disabled: false }) });
+  await header.screenshot({ path: path.join(screenshots, filename) });
+}
+
+// Issue #165: a Payment methods drawer is modal, so the page behind it cannot be clicked while a method draft is open.
+// The page-level discard prompts (sign out, links, Close Settings) are therefore exercised with the reporting period draft,
+// which is the same guard; the method draft is exercised through reload, back and the drawer's own close prompt.
+async function waitForReact(locator) {
+  await locator.evaluate(async (element) => {
+    for (let attempt = 0; attempt < 200; attempt += 1) {
+      if (Object.keys(element).some((key) => key.startsWith("__reactProps"))) break;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    if (!Object.keys(element).some((key) => key.startsWith("__reactProps"))) throw new Error("the page did not hydrate");
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+}
+
+const methodRow = (page, name) => page.locator("#transactions .settings-method-row").filter({ hasText: name });
+const methodDrawer = (page, name) => page.getByRole("dialog", { name, exact: true });
+const addDrawer = (page) => page.getByRole("dialog", { name: "Add payment method", exact: true });
+
+// Opens the add drawer once the page has hydrated (#154: a click before hydration does nothing).
+async function openAddMethod(page) {
+  await waitForReact(page.locator("#transactions h2").first());
+  await page.locator("#transactions").getByRole("button", { name: "Add payment method", exact: true }).first().click();
+  await expect(addDrawer(page)).toBeVisible();
+  return addDrawer(page);
+}
+
+async function openMethod(page, name) {
+  await methodRow(page, name).click();
+  await expect(methodDrawer(page, name)).toBeVisible();
+  return methodDrawer(page, name);
 }
 
 test("Settings supports direct access, context dialog, protected drafts, and payment-method workflows", async ({ page, browser }) => {
@@ -34,22 +68,36 @@ test("Settings supports direct access, context dialog, protected drafts, and pay
   await expect(page.locator("dialog[open]")).toHaveCount(0);
   await expect(page.locator("#settings-transactions-title")).toBeVisible();
 
-  await page.getByLabel("Method name").fill("Direct page refresh draft");
+  // A method draft in the drawer: reload asks the browser's own prompt, and the drawer keeps its value.
+  const refreshDrawer = await openAddMethod(page);
+  await refreshDrawer.getByLabel("Method name").fill("Direct page refresh draft");
   const refreshPromptPromise = page.waitForEvent("dialog");
   const reloadPromise = page.reload().catch(() => undefined);
   const refreshPrompt = await refreshPromptPromise;
   assert.equal(refreshPrompt.type(), "beforeunload");
   await refreshPrompt.dismiss();
-  await expect(page.getByLabel("Method name")).toHaveValue("Direct page refresh draft");
+  await expect(addDrawer(page).getByLabel("Method name")).toHaveValue("Direct page refresh draft");
   void reloadPromise;
 
+  // Closing the drawer with a changed draft asks first; accepting discards the method draft and closes the drawer.
+  const closeDraftPromise = page.waitForEvent("dialog");
+  const closeDraft = addDrawer(page).getByRole("button", { name: "Cancel", exact: true }).click();
+  const closeDraftPrompt = await closeDraftPromise;
+  assert.match(closeDraftPrompt.message(), /unsaved payment-method changes/);
+  await closeDraftPrompt.accept();
+  await closeDraft;
+  await expect(addDrawer(page)).toBeHidden();
+
+  // The page-level prompts (sign out and links) with the reporting period draft, which is not behind a modal drawer.
+  await page.getByRole("button", { name: "Edit reporting period", exact: true }).click();
+  await page.locator("#period-start-day").selectOption("25");
   const signoutCancelPromise = page.waitForEvent("dialog");
   const signoutClick = page.getByRole("button", { name: "Sign out" }).click();
   const signoutCancelPrompt = await signoutCancelPromise;
-  assert.match(signoutCancelPrompt.message(), /unsaved payment-method changes/);
+  assert.match(signoutCancelPrompt.message(), /unsaved reporting period change/);
   await signoutCancelPrompt.dismiss();
   await signoutClick;
-  await expect(page.getByLabel("Method name")).toHaveValue("Direct page refresh draft");
+  await expect(page.locator("#period-start-day")).toHaveValue("25");
 
   const directNavigationPromise = page.waitForEvent("dialog");
   const directNavigationClick = page.getByRole("link", { name: "Manage categories" }).click();
@@ -57,18 +105,21 @@ test("Settings supports direct access, context dialog, protected drafts, and pay
   await directNavigationPrompt.dismiss();
   await directNavigationClick;
   await expect(page).toHaveURL(/settings$/);
-  await expect(page.getByLabel("Method name")).toHaveValue("Direct page refresh draft");
+  await expect(page.locator("#period-start-day")).toHaveValue("25");
+  await page.getByRole("button", { name: "Discard changes", exact: true }).click();
+  await expect(page.locator("#period-start-day")).toHaveValue("1");
 
   await page.goto("/transactions");
   await page.goto("/settings");
-  await page.getByLabel("Method name").fill("Direct page back draft");
+  const backDrawer = await openAddMethod(page);
+  await backDrawer.getByLabel("Method name").fill("Direct page back draft");
   const backCancelPromptPromise = page.waitForEvent("dialog");
   const backCancelPromise = page.goBack().catch(() => undefined);
   const backCancelPrompt = await backCancelPromptPromise;
   await backCancelPrompt.dismiss();
   await expect(page).toHaveURL(/settings$/);
   void backCancelPromise;
-  await expect(page.getByLabel("Method name")).toHaveValue("Direct page back draft");
+  await expect(addDrawer(page).getByLabel("Method name")).toHaveValue("Direct page back draft");
   const backDiscardPromptPromise = page.waitForEvent("dialog");
   const backDiscardPromise = page.goBack();
   const backDiscardPrompt = await backDiscardPromptPromise;
@@ -78,7 +129,8 @@ test("Settings supports direct access, context dialog, protected drafts, and pay
 
   await page.goto("/categories?month=2026-10");
   await page.getByRole("link", { name: "Payment methods", exact: true }).click();
-  await expect(page).toHaveURL(/\/settings$/);
+  // #166: the Categories link lands on Payment methods, so the address keeps the #transactions hash.
+  await expect(page).toHaveURL(/\/settings#transactions$/);
   const settingsDialog = page.getByRole("dialog", { name: "Settings" });
   await expect(settingsDialog).toBeVisible();
   const closeSettingsButton = page.getByRole("button", { name: "Close Settings" });
@@ -123,29 +175,34 @@ test("Settings supports direct access, context dialog, protected drafts, and pay
     await expect(page).toHaveURL(/month=2026-10$/);
     await expect(page.getByRole("heading", { level: 1, name: "Categories", exact: true })).toBeVisible();
     expect(await page.evaluate(() => window.scrollY)).toBe(originalScrollY);
-    await expect(page.getByRole("link", { name: "Payment methods", exact: true })).toBeFocused();
+    // #164: scoped to the Categories content; the Settings jump link has the same name and stays in the DOM.
+    await expect(page.locator("#main-content").getByRole("link", { name: "Payment methods", exact: true })).toBeFocused();
   };
   await openSettings();
-  await page.getByRole("link", { name: "Transaction setup", exact: true }).click();
+  // #164: the jump link reads "Payment methods" (owner decision); it is scoped to the dialog, as the Categories link has the same name.
+  await page.getByRole("dialog").getByRole("link", { name: "Payment methods", exact: true }).click();
   await expect(page).toHaveURL(/#transactions$/);
   const modalMethodName = `Modal method ${Date.now()}`;
-  await page.getByLabel("Method type").selectOption("credit_card");
-  await page.getByLabel("Method name").fill(modalMethodName);
-  await page.getByRole("button", { name: "Add payment method" }).click();
+  const modalAdd = await openAddMethod(page);
+  await modalAdd.getByLabel("Method type").selectOption("credit_card");
+  await modalAdd.getByLabel("Method name").fill(modalMethodName);
+  await modalAdd.getByRole("button", { name: "Add payment method", exact: true }).click();
   await expect(page).toHaveURL(/methodCreated=1/);
   await expect(page.getByText("Payment method added.", { exact: true })).toBeVisible();
   await closeSettings();
 
   await openSettings();
-  await page.getByLabel(`Rename ${modalMethodName}`).fill(`${modalMethodName} renamed`);
-  await page.getByRole("button", { name: "Rename" }).click();
+  const modalRename = await openMethod(page, modalMethodName);
+  await modalRename.getByLabel("Method name").fill(`${modalMethodName} renamed`);
+  await modalRename.getByRole("button", { name: "Rename", exact: true }).click();
   await expect(page).toHaveURL(/methodSaved=1/);
   await closeSettings();
 
   await openSettings();
-  const modalArchivedRow = page.locator("li").filter({ hasText: `${modalMethodName} renamed` });
-  await modalArchivedRow.getByRole("checkbox", { name: "Archive" }).check();
-  await modalArchivedRow.getByRole("button", { name: "Archive" }).click();
+  const modalArchive = await openMethod(page, `${modalMethodName} renamed`);
+  await modalArchive.getByRole("button", { name: "Archive this payment method", exact: true }).click();
+  await modalArchive.getByRole("checkbox", { name: "Stop offering this method for new transactions", exact: true }).check();
+  await modalArchive.getByRole("button", { name: "Archive payment method", exact: true }).click();
   await expect(page).toHaveURL(/methodArchived=1/);
   await closeSettings();
 
@@ -155,7 +212,8 @@ test("Settings supports direct access, context dialog, protected drafts, and pay
     await page.getByRole("link", { name: "Payment methods", exact: true }).click();
     const responsiveBox = await page.locator("dialog[open]").boundingBox();
     assert.ok(responsiveBox, `Settings dialog should render at ${width}px`);
-    if (width <= 1023) {
+    // #166: full screen is the phone breakpoint (700px and below), as in the approved mockup. Wider, the dialog is 880px at most.
+    if (width <= 700) {
       assert.equal(responsiveBox.x, 0, `Settings dialog should be full screen at ${width}px`);
       assert.equal(responsiveBox.width, width, `Settings dialog should match viewport at ${width}px`);
     } else {
@@ -178,7 +236,7 @@ test("Settings supports direct access, context dialog, protected drafts, and pay
   await mobile.getByRole("button", { name: "Account menu" }).click();
   await mobile.getByRole("link", { name: "Settings", exact: true }).click();
   await expect(mobile).toHaveURL(/settings$/);
-  const mobileDialog = mobile.getByRole("dialog");
+  const mobileDialog = mobile.getByRole("dialog", { name: "Settings", exact: true });
   await expect(mobileDialog).toBeVisible();
   const mobileCloseBox = await mobile.getByRole("button", { name: "Close Settings" }).boundingBox();
   assert.ok(mobileCloseBox && mobileCloseBox.width >= 44 && mobileCloseBox.height >= 44, "mobile Settings close target must be at least 44×44px");
@@ -187,44 +245,51 @@ test("Settings supports direct access, context dialog, protected drafts, and pay
   await expect(mobile.locator("#settings-transactions-title")).toBeVisible();
   await capture(mobile, "settings-mobile.png");
 
-  await mobile.getByLabel("Method type").selectOption("credit_card");
-  await mobile.getByLabel("Method name").fill("   ");
-  await mobile.getByRole("button", { name: "Add payment method" }).click();
-  await expect(mobile.locator('form[data-draft-key="create"] [role="alert"]')).toContainText("Review the payment method details.");
-  await mobile.getByLabel("Method name").fill("Unsaved Settings draft");
-  const modalNavigationPrompt = mobile.waitForEvent("dialog");
-  const modalNavigation = mobile.getByRole("link", { name: "Manage categories", exact: true }).click();
-  const modalNavigationAlert = await modalNavigationPrompt;
-  await modalNavigationAlert.dismiss();
-  await modalNavigation;
-  await expect(mobileDialog).toBeVisible();
-  await expect(mobile).toHaveURL(/settings$/);
-  await expect(mobile.getByLabel("Method name")).toHaveValue("Unsaved Settings draft");
-  await mobile.getByLabel("Method name").fill("Draft after navigation");
+  // The name is blank: the error sits under the Method name field (B2), and the typed draft is kept.
+  const mobileAdd = await openAddMethod(mobile);
+  await mobileAdd.getByLabel("Method type").selectOption("credit_card");
+  await mobileAdd.getByLabel("Method name").fill("   ");
+  await mobileAdd.getByRole("button", { name: "Add payment method", exact: true }).click();
+  await expect(mobile.locator('form[data-draft-key="create"] [role="alert"]')).toContainText("Enter a payment method name.");
+  await mobileAdd.getByLabel("Method name").fill("Unsaved Settings draft");
+  // A dirty drawer blocks the page behind it, so the page's links are not clickable until the drawer closes.
+  const mobileCloseDraft = mobile.waitForEvent("dialog");
+  const mobileCloseDrawer = mobileAdd.getByRole("button", { name: "Cancel", exact: true }).click();
+  const mobileCloseDrawerPrompt = await mobileCloseDraft;
+  assert.match(mobileCloseDrawerPrompt.message(), /unsaved payment-method changes/);
+  await mobileCloseDrawerPrompt.dismiss();
+  await mobileCloseDrawer;
+  await expect(mobileAdd).toBeVisible();
+  await expect(mobileAdd.getByLabel("Method name")).toHaveValue("Unsaved Settings draft");
+  await mobileAdd.getByLabel("Method name").fill("Draft after navigation");
   const modalRefreshPrompt = mobile.waitForEvent("dialog");
   const modalReload = mobile.reload().catch(() => undefined);
   const modalRefreshAlert = await modalRefreshPrompt;
   assert.equal(modalRefreshAlert.type(), "beforeunload");
   await modalRefreshAlert.dismiss();
-  await expect(mobileDialog).toBeVisible();
-  await expect(mobile.getByLabel("Method name")).toHaveValue("Draft after navigation");
-  await mobile.getByLabel("Method name").fill("Draft after refresh");
+  await expect(mobileAdd).toBeVisible();
+  await expect(mobileAdd.getByLabel("Method name")).toHaveValue("Draft after navigation");
   void modalReload;
-  const modalSignoutPrompt = mobile.waitForEvent("dialog");
-  const modalSignout = mobile.getByRole("button", { name: "Sign out" }).click();
-  const modalSignoutAlert = await modalSignoutPrompt;
-  await modalSignoutAlert.dismiss();
-  await modalSignout;
-  await expect(mobileDialog).toBeVisible();
-  await mobile.getByLabel("Method name").fill("Draft before close");
+  // Accepting the drawer's own prompt discards the method draft and closes the drawer.
+  await mobileAdd.getByLabel("Method name").fill("Draft before close");
+  const mobileDiscardDrawer = mobile.waitForEvent("dialog");
+  const mobileDiscardDrawerClick = mobileAdd.getByRole("button", { name: "Cancel", exact: true }).click();
+  const mobileDiscardDrawerPrompt = await mobileDiscardDrawer;
+  await mobileDiscardDrawerPrompt.accept();
+  await mobileDiscardDrawerClick;
+  await expect(addDrawer(mobile)).toBeHidden();
+
+  // The dialog's own close guard: an unsaved reporting period change asks before Close Settings, and names the period (B3, #166).
+  await mobile.getByRole("button", { name: "Edit reporting period", exact: true }).click();
+  await mobile.locator("#period-start-day").selectOption("26");
   const dismissDraft = mobile.waitForEvent("dialog");
   const dismissClick = mobile.getByRole("button", { name: "Close Settings" }).click();
   const dismissPrompt = await dismissDraft;
-  assert.match(dismissPrompt.message(), /unsaved payment-method changes/);
+  assert.equal(dismissPrompt.message(), "Discard your unsaved reporting period change and close Settings?");
   await dismissPrompt.dismiss();
   await dismissClick;
   await expect(mobileDialog).toBeVisible();
-  await expect(mobile.getByLabel("Method name")).toHaveValue("Draft before close");
+  await expect(mobile.locator("#period-start-day")).toHaveValue("26");
   const discardDraft = mobile.waitForEvent("dialog");
   const discardClick = mobile.getByRole("button", { name: "Close Settings" }).click();
   const discardPrompt = await discardDraft;
@@ -238,13 +303,13 @@ test("Settings supports direct access, context dialog, protected drafts, and pay
   await expect(page).toHaveURL(/\/categories\?month=2026-10$/);
   await expect(page.locator("h1")).toHaveText("Categories");
   await expect(page.getByLabel("Method type")).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Payment methods", exact: true })).toHaveAttribute("href", "/settings");
+  await expect(page.getByRole("link", { name: "Payment methods", exact: true })).toHaveAttribute("href", "/settings#transactions");
   await page.goto("/transactions/categories?categoryCreated=1");
   await expect(page).toHaveURL(/\/categories\?categoryCreated=1$/);
   await expect(page.getByRole("status").filter({ hasText: "Category added." })).toBeVisible();
   await page.goto("/transactions?create=expense");
   await expect(page.getByRole("link", { name: "Manage categories", exact: true })).toHaveAttribute("href", "/categories");
-  await expect(page.getByRole("link", { name: "Manage payment methods", exact: true })).toHaveAttribute("href", "/settings");
+  await expect(page.getByRole("link", { name: "Manage payment methods", exact: true })).toHaveAttribute("href", "/settings#transactions");
 
   const accountName = `Issue 39 test account ${Date.now()}`;
   await page.goto("/accounts/new");
@@ -257,48 +322,47 @@ test("Settings supports direct access, context dialog, protected drafts, and pay
 
   const selectedAccountId = new URL(page.url()).searchParams.get("selected");
   assert.ok(selectedAccountId);
-  const selectedAccountUrl = new URL(page.url());
-  const expectedAccountScroll = selectedAccountUrl.searchParams.get("listScroll") ?? "0";
+  // #136: the account drawer is modal and covers the avatar menu whenever an account is selected, so Settings opens from the
+  // plain Accounts list. The selected-account context of the Settings dialog is therefore no longer reachable from here.
   const openSelectedSettings = async () => {
+    await page.goto("/accounts");
     await page.getByRole("button", { name: "Account menu" }).click();
     await page.getByRole("link", { name: "Settings", exact: true }).click();
     await expect(page.locator("dialog[open]")).toBeVisible();
   };
   const closeSelectedSettings = async () => {
     await page.getByRole("button", { name: "Close Settings" }).click();
-    await expect(page).toHaveURL(/selected=/);
-    const restoredAccountUrl = new URL(page.url());
-    assert.equal(restoredAccountUrl.searchParams.get("selected"), selectedAccountId);
-    assert.equal(restoredAccountUrl.searchParams.get("notice"), "created");
-    assert.equal(restoredAccountUrl.searchParams.get("listScroll") ?? "0", expectedAccountScroll);
-    await expect(page.getByRole("heading", { name: accountName, exact: true })).toBeVisible();
+    await expect(page).toHaveURL(/\/accounts$|\/accounts\?/);
   };
   const selectedContextMethod = `Selected context method ${Date.now()}`;
   await openSelectedSettings();
-  await page.getByLabel("Method type").selectOption("credit_card");
-  await page.getByLabel("Method name").fill(selectedContextMethod);
-  await page.getByRole("button", { name: "Add payment method" }).click();
+  const selectedAdd = await openAddMethod(page);
+  await selectedAdd.getByLabel("Method type").selectOption("credit_card");
+  await selectedAdd.getByLabel("Method name").fill(selectedContextMethod);
+  await selectedAdd.getByRole("button", { name: "Add payment method", exact: true }).click();
   await expect(page).toHaveURL(/methodCreated=1/);
   await closeSelectedSettings();
 
   await openSelectedSettings();
-  await page.getByLabel(`Rename ${selectedContextMethod}`).fill(`${selectedContextMethod} renamed`);
-  await page.getByRole("button", { name: "Rename" }).click();
+  const selectedRename = await openMethod(page, selectedContextMethod);
+  await selectedRename.getByLabel("Method name").fill(`${selectedContextMethod} renamed`);
+  await selectedRename.getByRole("button", { name: "Rename", exact: true }).click();
   await expect(page).toHaveURL(/methodSaved=1/);
   await closeSelectedSettings();
 
   await openSelectedSettings();
-  const selectedMethodRow = page.locator("li").filter({ hasText: `${selectedContextMethod} renamed` });
-  await selectedMethodRow.getByRole("checkbox", { name: "Archive" }).check();
-  await selectedMethodRow.getByRole("button", { name: "Archive" }).click();
+  const selectedArchive = await openMethod(page, `${selectedContextMethod} renamed`);
+  await selectedArchive.getByRole("button", { name: "Archive this payment method", exact: true }).click();
+  await selectedArchive.getByRole("checkbox", { name: "Stop offering this method for new transactions", exact: true }).check();
+  await selectedArchive.getByRole("button", { name: "Archive payment method", exact: true }).click();
   await expect(page).toHaveURL(/methodArchived=1/);
   await closeSelectedSettings();
 
   await page.goto("/settings");
-  await page.getByLabel("Method type").selectOption("debit_card");
-  await page.getByLabel("Linked bank or cash account").selectOption({ label: `${accountName} · JPY` });
-  await page.getByLabel("Method name").fill("Synthetic linked debit");
-  await page.getByLabel("Method name").scrollIntoViewIfNeeded();
+  const linkedAdd = await openAddMethod(page);
+  await linkedAdd.getByLabel("Method type").selectOption("debit_card");
+  await linkedAdd.getByLabel("Linked bank or cash account").selectOption({ label: `${accountName} · JPY` });
+  await linkedAdd.getByLabel("Method name").fill("Synthetic linked debit");
   await capture(page, "payment-method-create-desktop.png");
 
   const mobileCreateContext = await browser.newContext({
@@ -310,58 +374,63 @@ test("Settings supports direct access, context dialog, protected drafts, and pay
   });
   const mobileCreate = await mobileCreateContext.newPage();
   await mobileCreate.goto("/settings");
-  await mobileCreate.getByLabel("Method type").selectOption("debit_card");
-  await mobileCreate.getByLabel("Linked bank or cash account").selectOption({ label: `${accountName} · JPY` });
-  await mobileCreate.getByLabel("Method name").fill("Synthetic linked debit");
-  await mobileCreate.getByLabel("Method name").scrollIntoViewIfNeeded();
+  const mobileLinkedAdd = await openAddMethod(mobileCreate);
+  await mobileLinkedAdd.getByLabel("Method type").selectOption("debit_card");
+  await mobileLinkedAdd.getByLabel("Linked bank or cash account").selectOption({ label: `${accountName} · JPY` });
+  await mobileLinkedAdd.getByLabel("Method name").fill("Synthetic linked debit");
   await capture(mobileCreate, "payment-method-create-mobile.png");
 
-  await page.getByRole("button", { name: "Add payment method" }).click();
+  await linkedAdd.getByRole("button", { name: "Add payment method", exact: true }).click();
   await expect(page).toHaveURL(/\/settings\?methodCreated=1(?:&|$)/);
   await expect(page.getByText("Payment method added.", { exact: true })).toBeVisible();
   await expect(page.getByText("Synthetic linked debit", { exact: true })).toBeVisible();
-  await page.getByLabel("Rename Synthetic linked debit").fill("   ");
-  await page.getByRole("button", { name: "Rename" }).click();
+
+  // A blank rename is refused under its field; the typed value is kept; a valid rename saves.
+  const linkedRename = await openMethod(page, "Synthetic linked debit");
+  await linkedRename.getByLabel("Method name").fill("   ");
+  await linkedRename.getByRole("button", { name: "Rename", exact: true }).click();
   await expect(page.locator('form[data-draft-key^="rename:"] [role="alert"]')).toContainText("Enter a payment method name.");
-  const siblingCreateName = `Unsaved sibling ${Date.now()}`;
-  await page.getByLabel("Method type").selectOption("credit_card");
-  await page.getByLabel("Method name").fill(siblingCreateName);
-  await page.getByLabel("Rename Synthetic linked debit").fill("Synthetic debit renamed");
-  await page.getByLabel("Rename Synthetic linked debit").scrollIntoViewIfNeeded();
+  await linkedRename.getByLabel("Method name").fill("Synthetic debit renamed");
   await capture(page, "payment-method-edit-desktop.png");
-
-  await mobileCreate.goto("/settings");
-  await mobileCreate.getByLabel("Rename Synthetic linked debit").fill("Synthetic debit renamed");
-  await mobileCreate.getByLabel("Rename Synthetic linked debit").scrollIntoViewIfNeeded();
-  await capture(mobileCreate, "payment-method-edit-mobile.png");
-
-  await page.getByRole("button", { name: "Rename" }).click();
+  await linkedRename.getByRole("button", { name: "Rename", exact: true }).click();
   await expect(page).toHaveURL(/methodSaved=1/);
   await expect(page.getByText("Payment method name updated.", { exact: true })).toBeVisible();
   await expect(page.getByText("Synthetic debit renamed", { exact: true })).toBeVisible();
-  await expect(page.getByLabel("Method name")).toHaveValue(siblingCreateName);
-  await expect(page.getByLabel("Rename Synthetic debit renamed")).toHaveValue("Synthetic debit renamed");
+
+  // A method save keeps an unsaved reporting period change: the two drafts are independent (#101).
+  await page.getByRole("button", { name: "Edit reporting period", exact: true }).click();
+  await page.locator("#period-start-day").selectOption("26");
+  const siblingCreateName = `Unsaved sibling ${Date.now()}`;
+  const siblingAdd = await openAddMethod(page);
+  await siblingAdd.getByLabel("Method type").selectOption("credit_card");
+  await siblingAdd.getByLabel("Method name").fill(siblingCreateName);
+  await siblingAdd.getByRole("button", { name: "Add payment method", exact: true }).click();
+  await expect(page).toHaveURL(/methodCreated=1/);
+  await expect(page.locator("#period-start-day")).toHaveValue("26");
   const siblingDraftPromptPromise = page.waitForEvent("dialog");
   const siblingDraftNavigation = page.getByRole("link", { name: "Manage categories", exact: true }).click();
   const siblingDraftPrompt = await siblingDraftPromptPromise;
+  assert.match(siblingDraftPrompt.message(), /reporting period change/);
   await siblingDraftPrompt.dismiss();
   await siblingDraftNavigation;
-  await expect(page).toHaveURL(/methodSaved=1/);
-  await expect(page.getByLabel("Method name")).toHaveValue(siblingCreateName);
-  await page.getByRole("button", { name: "Add payment method" }).click();
   await expect(page).toHaveURL(/methodCreated=1/);
+  await expect(page.locator("#period-start-day")).toHaveValue("26");
+  await page.getByRole("button", { name: "Discard changes", exact: true }).click();
+  await expect(page.locator("#period-start-day")).toHaveValue("1");
 
-  await page.getByLabel("Method type").selectOption("credit_card");
-  await expect(page.getByLabel("Linked bank or cash account")).toBeDisabled();
-  await page.getByLabel("Method name").fill("Synthetic credit card");
-  await page.getByRole("button", { name: "Add payment method" }).click();
+  const cardAdd = await openAddMethod(page);
+  await cardAdd.getByLabel("Method type").selectOption("credit_card");
+  await expect(cardAdd.getByLabel("Linked bank or cash account")).toBeDisabled();
+  await cardAdd.getByLabel("Method name").fill("Synthetic credit card");
+  await cardAdd.getByRole("button", { name: "Add payment method", exact: true }).click();
   await expect(page).toHaveURL(/\/settings\?methodCreated=1(?:&|$)/);
-  const archivedRow = page.locator("li").filter({ hasText: "Synthetic credit card" });
-  await archivedRow.getByRole("checkbox", { name: "Archive" }).check();
-  await archivedRow.getByRole("button", { name: "Archive" }).click();
+  const archiveCard = await openMethod(page, "Synthetic credit card");
+  await archiveCard.getByRole("button", { name: "Archive this payment method", exact: true }).click();
+  await archiveCard.getByRole("checkbox", { name: "Stop offering this method for new transactions", exact: true }).check();
+  await archiveCard.getByRole("button", { name: "Archive payment method", exact: true }).click();
   await expect(page).toHaveURL(/\/settings\?methodArchived=1(?:&|$)/);
   await expect(page.getByText("Payment method archived. Existing transaction history is unchanged.", { exact: true })).toBeVisible();
-  await expect(page.locator("li").filter({ hasText: "Synthetic credit card" })).toContainText("archived");
+  await expect(methodRow(page, "Synthetic credit card")).toContainText("Archived");
 
   await mobileCreateContext.close();
   await mobileContext.close();
@@ -382,9 +451,12 @@ test("Reporting period keeps the saved start day and shift after save, without a
   const keepStartDay = page.getByRole("radio", { name: "Keep the start day" });
   const save = page.getByRole("button", { name: "Save reporting period" });
 
+  // #164: the period form is closed until "Edit reporting period" opens it, and closes again after each save.
+  const editPeriod = page.getByRole("button", { name: "Edit reporting period", exact: true });
   await page.goto("/settings");
   await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
   try {
+    await editPeriod.click();
     await startDay.selectOption("25");
     await businessDayShift.check();
     await expect(page.getByText("Every past period will be regrouped")).toBeVisible();
@@ -393,6 +465,7 @@ test("Reporting period keeps the saved start day and shift after save, without a
     await expect(page.getByRole("status").filter({ hasText: "Reporting period saved" })).toBeVisible();
 
     // The saved values are what the controls show after the redirect, with no warning and nothing to save.
+    await editPeriod.click();
     await expect(startDay).toHaveValue("25");
     await expect(businessDayShift).toBeChecked();
     await expect(keepStartDay).not.toBeChecked();
@@ -413,6 +486,7 @@ test("Reporting period keeps the saved start day and shift after save, without a
   } finally {
     // Restore the default period settings so later browser tests see calendar months.
     await page.goto("/settings");
+    await editPeriod.click();
     await startDay.selectOption("1");
     await keepStartDay.check();
     await save.click();

@@ -74,7 +74,7 @@ export async function createAccountAction(_previousState: AccountFormState, form
   if (!validation.ok) return { message: "Review the highlighted account details.", errors: validation.errors };
 
   const result = await createAccount(owner.id, validation.value);
-  if (!result.ok) return { message: "The account could not be saved. The Faylo account database may not be deployed yet." };
+  if (!result.ok) return { message: "The account could not be saved. Try again." };
 
   revalidatePath("/");
   revalidatePath("/accounts");
@@ -107,6 +107,59 @@ export async function updateAccountAction(_previousState: AccountFormState, form
   revalidatePath("/transactions/settlement");
   revalidatePath(`/accounts/${accountId}`);
   redirect(`/accounts?selected=${accountId}&notice=saved${listScrollQuery(formData)}`);
+}
+
+// Where a net worth change goes back to. The drawer's switch (#136) keeps the drawer open on its account; the list's
+// row button (#135) returns to the list.
+function netWorthReturn(formData: FormData, notice: string): string {
+  const selected = stringField(formData, "returnSelected");
+  const selectedPart = selected && UUID_PATTERN.test(selected) ? `selected=${selected}&` : "";
+  return `/accounts?${selectedPart}notice=${notice}${listScrollQuery(formData)}`;
+}
+
+// "Include in net worth" on an excluded row of the Accounts list (#135) or the drawer's switch (#136). It sets only the
+// existing include flag; the name is read again from the owner's account, so a row or switch can never rename it.
+// Failures redirect back with a notice.
+export async function includeAccountInNetWorthAction(formData: FormData): Promise<void> {
+  const owner = await requireOwner();
+  const accountId = stringField(formData, "accountId") ?? "";
+  if (!UUID_PATTERN.test(accountId)) redirect(netWorthReturn(formData, "include-failed"));
+
+  const current = await getAccount(owner.id, accountId);
+  if (!current.ok || current.value === null || current.value.status !== "active") redirect(netWorthReturn(formData, "include-failed"));
+  const validation = validateAccountUpdate(current.value.name, true);
+  if (!validation.ok) redirect(netWorthReturn(formData, "include-failed"));
+
+  const result = await updateActiveAccount(owner.id, accountId, validation.value);
+  if (!result.ok) redirect(netWorthReturn(formData, "include-failed"));
+
+  revalidatePath("/");
+  revalidatePath("/accounts");
+  revalidatePath("/transactions/settlement");
+  revalidatePath(`/accounts/${accountId}`);
+  redirect(netWorthReturn(formData, "included"));
+}
+
+// The drawer's switch turned on (#136): the same rules as the include action, with the flag off. Like the include action it
+// reads the name from the owner's account, so the switch sends no name.
+export async function excludeAccountFromNetWorthAction(formData: FormData): Promise<void> {
+  const owner = await requireOwner();
+  const accountId = stringField(formData, "accountId") ?? "";
+  if (!UUID_PATTERN.test(accountId)) redirect(netWorthReturn(formData, "exclude-failed"));
+
+  const current = await getAccount(owner.id, accountId);
+  if (!current.ok || current.value === null || current.value.status !== "active") redirect(netWorthReturn(formData, "exclude-failed"));
+  const validation = validateAccountUpdate(current.value.name, false);
+  if (!validation.ok) redirect(netWorthReturn(formData, "exclude-failed"));
+
+  const result = await updateActiveAccount(owner.id, accountId, validation.value);
+  if (!result.ok) redirect(netWorthReturn(formData, "exclude-failed"));
+
+  revalidatePath("/");
+  revalidatePath("/accounts");
+  revalidatePath("/transactions/settlement");
+  revalidatePath(`/accounts/${accountId}`);
+  redirect(netWorthReturn(formData, "excluded"));
 }
 
 export async function archiveAccountAction(_previousState: AccountFormState, formData: FormData): Promise<AccountFormState> {

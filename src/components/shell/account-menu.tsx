@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { shouldCloseAccountMenuOnFocusOut } from "@/lib/shell/account-menu-focus";
 import { Icon } from "@/components/shell/icons";
+import { AVATAR_BUTTON_CLASS } from "@/components/shell/top-bar-classes";
 import { SignOutForm } from "@/components/shell/sign-out-form";
 
 // Avatar menu with Settings and Sign out. A disclosure: Escape and an outside click close it.
@@ -45,7 +46,7 @@ export function AccountMenu() {
         aria-controls="account-menu"
         aria-expanded={open}
         aria-label="Account menu"
-        className="inline-flex size-10 items-center justify-center rounded-full border border-mint/25 bg-forest/60 text-mint transition-colors hover:bg-forest"
+        className={AVATAR_BUTTON_CLASS}
         onClick={() => setOpen((value) => !value)}
         ref={buttonRef}
         type="button"

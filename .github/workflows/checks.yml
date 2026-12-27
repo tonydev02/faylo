@@ -43,6 +43,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - name: Reserve local test ports
+        # Supabase (54320-54329) and the failure proxy (55321) listen inside Linux's outgoing-connection port range.
+        # Reserving them stops an outgoing connection from taking one before the service binds it (#213).
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329,55321
       - name: Check out repository
         uses: actions/checkout@v4
       - name: Set up Node.js
@@ -70,14 +74,22 @@ jobs:
         run: supabase stop --no-backup
 
   browser:
-    name: Browser suite shard ${{ matrix.shard }} of 3
+    name: Browser suite shard ${{ matrix.shard }} of 6
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      # `-x` only skips the running containers; `supabase start` still pulls these two images for setup jobs (#213).
+      SUPABASE_REALTIME_ENABLED: "false"
+      SUPABASE_STORAGE_ENABLED: "false"
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
+      - name: Reserve local test ports
+        # Supabase (54320-54329) and the failure proxy (55321) listen inside Linux's outgoing-connection port range.
+        # Reserving them stops an outgoing connection from taking one before the service binds it (#213).
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329,55321
       - name: Check out repository
         uses: actions/checkout@v4
       - name: Set up Node.js
@@ -104,7 +116,9 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+        # No --with-deps: the runner image already has Chromium's libraries, and apt only added fallback fonts.
+        # A slow apt mirror once held this step for 9 minutes (#213).
+        run: npx playwright install chromium
       - name: Run browser suite shard ${{ matrix.shard }}
         env:
           FAYLO_BROWSER_SHARD: ${{ matrix.shard }}

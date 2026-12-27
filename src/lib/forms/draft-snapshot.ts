@@ -13,8 +13,10 @@ export function isFormValueControl(element: Element): element is FormValueContro
 
 function selectedValue(select: HTMLSelectElement, source: SnapshotSource): string {
   if (source === "current") return select.value;
-  const chosen = Array.from(select.options).find((option) => option.defaultSelected) ?? select.options[0];
-  return chosen?.value ?? "";
+  const chosen = Array.from(select.options).find((option) => option.defaultSelected);
+  // React marks the default option only in server HTML. A controlled select mounted in the browser has no mark, so there is
+  // no server value to compare with: it counts as unchanged, and the change handlers record its edits.
+  return chosen ? chosen.value : select.value;
 }
 
 export function snapshotFormValues(form: HTMLFormElement, source: SnapshotSource = "current"): DraftValue[] {

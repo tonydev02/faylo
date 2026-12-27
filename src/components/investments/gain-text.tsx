@@ -20,9 +20,10 @@ export function DashboardGainLine({ gain }: { gain: GainAmount }) {
 }
 
 // The gain value on the Accounts inspector. The "Gain" label is the row's term, so it is rendered by the caller.
+// Its amount goes through Amount too, so the amount-visibility toggle hides it on Accounts (#135).
 export function InspectorGainValue({ gain }: { gain: GainAmount }) {
   const { text, tone } = gainPresentation(gain);
-  return <span className={toneClass(tone)}>{text}</span>;
+  return <Amount className={toneClass(tone)}>{text}</Amount>;
 }
 
 // The gold gain's link under a value with an unknown cost (#111). It goes to the entry that needs a total paid.

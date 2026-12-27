@@ -66,6 +66,41 @@ function restoreForm(form: HTMLFormElement, values: DraftValue[]) {
   for (const control of announced) control.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
+// Browser Back with an unsaved draft asks first (#166). The listener is added once, when this module loads, and the
+// root layout mounts SettingsBackGuard so the module loads before the app router hydrates. Next's own popstate listener
+// is added at that hydration, so this one runs first and can cancel the traversal before Next re-renders. An effect-level
+// listener was not reliable here: Next's handler re-renders the intercepted Settings route during the same event, the
+// effect re-subscribes (its deps include the pathname), and the subscription that was replaced is skipped.
+function guardBackNavigation(event: PopStateEvent) {
+  if (restoringHistory) {
+    restoringHistory = false;
+    return;
+  }
+  if (dirtyForms.size === 0) return;
+  if (confirmDiscard()) {
+    discardSettingsDrafts();
+    return;
+  }
+  event.stopImmediatePropagation();
+  restoringHistory = true;
+  window.history.forward();
+}
+
+// HMR re-runs this module; the listener from the previous evaluation is replaced, never doubled.
+const BACK_GUARD_SLOT = "__fayloSettingsBackGuard";
+if (typeof window !== "undefined") {
+  const slot = window as unknown as Record<string, ((event: PopStateEvent) => void) | undefined>;
+  if (slot[BACK_GUARD_SLOT]) window.removeEventListener("popstate", slot[BACK_GUARD_SLOT], true);
+  slot[BACK_GUARD_SLOT] = guardBackNavigation;
+  window.addEventListener("popstate", guardBackNavigation, true);
+}
+
+// Mounted once by the root layout. It renders nothing; its job is to load this module (and register the Back guard)
+// before the app router hydrates.
+export function SettingsBackGuard() {
+  return null;
+}
+
 // Forgets one form's unsaved draft (for example a section's own Discard button) without touching the other drafts.
 export function discardSettingsDraft(key: string) {
   dirtyForms.delete(key);
@@ -74,6 +109,22 @@ export function discardSettingsDraft(key: string) {
 
 export function hasSettingsDrafts(): boolean {
   return dirtyForms.size > 0;
+}
+
+// The keys of every unsaved draft, for a prompt that names them (the Payment methods drawers, #165).
+export function settingsDraftKeys(): string[] {
+  return Array.from(dirtyForms.keys());
+}
+
+// A form that mounts (a drawer opened again) starts from its own values as the saved baseline, so an unchanged form is
+// never dirty. Any draft left under the same key is dropped (the drawer closes only after its draft is decided).
+export function registerSettingsDraft(form: HTMLFormElement) {
+  const key = form.dataset.draftKey;
+  if (!key) return;
+  baselineForms.set(key, form);
+  baselineValues.set(key, snapshotFormValues(form));
+  dirtyForms.delete(key);
+  dirtyValues.delete(key);
 }
 
 export function discardSettingsDrafts() {
@@ -131,7 +182,9 @@ export function SettingsDraftGuard({ children, resetDraftKey }: { children: Reac
       if (!section) return false;
       event.preventDefault();
       event.stopImmediatePropagation();
-      router.replace(`${pathname}${window.location.search}${anchor.hash}`, { scroll: false });
+      // The hash changes in place. A router.replace to the same route would be a soft navigation, and the intercepting
+      // @modal route (the Settings dialog) would open over the page (#164).
+      window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}${anchor.hash}`);
       section.scrollIntoView({ block: "start" });
       return true;
     }
@@ -150,21 +203,6 @@ export function SettingsDraftGuard({ children, resetDraftKey }: { children: Reac
       router.push(`${url.pathname}${url.search}${url.hash}`, { scroll: false });
     }
 
-    function guardBack(event: PopStateEvent) {
-      if (restoringHistory) {
-        restoringHistory = false;
-        return;
-      }
-      if (dirtyForms.size === 0) return;
-      if (confirmDiscard()) {
-        clearDrafts();
-        return;
-      }
-      event.stopImmediatePropagation();
-      restoringHistory = true;
-      window.history.forward();
-    }
-
     function guardUnload(event: BeforeUnloadEvent) {
       if (dirtyForms.size === 0) return;
       event.preventDefault();
@@ -181,13 +219,11 @@ export function SettingsDraftGuard({ children, resetDraftKey }: { children: Reac
     document.addEventListener("click", guardNavigation, true);
     document.addEventListener("input", markDirty, true);
     document.addEventListener("change", markDirty, true);
-    window.addEventListener("popstate", guardBack, true);
     window.addEventListener("beforeunload", guardUnload);
     return () => {
       document.removeEventListener("click", guardNavigation, true);
       document.removeEventListener("input", markDirty, true);
       document.removeEventListener("change", markDirty, true);
-      window.removeEventListener("popstate", guardBack, true);
       window.removeEventListener("beforeunload", guardUnload);
     };
   }, [pathname, router]);

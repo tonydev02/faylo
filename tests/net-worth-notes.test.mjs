@@ -50,3 +50,31 @@ test("an outside click closes an open box and leaves a closed one alone", () => 
   assert.equal(run([{ type: "buttonClick" }, { type: "outsideClick" }]).open, false);
   assert.deepEqual(reduceNotes(CLOSED_NOTES, { type: "outsideClick" }), CLOSED_NOTES);
 });
+
+// #135: keyboard focus on the ⚠ button opens the box (the ticket's hover, focus or tap); blur closes it unless pinned.
+test("keyboard focus opens the box, and blur closes it", () => {
+  assert.equal(run([{ type: "focus" }]).open, true);
+  assert.equal(run([{ type: "focus" }, { type: "blur" }]).open, false);
+});
+
+test("blur keeps a pinned box open, and keeps it open while the pointer is over the button", () => {
+  assert.equal(run([{ type: "focus" }, { type: "buttonClick" }, { type: "blur" }]).open, true);
+  assert.equal(run([{ type: "pointerEnter" }, { type: "focus" }, { type: "blur" }]).open, true);
+});
+
+test("Escape closes the box and keeps the button focused: focus alone does not reopen it", () => {
+  const closed = run([{ type: "focus" }, { type: "escape" }]);
+  assert.equal(closed.open, false);
+  assert.equal(reduceNotes(closed, { type: "focus" }).open, false, "still focused, so no reopen");
+  assert.equal(run([{ type: "focus" }, { type: "escape" }, { type: "blur" }, { type: "focus" }]).open, true, "leaving and returning reopens");
+});
+
+test("a mouse click after focus pins the box; a second click closes it", () => {
+  assert.equal(run([{ type: "focus" }, { type: "buttonClick" }]).pinned, true);
+  assert.equal(run([{ type: "focus" }, { type: "buttonClick" }, { type: "buttonClick" }]).open, false);
+});
+
+test("a tap on a phone (focus, then click) opens and pins; the second tap closes", () => {
+  assert.equal(run([{ type: "focus" }, { type: "buttonClick" }]).open, true);
+  assert.equal(run([{ type: "focus" }, { type: "buttonClick" }, { type: "buttonClick" }]).open, false);
+});

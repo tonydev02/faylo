@@ -1,5 +1,4 @@
-import { categoryPath } from "../transactions/presentation.ts";
-import type { MonthlyCategorySpending } from "./repository.ts";
+import type { MonthlyCategoryRollupRow } from "../categories/rollup.ts";
 import { percentOf } from "../percent.ts";
 import { calculateBudgetProgress, type BudgetProgress } from "./presentation.ts";
 
@@ -12,6 +11,8 @@ export { activityDateLabel, compactJpy } from "./presentation.ts";
 
 export const SPENDING_SLICE_LIMIT = 5;
 export const BUDGET_RANKING_LIMIT = 3;
+// After the category setup both cards show six parents (#201).
+export const PARENT_ROW_LIMIT = 6;
 
 export type CategoryFigures = {
   categoryId: string;
@@ -23,23 +24,36 @@ export type CategoryFigures = {
   budgetLimitJpy: string | null;
 };
 
-// monthly_category_spending returns one row per category and native currency; the JPY and count
-// fields repeat on every row of a category, so the first row carries the category figures.
-export function groupCategoryFigures(rows: readonly MonthlyCategorySpending[]): CategoryFigures[] {
+// Parents only (#194 decision 14). A top-level row of the roll-up already holds its subcategories' spending and its budget
+// in effect, as on Categories; a parent without subcategories is itself. Each category counts once.
+export function groupCategoryFigures(rows: readonly MonthlyCategoryRollupRow[]): CategoryFigures[] {
   const grouped = new Map<string, CategoryFigures>();
   for (const row of rows) {
-    if (grouped.has(row.categoryId)) continue;
+    if (row.parentCategoryId !== null || grouped.has(row.categoryId)) continue;
     grouped.set(row.categoryId, {
       categoryId: row.categoryId,
-      label: categoryPath(row.categoryName, row.parentCategoryName),
-      resolvedJpyTotal: row.resolvedJpyTotal,
+      label: row.categoryName,
+      resolvedJpyTotal: row.resolvedTotalJpy,
       resolvedTransactionCount: row.resolvedTransactionCount,
       unresolvedTransactionCount: row.unresolvedTransactionCount,
       includedTransactionCount: row.includedTransactionCount,
-      budgetLimitJpy: row.budgetLimitJpy,
+      budgetLimitJpy: row.budgetInEffectJpy,
     });
   }
   return [...grouped.values()];
+}
+
+// A row's share of all spending. It needs the whole total, so there is none while any conversion is missing.
+export function sliceShare(slice: SpendingSlice, breakdown: SpendingBreakdown): string | null {
+  return breakdown.incomplete || slice.jpy === null ? null : percentOf(BigInt(slice.jpy), BigInt(breakdown.totalJpy));
+}
+
+// Categories for the period, with one parent expanded when given.
+export function categoriesHref(periodKey: string | null, openId?: string): string {
+  const query = new URLSearchParams();
+  if (periodKey !== null) query.set("month", periodKey.slice(0, 7));
+  if (openId) query.set("open", openId);
+  return query.size > 0 ? `/categories?${query.toString()}` : "/categories";
 }
 
 function knownJpy(figures: CategoryFigures): bigint | null {
@@ -72,15 +86,15 @@ export type SpendingBreakdown = {
   largest: { label: string; jpy: string; percent: string; incomplete: boolean } | null;
 };
 
-export function buildSpendingBreakdown(rows: readonly MonthlyCategorySpending[]): SpendingBreakdown {
+export function buildSpendingBreakdown(rows: readonly MonthlyCategoryRollupRow[], limit = SPENDING_SLICE_LIMIT): SpendingBreakdown {
   const categories = groupCategoryFigures(rows)
     .filter((figures) => figures.includedTransactionCount > 0)
     .sort((left, right) => compareKnownDescending(knownJpy(left), knownJpy(right)) || left.label.localeCompare(right.label));
   const total = categories.reduce((sum, figures) => sum + (knownJpy(figures) ?? BigInt(0)), BigInt(0));
   const totalIncomplete = categories.some(isIncomplete);
 
-  const top = categories.slice(0, SPENDING_SLICE_LIMIT);
-  const rest = categories.slice(SPENDING_SLICE_LIMIT);
+  const top = categories.slice(0, limit);
+  const rest = categories.slice(limit);
   const slices: SpendingSlice[] = top.map((figures) => {
     const value = knownJpy(figures);
     return {
@@ -162,7 +176,7 @@ function lowerBoundSpentJpy(progress: BudgetProgress): string | null {
   return null;
 }
 
-export function buildBudgetRanking(rows: readonly MonthlyCategorySpending[]): BudgetRanking {
+export function buildBudgetRanking(rows: readonly MonthlyCategoryRollupRow[], limit = BUDGET_RANKING_LIMIT): BudgetRanking {
   const budgeted = groupCategoryFigures(rows).filter((figures) => figures.budgetLimitJpy !== null);
   const entries = budgeted.map((figures) => {
     const progress = calculateBudgetProgress({
@@ -192,7 +206,7 @@ export function buildBudgetRanking(rows: readonly MonthlyCategorySpending[]): Bu
   });
 
   return {
-    items: ranked.slice(0, BUDGET_RANKING_LIMIT).map(({ figures, progress, limitJpy }) => ({
+    items: ranked.slice(0, limit).map(({ figures, progress, limitJpy }) => ({
       categoryId: figures.categoryId,
       label: figures.label,
       limitJpy,

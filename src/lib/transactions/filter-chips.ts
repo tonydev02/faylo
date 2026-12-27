@@ -2,7 +2,10 @@ import { formatTransactionDate } from "./presentation.ts";
 import type { TransactionFilterValues } from "./workspace-url.ts";
 
 // One chip per applied listing filter. The search text is not a chip; it keeps its own search field.
-export type TransactionFilterChipKey = "occurredRange" | "kind" | "status" | "missingJpyConversion";
+export type TransactionFilterChipKey = "occurredRange" | "kind" | "status" | "category" | "account" | "missingJpyConversion";
+
+// Display names of the applied category and account, from the owner's own lists. Missing means the id is unknown.
+export type TransactionFilterChipNames = { category?: string | null; account?: string | null };
 
 // The remove control's accessible name contains the visible label, so it can be found by voice or by name.
 export type TransactionFilterChip = {
@@ -36,7 +39,10 @@ function dateRangeLabel(from: string, through: string): string {
 }
 
 // Chips for the applied values only, in a fixed order. The Filters badge shows the length of this list.
-export function activeTransactionFilterChips(filters: TransactionFilterValues): TransactionFilterChip[] {
+export function activeTransactionFilterChips(
+  filters: TransactionFilterValues,
+  names: TransactionFilterChipNames = {},
+): TransactionFilterChip[] {
   const chips: TransactionFilterChip[] = [];
   if (filters.occurredFrom || filters.occurredThrough) {
     chips.push({
@@ -49,6 +55,12 @@ export function activeTransactionFilterChips(filters: TransactionFilterValues): 
   }
   if (filters.status !== "all") {
     chips.push({ key: "status", label: `Status: ${STATUS_LABELS[filters.status] ?? filters.status}` });
+  }
+  if (filters.categoryId) {
+    chips.push({ key: "category", label: names.category ? `Category: ${names.category}` : "Unknown category" });
+  }
+  if (filters.accountId) {
+    chips.push({ key: "account", label: names.account ? `Account: ${names.account}` : "Unknown account" });
   }
   if (filters.missingJpyConversion) {
     chips.push({ key: "missingJpyConversion", label: "Missing JPY conversion" });
@@ -65,6 +77,10 @@ export function removeTransactionFilterChip(filters: TransactionFilterValues, ke
       return { ...filters, kind: "all" };
     case "status":
       return { ...filters, status: "all" };
+    case "category":
+      return { ...filters, categoryId: "" };
+    case "account":
+      return { ...filters, accountId: "" };
     case "missingJpyConversion":
       return { ...filters, missingJpyConversion: false };
   }
@@ -78,6 +94,8 @@ export function clearTransactionFilterChips(filters: TransactionFilterValues): T
     status: "all",
     occurredFrom: "",
     occurredThrough: "",
+    categoryId: "",
+    accountId: "",
     missingJpyConversion: false,
   };
 }

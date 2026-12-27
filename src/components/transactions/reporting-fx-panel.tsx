@@ -10,6 +10,7 @@ import { formatRecordingTime, formatReportingRate, formatTransactionDate, rateSo
 import { confirmReportingFxSuggestionAction, retryReportingFxSuggestionAction, saveReportingFxOverrideAction } from "@/app/transactions/actions";
 import type { ReportingFxFormState } from "@/lib/transactions/fx-validation";
 import type { ReportingFxSuggestion } from "@/lib/transactions/fx-suggestion";
+import { NO_RATE_AVAILABLE, RATE_MISSING, RATE_PENDING } from "@/lib/missing-rate-labels";
 
 type Props = {
   transactionId: string;
@@ -44,11 +45,12 @@ function currentStatus(snapshot: ReportingFxSnapshot | null, currencyCode: strin
   return snapshot?.status ?? (currencyCode !== "JPY" && occurredOn > today ? "pending_future" : "unresolved");
 }
 
+// The same three labels as the Dashboard and Accounts (#195, P-029).
 function statusLabel(status: ReportingFxStatus): string {
   if (status === "resolved") return "Resolved reference conversion";
-  if (status === "pending_future") return "Pending · future-effective";
-  if (status === "unavailable") return "Unavailable · no eligible historical rate";
-  return "Unresolved · lookup needs attention";
+  if (status === "pending_future") return `${RATE_PENDING} · future-effective`;
+  if (status === "unavailable") return `${NO_RATE_AVAILABLE} · no eligible historical rate`;
+  return `${RATE_MISSING} · lookup needs attention`;
 }
 
 // "Rate · JPY per $1": the unit uses the currency's own symbol (falls back to the code).
@@ -177,31 +179,31 @@ export function ReportingFxPanel({
           <input name="idempotencyKey" type="hidden" value={overrideIdempotencyKey} />
           <div>
             <label className="account-field-label" htmlFor={`fx-rate-${transactionId}`}>Rate · JPY per {unit}1</label>
-            <input aria-invalid={Boolean(state.errors?.rate)} className="account-field-control" id={`fx-rate-${transactionId}`} inputMode="decimal" name="rate" onChange={(event) => setRate(event.target.value)} placeholder="For example, 150.25" required type="text" value={rate} />
-            {state.errors?.rate && <p className="account-field-error">{state.errors.rate}</p>}
+            <input aria-describedby={state.errors?.rate ? `fx-rate-error-${transactionId}` : undefined} aria-invalid={Boolean(state.errors?.rate)} className="account-field-control" id={`fx-rate-${transactionId}`} inputMode="decimal" name="rate" onChange={(event) => setRate(event.target.value)} placeholder="For example, 150.25" required type="text" value={rate} />
+            {state.errors?.rate && <p className="account-field-error" id={`fx-rate-error-${transactionId}`}>{state.errors.rate}</p>}
           </div>
           <div>
             <label className="account-field-label" htmlFor={`fx-date-${transactionId}`}>Rate effective date</label>
-            <input aria-invalid={Boolean(state.errors?.effectiveOn)} className="account-field-control" id={`fx-date-${transactionId}`} max={occurredOn} min={earliestEligibleRateDate(occurredOn)} name="effectiveOn" required type="date" />
-            {state.errors?.effectiveOn && <p className="account-field-error">{state.errors.effectiveOn}</p>}
+            <input aria-describedby={state.errors?.effectiveOn ? `fx-date-error-${transactionId}` : undefined} aria-invalid={Boolean(state.errors?.effectiveOn)} className="account-field-control" id={`fx-date-${transactionId}`} max={occurredOn} min={earliestEligibleRateDate(occurredOn)} name="effectiveOn" required type="date" />
+            {state.errors?.effectiveOn && <p className="account-field-error" id={`fx-date-error-${transactionId}`}>{state.errors.effectiveOn}</p>}
           </div>
           <div className="reporting-conversion-form-wide">
             <label className="account-field-label" htmlFor={`fx-note-${transactionId}`}>Explanation · required</label>
-            <textarea aria-invalid={Boolean(state.errors?.note)} className="account-field-control" id={`fx-note-${transactionId}`} maxLength={500} name="note" placeholder="Reason for the override" required />
-            {state.errors?.note && <p className="account-field-error">{state.errors.note}</p>}
+            <textarea aria-describedby={state.errors?.note ? `fx-note-error-${transactionId}` : undefined} aria-invalid={Boolean(state.errors?.note)} className="account-field-control" id={`fx-note-${transactionId}`} maxLength={500} name="note" placeholder="Reason for the override" required />
+            {state.errors?.note && <p className="account-field-error" id={`fx-note-error-${transactionId}`}>{state.errors.note}</p>}
           </div>
           {preview !== null && <p aria-live="polite" className="reporting-conversion-preview reporting-conversion-form-wide">Preview · {amount} {currencyCode} × {rate} = <span>{formatMoney(preview, "JPY")}</span> JPY, rounded per transaction</p>}
           {state.message && <p className="account-form-message reporting-conversion-form-wide" role="alert">{state.message}</p>}
           <div className="reporting-conversion-form-actions reporting-conversion-form-wide">
+            <button className="reporting-conversion-edit" onClick={cancelEdit} type="button">Cancel</button>
             <button className="reporting-conversion-button is-secondary" disabled={pending} type="submit">
               {pending ? "Saving FX revision…" : "Save rate"}
             </button>
-            <button className="reporting-conversion-edit" onClick={cancelEdit} type="button">Cancel</button>
           </div>
         </form>
       ) : offer?.kind === "found" ? (
         <>
-          <p className="reporting-conversion-kicker">Suggested rate</p>
+          <p className="reporting-conversion-kicker">Suggested · not saved</p>
           <p className="reporting-conversion-amount">{formatMoney(offer.convertedAmountJpy, "JPY")}</p>
           <p className="reporting-conversion-line">{formatReportingRate(currencyCode, offer.rate, offer.effectiveOn).rate} · {formatTransactionDate(offer.effectiveOn)} · Frankfurter</p>
           <div className="reporting-conversion-actions">
