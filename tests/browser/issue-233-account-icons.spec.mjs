@@ -599,9 +599,11 @@ test("T10b unsaved changes, colour only: Escape, Close and Back each ask once; a
     // The settings form always sends returnScrollTop (0), so the saved URL carries listScroll=0; that is the existing form.
     expect(new URL(page.url()).searchParams.get("notice")).toBe("saved");
     expect(new URL(page.url()).searchParams.get("listScroll")).toBe("0");
+    // Focus is inside the form first, as an owner's Escape would be; a bounded wait reports a stuck drawer instead of hanging.
+    await drawer(page).getByLabel("Account name", { exact: true }).focus();
     await page.keyboard.press("Escape");
-    await page.waitForURL((url) => !url.searchParams.has("selected"));
-    expect(dialogs.messages.length).toBe(0);
+    await expect.poll(() => new URL(page.url()).searchParams.has("selected"), { timeout: 10_000 }).toBe(false);
+    expect(dialogs.messages).toEqual([]);
   } finally {
     await setChoice(request, state.firstBank, { icon: null, tint: null });
   }
