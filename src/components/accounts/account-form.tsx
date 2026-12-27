@@ -55,7 +55,7 @@ export function AccountForm({ currencies, defaultDate, cancelHref = "/accounts" 
         error={<FieldError id="account-name-error" message={fieldError("name")} />}
         inputId="account-name"
         kind={kind}
-        onChange={setAppearance}
+        onChange={(change) => setAppearance((current) => ({ ...current, ...change }))}
         onOpenChange={setTileOpen}
         open={tileOpen}
         value={appearance}

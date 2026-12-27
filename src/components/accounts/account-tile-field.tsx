@@ -16,7 +16,8 @@ export function AccountTileField({ inputId, kind, currencyCode, value, onChange,
   kind: AccountKind;
   currencyCode: string;
   value: AccountAppearance;
-  onChange: (value: AccountAppearance) => void;
+  // Receives only the halves that changed.
+  onChange: (change: Partial<AccountAppearance>) => void;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   error?: ReactNode;
@@ -75,13 +76,13 @@ export function AccountTileField({ inputId, kind, currencyCode, value, onChange,
             groups={ACCOUNT_ICON_GROUPS}
             icon={value.icon}
             labelId={`${id}-icon`}
-            onChange={(icon) => onChange({ ...value, icon })}
+            onChange={(icon) => onChange({ icon })}
             openGroup={ACCOUNT_ICON_FIRST_GROUP}
             submitField={false}
           />
           <div className="colour-picker">
             <p className="cat-field-label" id={`${id}-colour`}>Colour</p>
-            <ColourSwatches labelId={`${id}-colour`} onSelect={(tint) => onChange({ ...value, tint })} selected={accountTile(account).tint} />
+            <ColourSwatches labelId={`${id}-colour`} onSelect={(tint) => onChange({ tint })} selected={accountTile(account).tint} />
           </div>
           <div className="account-tile-panel-actions">
             <button className="cat-secondary-button" disabled={value.icon === null && value.tint === null} onClick={applyDefault} type="button">Use default</button>

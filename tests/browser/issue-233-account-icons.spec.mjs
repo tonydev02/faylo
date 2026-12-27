@@ -72,20 +72,20 @@ async function shot(page, name, viewport) {
 test("seed: six synthetic accounts through the API (one archived, one in VND, one gold, one investment)", async ({ request }) => {
   const token = await authorised();
   const opened = tokyoDate(-60);
-  state.everyday = await insertAccount(request, token, { name: "Everyday", account_kind: "bank", currency_code: "JPY", opening_balance: "842310", opening_as_of: opened });
-  state.wallet = await insertAccount(request, token, { name: "Wallet", account_kind: "cash", currency_code: "JPY", opening_balance: "18400", opening_as_of: opened });
-  state.fund = await insertAccount(request, token, { name: "Fund", account_kind: "investment", currency_code: "JPY", opening_balance: "100000", opening_as_of: opened });
-  state.goldBars = await insertAccount(request, token, { name: "Gold bars", account_kind: "gold", currency_code: "JPY", opening_balance: "0", opening_as_of: opened });
-  state.vietnamBank = await insertAccount(request, token, { name: "Vietnam bank", account_kind: "bank", currency_code: "VND", opening_balance: "12000000", opening_as_of: opened });
-  state.oldSavings = await insertAccount(request, token, { name: "Old savings", account_kind: "bank", currency_code: "JPY", opening_balance: "120000", opening_as_of: opened, status: "archived" });
+  state.firstBank = await insertAccount(request, token, { name: "First bank", account_kind: "bank", currency_code: "JPY", opening_balance: "500000", opening_as_of: opened });
+  state.cashBox = await insertAccount(request, token, { name: "Cash box", account_kind: "cash", currency_code: "JPY", opening_balance: "20000", opening_as_of: opened });
+  state.testFund = await insertAccount(request, token, { name: "Test fund", account_kind: "investment", currency_code: "JPY", opening_balance: "100000", opening_as_of: opened });
+  state.testGold = await insertAccount(request, token, { name: "Test gold", account_kind: "gold", currency_code: "JPY", opening_balance: "0", opening_as_of: opened });
+  state.secondBank = await insertAccount(request, token, { name: "Second bank", account_kind: "bank", currency_code: "VND", opening_balance: "10000000", opening_as_of: opened });
+  state.closedBank = await insertAccount(request, token, { name: "Closed bank", account_kind: "bank", currency_code: "JPY", opening_balance: "100000", opening_as_of: opened, status: "archived" });
   state.token = token;
 });
 
 test("shots: the default tiles, the drawers and the category picker's money group at 1440×900 and 390×844", async ({ page }) => {
   test.skip(!process.env.FAYLO_233_SHOTS, "set FAYLO_233_SHOTS to a folder to save the shots");
-  test.skip(!state.everyday, "the seed test must run first");
+  test.skip(!state.firstBank, "the seed test must run first");
   await mkdir(process.env.FAYLO_233_SHOTS, { recursive: true });
-  const tiles = [["everyday", "Everyday"], ["wallet", "Wallet"], ["fund", "Fund"], ["gold-bars", "Gold bars"], ["vietnam-bank", "Vietnam bank"], ["old-savings", "Old savings"]];
+  const tiles = [["first-bank", "First bank"], ["cash-box", "Cash box"], ["test-fund", "Test fund"], ["test-gold", "Test gold"], ["second-bank", "Second bank"], ["closed-bank", "Closed bank"]];
 
   for (const viewport of [DESKTOP, PHONE]) {
     await page.setViewportSize(viewport);
@@ -98,7 +98,7 @@ test("shots: the default tiles, the drawers and the category picker's money grou
       await rowLink(page, name).locator(".account-tile").screenshot({ path: path.join(process.env.FAYLO_233_SHOTS, `tile-${slug}-${viewport.width}.png`) });
     }
 
-    await page.goto(`/accounts?selected=${state.everyday}&edit=1`);
+    await page.goto(`/accounts?selected=${state.firstBank}&edit=1`);
     await page.waitForLoadState("networkidle");
     await drawer(page).getByLabel("Account name", { exact: true }).scrollIntoViewIfNeeded();
     await shot(page, "drawer-settings", viewport);
@@ -122,16 +122,16 @@ test("shots: the default tiles, the drawers and the category picker's money grou
 // only after the default shots above have been taken.
 test("shots: chosen tiles and the open pickers, after the change, at 1440×900 and 390×844", async ({ page, request }) => {
   test.skip(!process.env.FAYLO_233_SHOTS, "set FAYLO_233_SHOTS to a folder to save the shots");
-  test.skip(!state.everyday, "the seed test must run first");
+  test.skip(!state.firstBank, "the seed test must run first");
   await page.setViewportSize(DESKTOP);
   await page.goto("/accounts?create=account");
   await page.waitForLoadState("networkidle");
   const hasTileButton = await drawer(page).getByRole("button", { name: "Icon and colour", exact: true }).count();
   test.skip(hasTileButton === 0, "the tile button exists after the change only");
 
-  await api(request, "PATCH", `/rest/v1/accounts?id=eq.${state.everyday}`, state.token, { icon: "landmark", tint: "indigo" });
-  await api(request, "PATCH", `/rest/v1/accounts?id=eq.${state.vietnamBank}`, state.token, { icon: "piggy-bank", tint: "clay" });
-  await api(request, "PATCH", `/rest/v1/accounts?id=eq.${state.wallet}`, state.token, { tint: "gold" });
+  await api(request, "PATCH", `/rest/v1/accounts?id=eq.${state.firstBank}`, state.token, { icon: "landmark", tint: "indigo" });
+  await api(request, "PATCH", `/rest/v1/accounts?id=eq.${state.secondBank}`, state.token, { icon: "piggy-bank", tint: "clay" });
+  await api(request, "PATCH", `/rest/v1/accounts?id=eq.${state.cashBox}`, state.token, { tint: "gold" });
 
   for (const viewport of [DESKTOP, PHONE]) {
     await page.setViewportSize(viewport);
@@ -140,20 +140,46 @@ test("shots: chosen tiles and the open pickers, after the change, at 1440×900 a
     await page.locator("details#archived > summary").click();
     await shot(page, "list-chosen", viewport);
 
-    await page.goto(`/accounts?selected=${state.everyday}`);
+    await page.goto(`/accounts?selected=${state.firstBank}`);
     await page.waitForLoadState("networkidle");
     await shot(page, "drawer-header-chosen", viewport);
 
-    await page.goto(`/accounts?selected=${state.everyday}&edit=1`);
+    await page.goto(`/accounts?selected=${state.firstBank}&edit=1`);
     await page.waitForLoadState("networkidle");
     await drawer(page).getByRole("button", { name: "Icon and colour", exact: true }).click();
     await expect(drawer(page).locator(".account-tile-panel")).toBeVisible();
     await shot(page, "drawer-settings-picker", viewport);
+    await drawer(page).locator(".account-tile-panel-actions").scrollIntoViewIfNeeded();
+    await shot(page, "drawer-settings-picker-colours", viewport);
 
     await page.goto("/accounts?create=account");
     await page.waitForLoadState("networkidle");
     await drawer(page).getByRole("button", { name: "Icon and colour", exact: true }).click();
     await expect(drawer(page).locator(".account-tile-panel")).toBeVisible();
     await shot(page, "drawer-add-picker", viewport);
+  }
+});
+
+test("19: a choice that arrives after the form opened survives a rename (F1)", async ({ page, request }) => {
+  test.skip(!state.firstBank, "the seed test must run first");
+  await page.setViewportSize(DESKTOP);
+  await page.goto(`/accounts?selected=${state.firstBank}&edit=1`);
+  await page.waitForLoadState("networkidle");
+  await expect(drawer(page).getByLabel("Account name", { exact: true })).toHaveValue("First bank");
+  // The stored choice arrives after the settings form has opened with none. The page data is refreshed by a client
+  // navigation to the same drawer, which keeps the form mounted (a full load would remount it).
+  await api(request, "PATCH", `/rest/v1/accounts?id=eq.${state.firstBank}`, state.token, { icon: "vault", tint: "pink" });
+  try {
+    await page.evaluate((href) => window.next.router.push(href), `/accounts?selected=${state.firstBank}&edit=1&notice=excluded`);
+    await page.waitForURL((url) => url.searchParams.get("notice") === "excluded");
+    await expect(drawer(page).locator(".app-drawer-head .account-tile")).toHaveAttribute("data-tint", "pink");
+    await expect(drawer(page).locator(".app-drawer-head .account-tile svg[data-icon='vault']")).toHaveCount(1);
+    await drawer(page).getByLabel("Account name", { exact: true }).fill("First bank renamed");
+    await drawer(page).getByRole("button", { name: "Save account changes" }).click();
+    await page.waitForURL((url) => url.searchParams.get("notice") === "saved");
+    const [row] = await api(request, "GET", `/rest/v1/accounts?id=eq.${state.firstBank}&select=name,icon,tint`, state.token);
+    expect(row).toEqual({ name: "First bank renamed", icon: "vault", tint: "pink" });
+  } finally {
+    await api(request, "PATCH", `/rest/v1/accounts?id=eq.${state.firstBank}`, state.token, { name: "First bank", include_in_assets: true, icon: null, tint: null });
   }
 });

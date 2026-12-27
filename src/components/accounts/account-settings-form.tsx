@@ -36,7 +36,9 @@ export function AccountSettingsForm({
 }) {
   const [state, formAction, pending] = useActionState(updateAccountAction, INITIAL_STATE);
   const [nameDraft, setNameDraft] = useState(name);
-  const [appearance, setAppearance] = useState<AccountAppearance>({ icon, tint });
+  // Only the halves the owner picked here. An untouched half follows the stored value, so a refresh never turns it into a change.
+  const [picked, setPicked] = useState<Partial<AccountAppearance>>({});
+  const appearance: AccountAppearance = { icon, tint, ...picked };
   const [tileOpen, setTileOpen] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   useRefusalFocus(formRef, state);
@@ -45,7 +47,7 @@ export function AccountSettingsForm({
 
   function cancelEdit(event: MouseEvent<HTMLButtonElement>) {
     setNameDraft(name);
-    setAppearance({ icon, tint });
+    setPicked({});
     setTileOpen(false);
     // The draft guard keeps a form marked as changed until it is saved; a Cancel that restores the saved name clears the mark.
     event.currentTarget.form?.dispatchEvent(new Event("masterdetaildraftsaved", { bubbles: true }));
@@ -66,7 +68,7 @@ export function AccountSettingsForm({
         error={errors?.name && <p className="account-field-error" id="rename-account-error">{errors.name}</p>}
         inputId="rename-account"
         kind={kind}
-        onChange={setAppearance}
+        onChange={(change) => setPicked((current) => ({ ...current, ...change }))}
         onOpenChange={setTileOpen}
         open={tileOpen}
         value={appearance}
