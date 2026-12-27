@@ -153,6 +153,8 @@ test.describe("phone shell", () => {
     try {
       await page.goto("/", { waitUntil: "commit" });
       await expect(button).toBeVisible();
+      await expect(button).toHaveAttribute("popovertarget", "header-search");
+      await expect(button).not.toHaveAttribute("aria-expanded", /.*/);
       await button.click();
       await expect(input).toBeVisible();
       expect(await isHydrated(button), "the page is not interactive yet").toBe(false);
@@ -166,6 +168,7 @@ test.describe("phone shell", () => {
     }
     await expect.poll(() => isHydrated(button), { timeout: 90_000 }).toBe(true);
     await expect(button).toHaveAttribute("aria-expanded", "true");
+    await expect(button).not.toHaveAttribute("popovertarget", /.*/);
     await expect(input).toBeVisible();
     await expect(input).toHaveValue("Lun");
     await expect(input).toBeFocused();

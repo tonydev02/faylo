@@ -30,6 +30,8 @@ export function SearchForm({ applied = "", hiddenFields = {} }: { applied?: stri
   const [draft, setDraft] = useState(applied);
   const dirty = draft.trim() !== applied.trim();
   const shortcutLabel = useSyncExternalStore(noopSubscribe, readShortcutLabel, () => "Ctrl K");
+  // False in the server's HTML and on the first client render. Until then the browser runs the button and reports its state (#215).
+  const interactive = useSyncExternalStore(noopSubscribe, () => true, () => false);
   const inputRef = useRef<HTMLInputElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -77,7 +79,7 @@ export function SearchForm({ applied = "", hiddenFields = {} }: { applied?: stri
     <div className="flex items-center lg:mr-auto">
       <button
         aria-controls="header-search"
-        aria-expanded={open}
+        aria-expanded={interactive ? open : undefined}
         aria-label="Search transactions"
         ref={toggleRef}
         className={`inline-flex size-11 items-center justify-center ${SEARCH_FIELD_RADIUS_CLASS} border border-border text-muted transition-colors hover:bg-raised hover:text-ink sm:hidden`}
@@ -87,7 +89,7 @@ export function SearchForm({ applied = "", hiddenFields = {} }: { applied?: stri
           if (open) setOpen(false);
           else openSearch();
         }}
-        popoverTarget="header-search"
+        popoverTarget={interactive ? undefined : "header-search"}
         type="button"
       >
         <Icon className="size-[18px]" name="search" />
