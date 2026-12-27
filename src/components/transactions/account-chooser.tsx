@@ -130,9 +130,20 @@ export function AccountChooser({
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
-    // Keys of an input method, and shortcuts such as Alt+N, are not for the list.
-    if (event.nativeEvent.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
     const { key } = event;
+    if (event.nativeEvent.isComposing || event.ctrlKey || event.metaKey) return;
+    // Alt+Down opens and Alt+Up chooses, as in a native select. Other Alt shortcuts, such as Alt+N, are not for the list.
+    if (event.altKey) {
+      if (key === "ArrowDown" && !open) {
+        event.preventDefault();
+        openPanel();
+      } else if (key === "ArrowUp" && open) {
+        event.preventDefault();
+        if (active) choose(active);
+        else closePanel(true);
+      }
+      return;
+    }
     if (!open) {
       if (OPENING_KEYS.includes(key)) {
         event.preventDefault();
@@ -140,7 +151,7 @@ export function AccountChooser({
       } else if (key.length === 1) {
         event.preventDefault();
         openPanel();
-        type(key, null, event.timeStamp);
+        type(key, chosen?.id ?? null, event.timeStamp);
       }
       return;
     }
@@ -204,6 +215,7 @@ export function AccountChooser({
   }
 
   const chosenSide = chosen === null ? null : sideText(chosen);
+  const describedBy = [error ? `${id}-error` : otherErrorId, open && rows.length === 0 ? `${id}-empty` : undefined].filter(Boolean).join(" ");
   const buttonClass = ["account-field-control cp-button ac-button", chosen ? "has-tile" : "", open ? "is-open" : ""].filter(Boolean).join(" ");
   return (
     <div onBlur={handleBlur} onKeyDown={handleRootKeyDown} ref={rootRef}>
@@ -211,11 +223,11 @@ export function AccountChooser({
       <button
         aria-activedescendant={open && active ? optionId(active.id) : undefined}
         aria-controls={open && rows.length > 0 ? listId : undefined}
-        aria-describedby={error ? `${id}-error` : otherErrorId}
+        aria-describedby={describedBy || undefined}
         aria-expanded={open}
         aria-haspopup="listbox"
         aria-invalid={Boolean(error || otherErrorId)}
-        aria-labelledby={`${id}-label ${id}-value`}
+        aria-labelledby={chosenSide === null ? `${id}-label ${id}-value` : `${id}-label ${id}-value ${id}-side`}
         aria-required={required ? true : undefined}
         className={buttonClass}
         id={id}
@@ -236,16 +248,20 @@ export function AccountChooser({
         type="button"
       >
         {chosen && <OptionTile option={chosen} />}
-        <span className={chosen ? "ac-name" : "ac-name cp-placeholder"} id={`${id}-value`}>
-          {chosen ? chosen.name : placeholder}
+        <span
+          className={chosen ? "ac-name" : "ac-name cp-placeholder"}
+          id={`${id}-value`}
+          title={chosen === null ? undefined : chosen.detail === null ? chosen.name : `${chosen.name} · ${chosen.detail}`}
+        >
+          {chosen ? <span className="ac-name-main">{chosen.name}</span> : placeholder}
           {chosen && chosen.detail !== null && <small>{` · ${chosen.detail}`}</small>}
         </span>
-        {chosenSide !== null && <span className="ac-side">{chosenSide}</span>}
+        {chosenSide !== null && <span className="ac-side" id={`${id}-side`}>{chosenSide}</span>}
       </button>
       <input name={name} type="hidden" value={chosen?.id ?? ""} />
       {open && (
         <div className="cp-panel ac-panel" data-draft-ignore="true" onMouseDown={(event) => event.preventDefault()} ref={panelRef}>
-          {rows.length === 0 ? <p className="cp-empty">No active account is available.</p> : (
+          {rows.length === 0 ? <p className="cp-empty" id={`${id}-empty`}>No active account is available.</p> : (
             <div aria-labelledby={`${id}-label`} className="cp-list" id={listId} ref={listRef} role="listbox" tabIndex={-1}>
               {groups.map((group) => (
                 <div aria-labelledby={group.heading === null ? undefined : `${id}-group-${group.key}`} className="cp-group" key={group.key ?? "none"} role="group">

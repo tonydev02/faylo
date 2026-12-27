@@ -124,31 +124,40 @@ export function chosenOption(options: readonly ChooserOption[], value: string): 
   return options.find((option) => option.id === value) ?? options.find((option) => option.id === "") ?? null;
 }
 
+const PAGE_ROWS = 10;
+
 // The row a key marks. Greyed rows are skipped and the ends stop. Undefined: not a movement key.
 export function movedRow(rows: readonly ChooserOption[], activeId: string | null, key: string): string | null | undefined {
-  if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(key)) return undefined;
+  if (!["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End"].includes(key)) return undefined;
   const usable = rows.filter((row) => row.disabledReason === null);
   if (usable.length === 0) return null;
   const index = usable.findIndex((row) => row.id === activeId);
-  if (key === "Home") return usable[0]!.id;
-  if (key === "End") return usable[usable.length - 1]!.id;
-  return usable[key === "ArrowDown" ? Math.min(index + 1, usable.length - 1) : Math.max(index - 1, 0)]!.id;
+  let target = usable.length - 1;
+  if (key === "Home") target = 0;
+  else if (key === "ArrowDown") target = index + 1;
+  else if (key === "ArrowUp") target = index - 1;
+  else if (key === "PageDown") target = index + PAGE_ROWS;
+  else if (key === "PageUp") target = index - PAGE_ROWS;
+  return usable[Math.min(Math.max(target, 0), usable.length - 1)]!.id;
 }
 
-// The row the typed letters jump to: by the start of the name, else of the line under it. One letter typed again goes to the
-// next match, as in a native select. Null: no match, so the mark stays.
+// The row the typed letters jump to: by the start of the name, else of the line under it. One letter goes to the
+// next match after the marked row, as in a native select. Null: no match, so the mark stays.
 export function typedRow(rows: readonly ChooserOption[], activeId: string | null, typed: string): string | null {
-  const text = typed.toLowerCase();
-  const repeated = text.length > 1 && [...text].every((letter) => letter === text[0]);
+  const letters = [...typed.toLowerCase()];
+  const text = letters.join("");
   const usable = rows.filter((row) => row.disabledReason === null);
   const matching = (needle: string) => {
     const byName = usable.filter((row) => row.name.toLowerCase().startsWith(needle));
     return byName.length > 0 ? byName : usable.filter((row) => row.detail?.toLowerCase().startsWith(needle));
   };
-  const exact = matching(text);
-  if (exact.length > 0) return exact[0]!.id;
-  if (!repeated) return null;
-  const cycle = matching(text[0]!);
+  if (letters.length > 1) {
+    const exact = matching(text);
+    // A marked row that still matches the longer text stays marked.
+    if (exact.length > 0) return exact.some((row) => row.id === activeId) ? activeId : exact[0]!.id;
+    if (letters.some((letter) => letter !== letters[0])) return null;
+  }
+  const cycle = matching(letters[0]!);
   if (cycle.length === 0) return null;
   return cycle[(cycle.findIndex((row) => row.id === activeId) + 1) % cycle.length]!.id;
 }

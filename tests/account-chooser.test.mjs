@@ -251,6 +251,14 @@ test("U8: with no mark, Down and Up go to the first row", () => {
   assert.equal(movedRow(ROWS, null, "ArrowUp"), "a");
 });
 
+test("U8: Page Down and Page Up move ten usable rows and stop at the ends", () => {
+  const twelve = Array.from({ length: 12 }, (_, index) => ({ id: `r${index + 1}`, name: `Row ${index + 1}`, detail: null, disabledReason: null }));
+  assert.equal(movedRow(twelve, "r1", "PageDown"), "r11");
+  assert.equal(movedRow(twelve, "r11", "PageDown"), "r12");
+  assert.equal(movedRow(twelve, "r12", "PageUp"), "r2");
+  assert.equal(movedRow(twelve, "r2", "PageUp"), "r1");
+});
+
 test("U8: when every row is greyed, a movement gives null; a letter is not a movement", () => {
   const greyed = ROWS.map((row) => ({ ...row, disabledReason: "Chosen in From" }));
   assert.equal(movedRow(greyed, null, "ArrowDown"), null);
@@ -269,6 +277,13 @@ const NAMED = [
 test("U9: letters jump by the start of the name", () => {
   assert.equal(typedRow(NAMED, null, "wa"), "wallet");
   assert.equal(typedRow(NAMED, null, "main b"), "main");
+});
+
+test("U9: one letter pressed after a pause goes to the next match after the marked row", () => {
+  assert.equal(typedRow(NAMED, "savings", "s"), "second");
+  assert.equal(typedRow(NAMED, "shared", "s"), "savings");
+  assert.equal(typedRow(NAMED, "second", "se"), "second");
+  assert.equal(typedRow(NAMED, "second", "sa"), "savings");
 });
 
 test("U9: one letter typed again goes to the next match, and wraps", () => {

@@ -8162,14 +8162,44 @@ select.reporting-period-select,
   height: 16px;
 }
 
+/* The balance is never cut. The method is cut before a short name; a long name leaves the method two fifths of the line. */
 .ac-button > .ac-name {
   flex: 1;
   min-width: 0;
 }
 
+.ac-button > .ac-name:not(.cp-placeholder) {
+  display: flex;
+}
+
+.ac-name-main {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ac-name-main:not(:last-child) {
+  flex-shrink: 0;
+  max-width: 60%;
+}
+
+/* pre keeps the space before the dot: this is a flex item. */
 .ac-name small {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
   color: var(--color-muted);
   font-size: inherit;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+/* Focus moved here by a refused Review or Save shows its ring, as the native select did. */
+.app-drawer .ac-button[aria-invalid="true"]:focus {
+  outline: 2px solid var(--color-mint);
+  outline-offset: 3px;
 }
 
 .ac-side {
