@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useState, type KeyboardEvent } from "react";
+import { ColourSwatches } from "@/components/categories/colour-swatches";
 import { colourDisplay, type ColourChoice } from "@/lib/categories/colour-choice";
-import { CATEGORY_TINT_SWATCHES, type CategoryTint } from "@/lib/categories/tints";
+import { type CategoryTint } from "@/lib/categories/tints";
 
 const ARROW_KEYS = new Set(["ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown"]);
 
@@ -32,12 +33,6 @@ export function CategoryColourPicker({
     event.currentTarget.closest("form")?.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
-  function pick(tint: CategoryTint, event: MouseEvent<HTMLButtonElement>) {
-    setChoice({ mode: "tint", tint });
-    onPick?.(tint);
-    announce(event);
-  }
-
   // The two options are one radio group: an arrow key selects and focuses the other one.
   function chooseOtherOption(event: KeyboardEvent<HTMLDivElement>) {
     if (!ARROW_KEYS.has(event.key)) return;
@@ -45,19 +40,6 @@ export function CategoryColourPicker({
     const other = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')).find((option) => option !== event.target);
     other?.focus();
     other?.click();
-  }
-
-  function moveSelection(event: KeyboardEvent<HTMLDivElement>) {
-    const keys: Record<string, number> = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
-    const step = keys[event.key];
-    if (step === undefined) return;
-    event.preventDefault();
-    const at = CATEGORY_TINT_SWATCHES.findIndex((swatch) => swatch.tint === display.selected);
-    const next = CATEGORY_TINT_SWATCHES[(at + step + CATEGORY_TINT_SWATCHES.length) % CATEGORY_TINT_SWATCHES.length];
-    setChoice({ mode: "tint", tint: next.tint });
-    onPick?.(next.tint);
-    announce(event);
-    event.currentTarget.querySelector<HTMLButtonElement>(`[data-swatch="${next.tint}"]`)?.focus();
   }
 
   return (
@@ -88,32 +70,11 @@ export function CategoryColourPicker({
         </div>
       )}
       {display.mode === "choose" && (
-        <div aria-labelledby={labelId} className="colour-swatches" onKeyDown={moveSelection} role="radiogroup">
-          {CATEGORY_TINT_SWATCHES.map((swatch) => {
-            const selected = display.selected === swatch.tint;
-            return (
-              <button
-                aria-checked={selected}
-                aria-label={swatch.label}
-                className="colour-swatch"
-                data-swatch={swatch.tint}
-                key={swatch.tint}
-                onClick={(event) => pick(swatch.tint, event)}
-                role="radio"
-                tabIndex={selected ? 0 : -1}
-                type="button"
-              >
-                <span className="colour-dot" data-tint={swatch.tint}>
-                  {selected && (
-                    <svg aria-hidden="true" fill="none" focusable="false" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.6" viewBox="0 0 24 24">
-                      <path d="M20 6L9 17l-5-5" />
-                    </svg>
-                  )}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+        <ColourSwatches
+          labelId={labelId}
+          onSelect={(tint) => { setChoice({ mode: "tint", tint }); onPick?.(tint); }}
+          selected={display.selected}
+        />
       )}
       {display.submitted !== null && <input name="tint" type="hidden" value={display.submitted} />}
     </div>

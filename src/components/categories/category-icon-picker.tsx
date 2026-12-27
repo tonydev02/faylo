@@ -6,7 +6,6 @@ import { CATEGORY_ICON_GROUPS, type CategoryIconGroup } from "@/lib/categories/i
 import { CATEGORY_ICON_LABELS } from "@/lib/categories/icon-labels";
 import { CATEGORY_ICON_KEYS, defaultCategoryIcon, type CategoryIconKey } from "@/lib/categories/icons";
 
-const MOST_USED = "most";
 const ALL_ICONS = CATEGORY_ICON_KEYS;
 
 // The icon picker of Add category and Category settings (#129, grouped in #199). Until the owner picks an icon, the
@@ -21,17 +20,27 @@ export function CategoryIconPicker({
   icon,
   onChange,
   labelId,
+  groups = CATEGORY_ICON_GROUPS,
+  openGroup = "most",
+  submitField = true,
 }: {
-  name: string;
+  // The category's name, whose default icon is highlighted while none is chosen. Accounts (#233) pass none: their automatic
+  // icon is not in the set, so nothing is highlighted.
+  name?: string;
   // The chosen icon; null means none is saved, so the icon follows the name.
   icon: CategoryIconKey | null;
   onChange: (icon: CategoryIconKey) => void;
   labelId: string;
+  groups?: readonly CategoryIconGroup[];
+  // The id of the group that starts open.
+  openGroup?: string;
+  // False when the form writes its own hidden field.
+  submitField?: boolean;
 }) {
-  const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(() => new Set([MOST_USED]));
+  const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(() => new Set([openGroup]));
   const [query, setQuery] = useState("");
   const chosen = icon;
-  const shown = chosen ?? defaultCategoryIcon(name);
+  const shown = chosen ?? (name === undefined ? null : defaultCategoryIcon(name));
   const trimmed = query.trim().toLowerCase();
 
   // Clicking a picker button fires no input event, so the form's draft guard would miss the change. Announce it to the
@@ -78,9 +87,9 @@ export function CategoryIconPicker({
       </label>
       <div aria-labelledby={labelId} className="ip-box" role="group">
         {trimmed ? (
-          <SearchResults chosen={chosen} query={trimmed} shown={shown} onPick={handlePick} rawQuery={query.trim()} />
+          <SearchResults chosen={chosen} groups={groups} query={trimmed} shown={shown} onPick={handlePick} rawQuery={query.trim()} />
         ) : (
-          CATEGORY_ICON_GROUPS.map((group) => (
+          groups.map((group) => (
             <IconGroup
               chosen={chosen}
               group={group}
@@ -93,7 +102,7 @@ export function CategoryIconPicker({
           ))
         )}
       </div>
-      <input name="icon" type="hidden" value={chosen ?? ""} />
+      {submitField && <input name="icon" type="hidden" value={chosen ?? ""} />}
     </div>
   );
 }
@@ -109,7 +118,7 @@ function IconGroup({
   group: CategoryIconGroup;
   open: boolean;
   chosen: CategoryIconKey | null;
-  shown: CategoryIconKey;
+  shown: CategoryIconKey | null;
   onPick: (icon: CategoryIconKey, event: MouseEvent<HTMLButtonElement>) => void;
   onToggle: (id: string) => void;
 }) {
@@ -138,16 +147,18 @@ function SearchResults({
   query,
   rawQuery,
   chosen,
+  groups,
   shown,
   onPick,
 }: {
   query: string;
   rawQuery: string;
   chosen: CategoryIconKey | null;
-  shown: CategoryIconKey;
+  groups: readonly CategoryIconGroup[];
+  shown: CategoryIconKey | null;
   onPick: (icon: CategoryIconKey, event: MouseEvent<HTMLButtonElement>) => void;
 }) {
-  const hits = ALL_ICONS.filter((icon) => iconMatches(icon, query));
+  const hits = ALL_ICONS.filter((icon) => iconMatches(icon, query, groups));
   if (hits.length === 0) {
     return <p className="ip-empty" role="status">No icons match “{rawQuery}”.</p>;
   }
@@ -167,7 +178,7 @@ function IconGrid({
   label: string;
   icons: readonly CategoryIconKey[];
   chosen: CategoryIconKey | null;
-  shown: CategoryIconKey;
+  shown: CategoryIconKey | null;
   onPick: (icon: CategoryIconKey, event: MouseEvent<HTMLButtonElement>) => void;
 }) {
   const stop = chosen !== null && icons.includes(chosen) ? chosen : icons[0];
@@ -221,7 +232,7 @@ function moveWithinGrid(event: KeyboardEvent<HTMLDivElement>) {
 }
 
 // Search matches an icon's label, its key and the names of its groups, so "car" finds Transport and "Transport" lists it.
-function iconMatches(icon: CategoryIconKey, query: string): boolean {
-  const groups = CATEGORY_ICON_GROUPS.filter((group) => group.icons.includes(icon)).map((group) => group.label);
-  return [CATEGORY_ICON_LABELS[icon], icon, ...groups].join(" ").toLowerCase().includes(query);
+function iconMatches(icon: CategoryIconKey, query: string, groups: readonly CategoryIconGroup[]): boolean {
+  const labels = groups.filter((group) => group.icons.includes(icon)).map((group) => group.label);
+  return [CATEGORY_ICON_LABELS[icon], icon, ...labels].join(" ").toLowerCase().includes(query);
 }

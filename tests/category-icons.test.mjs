@@ -19,9 +19,9 @@ import {
 const ORIGINAL_NINETEEN = ["fork", "cup", "basket", "gamepad", "heart", "train", "bolt", "bag", "card", "house", "pulse",
   "gift", "dumbbell", "wallet", "laptop", "percent", "refund", "briefcase", "tag"];
 
-test("the icon set is the 162 keys of the approved mockup, with the nineteen of #129 among them and the neutral tag", () => {
-  assert.equal(CATEGORY_ICON_KEYS.length, 162);
-  assert.equal(new Set(CATEGORY_ICON_KEYS).size, 162);
+test("the icon set is the 172 keys (162 of the approved mockup and ten account icons), with the nineteen of #129 among them and the neutral tag", () => {
+  assert.equal(CATEGORY_ICON_KEYS.length, 172);
+  assert.equal(new Set(CATEGORY_ICON_KEYS).size, 172);
   assert.equal(CATEGORY_ICON_NEUTRAL, "tag");
   for (const key of ORIGINAL_NINETEEN) assert.ok(CATEGORY_ICON_KEYS.includes(key), key);
 });

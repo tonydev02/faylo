@@ -913,4 +913,66 @@ export const CATEGORY_ICON_NODES: Readonly<Record<CategoryIconKey, readonly Icon
   "zap": [
     ["path", { d: "M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z" }],
   ],
+  "vault": [
+    ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2" }],
+    ["circle", { cx: "7.5", cy: "7.5", r: ".5", fill: "currentColor" }],
+    ["path", { d: "m7.9 7.9 2.7 2.7" }],
+    ["circle", { cx: "16.5", cy: "7.5", r: ".5", fill: "currentColor" }],
+    ["path", { d: "m13.4 10.6 2.7-2.7" }],
+    ["circle", { cx: "7.5", cy: "16.5", r: ".5", fill: "currentColor" }],
+    ["path", { d: "m7.9 16.1 2.7-2.7" }],
+    ["circle", { cx: "16.5", cy: "16.5", r: ".5", fill: "currentColor" }],
+    ["path", { d: "m13.4 13.4 2.7 2.7" }],
+    ["circle", { cx: "12", cy: "12", r: "2" }],
+  ],
+  "wallet-cards": [
+    ["path", { d: "M3 11h3.75a2 2 0 0 1 1.6.8l.45.6a4 4 0 0 0 6.4 0l.45-.6a2 2 0 0 1 1.6-.8H21" }],
+    ["path", { d: "M3 7h18" }],
+    ["rect", { x: "3", y: "3", width: "18", height: "18", rx: "2" }],
+  ],
+  "smartphone-nfc": [
+    ["rect", { width: "7", height: "12", x: "2", y: "6", rx: "2" }],
+    ["path", { d: "M13 8.32a7.43 7.43 0 0 1 0 7.36" }],
+    ["path", { d: "M16.46 6.21a11.76 11.76 0 0 1 0 11.58" }],
+    ["path", { d: "M19.91 4.1a15.91 15.91 0 0 1 .01 15.8" }],
+  ],
+  "japanese-yen": [
+    ["path", { d: "M12 12v8" }],
+    ["path", { d: "m6 4 6 8 6-8" }],
+    ["path", { d: "M8 13h8" }],
+    ["path", { d: "M8 17h8" }],
+  ],
+  "dollar-sign": [
+    ["path", { d: "M12 3v18" }],
+    ["path", { d: "M17 5H9.5a1 1 0 0 0 0 7h5a1 1 0 0 1 0 7H6" }],
+  ],
+  "euro": [
+    ["path", { d: "M4 10h12" }],
+    ["path", { d: "M4 14h9" }],
+    ["path", { d: "M19 6a7.7 7.7 0 0 0-5.2-2A7.9 7.9 0 0 0 6 12c0 4.4 3.5 8 7.8 8 2 0 3.8-.8 5.2-2" }],
+  ],
+  "bitcoin": [
+    ["path", { d: "M10 20v2" }],
+    ["path", { d: "M10 2v2" }],
+    ["path", { d: "M14 20v2" }],
+    ["path", { d: "M14 2v2" }],
+    ["path", { d: "M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8" }],
+  ],
+  "chart-candlestick": [
+    ["path", { d: "M9 5v4" }],
+    ["rect", { width: "4", height: "6", x: "7", y: "9", rx: "1" }],
+    ["path", { d: "M9 15v2" }],
+    ["path", { d: "M17 3v2" }],
+    ["rect", { width: "4", height: "8", x: "15", y: "5", rx: "1" }],
+    ["path", { d: "M17 13v3" }],
+    ["path", { d: "M3 3v16a2 2 0 0 0 2 2h16" }],
+  ],
+  "shield": [
+    ["path", { d: "M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" }],
+  ],
+  "target": [
+    ["circle", { cx: "12", cy: "12", r: "10" }],
+    ["circle", { cx: "12", cy: "12", r: "6" }],
+    ["circle", { cx: "12", cy: "12", r: "2" }],
+  ],
 };
