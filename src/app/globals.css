@@ -2396,6 +2396,23 @@ button:disabled {
   display: none;
 }
 
+/* "September 2027 · upcoming" is the longest name (#231). Less side padding makes it fit; the button keeps its width and the
+   text stays centred, so nothing else moves. */
+.period-name--upcoming {
+  padding-inline: 6px;
+}
+
+/* On the narrowest phones a future month uses the short name. */
+@media (max-width: 359px) {
+  .period-name--upcoming .period-name-full {
+    display: none;
+  }
+
+  .period-name--upcoming .period-name-short {
+    display: inline;
+  }
+}
+
 @container period-row (min-width: 425px) and (max-width: 496px) {
   .period-name-full {
     display: none;
