@@ -319,23 +319,29 @@ test.describe("Future months (#231)", () => {
         assertNoProblems();
       });
 
-      test("4 the name of a period is not clipped, also at 480 pixels", async ({ page }) => {
+      test("4 the name of a period is not clipped, from 1440 down to 320 pixels", async ({ page }) => {
         const assertNoProblems = guardConsole(page);
         const september = Array.from({ length: 12 }, (_, index) => month(index + 1)).find((key) => key.endsWith("-09"));
         assert.ok(september, "a September is among the next 12 months");
-        const fits = () => nameButton(page).evaluate((button) => {
-          const spans = [...button.querySelectorAll("span")].filter((span) => span.textContent?.includes("·"));
+        // The visible name's own box (an ellipsis shows when the text is wider than it), and the page's sideways scroll.
+        const state = () => nameButton(page).evaluate((button) => {
+          const box = button.querySelector('span[aria-live="polite"]');
           return {
-            spans: spans.map((span) => [span.textContent, span.scrollWidth, span.parentElement?.clientWidth ?? 0]),
+            name: [box.scrollWidth, box.clientWidth],
             page: [document.documentElement.scrollWidth, document.documentElement.clientWidth],
           };
         });
-        const ok = (state) => state.spans.every(([, scroll, client]) => scroll <= client) && state.page[0] <= state.page[1];
         for (const pathName of [`/transactions?period=${september}`, `/categories?month=${september}`]) {
           await page.goto(pathName, { waitUntil: "networkidle" });
-          expect(ok(await fits()), JSON.stringify(await fits())).toBe(true);
-          await page.setViewportSize({ width: 480, height: 900 });
-          expect(ok(await fits()), JSON.stringify(await fits())).toBe(true);
+          for (const width of [viewport.width, 480, 360, 320]) {
+            await page.setViewportSize({ width, height: 900 });
+            await page.waitForFunction((expected) => window.innerWidth === expected, width);
+            // The content's left padding is animated for 150 ms when the sidebar goes away.
+            await settled(page);
+            const { name, page: pageWidth } = await state();
+            expect(name[0], `${pathName} at ${width}: name ${name}`).toBeLessThanOrEqual(name[1]);
+            expect(pageWidth[0], `${pathName} at ${width}: page ${pageWidth}`).toBeLessThanOrEqual(pageWidth[1]);
+          }
           await page.setViewportSize(viewport);
         }
         assertNoProblems();
@@ -381,6 +387,9 @@ test.describe("Future months (#231)", () => {
       test("6 an upcoming entry reads Upcoming in its drawer, and a posted one reads Posted", async ({ page }) => {
         const assertNoProblems = guardConsole(page);
         const drawer = page.locator(".transaction-inspector-scroll");
+        await page.goto(`/transactions?period=${month(1)}`, { waitUntil: "networkidle" });
+        await expect(page.locator("#v-expense")).toHaveText("−¥3,400");
+        await expect(page.locator("#f-expense")).toHaveText("1 upcoming");
         await page.goto(`/transactions/${ids.nextLunch}`, { waitUntil: "networkidle" });
         await expect(drawer.getByText("Upcoming", { exact: true })).toBeVisible();
         await expect(drawer.getByText("Posted", { exact: true })).toHaveCount(0);
@@ -397,6 +406,7 @@ test.describe("Future months (#231)", () => {
         await expect(page.getByText("Next lunch", { exact: true })).toHaveCount(0);
         await expect(page.getByText("Later gym", { exact: true })).toHaveCount(0);
         await expect(page.getByText("¥100,000").first()).toBeVisible();
+        await expect(page.getByRole("region", { name: "Monthly summary", exact: true }).getByText("¥1,200", { exact: true })).toBeVisible();
         await page.goto(`/accounts?selected=${ids.bank}`, { waitUntil: "networkidle" });
         const movements = page.getByRole("region", { name: "Actual movements" }).getByRole("button", { name: /^Actual movements/ });
         if ((await movements.getAttribute("aria-expanded")) === "false") await movements.click();
@@ -466,14 +476,14 @@ test.describe("Future months (#231)", () => {
           await page.goto(`/categories?month=${month(1)}&selected=${ids.Gym}`, { waitUntil: "networkidle" });
           await page.getByRole("dialog").getByRole("button", { name: /^(Set|Edit) budget$/ }).click();
           await page.getByRole("button", { name: /^Remove budget/ }).click();
-          expect(psql(`SELECT count(*) FROM public.category_budgets WHERE user_id = '${ownerId}' AND category_id = '${ids.Gym}' AND month_start = '${month(1)}-01'`)).toBe("0");
+          await expect.poll(() => psql(`SELECT count(*) FROM public.category_budgets WHERE user_id = '${ownerId}' AND category_id = '${ids.Gym}' AND month_start = '${month(1)}-01'`)).toBe("0");
         } finally {
           clearBudgets(ownerId);
         }
         assertNoProblems();
       });
 
-      test("11 a month two ahead shows a pending rate in amber, not a missing one, and the row keeps its tag", async ({ page }) => {
+      test("11 a month two ahead says rate pending, never rate missing, and the row keeps its tag", async ({ page }) => {
         const assertNoProblems = guardConsole(page);
         await page.goto(`/transactions?period=${month(2)}`, { waitUntil: "networkidle" });
         const summary = page.locator("main");
@@ -484,9 +494,23 @@ test.describe("Future months (#231)", () => {
         const row = page.locator("main li:visible:not(:has(li))", { hasText: "Later gym" });
         await expect(row).toContainText("Upcoming");
         await expect(row).toContainText("Rate pending");
+        // Gym has ¥5,000 converted and $12.50 pending. As in the current month: the converted part, then what is not converted.
         await page.goto(`/categories?month=${month(2)}`, { waitUntil: "networkidle" });
-        await expect(page.locator(".cat-row-open").filter({ hasText: "Gym" }).first()).toContainText("Rate pending");
-        await expect(page.getByText("Rate missing")).toHaveCount(0);
+        const gym = page.locator(".cat-row-open").filter({ hasText: "Gym" }).first();
+        await expect(gym).toContainText("At least ¥5,000");
+        await expect(gym).toContainText("$12.50 not converted");
+        await expect(page.getByText(/rates? missing/i)).toHaveCount(0);
+        // With a budget the row and the Total spent card say that the rate is pending, not missing.
+        clearBudgets(ownerId);
+        try {
+          setBudgetRow(ownerId, ids.Gym, month(2), 6000);
+          await page.goto(`/categories?month=${month(2)}`, { waitUntil: "networkidle" });
+          await expect(gym).toContainText("Rate pending · no %");
+          await expect(page.getByText("Total spent", { exact: true }).locator("xpath=..")).toContainText("1 rate pending · no % shown");
+          await expect(page.getByText(/rates? missing/i)).toHaveCount(0);
+        } finally {
+          clearBudgets(ownerId);
+        }
         assertNoProblems();
       });
 
@@ -531,6 +555,7 @@ test.describe("Future months (#231)", () => {
           await expect(page.getByText("Tomorrow lunch", { exact: true }).first()).toBeVisible();
           await expect(page.locator("main li:visible", { hasText: "Tomorrow lunch" }).filter({ hasText: "Upcoming" }).first()).toBeVisible();
           await expect(page.locator("main")).toContainText("1 posted");
+          await expect(page.locator("#v-expense")).toHaveText("−¥1,200");
           await page.goto(`/categories?month=${month(0)}`, { waitUntil: "networkidle" });
           await expect(page.locator(".cat-row-open").filter({ hasText: "Food & Drinks" }).first()).toContainText("¥1,200");
         } finally {
