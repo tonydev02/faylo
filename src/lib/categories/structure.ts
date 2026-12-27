@@ -24,7 +24,7 @@ export const MOVE_REASONS = [
 ] as const;
 export const SETUP_REASONS = ["kind_mismatch", "archived_category_with_budget_must_merge", "parent_has_merged_children", "default_budgets_exist"] as const;
 export const SETUP_INVALID_FIELDS = ["action", "parent", "subcategory"] as const;
-export const TRANSACTION_CATEGORY_REASONS = ["category_has_subcategories"] as const;
+export const TRANSACTION_CATEGORY_REASONS = ["category_has_subcategories", "category_needs_subcategory"] as const;
 
 const SETUP_INVALID_FIELD_BY_MESSAGE: Record<string, SetupInvalidField> = {
   category_setup_action_unknown: "action",
