@@ -218,6 +218,8 @@ Account pages and Server Actions use the user's authenticated server-side Supaba
 
 ## Migrations and tests
 
+> If parts of Faylo say "could not be loaded" or "unavailable" after an update and a reload does not help, check that every migration in `supabase/migrations/` has been applied to the project.
+
 Install the Supabase CLI and Docker using the official Supabase local-development instructions. From the repository root:
 
 ```bash

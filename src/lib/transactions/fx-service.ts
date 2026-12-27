@@ -327,7 +327,7 @@ export async function overrideTransactionReportingFx(input: {
     }
     return { ok: true, snapshotId: data };
   } catch {
-    return { ok: false, message: "The rate could not be saved. The original transaction was not changed." };
+    return { ok: false, message: "The rate could not be saved. The original transaction was not changed. Try again." };
   }
 }
 

@@ -183,7 +183,7 @@ export async function correctTransactionAction(_previous: TransactionFormState, 
   const result = await correctTransaction(owner.id, transactionId, reason, validation.value);
   if (!result.ok) {
     return {
-      message: result.kind === "unavailable" ? "The correction could not be saved. The original transaction was not changed." : result.message ?? "The correction could not be saved. The original transaction remains unchanged.",
+      message: result.kind === "unavailable" ? "The correction could not be saved. The original transaction was not changed. Try again." : result.message ?? "The correction could not be saved. The original transaction remains unchanged.",
       errors: result.field ? { [result.field]: result.message ?? "Check this field and try again." } : undefined,
     };
   }
