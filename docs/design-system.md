@@ -136,3 +136,10 @@ If skill installation or discovery fails in the OMP environment, explicitly repo
 ## Example acceptance check
 
 Looking at the app alongside Momentum, both should have a visually black workspace with neutral dark card surfaces. Faylo differs by a dark forest/mint accent (not Momentum's lime). The first impression should be **black, with green details**, never **dark green everywhere**.
+
+## Notices, drawer buttons and loading screens (#228)
+
+- Notices: success is `.cat-notice`; error is `.tx-notice` (`.account-form-message` is the same box without the margin); warning is `.cat-notice.is-warning`. Field errors are plain text under the field, with no box.
+- Drawer buttons are 44px high with a 10px radius: `.cat-primary-button`, `.cat-secondary-button`, `.transaction-danger-button`. Inline form rows use `.account-form-actions`, with Cancel first and the primary or danger action last. Pinned rows on phone keep their own layout.
+- Loading screens: Categories and Default budgets have one (`loading.tsx` in the `(list)` route group and in `defaults/`). The Dashboard, `/settings` and `/categories/setup` have none: a boundary would hide the server-rendered cards when scripts are off, and the setup page's redirect would become a stream.
+- Failure messages say what happened and what to do, never a migration or the database. Dashboard cards read "<Thing> is unavailable. Try reloading the Dashboard."; other pages read "<Thing> could not be loaded. Try reloading the page."
