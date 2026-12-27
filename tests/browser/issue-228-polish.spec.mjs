@@ -568,6 +568,66 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
         await control(request);
       }
     });
+
+    // Browser Back with an unsaved edit asks first (#228). Dismiss keeps the drawer and the typed text; accept goes back.
+    async function expectBackAsks(page, field, typed, dirtyUrl) {
+      const back = () => page.evaluate(() => window.history.back());
+      const first = page.waitForEvent("dialog", { timeout: 10_000 });
+      await back();
+      const prompt = await first;
+      assert.match(prompt.message(), /unsaved changes/);
+      await prompt.dismiss();
+      await expect(page).toHaveURL(dirtyUrl);
+      await expect(field).toHaveValue(typed);
+      const second = page.waitForEvent("dialog", { timeout: 10_000 });
+      await back();
+      await (await second).accept();
+      await expect(drawerOf(page)).toBeHidden();
+      await expect(page).not.toHaveURL(dirtyUrl);
+    }
+
+    async function editGymBudget(page) {
+      await page.locator(".cat-row-open").filter({ hasText: "Gym" }).click();
+      const drawer = drawerOf(page);
+      await expect(drawer).toBeVisible();
+      await drawer.getByRole("button", { name: "Edit budget", exact: true }).click();
+      const field = drawer.getByLabel("Monthly limit · JPY");
+      await field.fill("7000");
+      await expect(field).toHaveValue("7,000");
+      return field;
+    }
+
+    test("27. Categories: Back with an unsaved budget asks first", async ({ page }) => {
+      await visit(page, "/categories");
+      await expectBackAsks(page, await editGymBudget(page), "7,000", /[?&]selected=/);
+    });
+
+    test("28. Categories reached from Settings by a link: Back with an unsaved budget asks first", async ({ page }) => {
+      await visit(page, "/settings");
+      await page.getByRole("link", { name: "Manage categories" }).click();
+      await expect(page).toHaveURL(/\/categories/);
+      await expectBackAsks(page, await editGymBudget(page), "7,000", /[?&]selected=/);
+    });
+
+    test("29. Default budgets: Back with an unsaved default asks first", async ({ page }) => {
+      await visit(page, "/categories/defaults");
+      await page.getByRole("link", { name: /^(Set|Edit) default for Monthly budget$/ }).click();
+      const field = drawerOf(page).getByLabel("Monthly limit · JPY");
+      await field.fill("7000");
+      await expect(field).toHaveValue("7,000");
+      await expectBackAsks(page, field, "7,000", /[?&]selected=/);
+    });
+
+    test("30. Accounts: Back with an unsaved account name asks first", async ({ page }) => {
+      await visit(page, "/accounts");
+      await page.locator(`[data-master-item-id="${state.bankId}"]`).click();
+      const drawer = drawerOf(page);
+      await expect(drawer).toBeVisible();
+      await drawer.getByRole("button", { name: /^Account settings/ }).click();
+      const field = drawer.getByLabel("Account name", { exact: true });
+      await field.fill("Everyday renamed");
+      await expectBackAsks(page, field, "Everyday renamed", /[?&]selected=/);
+    });
   });
 }
 
