@@ -638,18 +638,18 @@ test.describe("Category picker, Transactions and Dashboard in two layers", () =>
       const pets = psql(`INSERT INTO public.categories (user_id, kind, name, parent_id, icon) VALUES ('${ownerId}', 'expense', 'Pets', NULL, NULL) RETURNING id`);
       try {
         const before = transactionCount();
+        // A page opened before the setup still offers top-level categories in its native select (#227).
+        setSetUp(ownerId, false);
         await page.goto("/transactions?create=expense");
         await expect(addDrawer(page)).toBeVisible();
-        await field(page).click();
-        await filterBox(page).fill("Pets");
-        await filterBox(page).press("Enter");
-        await expect(field(page)).toHaveText("Pets");
+        await page.locator("select#transaction-category").selectOption(pets);
         await page.locator("#transaction-amount").fill("300");
-        // The parent gains a subcategory after the page has read the categories.
+        // The setup runs and the parent gains a subcategory after the page has read the categories.
         psql(`INSERT INTO public.categories (user_id, kind, name, parent_id, icon) VALUES ('${ownerId}', 'expense', 'Vet', '${pets}', NULL)`);
+        setSetUp(ownerId, true);
         await page.getByRole("button", drawerName("Save transaction")).click();
         await expect(page.locator("#transaction-category-error")).toHaveText("This category now has subcategories. Reload the page, then choose one of them.");
-        await expect(field(page)).toBeFocused();
+        await expect(page.locator("#transaction-category")).toBeFocused();
         assert.equal(transactionCount(), before, "no transaction was added");
 
         await page.goto("/transactions?create=expense");
@@ -657,6 +657,7 @@ test.describe("Category picker, Transactions and Dashboard in two layers", () =>
         await expect(page.getByRole("group", drawerName("Pets"))).toBeVisible();
         await expect(page.getByRole("option", drawerName("Vet"))).toBeVisible();
       } finally {
+        setSetUp(ownerId, true);
         psql(`DELETE FROM public.categories WHERE user_id = '${ownerId}' AND name = 'Vet'`);
         psql(`DELETE FROM public.categories WHERE id = '${pets}'`);
       }

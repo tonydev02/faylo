@@ -240,6 +240,10 @@ test("the archived-parent hierarchy reason and the transaction refusal name thei
     parseStructureRefusal({ code: "23514", message: "transaction_category_refused", details: '{"reason":"category_has_subcategories"}' }),
     { kind: "transaction_category", reason: "category_has_subcategories" },
   );
+  assert.deepEqual(
+    parseStructureRefusal({ code: "23514", message: "transaction_category_refused", details: '{"reason":"category_needs_subcategory"}' }),
+    { kind: "transaction_category", reason: "category_needs_subcategory" },
+  );
   assert.equal(parseStructureRefusal({ code: "23514", message: "transaction_category_refused", details: '{"reason":"other"}' }), null);
 });
 
