@@ -176,6 +176,22 @@ test.describe("phone shell", () => {
     await page.keyboard.press("Escape");
     await expect(input).toBeHidden();
     await expect(button).toBeFocused();
+    // Escape also clears the text: the browser does that in every search field.
+    await expect(input).toHaveValue("");
+    // One tap opens and one tap closes: the browser and the page never both handle a tap.
+    await button.click();
+    await expect(button).toHaveAttribute("aria-expanded", "true");
+    await expect(input).toBeVisible();
+    await expect(input).toBeFocused();
+    expect(await form.evaluate((element) => element.matches(":popover-open"))).toBe(false);
+    await input.fill("Din");
+    await button.click();
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+    await expect(input).toBeHidden();
+    // Closing with the button keeps the text.
+    await button.click();
+    await expect(input).toBeVisible();
+    await expect(input).toHaveValue("Din");
   });
 
   test.describe("without scripts", () => {

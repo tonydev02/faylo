@@ -162,6 +162,9 @@ test.describe("top bar Add and the page's own add action", () => {
 
   test("hover uses the raised fill and a stronger mint edge; pressed moves the control down 1px and keeps the surface fill", async ({ page }) => {
     await page.goto("/categories");
+    // The loading screen has the same controls; measure the page's own (#219).
+    await expect(page.getByRole("heading", { name: "Categories", exact: true })).toBeVisible();
+    await expect(page.locator("[data-loading-shape]")).toHaveCount(0);
     const add = topBarAdd(page);
     await add.hover();
     await expect(add).toHaveCSS("background-color", RAISED);
@@ -391,6 +394,9 @@ test.describe("phone top bar", () => {
 
   test("Add stays in the same style on phone, 44px, with the label Add; the avatar is 44px", async ({ page }) => {
     await page.goto("/categories");
+    // The loading screen has the same controls; measure the page's own (#219).
+    await expect(page.getByRole("heading", { name: "Categories", exact: true })).toBeVisible();
+    await expect(page.locator("[data-loading-shape]")).toHaveCount(0);
     const add = topBarAdd(page);
     await expect(add).toBeVisible();
     await expect(add).toContainText("Add");

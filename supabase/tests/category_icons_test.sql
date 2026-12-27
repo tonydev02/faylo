@@ -96,7 +96,7 @@ SELECT extensions.is(
 );
 RESET ROLE;
 SELECT extensions.is(
-  (SELECT icon FROM public.categories WHERE name = 'Coffee'),
+  (SELECT icon FROM public.categories WHERE user_id = 'f1290000-0000-4000-8000-000000000001' AND name = 'Coffee'),
   'cup',
   'another owner''s update leaves the owner''s icon unchanged'
 );
