@@ -160,7 +160,7 @@ export function SpendingByCategoryCard({
     <section aria-labelledby="category-spending-title" className={CARD}>
       <CategoryCardHeader id="category-spending-title" periodName={twoLayer ? periodName : null} title="Spending by category" />
       {breakdown === null ? (
-        <p className="account-form-message mt-5" role="alert">Category spending is unavailable. Check the dashboard reporting migration.</p>
+        <p className="account-form-message mt-5" role="alert">Category spending is unavailable. Try reloading the Dashboard.</p>
       ) : breakdown.slices.length === 0 ? (
         <div className={`mt-4 ${EMPTY_BOX}`}>
           No category spending this period. <Link className="font-medium text-mint underline underline-offset-4" href="/transactions/new">Add transaction</Link>

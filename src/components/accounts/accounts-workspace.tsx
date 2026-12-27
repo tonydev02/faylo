@@ -224,7 +224,7 @@ function InvestmentBody({ props, account }: { props: Props; account: TrackedAcco
   const investedHref = accountsHref(account.id, "invested");
 
   if (!state) {
-    return <p className="account-movements-alert" role="alert">Investment values could not be loaded. Try again after the account service is available.</p>;
+    return <p className="account-movements-alert" role="alert">Investment values could not be loaded. Try reloading the page.</p>;
   }
   return (
     <>
@@ -283,7 +283,7 @@ function InvestmentBody({ props, account }: { props: Props; account: TrackedAcco
         <section aria-label="Value history" className="account-drawer-section">
           <Disclosure count={props.valuations?.length} title="Value history">
             {props.valuations === null ? (
-              <p className="account-movements-alert" role="alert">Value history could not be loaded. Try again after the account service is available.</p>
+              <p className="account-movements-alert" role="alert">Value history could not be loaded. Try reloading the page.</p>
             ) : (
               <ValueHistory account={account} archived={archived} valuations={props.valuations} />
             )}
@@ -312,7 +312,7 @@ function GoldBody({ props, account }: { props: Props; account: TrackedAccount })
   const archived = account.status === "archived";
 
   if (!state || entries === null) {
-    return <p className="account-movements-alert" role="alert">Gold values could not be loaded. Try again after the account service is available.</p>;
+    return <p className="account-movements-alert" role="alert">Gold values could not be loaded. Try reloading the page.</p>;
   }
   return (
     <>
@@ -478,7 +478,7 @@ function drawerFor(props: Props, account: TrackedAccount | null): {
     notice: null,
     body: props.accounts === null ? (
       <div className="account-drawer-empty">
-        <p>Account balances could not be loaded. Try again after the account service is available.</p>
+        <p>Account balances could not be loaded. Nothing was changed.</p>
         <Link className="account-drawer-back" href="/accounts" scroll={false}>Try again</Link>
       </div>
     ) : (

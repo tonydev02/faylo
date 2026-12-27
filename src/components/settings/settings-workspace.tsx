@@ -65,7 +65,7 @@ export function SettingsContent({ accounts, email, paymentMethods, notice, perio
           </div>
           {notice && <p className="settings-notice" role="status">{notice === "methodCreated" ? "Payment method added." : notice === "methodSaved" ? "Payment method name updated." : "Payment method archived. Existing transaction history is unchanged."}</p>}
           {accounts === null || paymentMethods === null
-            ? <p className="settings-error" role="alert">Payment methods are unavailable. Try again after the transaction database is available.</p>
+            ? <p className="settings-error" role="alert">Payment methods could not be loaded. Try reloading the page.</p>
             : <PaymentMethodManager accounts={accounts} paymentMethods={paymentMethods} resetDraftKey={resetDraftKey} />}
         </section>
 

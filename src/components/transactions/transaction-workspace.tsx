@@ -257,7 +257,7 @@ function TransactionCreateInspector({
       {!editing && <TransactionTypeSelect hrefs={typeHrefs} value={createMode} />}
 
       {!setup ? (
-        <p className="transaction-list-alert" role="alert">Accounts, categories, and payment methods are unavailable. Try again after the transaction database migration is deployed.</p>
+        <p className="transaction-list-alert" role="alert">Accounts, categories, and payment methods could not be loaded. Try reloading the page.</p>
       ) : editing && !canEdit ? (
         <div className="transaction-inspector-section"><p>This transaction cannot be corrected here. Only posted manual income and expense events can be corrected.</p><Link className="transaction-action-secondary" href={cancelHref} scroll={false}>Return to transaction</Link></div>
       ) : kind === "expense" || kind === "income" ? (
