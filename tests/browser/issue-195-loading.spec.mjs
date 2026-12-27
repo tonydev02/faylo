@@ -245,7 +245,7 @@ for (const target of ["/accounts", "/transactions", "/categories", "/categories/
     test.describe(`B6: loading shapes line up with ${target} (${label})`, () => {
       test.use({ viewport });
 
-      test(`the ${target} loading shapes are within 4px of the loaded page's blocks (the Accounts title within 2px)`, async ({ page, request }) => {
+      test(`the ${target} loading shapes are within 4px of the loaded page's blocks (Accounts within 2px)`, async ({ page, request }) => {
         assert.ok(proxy(), "the transaction failure proxy must be running for this file");
         const token = await authToken();
         if (target.startsWith("/categories")) await seedCategories(request, token);
@@ -270,7 +270,7 @@ for (const target of ["/accounts", "/transactions", "/categories", "/categories/
           loaded[kind] = await topsOf(selector);
         }
         for (const kind of Object.keys(loaded)) {
-          const tolerance = target === "/accounts" && kind === "title" && viewport === PHONE ? 2 : 4;
+          const tolerance = target === "/accounts" && (kind !== "title" || viewport === PHONE) ? 2 : 4;
           assert.ok(
             Math.abs(loading[kind] - loaded[kind]) <= tolerance,
             `${kind}: the loading shape top ${loading[kind]}px and the loaded block top ${loaded[kind]}px differ by more than ${tolerance}px`,
