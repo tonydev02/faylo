@@ -4,6 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { discardMessageFor, draftsMatch, type DraftValue } from "@/lib/forms/draft-rules";
 import { isFormValueControl, snapshotFormValues, type FormValueControl } from "@/lib/forms/draft-snapshot";
+import { registerBackGuard } from "@/components/back-guard";
 
 // Unsaved drafts only: a form is listed here while its values differ from its saved (baseline) values.
 const dirtyForms = new Map<string, HTMLFormElement>();
@@ -11,7 +12,6 @@ const dirtyValues = new Map<string, DraftValue[]>();
 // The values each form was rendered with, per draft key, and the element they were taken from.
 const baselineValues = new Map<string, DraftValue[]>();
 const baselineForms = new Map<string, HTMLFormElement>();
-let restoringHistory = false;
 
 function confirmDiscard(): boolean {
   return window.confirm(discardMessageFor(Array.from(dirtyForms.keys())));
@@ -66,33 +66,22 @@ function restoreForm(form: HTMLFormElement, values: DraftValue[]) {
   for (const control of announced) control.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
-// Browser Back with an unsaved draft asks first (#166). The listener is added once, when this module loads, and the
-// root layout mounts SettingsBackGuard so the module loads before the app router hydrates. Next's own popstate listener
-// is added at that hydration, so this one runs first and can cancel the traversal before Next re-renders. An effect-level
-// listener was not reliable here: Next's handler re-renders the intercepted Settings route during the same event, the
-// effect re-subscribes (its deps include the pathname), and the subscription that was replaced is skipped.
-function guardBackNavigation(event: PopStateEvent) {
-  if (restoringHistory) {
-    restoringHistory = false;
-    return;
-  }
-  if (dirtyForms.size === 0) return;
-  if (confirmDiscard()) {
-    discardSettingsDrafts();
-    return;
-  }
-  event.stopImmediatePropagation();
-  restoringHistory = true;
-  window.history.forward();
+// Browser Back or Forward with an unsaved draft asks first (#166, #219). Registered once, when this module loads, and the root
+// layout mounts SettingsBackGuard so that happens before the app router hydrates (see back-guard.tsx). An effect-level guard was
+// not reliable here: Next re-renders the intercepted Settings route during the same event and the effect re-subscribes.
+function guardBackNavigation(): boolean {
+  if (dirtyForms.size === 0) return false;
+  if (!confirmDiscard()) return true;
+  discardSettingsDrafts();
+  return false;
 }
 
-// HMR re-runs this module; the listener from the previous evaluation is replaced, never doubled.
+// HMR re-runs this module; the guard from the previous evaluation is replaced, never doubled.
 const BACK_GUARD_SLOT = "__fayloSettingsBackGuard";
 if (typeof window !== "undefined") {
-  const slot = window as unknown as Record<string, ((event: PopStateEvent) => void) | undefined>;
-  if (slot[BACK_GUARD_SLOT]) window.removeEventListener("popstate", slot[BACK_GUARD_SLOT], true);
-  slot[BACK_GUARD_SLOT] = guardBackNavigation;
-  window.addEventListener("popstate", guardBackNavigation, true);
+  const slot = window as unknown as Record<string, (() => void) | undefined>;
+  slot[BACK_GUARD_SLOT]?.();
+  slot[BACK_GUARD_SLOT] = registerBackGuard(guardBackNavigation);
 }
 
 // Mounted once by the root layout. It renders nothing; its job is to load this module (and register the Back guard)

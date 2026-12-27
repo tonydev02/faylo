@@ -643,6 +643,82 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
       await expect(field).toHaveValue("700");
       await expectBackAsks(page, field, "700", /[?&]create=expense/);
     });
+
+    // Forward and Back over several entries (#219): a declined move returns to the entry it left, not one step forward.
+    async function expectMoveAsks(page, field, typed, dirtyUrl, move) {
+      const prompts = [];
+      page.on("dialog", (dialog) => prompts.push(dialog));
+      const index = () => page.evaluate(() => window.navigation.currentEntry.index);
+      const before = await index();
+      await page.evaluate((delta) => window.history.go(delta), move);
+      await expect.poll(() => prompts.length, { timeout: 10_000 }).toBe(1);
+      assert.match(prompts[0].message(), /unsaved changes/);
+      await prompts[0].dismiss();
+      await expect.poll(index).toBe(before);
+      await expect(page).toHaveURL(dirtyUrl);
+      await expect(field).toHaveValue(typed);
+      assert.equal(prompts.length, 1, "one prompt for a declined move");
+      await page.evaluate((delta) => window.history.go(delta), move);
+      await expect.poll(() => prompts.length, { timeout: 10_000 }).toBe(2);
+      await prompts[1].accept();
+      await expect.poll(index).toBe(before + move);
+      assert.equal(prompts.length, 2, "one prompt for the accepted move");
+    }
+
+    async function openBank(page) {
+      await page.locator(`[data-master-item-id="${state.bankId}"]`).click();
+      await expect(page).toHaveURL(/[?&]selected=/);
+      await expect(drawerOf(page)).toBeVisible();
+    }
+
+    async function closeWithEscape(page) {
+      await page.keyboard.press("Escape");
+      await expect(page).not.toHaveURL(/[?&]selected=/);
+      await expect(drawerOf(page)).toBeHidden();
+    }
+
+    async function editBankName(page) {
+      const drawer = drawerOf(page);
+      await drawer.getByRole("button", { name: /^Account settings/ }).click();
+      const field = drawer.getByLabel("Account name", { exact: true });
+      await field.fill("Everyday renamed");
+      return field;
+    }
+
+    test("32. Accounts: Forward with an unsaved name asks first and stays on the same entry", async ({ page }) => {
+      await visit(page, "/accounts");
+      await openBank(page);
+      await closeWithEscape(page);
+      await page.evaluate(() => window.history.back());
+      await expect(page).toHaveURL(/[?&]selected=/);
+      await expect(drawerOf(page)).toBeVisible();
+      await expectMoveAsks(page, await editBankName(page), "Everyday renamed", /[?&]selected=/, 1);
+      await expect(drawerOf(page)).toBeHidden();
+    });
+
+    test("33. Accounts: Back over two entries with an unsaved name asks first and stays on the same entry", async ({ page }) => {
+      await visit(page, "/accounts");
+      await openBank(page);
+      await closeWithEscape(page);
+      await openBank(page);
+      await expectMoveAsks(page, await editBankName(page), "Everyday renamed", /[?&]selected=/, -2);
+    });
+
+    test("34. Categories: Forward with an unsaved budget asks first and stays on the same entry", async ({ page }) => {
+      await visit(page, "/categories");
+      await page.locator(".cat-row-open").filter({ hasText: "Gym" }).click();
+      await expect(drawerOf(page)).toBeVisible();
+      await closeWithEscape(page);
+      await page.evaluate(() => window.history.back());
+      const drawer = drawerOf(page);
+      await expect(drawer).toBeVisible();
+      await drawer.getByRole("button", { name: "Edit budget", exact: true }).click();
+      const field = drawer.getByLabel("Monthly limit · JPY");
+      await field.fill("7000");
+      await expect(field).toHaveValue("7,000");
+      await expectMoveAsks(page, field, "7,000", /[?&]selected=/, 1);
+      await expect(drawerOf(page)).toBeHidden();
+    });
   });
 }
 

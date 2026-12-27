@@ -33,7 +33,6 @@ export function MasterDetailFrame({
   const preserveDraftRef = useRef(false);
   const wasInspectorOpenRef = useRef(false);
   const previousSelectionRef = useRef<string | null>(null);
-  const restorePopStateRef = useRef(false);
   const clearDraftForms = useCallback(() => {
     for (const form of dirtyFormsRef.current) delete form.dataset.draftDirty;
     dirtyFormsRef.current.clear();
@@ -87,19 +86,11 @@ export function MasterDetailFrame({
       clearDraftForms();
     }
 
-    function guardBackNavigation(event: globalThis.PopStateEvent) {
-      if (restorePopStateRef.current) {
-        restorePopStateRef.current = false;
-        return;
-      }
-      if (!hasDraftEdits()) return;
-      if (window.confirm(DISCARD_MESSAGE)) {
-        clearDraftForms();
-        return;
-      }
-      event.stopImmediatePropagation();
-      restorePopStateRef.current = true;
-      window.history.forward();
+    function guardBackNavigation(): boolean {
+      if (!hasDraftEdits()) return false;
+      if (!window.confirm(DISCARD_MESSAGE)) return true;
+      clearDraftForms();
+      return false;
     }
 
     function guardUnload(event: globalThis.BeforeUnloadEvent) {

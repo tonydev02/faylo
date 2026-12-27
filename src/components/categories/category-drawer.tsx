@@ -48,7 +48,6 @@ export function CategoryDrawer({
   const queryKey = searchParams.toString();
   const frameRef = useRef<HTMLDivElement>(null);
   const dirtyFormsRef = useRef(new Set<HTMLFormElement>());
-  const restoringHistoryRef = useRef(false);
   // The element to focus once the drawer closes (#200 W14): a refusal's link names the expander of the parent it opens.
   const focusAfterCloseRef = useRef<string | null>(null);
   // Forms whose discard the owner accepted: their values still differ from the server's, so they do not ask again.
@@ -101,19 +100,11 @@ export function CategoryDrawer({
   }, []);
 
   useEffect(() => {
-    function guardBackNavigation(event: PopStateEvent) {
-      if (restoringHistoryRef.current) {
-        restoringHistoryRef.current = false;
-        return;
-      }
-      if (!pruneDirty()) return;
-      if (window.confirm(DISCARD_MESSAGE)) {
-        acceptDiscard(dirtyFormsRef.current, frameRef.current, discardedFormsRef.current);
-        return;
-      }
-      event.stopImmediatePropagation();
-      restoringHistoryRef.current = true;
-      window.history.forward();
+    function guardBackNavigation(): boolean {
+      if (!pruneDirty()) return false;
+      if (!window.confirm(DISCARD_MESSAGE)) return true;
+      acceptDiscard(dirtyFormsRef.current, frameRef.current, discardedFormsRef.current);
+      return false;
     }
 
     function guardUnload(event: BeforeUnloadEvent) {
