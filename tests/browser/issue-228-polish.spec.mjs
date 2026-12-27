@@ -749,3 +749,68 @@ test("shots: the states of #228 at 1440 and 390, saved to FAYLO_228_SHOTS", asyn
   seedDefaults();
   await shotBoth(page, "defaults-set", "/categories/defaults");
 });
+
+test("shots of #219 at 1440 and 390, saved to FAYLO_219_SHOTS", async ({ page, request }) => {
+  const dir = process.env.FAYLO_219_SHOTS ?? "";
+  test.skip(!dir, "the shots are taken on request (FAYLO_219_SHOTS)");
+  test.setTimeout(480_000);
+  await control(request);
+  const shoot = async (name) => {
+    await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
+    const { width, height } = page.viewportSize();
+    await page.screenshot({ path: path.join(dir, `${name}-${width}x${height}.png`) });
+  };
+  const both = async (name, url, steps) => {
+    for (const viewport of [DESKTOP, PHONE]) {
+      await page.setViewportSize(viewport);
+      await visit(page, url);
+      if (steps) await steps(viewport);
+      await settled(page);
+      await page.waitForTimeout(400);
+      await shoot(name);
+    }
+  };
+  // The database's rules: a category with postings never takes a child, and once the setup row exists nothing is posted
+  // directly under a top-level category (#227). So the posted categories stay flat, and the parent with a child has no postings.
+  const make = (name, parent) => psql(`INSERT INTO public.categories (user_id, kind, name, parent_id) VALUES ('${OWNER_ID}', 'expense', '${name}', ${parent ? `'${parent}'` : "NULL"}) RETURNING id`);
+  const events = make("Events");
+  const child = make("Tickets", events);
+  const entertainment = make("Entertainment");
+  const subscriptions = make("Subscriptions");
+  const card = page.getByRole("region", { name: "Spending by category", exact: true });
+  setSetUp(false);
+  try {
+    await postExpense(request, state.token, { categoryId: entertainment, amount: "17200", occurredOn: tokyoToday(), merchant: "Synthetic event" });
+    await postExpense(request, state.token, { categoryId: subscriptions, amount: "15800", occurredOn: tokyoToday(), merchant: "Synthetic plan" });
+    await both("dashboard-flat", "/", () => card.scrollIntoViewIfNeeded());
+  } finally {
+    // Accepted only while the owner has no category default, so seedDefaults() stays at the very end.
+    setSetUp(true);
+  }
+  await both("category-add", "/categories?create=category");
+  await both("category-move", `/categories?selected=${child}&open=${events}`, async () => {
+    await drawerOf(page).getByRole("button", { name: "Category settings" }).click();
+    await page.locator(`#category-move-${child}`).scrollIntoViewIfNeeded();
+  });
+  await both("settings-empty", "/settings", () => page.locator(".settings-empty").scrollIntoViewIfNeeded());
+  await both("header-search-closed", "/transactions");
+  await both("header-search-open", "/transactions", async (viewport) => {
+    if (viewport === PHONE) await page.getByRole("button", { name: "Search transactions" }).click();
+    else await page.locator("#header-search-input").focus();
+  });
+  await both("accounts-loaded", "/accounts");
+  await control(request, { delay: 4000 });
+  try {
+    for (const viewport of [DESKTOP, PHONE]) {
+      await page.setViewportSize(viewport);
+      await page.goto("/accounts", { waitUntil: "commit" });
+      await expect(page.locator('[data-loading-shape="list"]')).toBeVisible();
+      await shoot("accounts-loading");
+    }
+  } finally {
+    await control(request);
+  }
+  // Last: the defaults change what the Categories pages show.
+  seedDefaults();
+  await both("defaults-overall", "/categories/defaults");
+});
