@@ -71,3 +71,15 @@ test("the database's refusals of a top-level category get their own texts", () =
   assert.equal(transactionCategoryRefusal({ code: "23503", message: "category is unavailable or incompatible with the event type" }), null);
   assert.equal(transactionCategoryRefusal({}), null);
 });
+
+test("the filter ignores accents, in the name and in the query (#219)", () => {
+  const list = buildPickerGroups([
+    category("drinks-parent", "Food & Drinks"),
+    category("cafes", "Drinks & Cafés", { parentId: "drinks-parent" }),
+    category("resume", "Resume help", { parentId: "drinks-parent" }),
+  ], "expense");
+  const ids = (query) => filterPickerOptions(list, query).map((option) => option.id);
+  assert.deepEqual(ids("cafe"), ["cafes"]);
+  assert.deepEqual(ids("CAFÉ"), ["cafes"]);
+  assert.deepEqual(ids("résumé"), ["resume"]);
+});

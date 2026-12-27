@@ -71,10 +71,13 @@ export function pickerOptions(groups: readonly PickerGroup[]): PickerOption[] {
   return groups.flatMap((group) => group.options);
 }
 
+// Capitals and accents do not matter (#219): "cafe" finds "Drinks & Cafés".
+const searchable = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
 export function filterPickerOptions(groups: readonly PickerGroup[], query: string): PickerOption[] {
-  const needle = query.trim().toLowerCase();
+  const needle = searchable(query.trim());
   const options = pickerOptions(groups);
-  return needle === "" ? options : options.filter((option) => option.path.toLowerCase().includes(needle));
+  return needle === "" ? options : options.filter((option) => searchable(option.path).includes(needle));
 }
 
 // What the picker starts on. A saved category it cannot offer is not kept: the hint says why and asks for another one.
