@@ -183,3 +183,77 @@ test("19: a choice that arrives after the form opened survives a rename (F1)", a
     await api(request, "PATCH", `/rest/v1/accounts?id=eq.${state.firstBank}`, state.token, { name: "First bank", include_in_assets: true, icon: null, tint: null });
   }
 });
+
+// Where a box sits, in CSS pixels from the top of the viewport.
+async function boxOf(locator) {
+  const box = await locator.boundingBox();
+  assert.ok(box, "the element has a box");
+  return { top: Math.round(box.y), bottom: Math.round(box.y + box.height) };
+}
+
+// Presses Tab until a colour swatch of the open picker has focus; returns its box.
+async function tabToSwatch(page) {
+  for (let presses = 0; presses < 40; presses += 1) {
+    await page.keyboard.press("Tab");
+    const onSwatch = await page.evaluate(() => document.activeElement?.classList.contains("colour-swatch") ?? false);
+    if (onSwatch) return page.evaluate(() => {
+      const rect = document.activeElement.getBoundingClientRect();
+      return { top: Math.round(rect.top), bottom: Math.round(rect.bottom) };
+    });
+  }
+  throw new Error("no colour swatch was reached by Tab");
+}
+
+test("20: on a phone the open picker is on screen and its colours can be reached (F2)", async ({ page }) => {
+  test.skip(!state.firstBank, "the seed test must run first");
+  await page.setViewportSize(PHONE);
+  await page.goto(`/accounts?selected=${state.firstBank}&edit=1`);
+  await page.waitForLoadState("networkidle");
+  const form = drawer(page).locator("form.account-settings-form");
+  await drawer(page).getByRole("button", { name: "Icon and colour", exact: true }).click();
+  await expect(drawer(page).locator(".account-tile-panel")).toBeVisible();
+
+  const head = await boxOf(drawer(page).locator(".app-drawer-head"));
+  const actions = await boxOf(form.locator(".transaction-drawer-actions"));
+  const tileButton = await boxOf(drawer(page).getByRole("button", { name: "Icon and colour", exact: true }));
+  const search = await boxOf(drawer(page).getByPlaceholder("Search icons"));
+  console.log(`F2 before reach: head bottom ${head.bottom}, tile button ${tileButton.top}-${tileButton.bottom}, search ${search.top}-${search.bottom}, action row top ${actions.top}`);
+  for (const box of [tileButton, search]) {
+    expect(box.top).toBeGreaterThanOrEqual(head.bottom);
+    expect(box.bottom).toBeLessThanOrEqual(actions.top);
+  }
+
+  // A colour is picked first, so Use default is enabled; every control must then be reachable (not behind the row).
+  await drawer(page).locator(".account-tile-panel .colour-swatch").first().click();
+  const lastSwatch = drawer(page).locator(".account-tile-panel .colour-swatch").last();
+  await lastSwatch.scrollIntoViewIfNeeded();
+  await lastSwatch.click({ trial: true });
+  const useDefault = drawer(page).getByRole("button", { name: "Use default", exact: true });
+  await useDefault.scrollIntoViewIfNeeded();
+  await useDefault.click({ trial: true });
+  const done = drawer(page).getByRole("button", { name: "Done", exact: true });
+  await done.scrollIntoViewIfNeeded();
+  await done.click({ trial: true });
+
+  // Keyboard: from Search icons, Tab reaches a swatch whose bottom is at or above the action row.
+  await drawer(page).getByPlaceholder("Search icons").focus();
+  const focused = await tabToSwatch(page);
+  console.log(`F2 keyboard: swatch ${focused.top}-${focused.bottom}, action row top ${actions.top}`);
+  expect(focused.bottom).toBeLessThanOrEqual(actions.top);
+
+  // Leave the form as it was: Cancel restores the stored tile.
+  await drawer(page).getByRole("button", { name: "Cancel", exact: true }).click();
+});
+
+test("20: the same on a phone in Add account", async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await page.goto("/accounts?create=account");
+  await page.waitForLoadState("networkidle");
+  await drawer(page).getByRole("button", { name: "Icon and colour", exact: true }).click();
+  await expect(drawer(page).locator(".account-tile-panel")).toBeVisible();
+  await drawer(page).locator(".account-tile-panel .colour-swatch").first().click();
+  for (const locator of [drawer(page).locator(".account-tile-panel .colour-swatch").last(), drawer(page).getByRole("button", { name: "Use default", exact: true }), drawer(page).getByRole("button", { name: "Done", exact: true })]) {
+    await locator.scrollIntoViewIfNeeded();
+    await locator.click({ trial: true });
+  }
+});

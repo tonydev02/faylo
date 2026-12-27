@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { AccountTile } from "@/components/accounts/account-tile";
 import { CategoryIconPicker } from "@/components/categories/category-icon-picker";
 import { ColourSwatches } from "@/components/categories/colour-swatches";
@@ -26,6 +26,12 @@ export function AccountTileField({ inputId, kind, currencyCode, value, onChange,
 }) {
   const id = useId();
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const fieldRef = useRef<HTMLDivElement>(null);
+
+  // On a phone the panel would open below the fixed action row, so the field scrolls up to show it.
+  useEffect(() => {
+    if (open) fieldRef.current?.scrollIntoView({ block: "nearest" });
+  }, [open]);
   const account = { kind, currencyCode, archived: false, ...value };
 
   function closePanel() {
@@ -50,7 +56,7 @@ export function AccountTileField({ inputId, kind, currencyCode, value, onChange,
   }
 
   return (
-    <div className="account-tile-field" onKeyDown={handleKeyDown}>
+    <div className="account-tile-field" onKeyDown={handleKeyDown} ref={fieldRef}>
       <label className="account-field-label" htmlFor={inputId}>Account name</label>
       <div className="account-tile-row">
         <button

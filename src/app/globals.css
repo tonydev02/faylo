@@ -5183,6 +5183,7 @@ button:disabled {
 /* The tile button beside an account's name (#233): it looks like a field, is 44px tall and opens the picker below. */
 .account-tile-field {
   min-width: 0;
+  scroll-margin: 8px 0;
 }
 
 .account-tile-row {
@@ -5245,6 +5246,13 @@ button:disabled {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+/* Phone: the action row covers the bottom 69px of the sheet, so a focused control in the picker stops above it. */
+@media (max-width: 700px) {
+  .app-drawer-body:has(.account-tile-panel) {
+    scroll-padding-bottom: calc(69px + env(safe-area-inset-bottom));
+  }
 }
 
 .account-workspace-row-main {
