@@ -31,7 +31,7 @@ const errorMessages: Record<string, { title: string; message: string }> = {
   },
   "auth-unavailable": {
     title: "Authentication is temporarily unavailable",
-    message: "Faylo could not verify your session with Supabase. Try again in a moment.",
+    message: "Faylo could not verify your session. Try again in a moment.",
   },
   oauth: {
     title: "Google sign-in could not start",

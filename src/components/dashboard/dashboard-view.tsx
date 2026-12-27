@@ -120,7 +120,7 @@ function MonthlySummaryCard({
     return (
       <section aria-labelledby="monthly-summary-title" className={`${CARD} gap-4`}>
         <div className="period-row flex flex-wrap items-center justify-between gap-3">{heading}{picker}</div>
-        <p className="text-[13px] text-muted" role="alert">Monthly totals could not be loaded. Try reloading the Dashboard.</p>
+        <p className="account-form-message" role="alert">Monthly totals could not be loaded. Try reloading the Dashboard.</p>
       </section>
     );
   }
@@ -563,7 +563,7 @@ function AccountsCard({ accounts, timezone, trackedAssets, investments, investme
   investments: InvestmentAccountState[] | null;
   investmentGains: Map<string, AccountGain> | null;
 }) {
-  if (accounts === null || trackedAssets === null) return <section className={CARD}><p className="account-form-message" role="alert">Accounts are unavailable. Check the account balance projection migration.</p></section>;
+  if (accounts === null || trackedAssets === null) return <section className={CARD}><p className="account-form-message" role="alert">Accounts are unavailable. Try reloading the Dashboard.</p></section>;
   const active = accounts.filter((account) => account.status === "active");
   const excluded = excludedRows(active.filter((account) => !account.includeInAssets), investments, timezone, investmentGains);
   // Bank, Cash and Investments rows come only from the Estimated net worth view, so totals and shares match its card.

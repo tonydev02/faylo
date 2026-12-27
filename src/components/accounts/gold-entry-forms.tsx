@@ -19,10 +19,7 @@ import { FieldError } from "@/components/ui/field-error";
 // Each form posts to a server action that repeats the rules; the database refuses an oversell and a bad shape.
 
 const INITIAL_STATE: GoldEntryFormState = {};
-const SUBMIT_CLASS = "inline-flex min-h-12 items-center justify-center rounded-2xl bg-mint px-5 text-[14px] font-semibold text-canvas transition-colors hover:bg-mint-hover disabled:cursor-wait disabled:opacity-60";
-const DANGER_CLASS = "inline-flex min-h-12 items-center justify-center rounded-2xl border border-danger-line bg-danger-surface px-4 text-[14px] font-medium text-danger-ink transition-colors hover:bg-danger-hover disabled:cursor-wait disabled:opacity-60";
-const ICON_BUTTON_CLASS = "inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-border bg-raised px-3 text-[13px] font-medium text-ink transition-colors hover:bg-raised-hover";
-const SEGMENT_BUTTON = "inline-flex min-h-11 flex-1 items-center justify-center rounded-xl px-3 text-[13px] font-medium transition-colors";
+const SEGMENT_BUTTON = "inline-flex min-h-11 flex-1 items-center justify-center rounded-[7px] px-3 text-[13px] font-medium transition-colors";
 
 const KIND_NAMES: Record<GoldEntryKind, string> = { starting: "Starting holding", buy: "Buy", sell: "Sell", price: "Price update" };
 
@@ -161,9 +158,9 @@ export function GoldEntryForm({
         </div>
       )}
 
-      <div className="flex flex-wrap gap-3">
-        <button className={SUBMIT_CLASS} disabled={pending} type="submit">{pending ? "Saving entry…" : entry ? "Save entry" : kind === "starting" ? "Save starting holding" : "Save entry"}</button>
-        {onCancel && <button className={ICON_BUTTON_CLASS} onClick={onCancel} type="button">Cancel</button>}
+      <div className="account-form-actions">
+        {onCancel && <button className="cat-secondary-button" onClick={onCancel} type="button">Cancel</button>}
+        <button className="cat-primary-button" disabled={pending} type="submit">{pending ? "Saving entry…" : entry ? "Save entry" : kind === "starting" ? "Save starting holding" : "Save entry"}</button>
       </div>
     </form>
   );
@@ -179,7 +176,7 @@ export function GoldAddEntry({ accountId, defaultDate, entries }: { accountId: s
   ];
   return (
     <div className="space-y-5">
-      <div aria-label="Entry type" className="flex gap-1 rounded-2xl border border-border bg-canvas/40 p-1" role="group">
+      <div aria-label="Entry type" className="flex gap-1 rounded-[10px] border border-border bg-canvas/40 p-1" role="group">
         {options.map((option) => (
           <button
             aria-pressed={choice === option.value}
@@ -251,9 +248,9 @@ export function GoldEntryRow({ accountId, entry, entries, currencyCode, archived
             <input className="account-checkbox mt-1" name="confirmDelete" required type="checkbox" value="on" />
             <span>Delete the {title.toLowerCase()} of {dateLabel}. The holding and value are recalculated from the remaining entries.</span>
           </label>
-          <div className="flex flex-wrap gap-3">
-            <button className={DANGER_CLASS} disabled={deletePending} type="submit">{deletePending ? "Deleting entry…" : "Delete entry"}</button>
-            <button className={ICON_BUTTON_CLASS} onClick={() => setMode("view")} type="button">Cancel</button>
+          <div className="account-form-actions">
+            <button className="cat-secondary-button" onClick={() => setMode("view")} type="button">Cancel</button>
+            <button className="transaction-danger-button" disabled={deletePending} type="submit">{deletePending ? "Deleting entry…" : "Delete entry"}</button>
           </div>
         </form>
       </li>
@@ -279,8 +276,8 @@ export function GoldEntryRow({ accountId, entry, entries, currencyCode, archived
         <strong>{entry.kind === "price" ? <><Amount>{formatMoney(entry.pricePerGram ?? "0", currencyCode)}</Amount> per g</> : grams}</strong>
         {!archived && (
           <span className="investment-history-actions">
-            <button aria-label={`Edit ${title.toLowerCase()} of ${dateLabel}`} className={ICON_BUTTON_CLASS} onClick={() => setMode("edit")} type="button">Edit</button>
-            <button aria-label={`Delete ${title.toLowerCase()} of ${dateLabel}`} className={ICON_BUTTON_CLASS} onClick={() => setMode("delete")} type="button">Delete</button>
+            <button aria-label={`Edit ${title.toLowerCase()} of ${dateLabel}`} className="cat-secondary-button" onClick={() => setMode("edit")} type="button">Edit</button>
+            <button aria-label={`Delete ${title.toLowerCase()} of ${dateLabel}`} className="cat-secondary-button" onClick={() => setMode("delete")} type="button">Delete</button>
           </span>
         )}
       </div>

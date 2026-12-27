@@ -16,9 +16,6 @@ import type { InvestmentValueFormState } from "@/lib/investments/validation";
 import { FieldError } from "@/components/ui/field-error";
 
 const INITIAL_STATE: InvestmentValueFormState = {};
-const SUBMIT_CLASS = "inline-flex min-h-12 items-center justify-center rounded-2xl bg-mint px-5 text-[14px] font-semibold text-canvas transition-colors hover:bg-mint-hover disabled:cursor-wait disabled:opacity-60";
-const DANGER_CLASS = "inline-flex min-h-12 items-center justify-center rounded-2xl border border-danger-line bg-danger-surface px-4 text-[14px] font-medium text-danger-ink transition-colors hover:bg-danger-hover disabled:cursor-wait disabled:opacity-60";
-const ICON_BUTTON_CLASS = "inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-border bg-raised px-3 text-[13px] font-medium text-ink transition-colors hover:bg-raised-hover";
 const BARE_ICON_BUTTON_CLASS = "inline-flex h-11 w-11 items-center justify-center rounded-[10px] border border-transparent bg-transparent text-muted transition-colors hover:text-ink";
 
 // The currency's symbol for the value field's prefix (¥ for JPY, $ for USD), or the code when the locale has none.
@@ -206,9 +203,9 @@ export function ValuationHistoryRow({
               <FieldError id={`edit-value-error-${valuationId}`} message={editState.errors?.value} />
             </div>
           </div>
-          <div className="flex flex-wrap gap-3">
-            <button className={SUBMIT_CLASS} disabled={editPending} type="submit">{editPending ? "Saving value…" : "Save value"}</button>
-            <button className={ICON_BUTTON_CLASS} onClick={() => setMode("view")} type="button">Cancel</button>
+          <div className="account-form-actions">
+            <button className="cat-secondary-button" onClick={() => setMode("view")} type="button">Cancel</button>
+            <button className="cat-primary-button" disabled={editPending} type="submit">{editPending ? "Saving value…" : "Save value"}</button>
           </div>
         </form>
       </li>
@@ -227,9 +224,9 @@ export function ValuationHistoryRow({
             <input className="account-checkbox mt-1" name="confirmDelete" required type="checkbox" value="on" />
             <span>Delete the value of {dateLabel} (<Amount>{amountLabel}</Amount>). The balance will be recalculated from the remaining values.</span>
           </label>
-          <div className="flex flex-wrap gap-3">
-            <button className={DANGER_CLASS} disabled={deletePending} type="submit">{deletePending ? "Deleting value…" : "Delete value"}</button>
-            <button className={ICON_BUTTON_CLASS} onClick={() => setMode("view")} type="button">Cancel</button>
+          <div className="account-form-actions">
+            <button className="cat-secondary-button" onClick={() => setMode("view")} type="button">Cancel</button>
+            <button className="transaction-danger-button" disabled={deletePending} type="submit">{deletePending ? "Deleting value…" : "Delete value"}</button>
           </div>
         </form>
       </li>
@@ -324,11 +321,11 @@ export function InvestedSoFarForm({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <button className={SUBMIT_CLASS} disabled={pending} type="submit">
+      <div className="account-form-actions">
+        <Link className="cat-secondary-button" data-confirm-discard="true" href={`/accounts?selected=${accountId}`} scroll={false}>Cancel</Link>
+        <button className="cat-primary-button" disabled={pending} type="submit">
           {pending ? "Saving…" : "Save invested so far"}
         </button>
-        <Link className={ICON_BUTTON_CLASS} data-confirm-discard="true" href={`/accounts?selected=${accountId}`} scroll={false}>Cancel</Link>
       </div>
     </form>
   );

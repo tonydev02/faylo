@@ -74,7 +74,7 @@ export async function createTransactionAction(_previous: TransactionFormState, f
   const result = await postTransaction(owner.id, validation.value);
   if (!result.ok) {
     return {
-      message: result.kind === "unavailable" ? "Transaction storage is unavailable. Try again." : result.message ?? "The transaction could not be saved.",
+      message: result.kind === "unavailable" ? "The transaction could not be saved. Try again." : result.message ?? "The transaction could not be saved.",
       errors: result.field ? { [result.field]: result.message ?? "Check this field and try again." } : undefined,
     };
   }
@@ -101,7 +101,7 @@ export async function recordCardSettlementAction(_previous: CardSettlementFormSt
   if (!result.ok) {
     const field = result.field as CardSettlementField | undefined;
     return {
-      message: result.kind === "unavailable" ? "Settlement storage is unavailable. Try again." : result.message ?? "The card settlement could not be saved.",
+      message: result.kind === "unavailable" ? "The card settlement could not be saved. Try again." : result.message ?? "The card settlement could not be saved.",
       errors: field ? { [field]: result.message ?? "Check this field and try again." } : undefined,
     };
   }
@@ -129,7 +129,7 @@ export async function postAccountTransferAction(_previous: AccountMovementFormSt
   if (!result.ok) {
     const field = result.field as AccountMovementField | undefined;
     return {
-      message: result.kind === "unavailable" ? "Transfer storage is unavailable. Try again." : result.message ?? "The transfer could not be saved.",
+      message: result.kind === "unavailable" ? "The transfer could not be saved. Try again." : result.message ?? "The transfer could not be saved.",
       errors: field ? { [field]: result.message ?? "Check this field and try again." } : undefined,
     };
   }
@@ -158,7 +158,7 @@ export async function postBalanceAdjustmentAction(_previous: AccountMovementForm
   if (!result.ok) {
     const field = result.field as AccountMovementField | undefined;
     return {
-      message: result.kind === "unavailable" ? "Adjustment storage is unavailable. Try again." : result.message ?? "The adjustment could not be saved.",
+      message: result.kind === "unavailable" ? "The adjustment could not be saved. Try again." : result.message ?? "The adjustment could not be saved.",
       errors: field ? { [field]: result.message ?? "Check this field and try again." } : undefined,
     };
   }
@@ -183,7 +183,7 @@ export async function correctTransactionAction(_previous: TransactionFormState, 
   const result = await correctTransaction(owner.id, transactionId, reason, validation.value);
   if (!result.ok) {
     return {
-      message: result.kind === "unavailable" ? "Transaction storage is unavailable. The original transaction was not changed." : result.message ?? "The correction could not be saved. The original transaction remains unchanged.",
+      message: result.kind === "unavailable" ? "The correction could not be saved. The original transaction was not changed. Try again." : result.message ?? "The correction could not be saved. The original transaction remains unchanged.",
       errors: result.field ? { [result.field]: result.message ?? "Check this field and try again." } : undefined,
     };
   }

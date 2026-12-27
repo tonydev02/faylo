@@ -79,7 +79,7 @@ export function RecentActivityCard({
         <Link className="inline-flex min-h-11 items-center gap-1.5 text-[13px] font-medium text-mint" href="/transactions">View all<Icon className="size-4" name="arrow" /></Link>
       </div>
       {recentTransactions === null ? (
-        <p className="account-form-message mt-5" role="alert">Recent activity is unavailable. Try reloading the transaction history.</p>
+        <p className="account-form-message mt-5" role="alert">Recent activity is unavailable. Try reloading the Dashboard.</p>
       ) : recent.length === 0 ? (
         <div className={`mt-5 ${EMPTY_BOX} py-8 text-center`}>
           <p className="text-[13px] text-muted">No posted activity yet. <Link className="font-medium text-mint underline underline-offset-4" href="/transactions/new">Add transaction</Link></p>
