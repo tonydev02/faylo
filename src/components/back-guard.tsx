@@ -40,7 +40,11 @@ function registry(): BackGuards {
   });
   slot[GUARDS_SLOT] = guards;
   navigationApi()?.addEventListener("currententrychange", (event) => {
-    guards.entryChanged((event as Event & { from?: NavigationEntry | null }).from?.key ?? null);
+    const change = event as Event & { from?: NavigationEntry | null; navigationType?: string | null };
+    guards.entryChanged(change.from?.key ?? null, change.navigationType ?? null);
+  });
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) guards.reset();
   });
   window.addEventListener("popstate", (event) => guards.popState(event), true);
   return guards;

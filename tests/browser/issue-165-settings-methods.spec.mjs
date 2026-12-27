@@ -697,6 +697,28 @@ test.describe("Payment methods section and drawers (#165)", () => {
     await expect(page).toHaveURL(/historyProbe=2/);
   });
 
+  test("Back over two entries with a dirty drawer asks, and declining keeps the same history entry (#219)", async ({ page }) => {
+    await page.goto("/settings");
+    await waitForHydration(page);
+    await page.evaluate(() => {
+      window.history.pushState(null, "", "/settings?historyProbe=1");
+      window.history.pushState(null, "", "/settings?historyProbe=2");
+    });
+    await openAddDrawer(page);
+    await addDrawer(page).getByLabel("Method name").fill("Jump draft");
+    const prompts = [];
+    page.on("dialog", (dialog) => prompts.push(dialog));
+    await page.evaluate(() => window.history.go(-2));
+    await expect.poll(() => prompts.length).toBe(1);
+    await prompts[0].dismiss();
+    await expect(page).toHaveURL(/historyProbe=2/);
+    await expect(addDrawer(page).getByLabel("Method name")).toHaveValue("Jump draft");
+    await page.evaluate(() => window.history.go(-2));
+    await expect.poll(() => prompts.length).toBe(2);
+    await prompts[1].accept();
+    await expect(page).toHaveURL(/\/settings$/);
+  });
+
   test("unavailable: the alert replaces the list and the add action, and Manage categories stays (F26)", async ({ page, request }) => {
     await failPaths(request, ["/rest/v1/payment_methods"]);
     try {

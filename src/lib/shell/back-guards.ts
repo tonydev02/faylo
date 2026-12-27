@@ -15,19 +15,20 @@ export type HistoryHost = {
 export function createBackGuards(host: HistoryHost) {
   const guards = new Set<BackGuard>();
   let cameFrom: string | null = null;
-  // Set while a declined move is being undone. key null: no Navigation API.
-  let restoring: { key: string | null } | null = null;
+  // Set while a declined move is being undone. key null: no Navigation API. guard: the one whose owner chose to stay.
+  let restoring: { key: string | null; guard: BackGuard } | null = null;
 
-  function restore(key: string | null) {
-    const mark = { key };
+  function restore(key: string | null, guard: BackGuard) {
+    const mark = { key, guard };
     restoring = mark;
     if (key === null) {
       host.forward();
       return;
     }
     host.returnTo(key).catch((error: unknown) => {
-      // The entry no longer exists, so there is nothing to return to. Any other failure is a newer move, handled by its own event.
-      if (restoring === mark && error instanceof Error && error.name === "InvalidStateError") restoring = null;
+      // AbortError: a newer move interrupted the return, and its own event decides. Anything else: the return will not happen
+      // (the entry is gone, for example), so the next move asks again.
+      if (restoring === mark && !(error instanceof Error && error.name === "AbortError")) restoring = null;
     });
   }
 
@@ -38,28 +39,40 @@ export function createBackGuards(host: HistoryHost) {
         guards.delete(guard);
       };
     },
-    // The browser's current entry changed; fromKey is the entry it left.
-    entryChanged(fromKey: string | null) {
+    // The browser's current entry changed; fromKey is the entry it left. A push is a new move of the owner's: it ends a return.
+    entryChanged(fromKey: string | null, navigationType: string | null = null) {
       cameFrom = fromKey;
+      if (navigationType === "push") restoring = null;
+    },
+    // The page came back from the browser's page cache: no return is under way any more.
+    reset() {
+      restoring = null;
     },
     popState(event: { stopImmediatePropagation(): void }) {
       const here = host.currentKey();
+      // Without the API the return cannot be recognised, so only the guard that asked is skipped, once.
+      let answered: BackGuard | null = null;
       if (restoring !== null) {
-        if (restoring.key === null || restoring.key === here) {
+        const { key, guard } = restoring;
+        if (key === null) {
+          answered = guard;
+          restoring = null;
+        } else if (key === here) {
           // Back at the draft's entry: the router sees this event, as for any move.
           restoring = null;
           return;
+        } else {
+          // Another press landed elsewhere before the return finished. The owner already chose to stay.
+          event.stopImmediatePropagation();
+          restore(key, guard);
+          return;
         }
-        // Another press landed elsewhere before the return finished. The owner already chose to stay.
-        event.stopImmediatePropagation();
-        restore(restoring.key);
-        return;
       }
       for (const guard of Array.from(guards)) {
-        if (!guard()) continue;
+        if (guard === answered || !guard()) continue;
         event.stopImmediatePropagation();
-        if (here === null || cameFrom === null) restore(null);
-        else if (cameFrom !== here) restore(cameFrom);
+        if (here === null || cameFrom === null) restore(null, guard);
+        else if (cameFrom !== here) restore(cameFrom, guard);
         return;
       }
     },

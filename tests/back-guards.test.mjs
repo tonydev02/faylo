@@ -75,7 +75,7 @@ test("a removed guard is not asked", () => {
 });
 
 test("an entry that no longer exists ends the return; an interrupted return does not", async () => {
-  for (const [name, asksAgain] of [["InvalidStateError", 2], ["AbortError", 1]]) {
+  for (const [name, asksAgain] of [["InvalidStateError", 2], ["SecurityError", 2], ["AbortError", 1]]) {
     const { guards, calls, go } = fake();
     let asked = 0;
     guards.add(() => { asked += 1; return true; });
@@ -95,4 +95,50 @@ test("without the Navigation API a declined Back goes one step forward", () => {
   assert.deepEqual([...calls], ["forward"]);
   assert.equal(go("b"), false);
   assert.equal(asked, 1);
+});
+
+test("without the Navigation API a return that never arrives silences only the guard that asked", () => {
+  const { guards, calls, go } = fake({ api: false });
+  const asked = [];
+  let firstHasDraft = true;
+  guards.add(() => { if (firstHasDraft) asked.push("first"); return firstHasDraft; });
+  let secondHasDraft = false;
+  guards.add(() => { if (secondHasDraft) asked.push("second"); return secondHasDraft; });
+  go("c"); // Forward, declined: history.forward() does nothing, so no event follows.
+  firstHasDraft = false;
+  secondHasDraft = true;
+  assert.equal(go("a"), true, "the other page's draft is asked about");
+  assert.deepEqual(asked, ["first", "second"]);
+  assert.deepEqual([...calls], ["forward", "forward"]);
+});
+
+test("a push during the return ends it: the next move asks again", () => {
+  const { guards, calls, go } = fake();
+  let asked = 0;
+  guards.add(() => { asked += 1; return true; });
+  go("a");
+  guards.entryChanged("a", "push");
+  assert.equal(go("z"), true);
+  assert.equal(asked, 2);
+  assert.deepEqual([...calls], ["to b", "to a"]);
+});
+
+test("a replace during the return does not end it", () => {
+  const { guards, go } = fake();
+  let asked = 0;
+  guards.add(() => { asked += 1; return true; });
+  go("a");
+  guards.entryChanged("a", "replace");
+  assert.equal(go("b"), false);
+  assert.equal(asked, 1);
+});
+
+test("a page restored from the browser's cache starts clean", () => {
+  const { guards, go } = fake();
+  let asked = 0;
+  guards.add(() => { asked += 1; return true; });
+  go("a");
+  guards.reset();
+  go("z");
+  assert.equal(asked, 2);
 });

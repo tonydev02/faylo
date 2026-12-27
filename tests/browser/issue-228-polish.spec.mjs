@@ -650,11 +650,13 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
       page.on("dialog", (dialog) => prompts.push(dialog));
       const index = () => page.evaluate(() => window.navigation.currentEntry.index);
       const before = await index();
+      const entries = await page.evaluate(() => window.navigation.entries().length);
       await page.evaluate((delta) => window.history.go(delta), move);
       await expect.poll(() => prompts.length, { timeout: 10_000 }).toBe(1);
       assert.match(prompts[0].message(), /unsaved changes/);
       await prompts[0].dismiss();
       await expect.poll(index).toBe(before);
+      assert.equal(await page.evaluate(() => window.navigation.entries().length), entries, "no history entry is added or lost");
       await expect(page).toHaveURL(dirtyUrl);
       await expect(field).toHaveValue(typed);
       assert.equal(prompts.length, 1, "one prompt for a declined move");
@@ -749,6 +751,22 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
         await page.unrouteAll({ behavior: "ignoreErrors" });
         await api(request, "PATCH", `/rest/v1/accounts?id=eq.${state.bankId}`, state.token, { name: "Everyday" });
       }
+    });
+
+    test("36. Categories: Back over two entries to Settings with an unsaved budget asks first and stays", async ({ page }) => {
+      await visit(page, "/settings");
+      await page.getByRole("link", { name: "Manage categories" }).click();
+      await expect(page).toHaveURL(/\/categories/);
+      await expectMoveAsks(page, await editGymBudget(page), "7,000", /\/categories\?.*selected=/, -2);
+      await expect(page).toHaveURL(/\/settings$/);
+      await expect(page.getByRole("heading", { name: "Settings", exact: true }).first()).toBeVisible();
+    });
+
+    test("37. A browser without the Navigation API: one step Back with an unsaved budget still asks and stays", async ({ page }) => {
+      await page.addInitScript(() => Object.defineProperty(window, "navigation", { value: undefined, configurable: true }));
+      await visit(page, "/categories");
+      expect(await page.evaluate(() => typeof window.navigation)).toBe("undefined");
+      await expectBackAsks(page, await editGymBudget(page), "7,000", /[?&]selected=/);
     });
   });
 }
