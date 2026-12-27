@@ -747,6 +747,57 @@ test.describe("Default budgets page (#193)", () => {
         expect(messages.length).toBe(5);
         assertNoProblems();
       });
+
+      test(`D26 one default from the page to Categories to the Dashboard (${label}, #219)`, async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        const month = `${thisMonth()}-01`;
+        const editOnCategories = async (yen, later) => {
+          await openCategories(page, `?month=${thisMonth()}&selected=${ids.Gym}`);
+          const drawer = drawerOf(page, "Gym");
+          await drawer.getByRole("button", { name: "Edit budget", exact: true }).click();
+          await drawer.locator(".cat-budget-yen input").fill(yen);
+          if (later) await drawer.getByRole("radio", { name: "This month and later months (changes the default)", exact: true }).check();
+          await budgetButton(drawer, "Save").click();
+          await expect(drawer.locator(".cat-budget-message")).toHaveText(later ? "Default saved. It applies to this month and later months." : "Budget saved.");
+        };
+        const customRows = () => countWhere(`SELECT count(*) FROM public.category_budgets WHERE user_id = '${ownerId}' AND category_id = '${ids.Gym}' AND month_start = '${month}'`);
+        const defaultYen = () => countWhere(`SELECT COALESCE(max(limit_jpy), 0) FROM public.category_budget_defaults WHERE user_id = '${ownerId}' AND category_id = '${ids.Gym}' AND effective_from_period_key = '${month}'`);
+        await setCustom("Gym", 700, `${lastMonth()}-01`);
+        await openCategories(page, `?month=${lastMonth()}`);
+        await expect(categoryRow(page, "Gym")).toBeVisible();
+        const past = await categoryRow(page, "Gym").innerText();
+        expect(past).toContain("¥700");
+
+        await openDefaults(page, `?selected=${ids.Gym}`);
+        await amountField(drawerOf(page, "Gym")).fill("5000");
+        await saveDefaultForm(drawerOf(page, "Gym"));
+        await expect(page).toHaveURL(/notice=saved/);
+        await openCategories(page, `?month=${thisMonth()}`);
+        await expect(categoryRow(page, "Gym")).toContainText("¥5,000");
+        await expect(page.locator(".cat-custom-mini")).toHaveCount(0);
+
+        await editOnCategories("8000", false);
+        expect(customRows()).toBe(1);
+        expect(defaultYen()).toBe(5000);
+        await openCategories(page, `?month=${thisMonth()}`);
+        await expect(categoryRow(page, "Gym")).toContainText("¥8,000");
+        // On phone the tag is in the page but hidden (#192).
+        await expect(categoryRow(page, "Gym").locator(".cat-custom-mini")).toHaveCount(1);
+
+        await editOnCategories("9000", true);
+        expect(defaultYen()).toBe(9000);
+        expect(customRows()).toBe(0);
+        await openCategories(page, `?month=${thisMonth()}`);
+        await expect(categoryRow(page, "Gym")).toContainText("¥9,000");
+        await expect(page.locator(".cat-custom-mini")).toHaveCount(0);
+
+        await openCategories(page, `?month=${lastMonth()}`);
+        await expect(categoryRow(page, "Gym")).toBeVisible();
+        expect(await categoryRow(page, "Gym").innerText()).toBe(past);
+        await page.goto("/");
+        await expect(page.getByRole("region", { name: "Budget progress", exact: true }).locator("li").filter({ hasText: /Gym/ })).toContainText("¥9,000");
+        assertNoProblems();
+      });
     });
   }
 
@@ -1134,32 +1185,7 @@ test.describe("Default budgets page (#193)", () => {
       assertNoProblems();
     });
 
-    test("R5 a general error keeps the focus on Save: the setup not run (C11), Save focused", async ({ page }) => {
-      const assertNoProblems = guardConsole(page);
-      await openDefaults(page, `?selected=${ids.Gym}`);
-      const drawer = drawerOf(page, "Gym");
-      await amountField(drawer).fill("5000");
-      setSetUp(ownerId, false);
-      try {
-        await saveDefaultForm(drawer);
-        await expect(drawer.locator(".cat-budget-message")).toHaveText("Defaults for categories are available once your categories are set up.");
-        await expect(budgetButton(drawer, "Save")).toBeFocused();
-      } finally {
-        setSetUp(ownerId, true);
-      }
-      assertNoProblems();
-    });
 
-    test("R4 the overall drawer shows the category total only when a category has a default", async ({ page }) => {
-      const assertNoProblems = guardConsole(page);
-      await openDefaults(page, "?selected=monthly");
-      await expect(drawerOf(page, "Monthly budget")).toBeVisible();
-      expect(await page.locator(".cat-drawer-amount").count()).toBe(0);
-      await setDefault("Gym", 0);
-      await openDefaults(page, "?selected=monthly");
-      await expect(page.locator(".cat-drawer-amount")).toHaveText("¥0");
-      assertNoProblems();
-    });
 
     test("R7 the refusal box is as wide as the amount field (1440)", async ({ page }) => {
       const assertNoProblems = guardConsole(page);
@@ -1175,40 +1201,11 @@ test.describe("Default budgets page (#193)", () => {
       assertNoProblems();
     });
 
-    test("G-page-unreadable: the page says it could not load and shows no amounts or forms (1440)", async ({ page }) => {
-      const assertNoProblems = guardConsole(page);
-      setSetupUnreadable(ownerId, true);
-      try {
-        await page.goto("/categories/defaults");
-        await expect(page.getByText("Default budgets unavailable", { exact: true })).toBeVisible();
-        await expect(page.getByText("Faylo could not load your default budgets. Nothing was changed.", { exact: true })).toBeVisible();
-        await expect(page.getByText("Try again", { exact: true })).toBeVisible();
-        await expect(page.getByText("No default", { exact: true })).toHaveCount(0);
-        await expect(page.locator(".cat-default-row, .cat-default-overall, .cat-default-edit")).toHaveCount(0);
-      } finally {
-        setSetupUnreadable(ownerId, false);
-      }
-      assertNoProblems();
-    });
   });
 
   test.describe("layout checks (1440)", () => {
     test.use({ viewport: DESKTOP });
 
-    test("R1 the amounts share one right edge, and the Edit and Set links share one left edge (1440)", async ({ page }) => {
-      const assertNoProblems = guardConsole(page);
-      await setDefault("Lunch", 8000);
-      await setDefault("Dinner", 4000);
-      await setDefault("Gym", 5000);
-      await openDefaults(page, `?open=${ids["Food & Drinks"]}`);
-      const values = await boxesOf(page.locator(".cat-default-row .cat-default-value:visible"));
-      const rights = values.map((box) => box.x + box.width);
-      expect(Math.max(...rights) - Math.min(...rights)).toBeLessThanOrEqual(1);
-      const edits = await boxesOf(page.locator(".cat-default-row .cat-default-edit:visible"));
-      const lefts = edits.map((box) => box.x);
-      expect(Math.max(...lefts) - Math.min(...lefts)).toBeLessThanOrEqual(1);
-      assertNoProblems();
-    });
 
     test("R2 a parent from its subcategories: its name is level with its Edit link, and 'from subcategories' ends at the amount's edge (1440)", async ({ page }) => {
       const assertNoProblems = guardConsole(page);
@@ -1292,6 +1289,70 @@ test.describe("Default budgets page (#193)", () => {
       assertNoProblems();
     });
   });
+
+  for (const [size, viewport] of [["1440", DESKTOP], ["390", PHONE]]) {
+    test.describe(`both sizes (${size})`, () => {
+      test.use({ viewport });
+
+      test(`R5 a general error keeps the focus on Save: the setup not run (C11), Save focused (${size})`, async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        await openDefaults(page, `?selected=${ids.Gym}`);
+        const drawer = drawerOf(page, "Gym");
+        await amountField(drawer).fill("5000");
+        setSetUp(ownerId, false);
+        try {
+          await saveDefaultForm(drawer);
+          await expect(drawer.locator(".cat-budget-message")).toHaveText("Defaults for categories are available once your categories are set up.");
+          await expect(budgetButton(drawer, "Save")).toBeFocused();
+        } finally {
+          setSetUp(ownerId, true);
+        }
+        assertNoProblems();
+      });
+
+      test(`R4 the overall drawer shows the category total only when a category has a default (${size})`, async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        await openDefaults(page, "?selected=monthly");
+        await expect(drawerOf(page, "Monthly budget")).toBeVisible();
+        expect(await page.locator(".cat-drawer-amount").count()).toBe(0);
+        await setDefault("Gym", 0);
+        await openDefaults(page, "?selected=monthly");
+        await expect(page.locator(".cat-drawer-amount")).toHaveText("¥0");
+        assertNoProblems();
+      });
+
+      test(`G-page-unreadable: the page says it could not load and shows no amounts or forms (${size})`, async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        setSetupUnreadable(ownerId, true);
+        try {
+          await page.goto("/categories/defaults");
+          await expect(page.getByText("Default budgets unavailable", { exact: true })).toBeVisible();
+          await expect(page.getByText("Faylo could not load your default budgets. Nothing was changed.", { exact: true })).toBeVisible();
+          await expect(page.getByText("Try again", { exact: true })).toBeVisible();
+          await expect(page.getByText("No default", { exact: true })).toHaveCount(0);
+          await expect(page.locator(".cat-default-row, .cat-default-overall, .cat-default-edit")).toHaveCount(0);
+        } finally {
+          setSetupUnreadable(ownerId, false);
+        }
+        assertNoProblems();
+      });
+
+      test(`R1 the amounts share one right edge, and the Edit and Set links share one left edge (${size})`, async ({ page }) => {
+        const assertNoProblems = guardConsole(page);
+        await setDefault("Lunch", 8000);
+        await setDefault("Dinner", 4000);
+        await setDefault("Gym", 5000);
+        await openDefaults(page, `?open=${ids["Food & Drinks"]}`);
+        const values = await boxesOf(page.locator(".cat-default-row .cat-default-value:visible"));
+        const rights = values.map((box) => box.x + box.width);
+        expect(Math.max(...rights) - Math.min(...rights)).toBeLessThanOrEqual(1);
+        const edits = await boxesOf(page.locator(".cat-default-row .cat-default-edit:visible"));
+        const lefts = edits.map((box) => box.x);
+        expect(Math.max(...lefts) - Math.min(...lefts)).toBeLessThanOrEqual(1);
+        assertNoProblems();
+      });
+    });
+  }
 
   test.describe("wide and desktop widths", () => {
     for (const [label, viewport] of [["1440", DESKTOP], ["1920", WIDE]]) {
@@ -1711,9 +1772,13 @@ if (SHOT_DIR) {
 
         test("unavailable", async ({ page }) => {
           setSetupUnreadable(ownerId, true);
-          await openDefaults(page);
-          await expect(page.getByRole("alert")).toBeVisible();
-          await snap(page, "unavailable");
+          try {
+            await openDefaults(page);
+            await expect(page.getByRole("alert")).toBeVisible();
+            await snap(page, "unavailable");
+          } finally {
+            setSetupUnreadable(ownerId, false);
+          }
         });
       });
     }
