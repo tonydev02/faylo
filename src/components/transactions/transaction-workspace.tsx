@@ -2,7 +2,12 @@ import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { cookies } from "next/headers";
 import { AppShell } from "@/components/app-shell";
+import { AmountVisibilityRoot } from "@/components/dashboard/amount-visibility";
+import { buildAccountDisplays, type AccountDisplays } from "@/lib/accounts/chooser-displays";
+import { readAccountChooserValues } from "@/lib/accounts/chooser-read";
+import { AMOUNT_VISIBILITY_COOKIE, amountsHiddenFromCookie } from "@/lib/dashboard/amount-visibility-cookie";
 import { listAccounts } from "@/lib/accounts/repository";
 import { MasterDetailFrame } from "@/components/master-detail-frame";
 import { AccountMovementForm } from "@/components/transactions/account-movement-form";
@@ -225,6 +230,7 @@ function createHeading(mode: CreateMode | null, selectedRecord: TransactionRecor
 }
 
 function TransactionCreateInspector({
+  accountDisplays,
   categoriesSetUp,
   mode,
   selectedRecord,
@@ -234,6 +240,7 @@ function TransactionCreateInspector({
   startOn,
   timezone,
 }: {
+  accountDisplays: AccountDisplays;
   categoriesSetUp: boolean;
   mode: CreateMode | null;
   selectedRecord: TransactionRecord | null;
@@ -317,6 +324,7 @@ function TransactionCreateInspector({
                   <div className="cat-notice"><h3>Add an {transactionKind} category first</h3><Link data-confirm-discard="true" href="/categories?create=category">Create a category</Link></div>
                 )}
               <TransactionForm
+                accountDisplays={accountDisplays}
                 action={editing ? correctTransactionAction : createTransactionAction}
                 categories={setup.categories}
                 categoriesSetUp={categoriesSetUp}
@@ -337,14 +345,14 @@ function TransactionCreateInspector({
           })()}
         </>
       ) : kind === "transfer" ? (
-        <AccountMovementForm action={postAccountTransferAction} accounts={activeAccounts} cancelHref={cancelHref} defaultDate={defaultDate} idempotencyKey={randomUUID()} mode="transfer" returnTo={transactionHref(filters, page)} />
+        <AccountMovementForm accountDisplays={accountDisplays} action={postAccountTransferAction} accounts={activeAccounts} cancelHref={cancelHref} defaultDate={defaultDate} idempotencyKey={randomUUID()} mode="transfer" returnTo={transactionHref(filters, page)} />
       ) : kind === "settlement" ? (
         <>
           <p className="transaction-semantic-note">Faylo does not track outstanding card balances.</p>
-          <CardSettlementForm action={recordCardSettlementAction} accounts={activeAccounts.filter((account) => account.accountKind === "bank" || account.accountKind === "cash")} cancelHref={cancelHref} creditCards={activeMethods.filter((method) => method.methodKind === "credit_card")} defaultDate={defaultDate} idempotencyKey={randomUUID()} returnTo={transactionHref(filters, page)} />
+          <CardSettlementForm accountDisplays={accountDisplays} action={recordCardSettlementAction} accounts={activeAccounts.filter((account) => account.accountKind === "bank" || account.accountKind === "cash")} cancelHref={cancelHref} creditCards={activeMethods.filter((method) => method.methodKind === "credit_card")} defaultDate={defaultDate} idempotencyKey={randomUUID()} returnTo={transactionHref(filters, page)} />
         </>
       ) : (
-        <AccountMovementForm action={postBalanceAdjustmentAction} accounts={activeAccounts} cancelHref={cancelHref} defaultDate={defaultDate} idempotencyKey={randomUUID()} mode="adjustment" returnTo={transactionHref(filters, page)} />
+        <AccountMovementForm accountDisplays={accountDisplays} action={postBalanceAdjustmentAction} accounts={activeAccounts} cancelHref={cancelHref} defaultDate={defaultDate} idempotencyKey={randomUUID()} mode="adjustment" returnTo={transactionHref(filters, page)} />
       )}
     </div>
   );
@@ -392,21 +400,24 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
   const asOf = new Date().toISOString();
   const needsSetup = createMode !== null || editing;
   const needsTimezone = needsSetup || selectedId !== null;
+  const timezonePromise: Promise<string | null> = needsTimezone ? getUserTimezone(owner.id) : Promise.resolve(null);
 
   // Phase one: the listed periods, a picked period's bounds and the setup queries run together. A picked period that is
   // more than 12 months ahead is refused by the database, so it resolves to null here (#231).
-  const [periodsResult, pickedResult, selectedResult, setupResult, timezone, categoriesResult, accountsResult, categoriesSetUp] = await Promise.all([
+  const [periodsResult, pickedResult, selectedResult, setupResult, timezone, categoriesResult, accountsResult, categoriesSetUp, chooserValues] = await Promise.all([
     listReportingPeriods(owner.id, 12),
     pickedKey !== null ? getReportingPeriod(owner.id, pickedKey) : Promise.resolve(null),
     selectedId ? listTransactions(owner.id, EMPTY_FILTERS, 1, selectedId) : Promise.resolve(null),
     needsSetup ? listTransactionSetup(owner.id) : Promise.resolve(null),
-    needsTimezone ? getUserTimezone(owner.id) : Promise.resolve(null),
+    timezonePromise,
     // The category icons and parents for the list rows. A failed read leaves the rows to their name-based icons.
     listCategoryDisplay(owner.id),
     // The account names for the Account filter and its chip. Archived accounts stay listed, so their history can be filtered.
     listAccounts(owner.id),
     // Whether the two-layer setup has run (#201). A failed read (null) keeps the native select.
     needsSetup ? isCategorySetUp(owner.id) : Promise.resolve(false),
+    // The tiles and the investment and gold values of the account choosers (#234), only while a form is open.
+    needsSetup ? readAccountChooserValues(owner.id, timezonePromise) : Promise.resolve(null),
   ]);
   const categories: Map<string, ListCategory> = categoriesResult.ok ? categoriesResult.value : new Map();
   // The owner's categories and accounts for the Category and Account filters. Archived ones stay selectable, listed after the
@@ -503,6 +514,11 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
   const pagerItems = pageTotal !== null && pageTotal > 1 ? pageItems(effectivePage, pageTotal) : null;
   const selectedRecord = selectedResult?.ok ? selectedResult.value.rows[0] ?? null : null;
   const setup = setupResult?.ok ? setupResult.value : null;
+  const accountDisplays: AccountDisplays = setup !== null && chooserValues !== null
+    ? buildAccountDisplays({ accounts: setup.accounts.filter((account) => account.status === "active"), ...chooserValues, today: dateInTimezone(new Date(), timezone ?? "Asia/Tokyo") })
+    : {};
+  const cookieStore = await cookies();
+  const amountsHidden = amountsHiddenFromCookie(cookieStore.get(AMOUNT_VISIBILITY_COOKIE)?.value);
   const isCreating = createMode !== null;
   const inspectorOpen = Boolean(selectedId || isCreating);
   const addHref = transactionHref(filters, effectivePage, { create: "expense" });
@@ -611,7 +627,7 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
         ? { kicker: "", title: "Transaction unavailable" }
         : { kicker: "", title: "Transaction details" };
   const drawerBody = isCreating || editing
-    ? <TransactionCreateInspector categoriesSetUp={categoriesSetUp === true} mode={isCreating ? createMode : null} selectedRecord={selectedRecord} setup={setup} filters={filters} page={effectivePage} startOn={upcomingPeriod?.startOn ?? null} timezone={timezone ?? "Asia/Tokyo"} />
+    ? <AmountVisibilityRoot initialHidden={amountsHidden}><TransactionCreateInspector accountDisplays={accountDisplays} categoriesSetUp={categoriesSetUp === true} mode={isCreating ? createMode : null} selectedRecord={selectedRecord} setup={setup} filters={filters} page={effectivePage} startOn={upcomingPeriod?.startOn ?? null} timezone={timezone ?? "Asia/Tokyo"} /></AmountVisibilityRoot>
     : selectedId && selectedRecord
       ? <TransactionDetails categoryLabel={recordCategoryPath(selectedRecord, categories.get(selectedRecord.categoryId ?? "") ?? null)} record={selectedRecord} filters={filters} ownerId={owner.id} page={effectivePage} timezone={timezone} today={today} asOf={asOf} success={success} />
       : selectedId

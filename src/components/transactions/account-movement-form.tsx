@@ -10,6 +10,9 @@ import { formatSignedAmount } from "@/lib/transactions/presentation";
 import type { TrackedAccount } from "@/lib/accounts/repository";
 import type { AccountMovementFormState } from "@/lib/transactions/validation";
 import { FieldError } from "@/components/ui/field-error";
+import { AccountChooser } from "@/components/transactions/account-chooser";
+import type { AccountDisplays } from "@/lib/accounts/chooser-displays";
+import { accountOptions } from "@/lib/transactions/account-chooser";
 
 type AccountMovementAction = (previous: AccountMovementFormState, formData: FormData) => Promise<AccountMovementFormState>;
 type MovementMode = "transfer" | "adjustment";
@@ -19,6 +22,8 @@ type Props = {
   mode: MovementMode;
   action: AccountMovementAction;
   accounts: TrackedAccount[];
+  // The tile and the current balance of each active account (#234).
+  accountDisplays: AccountDisplays;
   defaultDate: string;
   idempotencyKey: string;
   cancelHref?: string;
@@ -43,11 +48,7 @@ function normalizedAmount(value: string): string {
   return trimmedFraction ? `${whole}.${trimmedFraction}` : whole!;
 }
 
-function accountLabel(account: TrackedAccount): string {
-  return `${account.name} · ${account.accountKind} · ${account.currencyCode}`;
-}
-
-export function AccountMovementForm({ mode, action, accounts, defaultDate, idempotencyKey, cancelHref = "/transactions", returnTo = "/transactions" }: Props) {
+export function AccountMovementForm({ mode, action, accounts, accountDisplays, defaultDate, idempotencyKey, cancelHref = "/transactions", returnTo = "/transactions" }: Props) {
   const [state, formAction, pending] = useActionState(action, {});
   const [step, setStep] = useState<"details" | "review">("details");
   const [clientErrors, setClientErrors] = useState<Partial<Record<MovementField, string>>>({});
@@ -76,6 +77,9 @@ export function AccountMovementForm({ mode, action, accounts, defaultDate, idemp
   const selectedAccount = accounts.find((account) => account.id === accountId);
   const errors = { ...clientErrors, ...state.errors };
   const isTransfer = mode === "transfer";
+  const chooserOptions = accountOptions(accounts, accountDisplays);
+  // The From account cannot be picked in To (#234). Choosing it in From afterwards is still refused at Review and by the server.
+  const destinationOptions = chooserOptions.map((option) => (option.id === sourceAccountId ? { ...option, disabledReason: "Chosen in From" } : option));
 
   function reviewDetails() {
     if (!formRef.current?.reportValidity()) return;
@@ -133,22 +137,12 @@ export function AccountMovementForm({ mode, action, accounts, defaultDate, idemp
         <>
           {isTransfer ? (
             <div className="grid gap-5 sm:grid-cols-2">
-              <div>
-                <label className="account-field-label" htmlFor="transfer-source">From account</label>
-                <select aria-describedby={errors.sourceAccountId ? "transfer-source-error" : undefined} aria-invalid={Boolean(errors.sourceAccountId)} className="account-field-control" id="transfer-source" name="sourceAccountId" onChange={(event) => setSourceAccountId(event.currentTarget.value)} required value={sourceAccountId}>
-                  <option value="">Choose source account</option>
-                  {accounts.map((account) => <option key={account.id} value={account.id}>{accountLabel(account)}</option>)}
-                </select>
-                <FieldError id="transfer-source-error" message={errors.sourceAccountId} />
+              <div className="sm:col-span-2">
+                <AccountChooser error={errors.sourceAccountId} id="transfer-source" label="From account" name="sourceAccountId" onChange={setSourceAccountId} options={chooserOptions} placeholder="Choose source account" required value={sourceAccountId} />
                 {sourceAccount && <p className="account-field-help">Tracked from {sourceAccount.openingAsOf} · {sourceAccount.accountKind} account</p>}
               </div>
-              <div>
-                <label className="account-field-label" htmlFor="transfer-destination">To account</label>
-                <select aria-describedby={errors.destinationAccountId ? "transfer-destination-error" : undefined} aria-invalid={Boolean(errors.destinationAccountId)} className="account-field-control" id="transfer-destination" name="destinationAccountId" onChange={(event) => setDestinationAccountId(event.currentTarget.value)} required value={destinationAccountId}>
-                  <option value="">Choose destination account</option>
-                  {accounts.map((account) => <option key={account.id} value={account.id}>{accountLabel(account)}</option>)}
-                </select>
-                <FieldError id="transfer-destination-error" message={errors.destinationAccountId} />
+              <div className="sm:col-span-2">
+                <AccountChooser error={errors.destinationAccountId} id="transfer-destination" label="To account" name="destinationAccountId" onChange={setDestinationAccountId} options={destinationOptions} placeholder="Choose destination account" required value={destinationAccountId} />
                 {destinationAccount && <p className="account-field-help">Tracked from {destinationAccount.openingAsOf} · {destinationAccount.accountKind} account</p>}
               </div>
               <div>
@@ -161,7 +155,7 @@ export function AccountMovementForm({ mode, action, accounts, defaultDate, idemp
                 <input aria-describedby={errors.receivedAmount ? "transfer-received-error" : undefined} aria-invalid={Boolean(errors.receivedAmount)} autoComplete="off" className="account-field-control transaction-amount-input" id="transfer-received-amount" inputMode="decimal" name="receivedAmount" onChange={(event) => setReceivedAmount(event.currentTarget.value)} placeholder="0" required value={receivedAmount} />
                 <FieldError id="transfer-received-error" message={errors.receivedAmount} />
               </div>
-              <div>
+              <div className="sm:col-span-2">
                 <label className="account-field-label" htmlFor="transfer-date">Economic date</label>
                 <input aria-describedby={errors.occurredOn ? "transfer-date-error" : undefined} aria-invalid={Boolean(errors.occurredOn)} className="account-field-control" id="transfer-date" name="occurredOn" onChange={(event) => setOccurredOn(event.currentTarget.value)} required type="date" value={occurredOn} />
                 <FieldError id="transfer-date-error" message={errors.occurredOn} />
@@ -175,13 +169,8 @@ export function AccountMovementForm({ mode, action, accounts, defaultDate, idemp
             </div>
           ) : (
             <div className="grid gap-5 sm:grid-cols-2">
-              <div>
-                <label className="account-field-label" htmlFor="adjustment-account">Account</label>
-                <select aria-describedby={errors.accountId ? "adjustment-account-error" : undefined} aria-invalid={Boolean(errors.accountId)} className="account-field-control" id="adjustment-account" name="accountId" onChange={(event) => setAccountId(event.currentTarget.value)} required value={accountId}>
-                  <option value="">Choose account</option>
-                  {accounts.map((account) => <option key={account.id} value={account.id}>{accountLabel(account)}</option>)}
-                </select>
-                <FieldError id="adjustment-account-error" message={errors.accountId} />
+              <div className="sm:col-span-2">
+                <AccountChooser error={errors.accountId} id="adjustment-account" label="Account" name="accountId" onChange={setAccountId} options={chooserOptions} placeholder="Choose account" required value={accountId} />
                 {selectedAccount && <p className="account-field-help">Tracked from {selectedAccount.openingAsOf} · opening balances cannot be changed.</p>}
               </div>
               <div>
