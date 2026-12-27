@@ -161,10 +161,10 @@ function TransactionDetails({
       <div className="transaction-inspector-primary">
         <div className="transaction-inspector-amount-row">
           <p>{record.kind === "transfer" ? "Actual account movements" : record.kind === "balance_adjustment" ? "Signed adjustment amount" : record.kind === "card_settlement" ? "Settlement amount" : "Original currency amount"}</p>
-          <span className="transaction-status-group">
-            {isUpcoming(record, asOf) && <span className="tx-upcoming-tag">Upcoming</span>}
-            <span className={record.status === "posted" ? "transaction-status is-posted" : "transaction-status"}>{statusLabel}</span>
-          </span>
+          {/* An entry ahead of its date reads Upcoming, not Posted (#231). */}
+          {isUpcoming(record, asOf)
+            ? <span className="tx-upcoming-tag">Upcoming</span>
+            : <span className={record.status === "posted" ? "transaction-status is-posted" : "transaction-status"}>{statusLabel}</span>}
         </div>
         {record.kind === "transfer" ? (
           <div className="transaction-transfer-amounts">

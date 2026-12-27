@@ -3843,13 +3843,6 @@ button:disabled {
   gap: 12px;
 }
 
-.transaction-status-group {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 8px;
-}
-
 .transaction-inspector-amount-row > p {
   margin: 0;
   color: var(--color-muted);
