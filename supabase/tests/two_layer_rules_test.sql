@@ -311,7 +311,7 @@ SELECT extensions.is(
 );
 SELECT pg_catalog.set_config('faylo.category_setup_owner', '', true);
 SELECT extensions.is(
-  pg_temp.refusal($$UPDATE public.transactions SET category_id = 'e1996000-0000-4000-8000-0000000000f1' WHERE idempotency_key = 'e1998000-0000-4000-8000-000000000001'$$)->>'message',
+  pg_temp.refusal($$UPDATE public.transactions SET category_id = 'e1996000-0000-4000-8000-0000000000c2' WHERE idempotency_key = 'e1998000-0000-4000-8000-000000000001'$$)->>'message',
   'posted financial transaction details are immutable', 'without the setting, a category change is refused'
 );
 
