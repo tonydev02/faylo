@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { openAddPaymentMethod } from "./payment-method-drawer.mjs";
+import { chooseAccount } from "./account-chooser.mjs";
 
 // #145: the overall monthly budget. The owner sets it from the Monthly budget card's text link, the drawer shows the
 // period's spend against it, and the database refuses a monthly budget below the category budgets and a category budget
@@ -80,7 +81,7 @@ async function createExpense(page, { amount, category, merchant, date }) {
   await page.getByLabel("Amount", { exact: true }).fill(amount);
   await page.getByLabel("Transaction date").fill(date);
   await page.getByLabel("Category").selectOption({ label: category });
-  await page.getByLabel("Payment method and account").selectOption({ label: "Everyday debit · debit card · Everyday account" });
+  await chooseAccount(page, "Payment method and account", { name: "Everyday account", detail: "Everyday debit · Debit card" });
   await page.getByLabel(/Merchant or source/).fill(merchant);
   await page.getByRole("button", { name: "Save transaction" }).click();
   await expect.poll(() => new URL(page.url()).searchParams.get("notice")).toBe("created");

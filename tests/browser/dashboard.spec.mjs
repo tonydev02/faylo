@@ -5,6 +5,7 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE_PATH } from "./constants.mjs";
 import { openAddPaymentMethod } from "./payment-method-drawer.mjs";
+import { chooseAccount } from "./account-chooser.mjs";
 
 const SUPABASE_URL = process.env.LOCAL_SUPABASE_URL ?? "";
 const PUBLISHABLE_KEY = process.env.LOCAL_SUPABASE_PUBLISHABLE_KEY ?? "";
@@ -153,11 +154,11 @@ async function createTransaction(page, { kind, amount, category, method, merchan
   await page.getByLabel("Amount", { exact: true }).fill(amount);
   await page.getByLabel("Transaction date").fill(date);
   await page.getByLabel("Category").selectOption({ label: category });
-  const methodLabels = {
-    "Everyday debit": "Everyday debit · debit card · Everyday account",
-    "Travel debit": "Travel debit · debit card · Travel wallet",
+  const methodRows = {
+    "Everyday debit": { name: "Everyday account", detail: "Everyday debit · Debit card" },
+    "Travel debit": { name: "Travel wallet", detail: "Travel debit · Debit card" },
   };
-  await page.getByLabel("Payment method and account").selectOption({ label: methodLabels[method] ?? method });
+  await chooseAccount(page, "Payment method and account", methodRows[method]);
   await page.getByLabel(/Merchant or source/).fill(merchant);
   await page.getByRole("button", { name: "Save transaction" }).click();
   await expect.poll(() => new URL(page.url()).searchParams.get("notice")).toBe("created");

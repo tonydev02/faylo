@@ -8,6 +8,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE_PATH } from "./constants.mjs";
+import { chooseAccount } from "./account-chooser.mjs";
 
 const SUPABASE_URL = process.env.LOCAL_SUPABASE_URL ?? "";
 const PUBLISHABLE_KEY = process.env.LOCAL_SUPABASE_PUBLISHABLE_KEY ?? "";
@@ -202,8 +203,8 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
 
       await page.goto("/transactions?create=transfer");
       const dialog = drawer(page);
-      await page.locator("#transfer-source").selectOption(from.id);
-      await page.locator("#transfer-destination").selectOption(to.id);
+      await chooseAccount(dialog, "From account", from.id);
+      await chooseAccount(dialog, "To account", to.id);
       await page.locator("#transfer-sent-amount").fill("1,5");
       await page.locator("#transfer-received-amount").fill("1,5");
       await dialog.getByRole("button", { name: "Review transfer", exact: true }).click();
@@ -232,7 +233,7 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
 
       await page.goto("/transactions?create=adjustment");
       const dialog = drawer(page);
-      await page.locator("#adjustment-account").selectOption(account.id);
+      await chooseAccount(dialog, "Account", account.id);
       await page.locator("#adjustment-amount").fill("+1,200");
       await dialog.getByLabel("Why is the balance changing?", { exact: true }).fill(`H195 correction ${suffix}`);
       await dialog.getByRole("button", { name: "Review adjustment", exact: true }).click();
@@ -502,7 +503,7 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
 
       await page.goto("/transactions?create=settlement");
       await drawer(page).getByLabel("Credit card", { exact: true }).selectOption({ value: card.id });
-      await drawer(page).getByLabel("Pay from funded account", { exact: true }).selectOption({ value: main.id });
+      await chooseAccount(drawer(page), "Pay from funded account", main.id);
       await drawer(page).getByLabel("Settlement amount", { exact: true }).fill("1,5");
       await drawer(page).getByRole("button", { name: "Record card settlement", exact: true }).click();
       await expect(drawer(page).getByText("Enter a positive amount with digits, such as 1,200 or 1,200.50.")).toBeVisible();
@@ -510,7 +511,7 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
 
       await page.goto("/transactions?create=settlement");
       await drawer(page).getByLabel("Credit card", { exact: true }).selectOption({ value: card.id });
-      await drawer(page).getByLabel("Pay from funded account", { exact: true }).selectOption({ value: main.id });
+      await chooseAccount(drawer(page), "Pay from funded account", main.id);
       await drawer(page).getByLabel("Settlement amount", { exact: true }).fill("1,200");
       await drawer(page).getByRole("button", { name: "Record card settlement", exact: true }).click();
       await expect(page).toHaveURL(/notice=settled$/);

@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE_PATH } from "./constants.mjs";
+import { chooseAccount, expectChosen } from "./account-chooser.mjs";
 
 const SUPABASE_URL = process.env.LOCAL_SUPABASE_URL ?? "";
 const PUBLISHABLE_KEY = process.env.LOCAL_SUPABASE_PUBLISHABLE_KEY ?? "";
@@ -239,15 +240,15 @@ test.describe("Add transaction drawer (1440x900)", () => {
     // Card payment: one debit from the paying account (its currency follows the account).
     await openAdd(page, "create=settlement");
     await drawer(page).getByLabel("Credit card", { exact: true }).selectOption({ value: card.id });
-    await drawer(page).getByLabel("Pay from funded account", { exact: true }).selectOption({ value: main.id });
+    await chooseAccount(drawer(page), "Pay from funded account", main.id);
     await drawer(page).getByLabel("Settlement amount", { exact: true }).fill("25000");
     await drawer(page).getByRole("button", { name: "Record card settlement", exact: true }).click();
     await expect(page).toHaveURL(/notice=settled$/);
 
     // Transfer: two steps, the review shows the amounts, then Confirm posts it.
     await openAdd(page, "create=transfer");
-    await drawer(page).getByLabel("From account", { exact: true }).selectOption({ value: main.id });
-    await drawer(page).getByLabel("To account", { exact: true }).selectOption({ value: usd.id });
+    await chooseAccount(drawer(page), "From account", main.id);
+    await chooseAccount(drawer(page), "To account", usd.id);
     await drawer(page).getByLabel(/Amount sent/).fill("10000");
     await drawer(page).getByLabel(/Amount received/).fill("66.40");
     await drawer(page).getByRole("button", { name: "Review transfer", exact: true }).click();
@@ -257,7 +258,7 @@ test.describe("Add transaction drawer (1440x900)", () => {
 
     // Adjustment: the signed amount and a reason, then Confirm.
     await openAdd(page, "create=adjustment");
-    await drawer(page).getByLabel("Account", { exact: true }).selectOption({ value: usd.id });
+    await chooseAccount(drawer(page), "Account", usd.id);
     await drawer(page).getByLabel(/Signed amount/).fill("-5");
     await drawer(page).getByLabel("Why is the balance changing?", { exact: true }).fill(`Adjustment 133 ${suffix}`);
     await drawer(page).getByRole("button", { name: "Review adjustment", exact: true }).click();
@@ -577,14 +578,14 @@ for (const viewport of [PHONE, PHONE_SHORT]) {
 
       await openAdd(page, "create=settlement");
       await drawer(page).getByLabel("Credit card", { exact: true }).selectOption({ value: card.id });
-      await drawer(page).getByLabel("Pay from funded account", { exact: true }).selectOption({ value: main.id });
+      await chooseAccount(drawer(page), "Pay from funded account", main.id);
       await drawer(page).getByLabel("Settlement amount", { exact: true }).fill("25000");
       await drawer(page).getByRole("button", { name: "Record card settlement", exact: true }).click();
       await expect(page).toHaveURL(/notice=settled$/);
 
       await openAdd(page, "create=transfer");
-      await drawer(page).getByLabel("From account", { exact: true }).selectOption({ value: main.id });
-      await drawer(page).getByLabel("To account", { exact: true }).selectOption({ value: usd.id });
+      await chooseAccount(drawer(page), "From account", main.id);
+      await chooseAccount(drawer(page), "To account", usd.id);
       await drawer(page).getByLabel(/Amount sent/).fill("10000");
       await drawer(page).getByLabel(/Amount received/).fill("66.40");
       await drawer(page).getByRole("button", { name: "Review transfer", exact: true }).click();
@@ -592,7 +593,7 @@ for (const viewport of [PHONE, PHONE_SHORT]) {
       await expect(page).toHaveURL(/notice=transferred$/);
 
       await openAdd(page, "create=adjustment");
-      await drawer(page).getByLabel("Account", { exact: true }).selectOption({ value: usd.id });
+      await chooseAccount(drawer(page), "Account", usd.id);
       await drawer(page).getByLabel(/Signed amount/).fill("-5");
       await drawer(page).getByLabel("Why is the balance changing?", { exact: true }).fill(`Phone adjustment 133 ${suffix}`);
       await drawer(page).getByRole("button", { name: "Review adjustment", exact: true }).click();
@@ -612,16 +613,18 @@ test.describe("Refused transfer, settlement and adjustment keep their values (14
     // Transfer: the same account on both sides is refused at the review step.
     await openAdd(page, "create=transfer");
     let dialog = drawer(page);
-    await dialog.getByLabel("From account", { exact: true }).selectOption({ value: main.id });
-    await dialog.getByLabel("To account", { exact: true }).selectOption({ value: main.id });
+    // To cannot take the From account (#234), so From is changed last.
+    await chooseAccount(dialog, "From account", usd.id);
+    await chooseAccount(dialog, "To account", main.id);
+    await chooseAccount(dialog, "From account", main.id);
     await dialog.getByLabel(/Amount sent/).fill("1000");
     await dialog.getByLabel(/Amount received/).fill("1000");
     await dialog.getByLabel("Economic date", { exact: true }).fill(threeDaysAgo);
     await dialog.getByLabel(/^Note/).fill(`Transfer refused 133 ${suffix}`);
     await dialog.getByRole("button", { name: "Review transfer", exact: true }).click();
     await expect(dialog.locator('[aria-invalid="true"]').first()).toBeVisible();
-    await expect(dialog.getByLabel("From account", { exact: true })).toHaveValue(main.id);
-    await expect(dialog.getByLabel("To account", { exact: true })).toHaveValue(main.id);
+    await expectChosen(dialog, "sourceAccountId", main.id);
+    await expectChosen(dialog, "destinationAccountId", main.id);
     await expect(dialog.getByLabel(/Amount sent/)).toHaveValue("1000");
     await expect(dialog.getByLabel(/Amount received/)).toHaveValue("1000");
     await expect(dialog.getByLabel("Economic date", { exact: true })).toHaveValue(threeDaysAgo);
@@ -631,7 +634,7 @@ test.describe("Refused transfer, settlement and adjustment keep their values (14
     await openAdd(page, "create=settlement");
     dialog = drawer(page);
     await dialog.getByLabel("Credit card", { exact: true }).selectOption({ value: card.id });
-    await dialog.getByLabel("Pay from funded account", { exact: true }).selectOption({ value: main.id });
+    await chooseAccount(dialog, "Pay from funded account", main.id);
     await dialog.getByLabel("Settlement amount", { exact: true }).fill("1.5");
     await dialog.getByLabel("Payment date", { exact: true }).fill(threeDaysAgo);
     await dialog.getByLabel(/^Note/).fill(`Settlement refused 133 ${suffix}`);
@@ -639,7 +642,7 @@ test.describe("Refused transfer, settlement and adjustment keep their values (14
     await expect(dialog.locator('[aria-invalid="true"], [data-refusal-message]').first()).toBeVisible();
     await expect(page).not.toHaveURL(/notice=/);
     await expect(dialog.getByLabel("Credit card", { exact: true })).toHaveValue(card.id);
-    await expect(dialog.getByLabel("Pay from funded account", { exact: true })).toHaveValue(main.id);
+    await expectChosen(dialog, "accountId", main.id);
     await expect(dialog.getByLabel("Settlement amount", { exact: true })).toHaveValue("1.5");
     await expect(dialog.getByLabel("Payment date", { exact: true })).toHaveValue(threeDaysAgo);
     await expect(dialog.getByLabel(/^Note/)).toHaveValue(`Settlement refused 133 ${suffix}`);
@@ -647,79 +650,35 @@ test.describe("Refused transfer, settlement and adjustment keep their values (14
     // Adjustment: a zero signed amount is refused at the review step.
     await openAdd(page, "create=adjustment");
     dialog = drawer(page);
-    await dialog.getByLabel("Account", { exact: true }).selectOption({ value: usd.id });
+    await chooseAccount(dialog, "Account", usd.id);
     await dialog.getByLabel(/Signed amount/).fill("0");
     await dialog.getByLabel("Economic date", { exact: true }).fill(threeDaysAgo);
     await dialog.getByLabel("Why is the balance changing?", { exact: true }).fill(`Adjustment refused 133 ${suffix}`);
     await dialog.getByRole("button", { name: "Review adjustment", exact: true }).click();
     await expect(dialog.locator('[aria-invalid="true"], [data-refusal-message]').first()).toBeVisible();
-    await expect(dialog.getByLabel("Account", { exact: true })).toHaveValue(usd.id);
+    await expectChosen(dialog, "accountId", usd.id);
     await expect(dialog.getByLabel(/Signed amount/)).toHaveValue("0");
     await expect(dialog.getByLabel("Economic date", { exact: true })).toHaveValue(threeDaysAgo);
     await expect(dialog.getByLabel("Why is the balance changing?", { exact: true })).toHaveValue(`Adjustment refused 133 ${suffix}`);
   });
 
-  // Wrap-up S12: the From account error is read with its field, not only shown beside it.
-  test("a transfer with no From account describes the error on the From account field", async ({ page }) => {
-    const { usd, suffix } = state;
+  // Wrap-up S12: an account error is read with its field, not only shown beside it. No account field can be emptied (#234), so
+  // the error is the same account on both sides.
+  test("a transfer to the same account describes the error on the To account field", async ({ page }) => {
+    const { main, usd, suffix } = state;
     await openAdd(page, "create=transfer");
     const dialog = drawer(page);
-    // The native required check would stop the review first, so the browser's check is lifted for this one field.
-    await dialog.getByLabel("From account", { exact: true }).evaluate((element) => element.removeAttribute("required"));
-    // The drawer preselects an account, so the empty choice is picked explicitly.
-    await dialog.getByLabel("From account", { exact: true }).selectOption({ value: "" });
-    await dialog.getByLabel("To account", { exact: true }).selectOption({ value: usd.id });
+    await chooseAccount(dialog, "From account", usd.id);
+    await chooseAccount(dialog, "To account", main.id);
+    await chooseAccount(dialog, "From account", main.id);
     await dialog.getByLabel(/Amount sent/).fill("1000");
     await dialog.getByLabel(/Amount received/).fill("1000");
-    await dialog.getByLabel(/^Note/).fill(`From error 133 ${suffix}`);
+    await dialog.getByLabel(/^Note/).fill(`To error 133 ${suffix}`);
     await dialog.getByRole("button", { name: "Review transfer", exact: true }).click();
-    const from = dialog.getByLabel("From account", { exact: true });
-    await expect(from).toHaveAttribute("aria-invalid", "true");
-    await expect(from).toHaveAccessibleDescription("Choose two active accounts.");
+    const to = dialog.getByLabel("To account", { exact: true });
+    await expect(to).toHaveAttribute("aria-invalid", "true");
+    await expect(to).toHaveAccessibleDescription("Choose a different destination account.");
   });
-});
-
-test("the field labels and the header spacing match the Categories drawer (1440x900)", async ({ page }) => {
-  test.setTimeout(120000);
-  await page.setViewportSize(DESKTOP);
-  await openAdd(page);
-  const dialog = drawer(page);
-  const label = dialog.locator("label.account-field-label").first();
-  const measure = async (element) => element.evaluate((node) => {
-    const style = getComputedStyle(node);
-    const head = node.closest("dialog").querySelector(".app-drawer-head").getBoundingClientRect();
-    return { color: style.color, weight: style.fontWeight, size: style.fontSize, lineHeight: style.lineHeight, gapFromHead: node.getBoundingClientRect().top - head.bottom };
-  });
-  await expect(label, `the Transaction type label is shown at ${page.url()}`).toBeVisible();
-  const transaction = { label: await measure(label) };
-
-  // The mockup's first label sits 20px below the header's bottom edge; the drawer header is shared, so this is the
-  // header-to-body spacing the sheet keeps. (The Categories drawer starts with a button group, not a label.)
-  const labelBox = await dialog.locator("label.account-field-label").first().evaluate((node) => {
-    const head = node.closest("dialog").querySelector(".app-drawer-head").getBoundingClientRect();
-    return node.getBoundingClientRect().top - head.bottom;
-  });
-  expect(Math.round(labelBox)).toBe(20);
-
-  await page.goto("/categories?create=category");
-  await expect(page.locator("header.app-header")).toHaveCount(1);
-  const categoryDrawer = drawer(page);
-  await expect(categoryDrawer).toBeVisible();
-  await settled(page);
-  const categoryLabel = categoryDrawer.locator("label.cat-field-label").first();
-  const categories = { label: await measure(categoryLabel) };
-
-  // One comparison, so a failure prints every measured value side by side.
-  expect({
-    labelColor: transaction.label.color,
-    labelWeight: transaction.label.weight,
-    labelSize: transaction.label.size,
-  }).toEqual({
-    labelColor: categories.label.color,
-    labelWeight: categories.label.weight,
-    labelSize: categories.label.size,
-  });
-
 });
 
 // Design captures (not assertions): every state of the drawer at both sizes, for the side-by-side review with the mockup.

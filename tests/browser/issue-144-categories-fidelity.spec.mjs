@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { expect, test } from "@playwright/test";
 import { openAddPaymentMethod } from "./payment-method-drawer.mjs";
+import { chooseAccount } from "./account-chooser.mjs";
 
 // #144: the Categories page matches the approved mockup. Expenses and Income are tabs (the selected tab is in the URL),
 // search sits beside the tabs, the list has a header row, and the drawer header, amount and tile tints follow the
@@ -75,7 +76,7 @@ async function createExpense(page, { amount, category, merchant, date }) {
   await page.getByLabel("Amount", { exact: true }).fill(amount);
   await page.getByLabel("Transaction date").fill(date);
   await page.getByLabel("Category").selectOption({ label: category });
-  await page.getByLabel("Payment method and account").selectOption({ label: "Everyday debit · debit card · Everyday account" });
+  await chooseAccount(page, "Payment method and account", { name: "Everyday account", detail: "Everyday debit · Debit card" });
   await page.getByLabel(/Merchant or source/).fill(merchant);
   await page.getByRole("button", { name: "Save transaction" }).click();
   await expect.poll(() => new URL(page.url()).searchParams.get("notice")).toBe("created");
