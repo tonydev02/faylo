@@ -490,18 +490,18 @@ button:disabled {
 
 .account-field-error {
   margin-top: 7px;
-  color: #f2a6a6;
+  color: var(--color-danger-ink);
   font-size: 13px;
   line-height: 1.5;
 }
 
 .account-form-message {
   border: 1px solid var(--color-danger-line);
-  border-radius: 14px;
+  border-radius: 10px;
   background: var(--color-danger-surface);
-  padding: 12px 14px;
+  padding: 12px 16px;
   color: var(--color-danger-ink);
-  font-size: 14px;
+  font-size: 13px;
   line-height: 1.5;
 }
 
@@ -1407,6 +1407,13 @@ button:disabled {
   margin-top: 16px;
 }
 
+/* A notice where nothing was saved: a warning, not a success. */
+.cat-notice.is-warning {
+  border: 1px solid var(--color-amber-border);
+  background: var(--color-amber-surface);
+  color: var(--color-amber);
+}
+
 .cat-reporting-alert {
   margin-top: 16px;
   border: 1px solid var(--color-amber-border);
@@ -1415,12 +1422,6 @@ button:disabled {
   padding: 12px 16px;
   color: var(--color-amber);
   font-size: 13px;
-}
-
-.cat-unavailable-note {
-  color: var(--color-clay);
-  font-size: 13px;
-  line-height: 1.5;
 }
 
 .cat-empty-state {
@@ -1691,10 +1692,10 @@ button:disabled {
   color: var(--color-mint);
 }
 
-/* A refusal sits in a tinted box, as in the approved mockup (#200): the danger ink on a faint danger wash. */
+/* A refusal has the same box as every error notice (#228): the danger ink on a faint danger wash, with the 1px danger edge. */
 .cat-budget-message-refusal {
   padding: 12px 16px;
-  border: 0;
+  border: 1px solid var(--color-danger-line);
   border-radius: 10px;
   background: var(--color-danger-surface);
   color: var(--color-danger-ink);
@@ -3755,18 +3756,6 @@ button:disabled {
     justify-content: center;
   }
 }
-
-.transaction-list-alert {
-  margin: 16px;
-  border: 1px solid var(--color-danger-line);
-  border-radius: 10px;
-  background: var(--color-danger-surface);
-  padding: 12px;
-  color: #f0c4c4;
-  font-size: 12px;
-  line-height: 1.5;
-}
-
 /* The transaction drawer body (#132): the shared drawer scrolls; the content keeps the mockup's plain sections, no cards. */
 .transaction-inspector-scroll {
   display: flex;
@@ -3818,34 +3807,13 @@ button:disabled {
   outline-offset: 2px;
 }
 
-.transaction-inline-notice {
+/* Notices in the transaction drawer use the shared looks (#228); only the spacing is set here. */
+.transaction-inspector-scroll:not(.transaction-create-inspector) > .cat-notice {
   margin-top: 14px;
-  border: 1px solid #315c48;
-  border-radius: 10px;
-  background: #14231b;
-  padding: 10px 12px;
-  color: #b4e1c4;
-  font-size: 13px;
-  line-height: 1.5;
 }
 
-/* The drawer's own notice: 13px, the smallest size the drawer uses for body-like text. */
-.transaction-success-note {
-  margin-top: 14px;
-  border: 1px solid #315c48;
-  border-radius: 10px;
-  background: #14231b;
-  padding: 10px 12px;
-  color: #b4e1c4;
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-/* A notice where nothing was saved: a warning, not a success. */
-.transaction-success-note.is-warning {
-  border-color: var(--color-amber-border);
-  background: var(--color-amber-surface);
-  color: var(--color-amber);
+.transaction-create-inspector > .tx-notice {
+  margin: 0;
 }
 
 /* Mockup d-section: the hairline under the header, then the amount block with 16px padding. */
@@ -4277,10 +4245,6 @@ button:disabled {
 .transaction-drawer-form.transaction-type-field {
   display: grid;
   gap: 0;
-}
-
-.transaction-create-inspector .transaction-inline-notice {
-  margin: 0;
 }
 
 .transaction-drawer-grid {
@@ -5404,15 +5368,8 @@ button:disabled {
   line-height: 1.55;
 }
 
-.account-workspace-notice {
-  border: 1px solid #315644;
-  border-radius: 10px;
-  margin: 12px 16px 0;
-  background: #152019;
-  padding: 10px 12px;
-  color: #b5ddc4;
-  font-size: 12px;
-  line-height: 1.5;
+.account-workspace-list > :is(.cat-notice, .tx-notice) {
+  margin: 16px 0 0;
 }
 
 .account-movement-list {
@@ -5474,8 +5431,7 @@ button:disabled {
   white-space: nowrap;
 }
 
-.account-movements-empty,
-.account-movements-alert {
+.account-movements-empty {
   border: 1px solid var(--color-border);
   border-radius: 11px;
   margin-top: 12px;
@@ -5490,7 +5446,6 @@ button:disabled {
 }
 
 .account-movements-empty p,
-.account-movements-alert,
 .account-movements-history-note {
   color: var(--color-muted);
   font-size: 11px;
@@ -5505,12 +5460,11 @@ button:disabled {
   margin-top: 5px;
 }
 
-.account-movements-alert {
-  border-color: var(--color-danger-line);
-  background: #1d1717;
-}
-
 @media (max-width: 767px) {
+  .account-workspace-list > :is(.cat-notice, .tx-notice) {
+    margin: 12px 16px 0;
+  }
+
   .account-workspace-list-header {
     padding: 16px 16px 0;
   }
@@ -5755,25 +5709,10 @@ button:disabled {
   background: var(--color-raised-hover);
 }
 
+/* The looks come from .cat-notice and .tx-notice (#228); these classes only place the notice in its section. */
 .settings-notice,
 .settings-error {
   margin: 0 0 14px;
-  border-radius: 10px;
-  padding: 12px 14px;
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.settings-notice {
-  border: 1px solid var(--color-forest);
-  background: #11221b;
-  color: #b4e1c7;
-}
-
-.settings-error {
-  border: 1px solid var(--color-danger-line);
-  background: #1d1717;
-  color: var(--color-danger-ink);
 }
 
 /* Payment methods (#165): list rows, the shared drawer's forms and footers, and the archive disclosure. Tokens only. */
@@ -6420,14 +6359,9 @@ button:disabled {
 }
 
 .settings-card .settings-card-alert {
-  background: #1d1717;
+  background: var(--color-danger-surface);
 }
 
-#general .settings-notice {
-  border-color: var(--color-stone);
-  background: var(--color-raised);
-  color: var(--color-ink);
-}
 
 .settings-card .reporting-period {
   margin: 0;
@@ -6593,7 +6527,7 @@ button:disabled {
 
 .reporting-period-error {
   margin: 0;
-  padding: 12px 14px;
+  padding: 12px 16px;
   border: 1px solid var(--color-danger-line);
   border-radius: 10px;
   background: var(--color-danger-surface);

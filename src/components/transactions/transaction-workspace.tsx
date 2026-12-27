@@ -153,7 +153,7 @@ function TransactionDetails({
 
   return (
     <div className="transaction-inspector-scroll">
-      {notice && <p className={isWarningNotice(success) ? "transaction-success-note is-warning" : "transaction-success-note"} role="status">{notice}</p>}
+      {notice && <p className={isWarningNotice(success) ? "cat-notice is-warning" : "cat-notice"} role="status">{notice}</p>}
 
       <div className="transaction-inspector-primary">
         <div className="transaction-inspector-amount-row">
@@ -257,12 +257,12 @@ function TransactionCreateInspector({
       {!editing && <TransactionTypeSelect hrefs={typeHrefs} value={createMode} />}
 
       {!setup ? (
-        <p className="transaction-list-alert" role="alert">Accounts, categories, and payment methods could not be loaded. Try reloading the page.</p>
+        <p className="tx-notice" role="alert">Accounts, categories, and payment methods could not be loaded. Try reloading the page.</p>
       ) : editing && !canEdit ? (
         <div className="transaction-inspector-section"><p>This transaction cannot be corrected here. Only posted manual income and expense events can be corrected.</p><Link className="transaction-action-secondary" href={cancelHref} scroll={false}>Return to transaction</Link></div>
       ) : kind === "expense" || kind === "income" ? (
         <>
-          {activeAccounts.length === 0 && !editing && <p className="transaction-inline-notice">No active account is available. You can record an unassigned event; funded transactions need an active account and payment method.</p>}
+          {activeAccounts.length === 0 && !editing && <p className="cat-notice">No active account is available. You can record an unassigned event; funded transactions need an active account and payment method.</p>}
           {(() => {
             const transactionKind = (editing ? selectedRecord!.kind : kind) as "expense" | "income";
             const matchingCategories = setup.categories.filter((category) => category.kind === transactionKind && category.archivedAt === null);
@@ -304,7 +304,7 @@ function TransactionCreateInspector({
             return (
               <>
                 {matchingCategories.length === 0 && (
-                  <div className="transaction-inline-notice"><h3>Add an {transactionKind} category first</h3><Link data-confirm-discard="true" href="/categories?create=category">Create a category</Link></div>
+                  <div className="cat-notice"><h3>Add an {transactionKind} category first</h3><Link data-confirm-discard="true" href="/categories?create=category">Create a category</Link></div>
                 )}
               <TransactionForm
                 action={editing ? correctTransactionAction : createTransactionAction}

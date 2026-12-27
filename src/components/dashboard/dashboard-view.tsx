@@ -120,7 +120,7 @@ function MonthlySummaryCard({
     return (
       <section aria-labelledby="monthly-summary-title" className={`${CARD} gap-4`}>
         <div className="period-row flex flex-wrap items-center justify-between gap-3">{heading}{picker}</div>
-        <p className="text-[13px] text-muted" role="alert">Monthly totals could not be loaded. Try reloading the Dashboard.</p>
+        <p className="account-form-message" role="alert">Monthly totals could not be loaded. Try reloading the Dashboard.</p>
       </section>
     );
   }

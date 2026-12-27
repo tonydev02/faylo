@@ -43,14 +43,14 @@ export function SettingsContent({ accounts, email, paymentMethods, notice, perio
       <div className="settings-sections">
         <section aria-labelledby="settings-general-title" className="settings-section" id="general">
           <h2 id="settings-general-title">General</h2>
-          {periodSaved && <p className="settings-notice" role="status">Reporting period saved. Every period now follows the new settings.</p>}
+          {periodSaved && <p className="cat-notice settings-notice" role="status">Reporting period saved. Every period now follows the new settings.</p>}
           <div className="settings-card">
             <dl className="settings-readonly-list">
               <div><dt>Reporting currency</dt><dd>JPY</dd></div>
               <div><dt>Time zone</dt><dd>{timezone}</dd></div>
             </dl>
             {reportingPeriod === null
-              ? <div className="settings-card-alert"><p className="settings-error" role="alert">Reporting period settings are unavailable. Try again later.</p></div>
+              ? <div className="settings-card-alert"><p className="tx-notice settings-error" role="alert">Reporting period settings are unavailable. Try again later.</p></div>
               : <ReportingPeriodForm key={`${reportingPeriod.settings.startDay}-${reportingPeriod.settings.shift}`} saved={reportingPeriod.settings} candidates={reportingPeriod.candidates} missingHolidayYears={reportingPeriod.missingHolidayYears} />}
           </div>
         </section>
@@ -63,9 +63,9 @@ export function SettingsContent({ accounts, email, paymentMethods, notice, perio
               <Link className="settings-shortcut" data-confirm-discard="true" href="/categories">Manage categories <span aria-hidden="true">→</span></Link>
             </div>
           </div>
-          {notice && <p className="settings-notice" role="status">{notice === "methodCreated" ? "Payment method added." : notice === "methodSaved" ? "Payment method name updated." : "Payment method archived. Existing transaction history is unchanged."}</p>}
+          {notice && <p className="cat-notice settings-notice" role="status">{notice === "methodCreated" ? "Payment method added." : notice === "methodSaved" ? "Payment method name updated." : "Payment method archived. Existing transaction history is unchanged."}</p>}
           {accounts === null || paymentMethods === null
-            ? <p className="settings-error" role="alert">Payment methods could not be loaded. Try reloading the page.</p>
+            ? <p className="tx-notice settings-error" role="alert">Payment methods could not be loaded. Try reloading the page.</p>
             : <PaymentMethodManager accounts={accounts} paymentMethods={paymentMethods} resetDraftKey={resetDraftKey} />}
         </section>
 

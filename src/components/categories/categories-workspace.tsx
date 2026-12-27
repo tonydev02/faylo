@@ -439,7 +439,7 @@ function MonthlyBudgetDrawerBody({
 }) {
   const controls = budgetControls({ isCustom: monthlyIsCustom, defaultJpy: monthlyDefaultJpy, monthStart, currentPeriodKey, defaultsAllowed: true });
   if (unavailable) {
-    return <p className="cat-unavailable-note" role="alert">Monthly budget could not be loaded. Reload before making a change.</p>;
+    return <p className="tx-notice" role="alert">Monthly budget could not be loaded. Reload before making a change.</p>;
   }
   return (
     <>
@@ -784,7 +784,7 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
     drawerSize = "form";
     drawerSubtitle = <span className="cat-drawer-meta">{props.tab === "income" ? "Income" : "Expense"}</span>;
     drawerBody = categories === null
-      ? <p className="cat-unavailable-note" role="alert">Categories are unavailable. Reload before creating a category.</p>
+      ? <p className="tx-notice" role="alert">Categories are unavailable. Reload before creating a category.</p>
       : <>
         {props.notice && <p className="cat-notice" role="status">{NOTICE_TEXT[props.notice]}</p>}
         <CategoryCreateForm categories={categories} key={monthStart} kind={props.tab === "income" ? "income" : "expense"} returnTo={closeHref} subcategories={props.setUp} />
@@ -838,7 +838,7 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
     />;
   } else if (drawerOpen) {
     drawerBody = <>
-      <p className="cat-unavailable-note" role="alert">Faylo could not load this category. Your existing categories, budgets, and transaction history have not changed.</p>
+      <p className="tx-notice" role="alert">Faylo could not load this category. Your existing categories, budgets, and transaction history have not changed.</p>
       <Link className="cat-link" data-confirm-discard="true" href={closeHref} scroll={false}>Back to categories</Link>
     </>;
   }

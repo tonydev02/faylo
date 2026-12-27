@@ -71,7 +71,7 @@ function StaleChip({ label = "Stale" }: { label?: string }) {
 // Transactions after them (#136), so every movement stays reachable.
 function MovementRows({ movementResult, accounts, asOf }: { movementResult: AccountMovementResult | null; accounts: TrackedAccount[]; asOf: string }) {
   if (movementResult === null) return <div className="account-movements-empty"><h3>No recorded movements</h3><p>Transfers, settlements, income, expenses, and adjustments appear here after they affect this account.</p></div>;
-  if (!movementResult.ok) return <p className="account-movements-alert" role="alert">Account movements are unavailable. The balance above remains the stored account balance.</p>;
+  if (!movementResult.ok) return <p className="tx-notice" role="alert">Account movements are unavailable. The balance above remains the stored account balance.</p>;
   if (movementResult.value.length === 0) return <div className="account-movements-empty"><h3>No recorded movements</h3><p>The opening snapshot is the current balance baseline. No historical activity has been reconstructed.</p></div>;
 
   const accountNames = new Map(accounts.map((account) => [account.id, account.name]));
@@ -224,7 +224,7 @@ function InvestmentBody({ props, account }: { props: Props; account: TrackedAcco
   const investedHref = accountsHref(account.id, "invested");
 
   if (!state) {
-    return <p className="account-movements-alert" role="alert">Investment values could not be loaded. Try reloading the page.</p>;
+    return <p className="tx-notice" role="alert">Investment values could not be loaded. Try reloading the page.</p>;
   }
   return (
     <>
@@ -283,7 +283,7 @@ function InvestmentBody({ props, account }: { props: Props; account: TrackedAcco
         <section aria-label="Value history" className="account-drawer-section">
           <Disclosure count={props.valuations?.length} title="Value history">
             {props.valuations === null ? (
-              <p className="account-movements-alert" role="alert">Value history could not be loaded. Try reloading the page.</p>
+              <p className="tx-notice" role="alert">Value history could not be loaded. Try reloading the page.</p>
             ) : (
               <ValueHistory account={account} archived={archived} valuations={props.valuations} />
             )}
@@ -312,7 +312,7 @@ function GoldBody({ props, account }: { props: Props; account: TrackedAccount })
   const archived = account.status === "archived";
 
   if (!state || entries === null) {
-    return <p className="account-movements-alert" role="alert">Gold values could not be loaded. Try reloading the page.</p>;
+    return <p className="tx-notice" role="alert">Gold values could not be loaded. Try reloading the page.</p>;
   }
   return (
     <>
@@ -455,7 +455,7 @@ function drawerFor(props: Props, account: TrackedAccount | null): {
   notice: ReactNode;
   body: ReactNode;
 } {
-  const notice = props.notice ? <p className="account-workspace-notice" role="status">{NOTICE_TEXT[props.notice]}</p> : null;
+  const notice = props.notice ? <p className={props.notice.endsWith("-failed") ? "tx-notice" : "cat-notice"} role="status">{NOTICE_TEXT[props.notice]}</p> : null;
 
   if (props.creating) return {
     open: true,

@@ -28,7 +28,7 @@ export function AccountSettingsSection({ account, defaultOpen, extraRows, extraA
         </dl>
         {extraAction}
         {archived ? (
-          <p className="account-movements-alert" role="note">Archived accounts are read-only. Their name cannot be changed here.</p>
+          <p className="account-field-help" role="note">Archived accounts are read-only. Their name cannot be changed here.</p>
         ) : (
           <AccountSettingsForm accountId={account.id} includeInAssets={account.includeInAssets} key={account.id} name={account.name} />
         )}
