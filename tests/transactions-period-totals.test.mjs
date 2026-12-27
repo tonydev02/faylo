@@ -96,3 +96,14 @@ test("a fully tracked period with every rate resolved shows no markers", () => {
   assert.deepEqual(periodTotalsDisplay(summary, "fully_tracked", sides({ income: [1, 0], expense: [1, 0] })).markers, []);
 });
 
+test("a future period reads Rate pending for a missing rate, and its empty line says upcoming (#231)", () => {
+  const summary = summarizeMonthlyCashFlow({ resolvedJpyTotal: null, includedCount: 1, unresolvedCount: 1 }, complete("0", 1));
+  const upcoming = periodTotalsDisplay(summary, "fully_tracked", sides({ income: [1, 1], expense: [1, 0] }), true);
+  assert.deepEqual(upcoming.income, { text: "Rate pending", atLeast: false, posted: 1, missing: 1 });
+  const plain = periodTotalsDisplay(summary, "fully_tracked", sides({ income: [1, 1], expense: [1, 0] }));
+  assert.deepEqual(plain.income, { text: "Rate missing", atLeast: false, posted: 1, missing: 1 });
+  const empty = summarizeMonthlyCashFlow(complete(null, 0), complete(null, 0));
+  assert.deepEqual(periodTotalsDisplay(empty, "fully_tracked", undefined, true), { kind: "empty", message: "No upcoming income or spending entered for this period." });
+  assert.deepEqual(periodTotalsDisplay(empty, "fully_tracked"), { kind: "empty", message: "No posted income or spending this period." });
+});
+
