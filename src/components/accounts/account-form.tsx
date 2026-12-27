@@ -11,6 +11,8 @@ import type { CurrencyOption } from "@/lib/accounts/money";
 import { openingBalanceNote } from "@/lib/accounts/drawer-view";
 import type { AccountFormState, AccountField } from "@/lib/accounts/validation";
 import { FieldError } from "@/components/ui/field-error";
+import { AccountTileField } from "@/components/accounts/account-tile-field";
+import type { AccountAppearance } from "@/lib/accounts/tile";
 
 const INITIAL_STATE: AccountFormState = {};
 const KIND_LABELS: Record<AccountKind, string> = { bank: "Bank", cash: "Cash", investment: "Investment ledger", gold: "Gold" };
@@ -34,6 +36,8 @@ export function AccountForm({ currencies, defaultDate, cancelHref = "/accounts" 
   const [openingBalance, setOpeningBalance] = useState("");
   const [openingAsOf, setOpeningAsOf] = useState(defaultDate);
   const [includeInAssets, setIncludeInAssets] = useState(true);
+  const [appearance, setAppearance] = useState<AccountAppearance>({ icon: null, tint: null });
+  const [tileOpen, setTileOpen] = useState(false);
   const isGold = kind === "gold";
   const fieldError = (field: AccountField) => state.errors?.[field];
   const rule = amountInputRule(currencyCode);
@@ -42,10 +46,20 @@ export function AccountForm({ currencies, defaultDate, cancelHref = "/accounts" 
   return (
     <form className="transaction-drawer-form account-create-form" data-draft-guard="true" data-draft-submit="true" onSubmit={submit} ref={formRef}>
       <input name="returnScrollTop" type="hidden" value="0" />
+      {appearance.icon !== null && <input name="icon" type="hidden" value={appearance.icon} />}
+      {appearance.tint !== null && <input name="tint" type="hidden" value={appearance.tint} />}
       {state.message && <p className="account-form-message" data-refusal-message role="alert" tabIndex={-1}>{state.message}</p>}
 
-      <div>
-        <label className="account-field-label" htmlFor="account-name">Account name</label>
+      <AccountTileField
+        currencyCode={isGold ? DEFAULT_CURRENCY : currencyCode}
+        error={<FieldError id="account-name-error" message={fieldError("name")} />}
+        inputId="account-name"
+        kind={kind}
+        onChange={setAppearance}
+        onOpenChange={setTileOpen}
+        open={tileOpen}
+        value={appearance}
+      >
         <input
           aria-describedby={fieldError("name") ? "account-name-error" : undefined}
           aria-invalid={Boolean(fieldError("name"))}
@@ -59,8 +73,7 @@ export function AccountForm({ currencies, defaultDate, cancelHref = "/accounts" 
           type="text"
           value={name}
         />
-        <FieldError id="account-name-error" message={fieldError("name")} />
-      </div>
+      </AccountTileField>
 
       <div>
         <label className="account-field-label" htmlFor="account-kind">Account type</label>

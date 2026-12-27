@@ -5,12 +5,12 @@ import type { InvestmentAccountState } from "@/lib/investments/repository";
 import { loadTrackedAssetRates } from "@/lib/tracked-assets/rate-refresh";
 import { buildNetWorthView, netWorthRateCurrencyCodes } from "@/lib/tracked-assets/net-worth-view";
 import { buildAccountsListModel, type AccountsListModel } from "./list-model.ts";
-import type { TrackedAccount } from "./repository";
+import type { AccountWithAppearance } from "./repository";
 
 // The Accounts list's model (#135) from the reads the pages already make. The rates are the cached ones only, as the
 // Accounts inspector reads them (#109 review S1), so an Accounts page makes no provider request.
 export async function readAccountsListModel(input: {
-  accounts: TrackedAccount[];
+  accounts: AccountWithAppearance[];
   investmentStates: InvestmentAccountState[] | null;
   goldSummaries: GoldAccountSummary[] | null;
   timezone: string;

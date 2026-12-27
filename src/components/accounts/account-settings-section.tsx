@@ -5,12 +5,12 @@ import { Disclosure } from "@/components/ui/disclosure";
 import { formatMoney } from "@/lib/accounts/money";
 import { ACCOUNT_KIND_LABELS } from "@/lib/accounts/drawer-view";
 import { formatOpeningDate } from "@/lib/accounts/presentation";
-import type { TrackedAccount } from "@/lib/accounts/repository";
+import type { AccountWithAppearance } from "@/lib/accounts/repository";
 
 // Account settings (#136): collapsed by default (?edit=1 opens it). It holds the account's facts, the rename form, Archive
 // (active accounts only) and Delete. Delete asks for the typed account name and stays available for archived accounts.
 export function AccountSettingsSection({ account, defaultOpen, extraRows, extraAction }: {
-  account: TrackedAccount;
+  account: AccountWithAppearance;
   defaultOpen: boolean;
   // Rows after the account's own facts (for an investment, its invested so far), and a link after them.
   extraRows?: ReactNode;
@@ -30,7 +30,7 @@ export function AccountSettingsSection({ account, defaultOpen, extraRows, extraA
         {archived ? (
           <p className="account-field-help" role="note">Archived accounts are read-only. Their name cannot be changed here.</p>
         ) : (
-          <AccountSettingsForm accountId={account.id} includeInAssets={account.includeInAssets} key={account.id} name={account.name} />
+          <AccountSettingsForm accountId={account.id} currencyCode={account.currencyCode} icon={account.icon} includeInAssets={account.includeInAssets} key={account.id} kind={account.accountKind} name={account.name} tint={account.tint} />
         )}
         {!archived && (
           <section className="account-drawer-danger">

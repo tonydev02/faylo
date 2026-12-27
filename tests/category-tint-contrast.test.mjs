@@ -48,9 +48,9 @@ test("the five colours added in #199 carry the mockup's values", () => {
   assert.deepEqual(pairFor("pink"), ["#e6b3cf", "#382430"]);
 });
 
-test("each non-neutral tint has a tile rule for category and transaction tiles", () => {
+test("each non-neutral tint has a tile rule for category, transaction and account tiles", () => {
   for (const tint of CATEGORY_TINTS.filter((value) => value !== "neutral")) {
-    for (const tile of ["cat-tile", "tx-tile"]) {
+    for (const tile of ["cat-tile", "tx-tile", "account-tile"]) {
       assert.ok(css.includes(`.${tile}[data-tint="${tint}"]`), `${tile} ${tint}`);
     }
   }

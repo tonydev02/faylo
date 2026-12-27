@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Icon } from "@/components/app-shell";
+import { AccountTile } from "@/components/accounts/account-tile";
 import { includeAccountInNetWorthAction } from "@/app/accounts/actions";
 import { Amount, AmountVisibilityToggle } from "@/components/dashboard/amount-visibility";
 import { NetWorthNotes } from "@/components/dashboard/net-worth-notes";
@@ -41,25 +42,6 @@ export function accountsHref(selectedId?: string | null, state?: "create" | "edi
 }
 
 const KIND_LABELS = { bank: "Bank", cash: "Cash", investment: "Investment ledger", gold: "Gold" } as const;
-// #135: one icon and one fixed tint per row, derived from data the list already has (no stored icon field): an archived
-// account shows the archive icon; a non-JPY account the globe (violet); otherwise its kind. Savings and Joint accounts
-// are plain bank accounts in the data, so they keep the bank icon (the mockup's coins and people icons are not derivable).
-type TileKey = "bank" | "cash" | "investment" | "gold" | "globe" | "archive";
-const TILE_TINTS: Record<TileKey, "blue" | "green" | "teal" | "neutral" | "violet"> = {
-  bank: "blue",
-  cash: "green",
-  investment: "teal",
-  gold: "neutral",
-  globe: "violet",
-  archive: "neutral",
-};
-
-function tileKeyFor(row: Pick<AccountRowModel, "kind" | "currencyCode" | "archived">): TileKey {
-  if (row.archived) return "archive";
-  if (row.currencyCode !== "JPY") return "globe";
-  return row.kind;
-}
-
 // The list's dates: the mockup's year-less form ("As of Dec 20", "Value Dec 15"). The design system sets no year rule;
 // the notes box uses the same year-less dates.
 const AS_OF_DATE = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Tokyo", month: "short", day: "numeric" });
@@ -72,26 +54,6 @@ function ChevronRight() {
     <svg aria-hidden="true" className="account-row-chev" fill="none" focusable="false" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} viewBox="0 0 24 24">
       <path d="M9 6l6 6-6 6" />
     </svg>
-  );
-}
-
-// Account icons by kind. Accounts have no icon of their own in the data, so the kind chooses it.
-export function KindIcon({ row }: { row: Pick<AccountRowModel, "kind" | "currencyCode" | "archived"> }) {
-  const key = tileKeyFor(row);
-  const paths: Record<TileKey, ReactNode> = {
-    bank: <><path d="M3 10l9-6 9 6" /><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18" /></>,
-    cash: <><rect height="11" rx="2" width="19" x="2.5" y="6.5" /><circle cx="12" cy="12" r="2.5" /></>,
-    investment: <><path d="M3 17l6-6 4 4 8-8" /><path d="M15 7h6v6" /></>,
-    gold: <><path d="M6 9l3-5h6l3 5-3 3H9z" /><path d="M3 15l3 5h12l3-5-3-3H6z" /></>,
-    globe: <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.7 3.5 5.7 3.5 9s-1 6.3-3.5 9c-2.5-2.7-3.5-5.7-3.5-9S9.5 5.7 12 3z" /></>,
-    archive: <><rect height="5" rx="1" width="18" x="3" y="4" /><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4" /></>,
-  };
-  return (
-    <span aria-hidden="true" className="account-tile" data-tint={TILE_TINTS[key]}>
-      <svg className="size-5" fill="none" focusable="false" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} viewBox="0 0 24 24">
-        {paths[key]}
-      </svg>
-    </span>
   );
 }
 
@@ -173,7 +135,7 @@ function AccountRow({ row, selected }: { row: AccountRowModel; selected: boolean
         href={accountsHref(row.id)}
         scroll={false}
       >
-        <KindIcon row={row} />
+        <AccountTile account={row} />
         <span className="account-workspace-row-main">
           <span className="account-workspace-row-name">{row.name}</span>
           <span className="account-workspace-row-meta">{meta}{row.archived ? " · Archived" : ""}</span>

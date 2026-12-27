@@ -1,0 +1,159 @@
+import assert from "node:assert/strict";
+import { mkdir, readFile } from "node:fs/promises";
+import path from "node:path";
+import { expect, test } from "@playwright/test";
+import { AUTH_STATE_PATH } from "./constants.mjs";
+
+// #233: an icon and a colour for each account, in the Accounts list, the drawer header and the drawer's icon and colour
+// picker. One serial flow over synthetic fixtures seeded through the REST API (local Supabase only). The "shots" test saves
+// the screenshots of the old and the new code when FAYLO_233_SHOTS names a folder.
+const SUPABASE_URL = process.env.LOCAL_SUPABASE_URL ?? "";
+const PUBLISHABLE_KEY = process.env.LOCAL_SUPABASE_PUBLISHABLE_KEY ?? "";
+const OWNER_ID = process.env.FAYLO_BROWSER_TEST_OWNER_ID ?? "";
+const DESKTOP = { width: 1440, height: 900 };
+const PHONE = { width: 390, height: 844 };
+
+test.describe.configure({ mode: "serial" });
+test.use({ viewport: DESKTOP });
+
+const state = {};
+
+function tokyoDate(offsetDays = 0) {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+  const get = (type) => parts.find((part) => part.type === type)?.value ?? "";
+  const date = new Date(`${get("year")}-${get("month")}-${get("day")}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + offsetDays);
+  return date.toISOString().slice(0, 10);
+}
+
+async function authorised() {
+  assert.ok(new URL(SUPABASE_URL).hostname === "127.0.0.1" || new URL(SUPABASE_URL).hostname === "localhost", "browser fixtures must use local Supabase only");
+  assert.ok(PUBLISHABLE_KEY.length > 0 && OWNER_ID.length > 0);
+  const authState = JSON.parse(await readFile(path.resolve(process.cwd(), AUTH_STATE_PATH), "utf8"));
+  const cookie = authState.cookies.find((item) => item.value.startsWith("base64-"));
+  assert.ok(cookie, "the local synthetic owner session must exist");
+  const session = JSON.parse(Buffer.from(cookie.value.slice("base64-".length), "base64url").toString("utf8"));
+  assert.equal(session.user.id, OWNER_ID);
+  return session.access_token;
+}
+
+async function api(request, method, pathName, token, body) {
+  const response = await request.fetch(`${SUPABASE_URL}${pathName}`, {
+    method,
+    headers: { apikey: PUBLISHABLE_KEY, Authorization: `Bearer ${token}`, "Content-Type": "application/json", Prefer: "return=representation" },
+    data: body,
+  });
+  const text = await response.text();
+  assert.ok(response.ok(), `${method} ${pathName} failed: ${response.status()} ${text.slice(0, 300)}`);
+  return text.length > 0 ? JSON.parse(text) : null;
+}
+
+async function insertAccount(request, token, { status, ...row }) {
+  const [created] = await api(request, "POST", "/rest/v1/accounts", token, [{ user_id: OWNER_ID, include_in_assets: true, ...row }]);
+  if (status) await api(request, "PATCH", `/rest/v1/accounts?id=eq.${created.id}`, token, { status });
+  return created.id;
+}
+
+function drawer(page) {
+  return page.getByRole("dialog");
+}
+
+// The Accounts list's row for one account, by its name.
+function rowLink(page, name) {
+  return page.locator("a.account-workspace-row", { hasText: name });
+}
+
+async function shot(page, name, viewport) {
+  // The drawer's entrance animation takes 180ms (sheet on phone); a shot taken during it shows the sheet part-way in.
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: path.join(process.env.FAYLO_233_SHOTS, `${name}-${viewport.width}.png`) });
+}
+
+test("seed: six synthetic accounts through the API (one archived, one in VND, one gold, one investment)", async ({ request }) => {
+  const token = await authorised();
+  const opened = tokyoDate(-60);
+  state.everyday = await insertAccount(request, token, { name: "Everyday", account_kind: "bank", currency_code: "JPY", opening_balance: "842310", opening_as_of: opened });
+  state.wallet = await insertAccount(request, token, { name: "Wallet", account_kind: "cash", currency_code: "JPY", opening_balance: "18400", opening_as_of: opened });
+  state.fund = await insertAccount(request, token, { name: "Fund", account_kind: "investment", currency_code: "JPY", opening_balance: "100000", opening_as_of: opened });
+  state.goldBars = await insertAccount(request, token, { name: "Gold bars", account_kind: "gold", currency_code: "JPY", opening_balance: "0", opening_as_of: opened });
+  state.vietnamBank = await insertAccount(request, token, { name: "Vietnam bank", account_kind: "bank", currency_code: "VND", opening_balance: "12000000", opening_as_of: opened });
+  state.oldSavings = await insertAccount(request, token, { name: "Old savings", account_kind: "bank", currency_code: "JPY", opening_balance: "120000", opening_as_of: opened, status: "archived" });
+  state.token = token;
+});
+
+test("shots: the default tiles, the drawers and the category picker's money group at 1440×900 and 390×844", async ({ page }) => {
+  test.skip(!process.env.FAYLO_233_SHOTS, "set FAYLO_233_SHOTS to a folder to save the shots");
+  test.skip(!state.everyday, "the seed test must run first");
+  await mkdir(process.env.FAYLO_233_SHOTS, { recursive: true });
+  const tiles = [["everyday", "Everyday"], ["wallet", "Wallet"], ["fund", "Fund"], ["gold-bars", "Gold bars"], ["vietnam-bank", "Vietnam bank"], ["old-savings", "Old savings"]];
+
+  for (const viewport of [DESKTOP, PHONE]) {
+    await page.setViewportSize(viewport);
+    await page.goto("/accounts");
+    await page.waitForLoadState("networkidle");
+    await expect(page.getByRole("heading", { name: "Accounts", exact: true, level: 1 })).toBeVisible();
+    await page.locator("details#archived > summary").click();
+    await shot(page, "list-default", viewport);
+    for (const [slug, name] of tiles) {
+      await rowLink(page, name).locator(".account-tile").screenshot({ path: path.join(process.env.FAYLO_233_SHOTS, `tile-${slug}-${viewport.width}.png`) });
+    }
+
+    await page.goto(`/accounts?selected=${state.everyday}&edit=1`);
+    await page.waitForLoadState("networkidle");
+    await drawer(page).getByLabel("Account name", { exact: true }).scrollIntoViewIfNeeded();
+    await shot(page, "drawer-settings", viewport);
+
+    await page.goto("/accounts?create=account");
+    await page.waitForLoadState("networkidle");
+    await expect(drawer(page).getByRole("heading", { name: "Add an account", exact: true })).toBeVisible();
+    await shot(page, "drawer-add", viewport);
+
+    await page.goto("/categories?create=category");
+    await page.waitForLoadState("networkidle");
+    const category = page.getByRole("dialog", { name: "Add category", exact: true });
+    await expect(category).toBeVisible();
+    // The money group is "Money" before #233 and "Accounts & money" after it.
+    await category.locator(".ip-group-head", { hasText: /^(Money|Accounts & money) \d+ icons$/ }).click();
+    await shot(page, "category-picker-money", viewport);
+  }
+});
+
+// The after-only states (6.4): they need the tile button, so the old code skips them. The choices are stored through the API
+// only after the default shots above have been taken.
+test("shots: chosen tiles and the open pickers, after the change, at 1440×900 and 390×844", async ({ page, request }) => {
+  test.skip(!process.env.FAYLO_233_SHOTS, "set FAYLO_233_SHOTS to a folder to save the shots");
+  test.skip(!state.everyday, "the seed test must run first");
+  await page.setViewportSize(DESKTOP);
+  await page.goto("/accounts?create=account");
+  await page.waitForLoadState("networkidle");
+  const hasTileButton = await drawer(page).getByRole("button", { name: "Icon and colour", exact: true }).count();
+  test.skip(hasTileButton === 0, "the tile button exists after the change only");
+
+  await api(request, "PATCH", `/rest/v1/accounts?id=eq.${state.everyday}`, state.token, { icon: "landmark", tint: "indigo" });
+  await api(request, "PATCH", `/rest/v1/accounts?id=eq.${state.vietnamBank}`, state.token, { icon: "piggy-bank", tint: "clay" });
+  await api(request, "PATCH", `/rest/v1/accounts?id=eq.${state.wallet}`, state.token, { tint: "gold" });
+
+  for (const viewport of [DESKTOP, PHONE]) {
+    await page.setViewportSize(viewport);
+    await page.goto("/accounts");
+    await page.waitForLoadState("networkidle");
+    await page.locator("details#archived > summary").click();
+    await shot(page, "list-chosen", viewport);
+
+    await page.goto(`/accounts?selected=${state.everyday}`);
+    await page.waitForLoadState("networkidle");
+    await shot(page, "drawer-header-chosen", viewport);
+
+    await page.goto(`/accounts?selected=${state.everyday}&edit=1`);
+    await page.waitForLoadState("networkidle");
+    await drawer(page).getByRole("button", { name: "Icon and colour", exact: true }).click();
+    await expect(drawer(page).locator(".account-tile-panel")).toBeVisible();
+    await shot(page, "drawer-settings-picker", viewport);
+
+    await page.goto("/accounts?create=account");
+    await page.waitForLoadState("networkidle");
+    await drawer(page).getByRole("button", { name: "Icon and colour", exact: true }).click();
+    await expect(drawer(page).locator(".account-tile-panel")).toBeVisible();
+    await shot(page, "drawer-add-picker", viewport);
+  }
+});
