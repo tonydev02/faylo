@@ -22,7 +22,7 @@ const GROUPED_YEN = /^[1-9]\d{0,2}(?:,\d{3})+$/;
 // The input's next text while the owner edits it. The form inserts the grouping commas itself, so typing one digit into
 // "1,200", or deleting from it, passes through "1,2000" or "1,20": those commas are the form's own and are regrouped.
 // Any other change (a typed comma, pasted text) goes to the strict rule, so "1,5" stays as typed and is refused (#195, P-003).
-export function nextBudgetInput(previous: string, next: string): string {
+export function nextBudgetInput(previous: string, next: string, digitTyped = false): string {
   if (GROUPED_YEN.test(previous)) {
     const shortest = Math.min(previous.length, next.length);
     let start = 0;
@@ -32,7 +32,9 @@ export function nextBudgetInput(previous: string, next: string): string {
     const inserted = next.slice(start, next.length - end);
     const oneDigitTyped = /^\d$/.test(inserted) && next.length === previous.length + 1;
     const onlyDeleted = inserted === "" && next.length < previous.length;
-    if (oneDigitTyped || onlyDeleted) return formatBudgetInput(next.replaceAll(",", ""));
+    // digitTyped (#219): the form saw one digit typed, perhaps over a selection, so the commas left are still the form's own.
+    const digitOverSelection = digitTyped && /^[\d,]*$/.test(next);
+    if (oneDigitTyped || onlyDeleted || digitOverSelection) return formatBudgetInput(next.replaceAll(",", ""));
   }
   return formatBudgetInput(next);
 }

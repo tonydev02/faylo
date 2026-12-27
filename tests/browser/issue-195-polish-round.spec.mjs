@@ -345,6 +345,35 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
       }
     });
 
+    test("one digit typed over three selected digits regroups and saves the number shown (#219)", async ({ page, request }) => {
+      const token = await authToken();
+      const suffix = randomUUID().slice(0, 6);
+      const name = `B2 groceries replace ${suffix}`;
+      const [category] = await createCategories(request, token, [["expense", name, "basket"]]);
+      await page.goto("/categories");
+      await page.locator(".cat-row-open").filter({ has: page.locator(".cat-row-name", { hasText: name }) }).click();
+      const dialog = page.getByRole("dialog", { name, exact: true });
+      await expect(dialog).toBeVisible();
+      await dialog.getByRole("button", { name: "Set budget", exact: true }).click();
+      const input = dialog.locator(".cat-budget-yen input");
+      await expect(input).toBeVisible();
+      try {
+        await input.click();
+        await input.pressSequentially("12500");
+        await expect(input).toHaveValue("12,500");
+        for (let step = 0; step < 3; step += 1) await input.press("Shift+ArrowLeft");
+        await input.pressSequentially("7");
+        await expect(input).toHaveValue("127");
+        expect(await input.evaluate((element) => element.selectionStart)).toBe(3);
+        await dialog.getByRole("button", { name: "Save", exact: true }).click();
+        await expect(dialog.getByRole("status").filter({ hasText: "Budget saved." })).toBeVisible();
+        const saved = await apiJson(request, `/rest/v1/category_budgets?select=limit_jpy&category_id=eq.${category.id}`, token);
+        assert.equal(Number(saved[0].limit_jpy), 127);
+      } finally {
+        await clearB2CategoryBudgets(request, token);
+      }
+    });
+
     test("a subcategory budget typed as 12000 in its drawer saves 12000", async ({ page, request }) => {
       const token = await authToken();
       const suffix = randomUUID().slice(0, 6);
