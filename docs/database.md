@@ -189,7 +189,7 @@ Clients can read `transactions` and `account_entries`, but cannot insert, update
 
 The caller supplies a UUID `p_idempotency_key` and must reuse it for retries of the same logical operation. A repeated key with the same normalized event fields, exact `occurred_at`, and exact account legs returns the original transaction ID without adding rows. Reusing a key with different contents—including a different effective timestamp—raises a unique-violation error. A retry after voiding returns the original voided event; it never resurrects it.
 
-Posted events and entries are append-only. `public.void_transaction(id, reason)` permits one `posted` → `voided` transition, records `voided_at`, `voided_by`, and a mandatory reason, and retains the original transaction and entries for audit. A second void fails. `public.correct_transaction(...)` corrects a manual income or expense by atomically voiding it and posting a replacement under a new caller-supplied idempotency key, then preserving the original/replacement link and reason in immutable audit history. A failed replacement rolls the void back. Reusing the key with the same original, reason, and exact replacement payload returns the existing replacement; mismatched retries fail before another void. Standalone voids remain available when no replacement is wanted.
+Posted events and entries are append-only. `public.void_transaction(id, reason)` permits one `posted` → `voided` transition, records `voided_at`, `voided_by`, and a mandatory reason, and retains the original transaction and entries for audit. A second void fails. `public.correct_transaction(...)` corrects a manual income or expense by atomically voiding it and posting a replacement under a new caller-supplied idempotency key, then preserving the original/replacement link and reason in immutable audit history. A failed replacement rolls the void back. Reusing the key with the same original, reason, and exact replacement payload returns the existing replacement; mismatched retries fail before another void. Standalone voids remain available when no replacement is wanted. After the category setup, a replacement may keep the original's top-level category but may not move to another one (#227, migration `20261227000000`); see the data model.
 
 ## Database authorization
 
@@ -285,7 +285,7 @@ The pgTAP suite uses only synthetic Auth identities and financial values inside 
 
 1. Back up the local `faylo` database first and keep the file outside the repository.
 2. Apply pending migrations in file-name order with `npx --yes supabase@2.122.1 migration up`. Never use `db reset` here: it deletes the data.
-3. The redesign (#126, #183, #194) adds eight migrations, `20261223000600_category_icons` to `20261226020000_budget_reads_in_effect`. It needs no new environment variable.
+3. The redesign (#126, #183, #194) adds nine migrations, `20261223000600_category_icons` to `20261227000000_transactions_under_subcategories_only`. It needs no new environment variable.
 
 ### One-time category setup
 
