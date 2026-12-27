@@ -8136,6 +8136,107 @@ select.reporting-period-select,
   }
 }
 
+/* The account chooser of the money-entry forms (#234): the category picker's button, panel and rows (.cp-*), with an account
+   tile, a balance on the right and a fixed column for the check. */
+.account-field-control.ac-button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.app-drawer .transaction-drawer-form .account-field-control.ac-button.has-tile {
+  padding-left: 7px;
+}
+
+.ac-button > .account-tile,
+.ac-option > .account-tile {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+}
+
+.ac-button .account-tile svg,
+.ac-option .account-tile svg {
+  width: 16px;
+  height: 16px;
+}
+
+.ac-button > .ac-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.ac-name small {
+  color: var(--color-muted);
+  font-size: inherit;
+}
+
+.ac-side {
+  flex: none;
+  color: var(--color-muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ac-panel .cp-list {
+  max-height: 420px;
+  border-top: 0;
+  scrollbar-color: var(--color-stone) transparent;
+  scrollbar-width: thin;
+}
+
+.ac-panel .cp-empty {
+  border-top: 0;
+}
+
+.ac-text {
+  min-width: 0;
+  flex: 1;
+  line-height: 1.35;
+}
+
+.ac-text-name {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.ac-text small {
+  display: block;
+  overflow: hidden;
+  color: var(--color-muted);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ac-check {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin-left: -2px;
+}
+
+.cp-option.ac-option[aria-disabled="true"] {
+  background: none;
+  color: var(--color-muted);
+  cursor: not-allowed;
+}
+
+.ac-option[aria-disabled="true"] .account-tile {
+  opacity: 0.5;
+}
+
+@media (max-width: 700px) {
+  .ac-panel .cp-list {
+    max-height: 44vh;
+  }
+}
+
 /* Default budgets (#193, the approved defaults-* states). Full width; the edit drawer overlays the page. */
 .cat-default-back {
   display: inline-block;
