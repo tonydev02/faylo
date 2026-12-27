@@ -66,9 +66,11 @@ Default budgets (#190; the page reads use them since #191, migration `2026122602
 
 `public.reporting_periods(p_count integer DEFAULT 12)` (#101) returns the owner's most recent periods as `(period_key, start_on, end_on)`, newest first and ending with the current period; `p_count` is 1 to 24. The Dashboard picker uses it.
 
+`public.upcoming_reporting_periods()` (#231) returns the 12 periods after the current one, nearest first, with the same columns and owner check. It is granted to `authenticated` only.
+
 `public.save_reporting_period_start_day(p_user_id, p_period_start_day)` (#101 review) is the Settings save: an invoker-rights upsert of `user_preferences.period_start_day` that creates the preference row (with the table defaults for currency and time zone) when the owner has none. It refuses an id other than `auth.uid()` (SQLSTATE 42501) and a day outside 1 to 28 (SQLSTATE 22023), returns the saved day, and is granted to `authenticated` only.
 
-`public.reporting_period(p_period_key date DEFAULT NULL)` returns one row `(period_key, start_on, end_on)` for the owner. It uses the same owner check as the reports (SQLSTATE 42501). A NULL key resolves the current period in the owner's configured timezone (default `Asia/Tokyo`); a non-first-day key or a future period is refused with SQLSTATE 22023.
+`public.reporting_period(p_period_key date DEFAULT NULL)` returns one row `(period_key, start_on, end_on)` for the owner. It uses the same owner check as the reports (SQLSTATE 42501). A NULL key resolves the current period in the owner's configured timezone (default `Asia/Tokyo`); a non-first-day key or a period more than 12 months ahead is refused with SQLSTATE 22023.
 
 `transaction_totals`, `monthly_dashboard_totals`, `monthly_daily_cash_flow` and `monthly_category_spending` get their period bounds from the resolver and their current-period checks from the companion function. Their signatures, return shapes, inclusion rules (posted income/expense, owner-local `occurred_on`, `occurred_at <= statement_timestamp()`) and error messages are unchanged. `monthly_dashboard_totals` attributes each transaction to its period key through the companion function. Custom budgets still match `category_budgets.month_start` against the period key, which is unchanged. The business-day shift (#102) is applied by the same resolver: the bounds come from `private.reporting_period_bounds(period_key, start_day, shift)` and the key lookup from `private.reporting_period_key_for_settings(start_day, shift, local_date)`, so the reports and the companion function agree for every date.
 
@@ -287,7 +289,7 @@ The pgTAP suite uses only synthetic Auth identities and financial values inside 
 
 1. Back up the local `faylo` database first and keep the file outside the repository.
 2. Apply pending migrations in file-name order with `npx --yes supabase@2.122.1 migration up`. Never use `db reset` here: it deletes the data.
-3. The redesign (#126, #183, #194) adds nine migrations, `20261223000600_category_icons` to `20261227000000_transactions_under_subcategories_only`. It needs no new environment variable.
+3. The redesign (#126, #183, #194) adds ten migrations, `20261223000600_category_icons` to `20261228000000_open_future_months`. Apply this one before the app version that opens future months. It needs no new environment variable.
 
 ### One-time category setup
 

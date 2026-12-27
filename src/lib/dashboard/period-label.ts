@@ -42,6 +42,8 @@ function monthName(periodKey: string): string {
 //   current, pay-cycle:      "January · so far (Dec 25 – today)"
 //   past calendar month:     "November 2026"
 //   current calendar month:  "December · so far"
+//   future, pay-cycle:       "February 2027 · upcoming (Jan 25 – Feb 24)"
+//   future calendar month:   "January 2027 · upcoming"
 export function periodLabel(period: ReportingPeriod, currentPeriodKey: string): string {
   assertPeriodKey(period.periodKey);
   assertPeriodKey(currentPeriodKey);
@@ -52,6 +54,9 @@ export function periodLabel(period: ReportingPeriod, currentPeriodKey: string): 
     return calendar ? name : `${name} (${formatShortDate(period.startOn)} – today)`;
   }
   const named = `${monthName(period.periodKey)} ${period.periodKey.slice(0, 4)}`;
+  if (period.periodKey > currentPeriodKey) {
+    return calendar ? `${named} · upcoming` : `${named} · upcoming (${periodRangeText(period.startOn, period.endOn)})`;
+  }
   return calendar ? named : `${named} · ${periodRangeText(period.startOn, period.endOn)}`;
 }
 

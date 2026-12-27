@@ -15,6 +15,7 @@ import {
   canGoNextYear,
   canGoPrevious,
   canGoPreviousYear,
+  latestPeriodKey,
   monthTile,
   periodNameFor,
   shortPeriodNameFor,
@@ -39,6 +40,8 @@ export type PeriodControlProps = {
   // Transactions: the panel also offers "All dates", and a From/To range without a period reads "Custom dates".
   allDates?: boolean;
   customRange?: boolean;
+  // Whether the 12 periods after the current one open here (#231). "closed" (the Dashboard) shows them greyed out with a note.
+  futureMonths: "open" | "closed";
   // Which edge of the card or toolbar the panel opens from.
   align?: "start" | "end";
   // The owner's period start day, and the selected period's real bounds. The panel explains a period that does not run
@@ -81,7 +84,7 @@ type YearState = ReadonlySet<string> | "failed";
 const CONTROL_BUTTON = "inline-flex h-11 items-center border border-stone bg-raised text-[14px] font-medium text-ink transition-colors hover:border-haze hover:bg-raised-hover focus-visible:z-[2] focus-visible:outline-2 focus-visible:outline-mint focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:border-track disabled:bg-canvas disabled:text-stone motion-reduce:transition-none";
 
 export function PeriodControl(props: PeriodControlProps) {
-  const { selectedKey, currentKey, earliestKey, align = "end", allDates = false, customRange = false, periodStartDay = null, selectedBounds = null } = props;
+  const { selectedKey, currentKey, earliestKey, align = "end", allDates = false, customRange = false, futureMonths, periodStartDay = null, selectedBounds = null } = props;
   const router = useRouter();
   const wrapRef = useRef<HTMLDivElement>(null);
   const nameRef = useRef<HTMLButtonElement>(null);
@@ -98,9 +101,11 @@ export function PeriodControl(props: PeriodControlProps) {
   const phone = useSyncExternalStore(subscribePhone, isPhone, notPhone);
   const focusOnOpen = useRef(false);
 
+  const latestKey = latestPeriodKey(currentKey);
+  const lastKey = futureMonths === "open" ? latestKey : currentKey;
   const hasPeriod = selectedKey !== null;
   const prevEnabled = hasPeriod && canGoPrevious(selectedKey, earliestKey);
-  const nextEnabled = hasPeriod && canGoNext(selectedKey, currentKey);
+  const nextEnabled = hasPeriod && canGoNext(selectedKey, lastKey);
   const name = periodNameFor({ selectedKey, currentKey, customRange });
   const shortName = shortPeriodNameFor({ selectedKey, currentKey, customRange });
 
@@ -266,13 +271,15 @@ export function PeriodControl(props: PeriodControlProps) {
 
   const panelId = "period-control-panel";
   const titleId = "period-control-title";
+  const futureNoteId = "period-control-future-note";
   const yearMinimum = Number(earliestKey.slice(0, 4));
-  const yearMaximum = Number(currentKey.slice(0, 4));
+  const yearMaximum = Number(latestKey.slice(0, 4));
 
   const panel = open && anchor !== null ? (
     <>
       <div className="fixed inset-0 z-40 hidden bg-scrim max-[700px]:block" onClick={() => setOpen(false)} aria-hidden="true" />
       <div
+        aria-describedby={futureMonths === "closed" ? futureNoteId : undefined}
         aria-labelledby={titleId}
         aria-modal={phone ? "true" : undefined}
         className={`fixed z-[41] flex w-[344px] max-w-[calc(100vw-32px)] flex-col gap-2 rounded-[12px] border border-stone bg-raised p-4 max-[700px]:inset-x-0 max-[700px]:bottom-0 max-[700px]:top-auto max-[700px]:max-h-[85vh] max-[700px]:w-auto max-[700px]:max-w-none max-[700px]:overflow-y-auto max-[700px]:rounded-b-none max-[700px]:rounded-t-[12px] max-[700px]:border-x-0 max-[700px]:border-b-0 max-[700px]:px-4 max-[700px]:pb-[calc(16px+env(safe-area-inset-bottom))]`}
@@ -313,11 +320,14 @@ export function PeriodControl(props: PeriodControlProps) {
             {loaded === "failed" && <p className="text-[12px] text-amber" role="alert">Months with transactions could not be loaded. Every month can still be chosen.</p>}
             <div className="mt-1 grid grid-cols-4 gap-2 max-[700px]:gap-1.5" onKeyDown={onGridKeyDown} ref={gridRef} role="group" aria-label={`Months of ${year}`}>
               {yearKeys.map((key) => {
-                const tile = monthTile({ key, earliestKey, currentKey, withTransactions, selectedKey: hasPeriod ? selectedKey : null });
-                const firstEnabled = !tile.disabled && yearKeys.find((candidate) => !monthTile({ key: candidate, earliestKey, currentKey, withTransactions, selectedKey: null }).disabled) === key;
+                const tile = monthTile({ key, earliestKey, currentKey, lastKey, withTransactions, selectedKey: hasPeriod ? selectedKey : null });
+                const firstEnabled = !tile.disabled && yearKeys.find((candidate) => !monthTile({ key: candidate, earliestKey, currentKey, lastKey, withTransactions, selectedKey: null }).disabled) === key;
                 const inViewSelected = yearKeys.some((candidate) => candidate === selectedKey);
                 const tabbable = tile.selected || (!inViewSelected && firstEnabled);
-                const suffix = tile.current ? ", so far" : tile.disabled ? (key < earliestKey ? ", before first transaction" : ", not yet") : tile.dimmed ? ", no transactions" : "";
+                const activity = tile.dimmed ? ", no transactions" : "";
+                const suffix = tile.current ? ", so far"
+                  : tile.upcoming ? (tile.disabled ? ", opens on Transactions and Categories" : `, upcoming${activity}`)
+                    : tile.disabled ? (key < earliestKey ? ", before first transaction" : ", not yet") : activity;
                 return (
                   <button
                     aria-label={`${monthYearName(key)}${suffix}`}
@@ -332,11 +342,13 @@ export function PeriodControl(props: PeriodControlProps) {
                   >
                     <span className={tile.dimmed && !tile.selected ? "text-ash" : undefined}>{shortMonthName(key)}</span>
                     {tile.current && <span className={`text-[12px] leading-[14px] ${tile.selected ? "text-canvas" : "text-fog"}`}>so far</span>}
-                    {!tile.current && tile.dimmed && <span className={`text-center text-[12px] leading-[14px] whitespace-normal ${tile.selected ? "text-canvas" : "text-slate"}`}>No activity</span>}
+                    {tile.upcoming && !tile.disabled && <span className={`text-[12px] leading-[14px] ${tile.selected ? "text-canvas" : "text-fog"}`}>upcoming</span>}
+                    {!tile.current && !tile.upcoming && tile.dimmed && <span className={`text-center text-[12px] leading-[14px] whitespace-normal ${tile.selected ? "text-canvas" : "text-slate"}`}>No activity</span>}
                   </button>
                 );
               })}
             </div>
+            {futureMonths === "closed" && <p className="mt-2 text-[13px] leading-[18px] text-fog" id={futureNoteId}>Future months open on Transactions and Categories.</p>}
             {selectedKey !== null && selectedBounds !== null && periodStartDay !== null && periodStartDay !== 1 && (
               <p className="mt-3 border-t border-border pt-3 text-[13px] leading-[18px] text-fog">
                 Periods start on the {ordinalDay(periodStartDay)}. {monthYearName(selectedKey)} runs {periodRangeText(selectedBounds.startOn, selectedBounds.endOn)}.
@@ -354,7 +366,7 @@ export function PeriodControl(props: PeriodControlProps) {
           aria-expanded={open}
           aria-haspopup="dialog"
           aria-label={name}
-          className={`${CONTROL_BUTTON} period-name relative -ml-px w-[240px] min-w-0 justify-center gap-2 rounded-none px-2.5 whitespace-nowrap max-[700px]:w-auto max-[700px]:flex-1 ${open ? "!border-mint text-mint" : ""}`}
+          className={`${CONTROL_BUTTON} period-name relative -ml-px w-[240px] min-w-0 justify-center gap-2 rounded-none px-2.5 whitespace-nowrap max-[700px]:w-auto max-[700px]:flex-1 ${open ? "!border-mint text-mint" : ""}${selectedKey !== null && selectedKey > currentKey ? " period-name--upcoming" : ""}`}
           onClick={openPanel}
           ref={nameRef}
           type="button"

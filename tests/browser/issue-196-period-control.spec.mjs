@@ -334,7 +334,10 @@ test.describe("Dashboard period control and Monthly summary (#196)", () => {
     await expect(periodPanel(page)).toBeVisible();
     // Focus moves into the grid on open: the selected month.
     await expect(periodPanel(page).getByRole("button", { name: tileLabel(currentKey, ", so far") })).toBeFocused();
-    // Shift+Tab from the grid reaches Next year, which is disabled in the current year, so it lands on Previous year.
+    // Shift+Tab from the grid reaches Next year, which is enabled in the current year (#231: the picker offers next year's
+    // greyed months); the next Shift+Tab reaches Previous year.
+    await page.keyboard.press("Shift+Tab");
+    await expect(periodPanel(page).getByRole("button", { name: "Next year" })).toBeFocused();
     await page.keyboard.press("Shift+Tab");
     await expect(periodPanel(page).getByRole("button", { name: "Previous year" })).toBeFocused();
     const earliestYear = Number(fixture.earliest.slice(0, 4));

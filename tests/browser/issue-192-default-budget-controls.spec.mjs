@@ -905,7 +905,7 @@ test.describe("Default budgets on the Categories page (#192)", () => {
           await past.locator('input[name="applyTo"]').evaluate((element) => { element.value = "later"; });
           await expect(past.locator('input[name="applyTo"]')).toHaveValue("later");
           await save(past);
-          await expect(past.locator(".cat-budget-message")).toHaveText("A past month can only be changed for that month.");
+          await expect(past.locator(".cat-budget-message")).toHaveText("Another month can only be changed for that month.");
           assert.deepEqual(budgetRows(ownerId), before, "nothing was written");
           assertNoProblems();
         });
@@ -1150,12 +1150,13 @@ test.describe("Default budgets on the Categories page (#192)", () => {
         });
       });
 
-      test(`K5 a later default blocks next month, which has no link and offers this month only (${label})`, async ({ page }) => {
+      test(`K5 a later default blocks next month, with the link to it and the choice of this month only (${label})`, async ({ page }) => {
         psql(`INSERT INTO public.monthly_budgets (user_id, period_key, limit_jpy) VALUES ('${ownerId}', '${nextMonth()}-01', 10000)`);
         const name = monthYear(`${nextMonth()}-01`);
         await refuse(page, {
           url: `?month=${thisMonth()}&selected=${ids.Books}`, drawer: "Books", later: true, amount: "12000",
-          message: `${name} has a monthly budget of ¥10,000, lower than these category budgets (¥12,000). Choose “This month only”, or enter another amount.`,
+          message: `${name} has a monthly budget of ¥10,000, lower than these category budgets (¥12,000). Raise ${possessive(monthOnly(`${nextMonth()}-01`))} budget first. You can also choose “This month only”.`,
+          link: { label: `Open ${name}`, href: [`month=${nextMonth()}`, "selected=monthly"] },
         });
       });
 
@@ -1483,7 +1484,7 @@ if (SHOT_DIR) {
           });
         });
 
-        // S5: a blocked month (K5, no link). Next month's overall budget is 10,000; Gifts is saved for this month and later at 12,000.
+        // S5: a blocked month (K5, with its link to next month). Next month's overall budget is 10,000; Gifts is saved for this month and later at 12,000.
         test("blocked-month", async ({ page }) => {
           clearBudgets(ownerId);
           setSetUp(ownerId, true);
@@ -1494,7 +1495,7 @@ if (SHOT_DIR) {
           await gifts.getByRole("radio", { name: LATER, exact: true }).check();
           await amountIn(gifts, "Gifts").fill("12000");
           await save(gifts);
-          await expect(gifts.locator(".cat-budget-message-refusal")).toContainText("Choose “This month only”, or enter another amount.");
+          await expect(gifts.locator(".cat-budget-message-refusal")).toContainText("You can also choose “This month only”.");
           await snap(page, "blocked-month");
         });
 

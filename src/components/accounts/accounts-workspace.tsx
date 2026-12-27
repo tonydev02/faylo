@@ -90,7 +90,7 @@ function ActualMovements({ account, accounts, asOf, movementResult }: { account:
   return (
     <section aria-label="Actual movements" className="account-drawer-section">
       <Disclosure count={count} title="Actual movements">
-        <p className="account-movements-history-note">Recorded history may include voided or future-dated entries excluded from the current balance. A later investment valuation can supersede earlier ledger entries.</p>
+        <p className="account-movements-history-note">Recorded history may include voided or upcoming entries excluded from the current balance. A later investment valuation can supersede earlier ledger entries.</p>
         <MovementRows accounts={accounts} asOf={asOf} movementResult={movementResult} />
         <Link className="account-drawer-see-all" data-confirm-discard="true" href={`/transactions?account=${account.id}`} scroll={false}>See all in Transactions</Link>
       </Disclosure>
@@ -99,7 +99,7 @@ function ActualMovements({ account, accounts, asOf, movementResult }: { account:
 }
 
 function AccountMovementRow({ movement, accounts, asOf }: { movement: AccountMovement; accounts: Map<string, string>; asOf: string }) {
-  const isFuture = Date.parse(movement.occurredAt) > Date.parse(asOf);
+  const isUpcoming = movement.status === "posted" && Date.parse(movement.occurredAt) > Date.parse(asOf);
   // The counterpart's amount goes through Amount, so the amount toggle hides it (#135).
   const transferDetail: ReactNode = movement.counterpart
     ? <>{`${movement.amount.startsWith("-") ? "To" : "From"} ${accounts.get(movement.counterpart.accountId) ?? "another account"} · `}<Amount>{formatSignedAmount(movement.counterpart.amount, movement.counterpart.currencyCode)}</Amount></>
@@ -109,8 +109,7 @@ function AccountMovementRow({ movement, accounts, asOf }: { movement: AccountMov
           : movement.kind === "expense" ? "Expense" : "Income";
   const movementStatus = [
     movement.status === "voided" ? "Voided" : null,
-    isFuture ? "Future-dated" : null,
-    movement.status === "voided" || isFuture ? "Excluded from current balance" : null,
+    movement.status === "voided" || isUpcoming ? "Excluded from current balance" : null,
   ].filter(Boolean).join(" · ");
   return (
     <li className={movement.status === "voided" ? "is-voided" : ""}>
@@ -118,6 +117,7 @@ function AccountMovementRow({ movement, accounts, asOf }: { movement: AccountMov
         <strong>{movement.description}</strong>
         {/* The parts are nodes, not strings: a node joined with " · " would print [object Object]. */}
         <span>{[transferDetail, movementStatus].filter(Boolean).map((part, index) => <Fragment key={index}>{index > 0 ? " · " : null}{part}</Fragment>)}</span>
+        {isUpcoming && <span className="tx-upcoming-tag">Upcoming</span>}
       </div>
       <div className="account-movement-value">
         <strong><Amount>{formatSignedAmount(movement.amount, movement.currencyCode)}</Amount></strong>

@@ -3,7 +3,7 @@
 export type ApplyMode =
   // The choice between this month and this month and later months.
   | "choice"
-  // A past month: the save is for that month only.
+  // Any month but the current one, past or future: the save is for that month only (#231).
   | "past"
   // Category defaults would block the one-time setup (#202), so they start after it.
   | "not-set-up";

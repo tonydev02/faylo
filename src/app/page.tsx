@@ -97,7 +97,8 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
   const [periodData, setupResult, historyResult, trackedRates, trackedHistory, investmentResult, investmentGains, goldSummariesResult, earliestResult, periodSettingsResult, categoriesResult, categorySetUp] = await Promise.all([
     periodDataPromise,
     setupPromise,
-    listTransactions(owner.id, RECENT_ACTIVITY_FILTERS, 1),
+    // Recent activity stops at today (#231): a future-dated transaction joins it on its date.
+    listTransactions(owner.id, { ...RECENT_ACTIVITY_FILTERS, occurredThrough: today }, 1),
     trackedRatesPromise,
     trackedHistoryPromise,
     investmentStatesPromise,

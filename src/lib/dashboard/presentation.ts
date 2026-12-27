@@ -26,10 +26,12 @@ export function previousMonthStart(monthStart: string): string {
   return date.toISOString().slice(0, 10);
 }
 
-export function parseMonthParameter(value: string | undefined, currentMonthStart: string): string {
+// The month a page shows. A month after lastMonthStart, or an invalid one, falls back to the current month. The Dashboard passes
+// no last month, so it never opens a future one (#231).
+export function parseMonthParameter(value: string | undefined, currentMonthStart: string, lastMonthStart = currentMonthStart): string {
   if (!value || !/^\d{4}-(0[1-9]|1[0-2])$/.test(value)) return currentMonthStart;
   const requestedStart = `${value}-01`;
-  return requestedStart <= currentMonthStart ? requestedStart : currentMonthStart;
+  return requestedStart <= lastMonthStart ? requestedStart : currentMonthStart;
 }
 
 export function compareNativeTotals(

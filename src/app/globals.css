@@ -771,7 +771,8 @@ button:disabled {
 .cat-stat-links-row {
   display: none;
 }
-.cat-custom-tag {
+.cat-custom-tag,
+.tx-upcoming-tag {
   display: inline-flex;
   max-width: 100%;
   min-height: 24px;
@@ -2395,6 +2396,23 @@ button:disabled {
   display: none;
 }
 
+/* "September 2027 · upcoming" is the longest name (#231). Less side padding makes it fit; the button keeps its width and the
+   text stays centred, so nothing else moves. */
+.period-name--upcoming {
+  padding-inline: 6px;
+}
+
+/* On the narrowest phones a future month uses the short name. */
+@media (max-width: 359px) {
+  .period-name--upcoming .period-name-full {
+    display: none;
+  }
+
+  .period-name--upcoming .period-name-short {
+    display: inline;
+  }
+}
+
 @container period-row (min-width: 425px) and (max-width: 496px) {
   .period-name-full {
     display: none;
@@ -2406,6 +2424,10 @@ button:disabled {
 
   .period-name {
     width: 168px;
+  }
+
+  .period-name--upcoming {
+    width: 190px;
   }
 }
 
@@ -3335,6 +3357,14 @@ button:disabled {
   display: block;
   font-size: 12px;
   color: var(--color-muted);
+}
+
+.tx-row-meta.has-tag {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 4px;
 }
 
 .tx-row.is-void .tx-row-title,
@@ -5425,6 +5455,11 @@ button:disabled {
   color: #89938d;
   font-size: 12px;
   line-height: 1.4;
+}
+
+.account-movement-main .tx-upcoming-tag {
+  display: inline-flex;
+  color: var(--color-chip-sage-ink);
 }
 
 .account-movement-value {

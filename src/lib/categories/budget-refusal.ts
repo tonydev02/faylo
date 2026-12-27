@@ -1,5 +1,5 @@
 import { formatMoney } from "../accounts/money.ts";
-import { comparisonMonthName, monthYearName } from "../dashboard/period-navigation.ts";
+import { comparisonMonthName, latestPeriodKey, monthYearName } from "../dashboard/period-navigation.ts";
 import { MONTH_START_PATTERN } from "../validation-patterns.ts";
 import { possessive } from "./possessive.ts";
 
@@ -34,7 +34,8 @@ export type BudgetRefusalText = {
   message: string;
   // The follow-up link. "monthly" opens the monthly budget drawer; "subcategories" lists the parent's subcategories;
   // "parent" opens the parent's drawer. periodKey is set only for a blocked month: the month the link opens (#192).
-  action: { label: string; target: "monthly" | "subcategories" | "parent"; periodKey?: string } | null;
+  // "list" opens the month's categories (#231).
+  action: { label: string; target: "monthly" | "subcategories" | "parent" | "list"; periodKey?: string } | null;
 };
 
 // What the owner was doing (#192): a reset of the month's own value, and for a blocked month the value being edited.
@@ -191,8 +192,8 @@ function ruleText(refusal: RuleRefusal, names: BudgetRefusalNames, context: Refu
   };
 }
 
-// A blocked month (#192, K1 to K4): the month's own breach in its words. A month after the current one has no link: the
-// owner sets the change to "This month only" instead, because Categories does not open later months (D7).
+// A blocked month (#192, K1 to K4): the month's own breach in its words, with a link to that month. A later month opens too (#231),
+// unless it is more than 12 months ahead; the owner can also keep the change to this month.
 function blockedText(refusal: Extract<BudgetRefusal, { kind: "blocked_by_period" }>, names: BudgetRefusalNames, context: RefusalContext): BudgetRefusalText {
   const monthYear = monthYearName(refusal.periodKey);
   const month = comparisonMonthName(refusal.periodKey);
@@ -201,7 +202,7 @@ function blockedText(refusal: Extract<BudgetRefusal, { kind: "blocked_by_period"
   const breach = refusal.breach;
   let head: string;
   let last: string;
-  let target: "monthly" | "subcategories" | "parent" | null;
+  let target: "monthly" | "subcategories" | "parent" | "list" | null;
   if (breach.kind === "categories_exceed_monthly") {
     if (context.editing?.target === "monthly") {
       head = `${monthYear} has ${yen(breach.categoryBudgetsJpy)} in category budgets, more than this ${yen(breach.monthlyBudgetJpy)} monthly budget.`;
@@ -224,8 +225,14 @@ function blockedText(refusal: Extract<BudgetRefusal, { kind: "blocked_by_period"
   } else {
     return { message: "", action: null };
   }
-  if (later) {
-    return { message: `${head} Choose “This month only”, or enter another amount.`, action: null };
+  if (later && context.currentPeriodKey !== undefined) {
+    if (refusal.periodKey > latestPeriodKey(context.currentPeriodKey)) {
+      return { message: `${head} Choose “This month only”, or enter another amount.`, action: null };
+    }
+    return {
+      message: `${head} ${last} You can also choose “This month only”.`,
+      action: { label: linkLabel, target: target ?? "list", periodKey: refusal.periodKey },
+    };
   }
   return {
     message: `${head} ${last}`,

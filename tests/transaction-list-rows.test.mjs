@@ -3,6 +3,7 @@ import test from "node:test";
 import { transactionListRow } from "../src/lib/transactions/list-rows.ts";
 
 const TODAY = "2026-12-22";
+const ASOF = "2026-12-22T12:00:00Z";
 const base = {
   id: "11111111-1111-4111-8111-111111111111",
   kind: "expense",
@@ -36,7 +37,7 @@ const base = {
   reportingFxHistory: [],
 };
 const row = (overrides = {}, category = { name: "Coffee", icon: null, parentName: "Dining out" }) =>
-  transactionListRow({ ...base, ...overrides }, { href: "/transactions?selected=x", today: TODAY, category });
+  transactionListRow({ ...base, ...overrides }, { href: "/transactions?selected=x", today: TODAY, asOf: ASOF, category });
 
 test("the native amount is the primary line and a JPY reference is the muted second line", () => {
   const usd = row({
@@ -115,7 +116,7 @@ test("a transfer shows the sent amount first and the received amount second", ()
       { accountId: "a", accountName: "Main account", amount: "-30000", currencyCode: "JPY", recordedAt: "x" },
       { accountId: "b", accountName: "USD account", amount: "200.00", currencyCode: "USD", recordedAt: "x" },
     ],
-  }, { href: "/h", today: TODAY, category: null });
+  }, { href: "/h", today: TODAY, asOf: ASOF, category: null });
   assert.equal(transfer.title, "Main account → USD account");
   assert.equal(transfer.primary, "−¥30,000");
   assert.equal(transfer.secondary, "Received +$200.00");
@@ -145,4 +146,16 @@ test("an uncategorized row falls back to the neutral tag icon", () => {
   assert.equal(plain.tile.kind, "category");
   assert.equal(plain.tile.icon, "tag");
   assert.equal(plain.tile.tint, "neutral");
+});
+
+test("a posted row dated after the moment it is read is upcoming, and a voided one never is (#231)", () => {
+  assert.equal(row({ occurredAt: "2026-12-30T00:00:00Z", occurredOn: "2026-12-30" }).upcoming, true);
+  assert.equal(row({ occurredAt: ASOF }).upcoming, false, "at exactly the moment it is read");
+  assert.equal(row({ status: "voided", occurredAt: "2026-12-30T00:00:00Z", occurredOn: "2026-12-30" }).upcoming, false);
+});
+
+test("a future foreign row is upcoming and reads Rate pending (#231)", () => {
+  const usd = row({ currencyCode: "USD", amount: "48.00", reportingFx: null, occurredAt: "2027-01-05T00:00:00Z", occurredOn: "2027-01-05" });
+  assert.equal(usd.upcoming, true);
+  assert.deepEqual(usd.marker, { text: "Rate pending", tone: "amber" });
 });

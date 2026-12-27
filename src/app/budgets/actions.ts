@@ -45,8 +45,9 @@ async function refusal(
   const parentId = names.parentId ?? categoryId;
   const href = !text.action ? null
     : text.action.target === "monthly" ? monthlyBudgetHref(periodKey)
-      : text.action.target === "subcategories" ? `/categories?month=${monthParam}&tab=expense&open=${categoryId}`
-        : `/categories?month=${monthParam}&tab=expense&selected=${parentId}&open=${parentId}`;
+      : text.action.target === "list" ? `/categories?month=${monthParam}&tab=expense`
+        : text.action.target === "subcategories" ? `/categories?month=${monthParam}&tab=expense&open=${categoryId}`
+          : `/categories?month=${monthParam}&tab=expense&selected=${parentId}&open=${parentId}`;
   return {
     kind: "error",
     message: text.message,
@@ -73,7 +74,7 @@ export async function saveCategoryBudgetAction(
   const currentPeriodKey = await currentPeriod(owner.id);
   if (currentPeriodKey === null) return failure("Budgets are unavailable right now.");
   if (typeof monthStart !== "string" || !isBudgetablePeriodKey(monthStart, currentPeriodKey)) {
-    return failure("Budgets are available for the current or a past reporting period.");
+    return failure("Budgets are available up to 12 months ahead.");
   }
 
   if (intent === "remove" || intent === "reset") {
@@ -103,7 +104,7 @@ export async function saveCategoryBudgetAction(
   const applyTo = parseApplyTo(formData.get("applyTo"));
   if (applyTo === null) return failure("Choose what the budget applies to.");
   if (applyTo === "later") {
-    if (parsed.monthStart !== currentPeriodKey) return failure("A past month can only be changed for that month.");
+    if (parsed.monthStart !== currentPeriodKey) return failure("Another month can only be changed for that month.");
     // A category default blocks the one-time setup (#202), so a failed read is never "set up".
     const setUp = await isCategorySetUp(owner.id);
     if (setUp === null) return failure("Budgets are unavailable right now.");
@@ -144,7 +145,7 @@ export async function saveMonthlyBudgetAction(
   const currentPeriodKey = await currentPeriod(owner.id);
   if (currentPeriodKey === null) return failure("Budgets are unavailable right now.");
   if (typeof monthStart !== "string" || !isBudgetablePeriodKey(monthStart, currentPeriodKey)) {
-    return failure("Budgets are available for the current or a past reporting period.");
+    return failure("Budgets are available up to 12 months ahead.");
   }
 
   if (intent === "remove" || intent === "reset") {
@@ -164,7 +165,7 @@ export async function saveMonthlyBudgetAction(
   const applyTo = parseApplyTo(formData.get("applyTo"));
   if (applyTo === null) return failure("Choose what the budget applies to.");
   if (applyTo === "later") {
-    if (monthStart !== currentPeriodKey) return failure("A past month can only be changed for that month.");
+    if (monthStart !== currentPeriodKey) return failure("Another month can only be changed for that month.");
     const later = await saveBudgetThisAndLater(owner.id, null, limitJpy);
     if (!later.ok) {
       if (later.kind === "refused") return refusal(owner.id, later.refusal, "", monthStart, currentPeriodKey);

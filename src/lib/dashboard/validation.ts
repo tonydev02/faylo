@@ -1,4 +1,5 @@
 import { MONTH_START_PATTERN } from "../validation-patterns.ts";
+import { latestPeriodKey } from "./period-navigation.ts";
 // A refusal can carry one follow-up link, for example to the monthly budget that must be raised first (#145).
 // field: a refusal of the amount names the limit field, which the form focuses (#200).
 export type BudgetActionState = { kind?: "success" | "error"; message?: string; action?: { href: string; label: string }; field?: "limitJpy" };
@@ -30,10 +31,10 @@ export function parseBudgetRemovalInput(input: {
   return { ok: true, categoryId: input.categoryId, monthStart: input.monthStart };
 }
 
-// A budget can be set for the current reporting period or an earlier one, never a later one (#103). The current key comes
-// from the database (public.reporting_periods), so a start day other than 1 is honoured.
+// A budget can be set for a past period, the current one or one of the next 12 (#231). The current key comes from the database
+// (public.reporting_periods), so a start day other than 1 is honoured.
 export function isBudgetablePeriodKey(monthStart: string, currentPeriodKey: string): boolean {
-  return MONTH_START_PATTERN.test(monthStart) && MONTH_START_PATTERN.test(currentPeriodKey) && monthStart <= currentPeriodKey;
+  return MONTH_START_PATTERN.test(monthStart) && MONTH_START_PATTERN.test(currentPeriodKey) && monthStart <= latestPeriodKey(currentPeriodKey);
 }
 
 // What a budget save applies to (#192). A form without the field saves this month.

@@ -261,7 +261,7 @@ test("fresh-owner expense: the Lunch entry, the dashboard budget preview and the
   await currentFoodBudgetInput.fill("2400");
   await foodDrawer.locator('form input[name="monthStart"]').evaluate((input) => { input.value = "2999-01-01"; });
   await foodDrawer.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(foodDrawer.getByText("Budgets are available for the current or a past reporting period.", { exact: true })).toBeVisible();
+  await expect(foodDrawer.getByText("Budgets are available up to 12 months ahead.", { exact: true })).toBeVisible();
   await expect(currentFoodBudgetInput).toHaveValue("2,400");
   const acceptErrorSwitch = page.waitForEvent("dialog");
   const acceptErrorSwitchEscape = page.keyboard.press("Escape");
@@ -270,13 +270,13 @@ test("fresh-owner expense: the Lunch entry, the dashboard budget preview and the
   await expect(foodDrawer).toBeHidden();
   await categoryRow(page, "Transit").click();
   await expect(transitDrawer.getByRole("button", { name: "Set budget", exact: true })).toBeVisible();
-  await expect(transitDrawer.getByText("Budgets are available for the current or a past reporting period.", { exact: true })).toHaveCount(0);
+  await expect(transitDrawer.getByText("Budgets are available up to 12 months ahead.", { exact: true })).toHaveCount(0);
   await closeDrawer(page, transitDrawer);
   await categoryRow(page, "Food").click();
   await expect(foodDrawer).toBeVisible();
   await foodDrawer.getByRole("button", { name: "Edit budget", exact: true }).click();
   await expect(foodDrawer.getByLabel("Monthly limit · JPY")).toHaveValue("2,200");
-  await expect(foodDrawer.getByText("Budgets are available for the current or a past reporting period.", { exact: true })).toHaveCount(0);
+  await expect(foodDrawer.getByText("Budgets are available up to 12 months ahead.", { exact: true })).toHaveCount(0);
   await foodDrawer.locator('form input[name="monthStart"]').evaluate((input, month) => { input.value = `${month}-01`; }, categoryMonth);
   await foodDrawer.getByLabel("Monthly limit · JPY").fill("2000");
   await foodDrawer.getByRole("button", { name: "Save", exact: true }).click();

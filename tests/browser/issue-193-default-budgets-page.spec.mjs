@@ -336,6 +336,12 @@ function refusalCases() {
   const monthDrawer = exactRe(monthDrawerPath);
   const monthFood = exactRe(monthFoodPath);
   const monthFoodDrawer = exactRe(monthFoodDrawerPath);
+  // The same places in the next month (#231: a later blocking month links to it).
+  const laterMonthListPath = `/categories?month=${nextMonth()}&tab=expense`;
+  const laterMonthDrawerPath = `/categories?month=${nextMonth()}&selected=monthly`;
+  const laterMonthList = exactRe(laterMonthListPath);
+  const laterMonthDrawer = exactRe(laterMonthDrawerPath);
+  const laterFoodDrawer = exactRe(`/categories?month=${nextMonth()}&tab=expense&selected=${food}&open=${food}`);
   const defaultsMonthly = exactRe("/categories/defaults?selected=monthly");
   const defaultsFood = exactRe(`/categories/defaults?open=${food}`);
   const defaultsFoodDrawer = exactRe(`/categories/defaults?open=${food}&selected=${food}`);
@@ -355,10 +361,10 @@ function refusalCases() {
     { id: "K4", ...foodDrawer, seed: async () => { await setCustom("Lunch", 3000); await setCustom("Dinner", 2000); }, value: "4000", text: `${thisYear} has ¥5,000 in Food & Drinks’ subcategory budgets, more than its ¥4,000 budget. Set at least ¥5,000, or lower a subcategory in ${thisOnly} first.`, link: { label: `Open ${thisYear}`, href: monthFood }, press: { url: monthFoodPath, expanded: "Food & Drinks" } },
     { id: "K5", ...dinner, seed: async () => { await setCustom("Food & Drinks", 5000); await setCustom("Lunch", 3000); }, value: "3000", text: `In ${thisYear}, Food & Drinks’ subcategory budgets would add up to ¥6,000, more than its ¥5,000 budget. Raise Food & Drinks’ budget in ${thisOnly} first.`, link: { label: `Open ${thisYear}`, href: monthFoodDrawer }, press: { url: monthFoodDrawerPath, dialog: "Food & Drinks" } },
     { id: "K6", ...gym, seed: async (owner) => brokenRows(catRow(owner, food, thisKey, 1000), catRow(owner, ids.Lunch, thisKey, 2000)), value: "500", text: `In ${thisYear}, Food & Drinks’ subcategory budgets add up to ¥2,000, more than its ¥1,000 budget. No default can change until this is fixed. Raise Food & Drinks’ budget in ${thisOnly} first.`, link: { label: `Open ${thisYear}`, href: monthFoodDrawer } },
-    { id: "K1L", ...monthly, seed: async (owner) => psql(catRow(owner, ids.Gym, laterKey, 4000)), value: "3000", text: `${laterYear} has ¥4,000 in category budgets, more than this ¥3,000 monthly budget. Set at least ¥4,000.`, link: null },
-    { id: "K2L", ...books, seed: async (owner) => psql(monthRow(owner, laterKey, 10000)), value: "12000", text: `${laterYear} has a monthly budget of ¥10,000, lower than these category budgets (¥12,000). Enter a lower amount, or raise ${laterOnly}’s budget once ${laterOnly} starts.`, link: null },
-    { id: "K3L", ...monthly, seed: async (owner) => brokenRows(monthRow(owner, laterKey, 1000), catRow(owner, ids.Gym, laterKey, 5000)), value: "100000", text: `${laterYear} has a monthly budget of ¥1,000, lower than its category budgets (¥5,000). No default can change until this is fixed. You can fix it once ${laterOnly} starts.`, link: null },
-    { id: "K5L", ...dinner, seed: async (owner) => psql(`${catRow(owner, food, laterKey, 5000)} ${catRow(owner, ids.Lunch, laterKey, 3000)}`), value: "3000", text: `In ${laterYear}, Food & Drinks’ subcategory budgets would add up to ¥6,000, more than its ¥5,000 budget. Enter a lower amount, or raise Food & Drinks’ budget once ${laterOnly} starts.`, link: null },
+    { id: "K1L", ...monthly, seed: async (owner) => psql(catRow(owner, ids.Gym, laterKey, 4000)), value: "3000", text: `${laterYear} has ¥4,000 in category budgets, more than this ¥3,000 monthly budget. Set at least ¥4,000, or lower a category budget in ${laterOnly} first.`, link: { label: `Open ${laterYear}`, href: laterMonthList }, press: null },
+    { id: "K2L", ...books, seed: async (owner) => psql(monthRow(owner, laterKey, 10000)), value: "12000", text: `${laterYear} has a monthly budget of ¥10,000, lower than these category budgets (¥12,000). Enter a lower amount, or raise ${laterOnly}’s budget first.`, link: { label: `Open ${laterYear}`, href: laterMonthDrawer }, press: { url: laterMonthDrawerPath, dialog: "Monthly budget" } },
+    { id: "K3L", ...monthly, seed: async (owner) => brokenRows(monthRow(owner, laterKey, 1000), catRow(owner, ids.Gym, laterKey, 5000)), value: "100000", text: `${laterYear} has a monthly budget of ¥1,000, lower than its category budgets (¥5,000). No default can change until this is fixed. Raise ${laterOnly}’s budget first.`, link: { label: `Open ${laterYear}`, href: laterMonthDrawer } },
+    { id: "K5L", ...dinner, seed: async (owner) => psql(`${catRow(owner, food, laterKey, 5000)} ${catRow(owner, ids.Lunch, laterKey, 3000)}`), value: "3000", text: `In ${laterYear}, Food & Drinks’ subcategory budgets would add up to ¥6,000, more than its ¥5,000 budget. Enter a lower amount, or raise Food & Drinks’ budget in ${laterOnly} first.`, link: { label: `Open ${laterYear}`, href: laterFoodDrawer }, press: { url: `/categories?month=${nextMonth()}&tab=expense&selected=${food}&open=${food}`, dialog: "Food & Drinks" } },
   ];
 }
 

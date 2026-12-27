@@ -484,3 +484,14 @@ export function incomeSummaryCard(input: IncomeSummaryInput | null): IncomeSumma
     note: coverageNote(input.coverage),
   };
 }
+
+// A future period (#231): its rates cannot be looked up before the date, so every "missing" in the figures reads "pending".
+// Give it figures only, never a category name.
+export function withPendingRates<T>(value: T): T {
+  if (typeof value === "string") return value.replace(/\b([Rr]ates?) missing\b/g, "$1 pending") as T;
+  if (Array.isArray(value)) return value.map((item) => withPendingRates(item)) as T;
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, withPendingRates(item)])) as T;
+  }
+  return value;
+}

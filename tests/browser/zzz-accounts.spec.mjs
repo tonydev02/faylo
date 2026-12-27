@@ -172,7 +172,7 @@ test("Accounts workspace preserves native balances, real movements, account edit
   const movementsToggle = inspector.getByRole("button", { name: /^Actual movements\b/ });
   await expect(movementsToggle).toHaveAttribute("aria-expanded", "false");
   await movementsToggle.click();
-  await expect(inspector.getByText("Recorded history may include voided or future-dated entries excluded from the current balance. A later investment valuation can supersede earlier ledger entries.", { exact: true })).toBeVisible();
+  await expect(inspector.getByText("Recorded history may include voided or upcoming entries excluded from the current balance. A later investment valuation can supersede earlier ledger entries.", { exact: true })).toBeVisible();
   // The counterpart amount sits in its own Amount span (#135), so the line is checked as one contiguous text.
   await expect(inspector).toContainText("To Long-term ledger · +¥15,000");
   await expect(inspector.getByText("From Travel cash · −$12.34", { exact: true })).toBeVisible();
@@ -188,7 +188,9 @@ test("Accounts workspace preserves native balances, real movements, account edit
   await expect(fractionalExpenseRow.getByText("−$12.34", { exact: true })).toBeVisible();
   await expect(usdInspector.getByText("To Everyday bank · +¥1,234", { exact: true })).toBeVisible();
   const futureVoidedRow = usdInspector.locator(".account-movement-list li").filter({ hasText: "Future USD void" });
-  await expect(futureVoidedRow.getByText(/Voided · Future-dated · Excluded from current balance/)).toBeVisible();
+  // A voided future row reads Voided · Excluded from current balance, and has no Upcoming tag (#231).
+  await expect(futureVoidedRow.getByText(/Voided · Excluded from current balance/)).toBeVisible();
+  await expect(futureVoidedRow.getByText("Upcoming", { exact: true })).toHaveCount(0);
   await expect(usdInspector.getByText("$225.32", { exact: true })).toBeVisible();
   await page.goto(`/accounts/${bankId}`);
   await expect(page).toHaveURL(new RegExp(`/accounts\\?selected=${bankId}$`));

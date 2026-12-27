@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { CategoriesWorkspace } from "@/components/categories/categories-workspace";
 import { parseMonthParameter } from "@/lib/dashboard/presentation";
+import { latestPeriodKey } from "@/lib/dashboard/period-navigation";
 import { getMonthlyBudget, getReportingPeriod, getReportingPeriodSettings, listEarliestPeriodKey, listMonthlyCategoryIncome, listMonthlyDashboardTotals, listReportingPeriods } from "@/lib/dashboard/repository";
 import type { ReportingPeriod } from "@/lib/dashboard/reporting-period";
 import { requireOwner } from "@/lib/auth/server";
@@ -48,11 +49,11 @@ export default async function CategoriesPage({ searchParams }: { searchParams: S
   // The period control keeps every other parameter (tab, selected category, create) and drops the one-time save notices (#196).
   const keptParams = Object.fromEntries(Object.entries(query).filter((entry): entry is [string, string] => typeof entry[1] === "string"
     && entry[0] !== "month" && !NOTICE_PARAMS.includes(entry[0])));
-  // The month parameter names a reporting period (#103). It is clamped to the current period, which comes from the
-  // database; a period older than the recent list is looked up directly.
+  // The month parameter names a reporting period (#103). It may be up to 12 months ahead (#231); anything later falls back to the
+  // current period, which comes from the database. A period outside the recent list is looked up directly.
   let period: ReportingPeriod | null = null;
   if (currentPeriod !== null) {
-    const requestedKey = parseMonthParameter(scalar(query, "month") || undefined, currentPeriod.periodKey);
+    const requestedKey = parseMonthParameter(scalar(query, "month") || undefined, currentPeriod.periodKey, latestPeriodKey(currentPeriod.periodKey));
     period = periods.find((candidate) => candidate.periodKey === requestedKey) ?? null;
     if (period === null) {
       const lookup = await getReportingPeriod(owner.id, requestedKey);
