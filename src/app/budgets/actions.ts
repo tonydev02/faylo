@@ -46,8 +46,8 @@ async function refusal(
   const href = !text.action ? null
     : text.action.target === "monthly" ? monthlyBudgetHref(periodKey)
       : text.action.target === "list" ? `/categories?month=${monthParam}&tab=expense`
-      : text.action.target === "subcategories" ? `/categories?month=${monthParam}&tab=expense&open=${categoryId}`
-        : `/categories?month=${monthParam}&tab=expense&selected=${parentId}&open=${parentId}`;
+        : text.action.target === "subcategories" ? `/categories?month=${monthParam}&tab=expense&open=${categoryId}`
+          : `/categories?month=${monthParam}&tab=expense&selected=${parentId}&open=${parentId}`;
   return {
     kind: "error",
     message: text.message,
