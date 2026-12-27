@@ -273,7 +273,8 @@ test("shots: the states of #228 at 1440 and 390, saved to FAYLO_228_SHOTS", asyn
         await page.setViewportSize(viewport);
         await page.goto(url, { waitUntil: "commit" });
         await page.waitForTimeout(1500);
-        await snap(page, name);
+        // Not snap(): the skeleton's pulse is an endless animation, so waiting for all animations to finish never returns.
+        await page.screenshot({ path: path.join(SHOT_DIR, `${name}-${viewport.width}.png`) });
       }
     } finally {
       await control(request);
