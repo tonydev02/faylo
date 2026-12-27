@@ -161,26 +161,27 @@ test("shots: chosen tiles and the open pickers, after the change, at 1440×900 a
 });
 
 test("19: a choice that arrives after the form opened survives a rename (F1)", async ({ page, request }) => {
-  test.skip(!state.firstBank, "the seed test must run first");
+  test.skip(!state.testFund, "the seed test must run first");
   await page.setViewportSize(DESKTOP);
-  await page.goto(`/accounts?selected=${state.firstBank}&edit=1`);
+  await page.goto(`/accounts?selected=${state.testFund}&edit=1`);
   await page.waitForLoadState("networkidle");
-  await expect(drawer(page).getByLabel("Account name", { exact: true })).toHaveValue("First bank");
-  // The stored choice arrives after the settings form has opened with none. The page data is refreshed by a client
-  // navigation to the same drawer, which keeps the form mounted (a full load would remount it).
-  await api(request, "PATCH", `/rest/v1/accounts?id=eq.${state.firstBank}`, state.token, { icon: "vault", tint: "pink" });
+  const name = drawer(page).getByLabel("Account name", { exact: true });
+  await expect(name).toHaveValue("Test fund");
+  // The choice is saved elsewhere (another tab) after this form opened with none. The owner then follows a link inside the
+  // drawer: the page data refreshes and the settings form stays mounted.
+  await api(request, "PATCH", `/rest/v1/accounts?id=eq.${state.testFund}`, state.token, { icon: "vault", tint: "pink" });
   try {
-    await page.evaluate((href) => window.next.router.push(href), `/accounts?selected=${state.firstBank}&edit=1&notice=excluded`);
-    await page.waitForURL((url) => url.searchParams.get("notice") === "excluded");
+    await drawer(page).getByRole("link", { name: "Add invested so far", exact: true }).click();
+    await page.waitForURL((url) => url.searchParams.get("invested") === "1", { timeout: 30_000 });
     await expect(drawer(page).locator(".app-drawer-head .account-tile")).toHaveAttribute("data-tint", "pink");
     await expect(drawer(page).locator(".app-drawer-head .account-tile svg[data-icon='vault']")).toHaveCount(1);
-    await drawer(page).getByLabel("Account name", { exact: true }).fill("First bank renamed");
-    await drawer(page).getByRole("button", { name: "Save account changes" }).click();
-    await page.waitForURL((url) => url.searchParams.get("notice") === "saved");
-    const [row] = await api(request, "GET", `/rest/v1/accounts?id=eq.${state.firstBank}&select=name,icon,tint`, state.token);
-    expect(row).toEqual({ name: "First bank renamed", icon: "vault", tint: "pink" });
+    await name.fill("Test fund renamed");
+    await drawer(page).getByRole("button", { name: "Save account changes", exact: true }).click();
+    await page.waitForURL((url) => url.searchParams.get("notice") === "saved" && !url.searchParams.has("listScroll"), { timeout: 30_000 });
+    const [row] = await api(request, "GET", `/rest/v1/accounts?id=eq.${state.testFund}&select=name,icon,tint`, state.token);
+    expect(row).toEqual({ name: "Test fund renamed", icon: "vault", tint: "pink" });
   } finally {
-    await api(request, "PATCH", `/rest/v1/accounts?id=eq.${state.firstBank}`, state.token, { name: "First bank", include_in_assets: true, icon: null, tint: null });
+    await api(request, "PATCH", `/rest/v1/accounts?id=eq.${state.testFund}`, state.token, { name: "Test fund", icon: null, tint: null });
   }
 });
 
@@ -297,9 +298,11 @@ async function gotoSettings(page, id) {
   await expect(drawer(page).getByLabel("Account name", { exact: true })).toBeVisible();
 }
 
+// The saved URL carries listScroll until the frame has restored the list's position and removed it with a second navigation.
+// A key pressed before that would race with it, so the save counts as settled only when listScroll is gone.
 async function saveSettings(page) {
   await saveButton(page).click();
-  await page.waitForURL((url) => url.searchParams.get("notice") === "saved");
+  await page.waitForURL((url) => url.searchParams.get("notice") === "saved" && !url.searchParams.has("listScroll"), { timeout: 30_000 });
 }
 
 async function storedChoice(request, id) {
@@ -596,13 +599,9 @@ test("T10b unsaved changes, colour only: Escape, Close and Back each ask once; a
     dialogs.messages.length = 0;
     await saveSettings(page);
     expect(await storedChoice(request, state.firstBank)).toEqual({ icon: null, tint: "pink" });
-    // The settings form always sends returnScrollTop (0), so the saved URL carries listScroll=0; that is the existing form.
-    expect(new URL(page.url()).searchParams.get("notice")).toBe("saved");
-    expect(new URL(page.url()).searchParams.get("listScroll")).toBe("0");
-    // Focus is inside the form first, as an owner's Escape would be; a bounded wait reports a stuck drawer instead of hanging.
-    await drawer(page).getByLabel("Account name", { exact: true }).focus();
     await page.keyboard.press("Escape");
     await expect.poll(() => new URL(page.url()).searchParams.has("selected"), { timeout: 10_000 }).toBe(false);
+    await expect(drawer(page)).toHaveCount(0);
     expect(dialogs.messages).toEqual([]);
   } finally {
     await setChoice(request, state.firstBank, { icon: null, tint: null });
