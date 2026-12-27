@@ -9,7 +9,7 @@ import { AUTH_STATE_PATH } from "./constants.mjs";
 // Issue #231: the next 12 reporting periods open on Transactions and Categories. Synthetic yen and dollars only. Each run has
 // its own owner (run.mjs), so the seed runs once per run. Transactions are immutable, so the spending is posted once.
 //   Food & Drinks (parent) > Lunch, Dinner; Gym; Salary (income).
-//   This month: Lunch 1,200 (Now lunch). Next month: Lunch 3,400 (Next lunch), funded from the bank through a cash method.
+//   Last month: Lunch 800 (Past lunch). This month: Lunch 1,200 (Now lunch). Next month: Lunch 3,400 (Next lunch), funded from the bank through a cash method.
 //   The month after next: Gym USD 12.50 pending (Later gym) and Gym 5,000 (Later yen).
 
 const SHOTS = process.env.FAYLO_231_SHOTS ?? "";
@@ -141,6 +141,7 @@ async function seed(ownerId, token) {
     const cashId = psql(`SELECT id FROM public.payment_methods WHERE user_id = '${ownerId}' AND name = 'Synthetic cash card'`);
     const api = await playwrightRequest.newContext();
     try {
+      await postTransaction(api, token, { categoryId: seeded.Lunch, amount: "800", occurredOn: `${shiftMonth(thisMonth(), -1)}-01`, merchant: "Past lunch" });
       const nowLunch = await postTransaction(api, token, { categoryId: seeded.Lunch, amount: "1200", occurredOn: tokyoToday(), merchant: "Now lunch" });
       const nextLunch = await postTransaction(api, token, {
         categoryId: seeded.Lunch,
@@ -195,6 +196,20 @@ test.describe("Future months, screenshots (#231)", () => {
           const nextYear = periodPanel(page).getByRole("button", { name: "Next year", exact: true });
           if (nextMonth().slice(0, 4) !== thisMonth().slice(0, 4) && await nextYear.isEnabled()) await nextYear.click();
         };
+
+        // The same-* pictures come first, before any budget is written: this month and last month, unchanged by #231.
+        await page.goto("/", { waitUntil: "networkidle" });
+        await shot("same-dashboard");
+        await page.goto(`/?month=${shiftMonth(thisMonth(), -1)}`, { waitUntil: "networkidle" });
+        await shot("same-dashboard-past");
+        await page.goto(`/transactions?period=${thisMonth()}`, { waitUntil: "networkidle" });
+        await shot("same-transactions");
+        await page.goto(`/transactions?period=${shiftMonth(thisMonth(), -1)}`, { waitUntil: "networkidle" });
+        await shot("same-transactions-past");
+        await page.goto(`/categories?month=${thisMonth()}`, { waitUntil: "networkidle" });
+        await shot("same-categories");
+        await page.goto(`/categories?month=${shiftMonth(thisMonth(), -1)}`, { waitUntil: "networkidle" });
+        await shot("same-categories-past");
 
         await page.goto("/");
         await openPanel();
