@@ -1,6 +1,6 @@
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT extensions.plan(34);
+SELECT extensions.plan(35);
 
 -- Issue #231: the next 12 periods can be read, and nothing about today changes. Synthetic identities and amounts only.
 INSERT INTO auth.users (id, aud, role, email, created_at, updated_at) VALUES
@@ -177,10 +177,13 @@ SELECT extensions.is((SELECT count(*)::integer FROM public.list_transactions(p_o
 
 -- 28 to 32. A payday period: start day 25, so the bounds are not calendar months.
 SELECT public.save_reporting_period_start_day(auth.uid(), 25);
+INSERT INTO pg_temp.future_results VALUES ('present25', pg_temp.present_state());
 INSERT INTO pg_temp.future_results VALUES ('k1', to_jsonb(pg_temp.food_yen(1))), ('k2', to_jsonb(pg_temp.food_yen(2)));
 SELECT pg_temp.post('expense', start_on, '11') FROM public.reporting_period(pg_temp.k(1));
 SELECT pg_temp.post('expense', end_on, '22') FROM public.reporting_period(pg_temp.k(1));
 SELECT pg_temp.post('expense', start_on, '44') FROM public.reporting_period(pg_temp.k(2));
+SELECT extensions.is(pg_temp.present_state(), (SELECT value FROM pg_temp.future_results WHERE label = 'present25'),
+  '28a with a payday period, future rows change no past or current figure either');
 SELECT pg_temp.post('expense', end_on, '88') FROM public.reporting_period(pg_temp.k(0));
 SELECT extensions.is(pg_temp.food_yen(1) - (SELECT value::numeric FROM pg_temp.future_results WHERE label = 'k1'), 33::numeric, '28 the first and last day of a payday period count in it, the day before does not');
 SELECT extensions.is(pg_temp.food_yen(2) - (SELECT value::numeric FROM pg_temp.future_results WHERE label = 'k2'), 44::numeric, '29 the next payday starts the next period');
