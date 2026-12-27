@@ -681,6 +681,49 @@ test.describe("Refused transfer, settlement and adjustment keep their values (14
   });
 });
 
+test("the field labels and the header spacing match the Categories drawer (1440x900)", async ({ page }) => {
+  test.setTimeout(120000);
+  await page.setViewportSize(DESKTOP);
+  await openAdd(page);
+  const dialog = drawer(page);
+  const label = dialog.locator("label.account-field-label").first();
+  const measure = async (element) => element.evaluate((node) => {
+    const style = getComputedStyle(node);
+    const head = node.closest("dialog").querySelector(".app-drawer-head").getBoundingClientRect();
+    return { color: style.color, weight: style.fontWeight, size: style.fontSize, lineHeight: style.lineHeight, gapFromHead: node.getBoundingClientRect().top - head.bottom };
+  });
+  await expect(label, `the Transaction type label is shown at ${page.url()}`).toBeVisible();
+  const transaction = { label: await measure(label) };
+
+  // The mockup's first label sits 20px below the header's bottom edge; the drawer header is shared, so this is the
+  // header-to-body spacing the sheet keeps. (The Categories drawer starts with a button group, not a label.)
+  const labelBox = await dialog.locator("label.account-field-label").first().evaluate((node) => {
+    const head = node.closest("dialog").querySelector(".app-drawer-head").getBoundingClientRect();
+    return node.getBoundingClientRect().top - head.bottom;
+  });
+  expect(Math.round(labelBox)).toBe(20);
+
+  await page.goto("/categories?create=category");
+  await expect(page.locator("header.app-header")).toHaveCount(1);
+  const categoryDrawer = drawer(page);
+  await expect(categoryDrawer).toBeVisible();
+  await settled(page);
+  const categoryLabel = categoryDrawer.locator("label.cat-field-label").first();
+  const categories = { label: await measure(categoryLabel) };
+
+  // One comparison, so a failure prints every measured value side by side.
+  expect({
+    labelColor: transaction.label.color,
+    labelWeight: transaction.label.weight,
+    labelSize: transaction.label.size,
+  }).toEqual({
+    labelColor: categories.label.color,
+    labelWeight: categories.label.weight,
+    labelSize: categories.label.size,
+  });
+
+});
+
 // Design captures (not assertions): every state of the drawer at both sizes, for the side-by-side review with the mockup.
 const CAPTURE_STATES = [
   ["add-expense", "/transactions?create=expense"],

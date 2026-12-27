@@ -280,6 +280,7 @@ test("0: a card payment with no account is refused", async ({ page }) => {
   const errors = watchErrors(page);
   await goto(page, URL_OF.settlement);
   const field = chooserOf(page, "settlement");
+  expect(await hiddenValue(page, "accountId")).toBe("");
   await openFieldUntilShown(field);
   await expect(field).toHaveAccessibleDescription("No active account is available.");
   await page.keyboard.press("Escape");
@@ -911,6 +912,9 @@ test("16: Hide amounts shows currency codes in the field and in every row", asyn
     await goto(page, URL_OF.adjustment, { hidden: true });
     const field = chooserOf(page, "adjustment");
     await expect(field.locator(".ac-side")).toHaveText("JPY");
+    await pick(page, "adjustment", state.mainBank);
+    await expect(field).toHaveAccessibleName("Account Main bank JPY");
+    expect(await drawer(page).locator('[title*="¥"], [aria-label*="¥"]').count()).toBe(0);
     const { list } = await openChooser(drawer(page), FIELD.adjustment.label);
     const sides = Object.fromEntries((await chooserRows(list)).map((row) => [row.name, row.side]));
     expect(sides).toEqual({ "Main bank": "JPY", Savings: "JPY", [LONG_NAME]: "VND", "USD account": "USD", Wallet: "JPY", Brokerage: "JPY", "New fund": "JPY", "Gold bars": "JPY" });
@@ -1063,6 +1067,8 @@ test("22: a refused save keeps the account and the currency", async ({ page }) =
   await drawer(page).getByLabel("Amount", { exact: true }).fill("1.555");
   await drawer(page).getByLabel("Category", { exact: true }).selectOption(state.groceries);
   await drawer(page).getByRole("button", { name: "Save transaction", exact: true }).click();
+  await expect(page.locator("#transaction-amount-error")).toHaveText("USD allows at most 2 decimal places.");
+  expect(page.url()).not.toContain("notice=");
   await expect(drawer(page).getByLabel("Currency", { exact: true })).toHaveValue("USD");
   await expect(chooserOf(page, "method")).toContainText("USD account");
   expect(await hiddenValue(page, "paymentMethodId")).toBe(state.usdDebit);
@@ -1099,12 +1105,14 @@ test("24: what the field shows is what is sent, after a reload and after Back", 
   await pick(page, "adjustment", state.wallet);
   await page.reload();
   await expect(drawer(page)).toBeVisible();
+  await page.waitForLoadState("networkidle");
   await shownMatchesSent();
   await pick(page, "adjustment", state.wallet);
   // The open drawer is modal and covers the sidebar, so the page is left by its address: the unsaved draft asks, and is accepted.
   await page.goto("/accounts");
   await page.goBack();
   await expect(drawer(page)).toBeVisible();
+  await page.waitForLoadState("networkidle");
   await shownMatchesSent();
   expect(errors).toEqual([]);
 });
