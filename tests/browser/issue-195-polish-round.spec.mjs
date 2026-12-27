@@ -589,8 +589,9 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
   });
 }
 
-// C (P-029): a foreign amount with no JPY reference reads Rate missing, a future date reads Rate pending, and both are
-// amber (--color-amber, #e2d2a3) on Transactions and Dashboard. Synthetic USD rows, created through the API.
+// C (P-029): a foreign amount with no JPY reference reads Rate missing, a future date reads Rate pending, both amber
+// (--color-amber, #e2d2a3) on Transactions. Rate missing also reads so on the Dashboard; future rows are not in its Recent
+// activity (#231). Synthetic USD rows, created through the API.
 const AMBER = "rgb(226, 210, 163)";
 const TRANSACTION_POST = (row) => ({
   p_idempotency_key: randomUUID(),
@@ -612,7 +613,7 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
   test.describe(`C: one wording and colour for a missing rate (${label})`, () => {
     test.use({ viewport });
 
-    test("Rate missing and Rate pending read the same on Transactions and Dashboard, in amber", async ({ page, request }) => {
+    test("Rate missing reads the same on Transactions and Dashboard; Rate pending on Transactions, both in amber", async ({ page, request }) => {
       const token = await authToken();
       const suffix = randomUUID().slice(0, 6);
       const [groceries] = await createCategories(request, token, [["expense", `C195 groceries ${suffix}`, "basket"]]);
@@ -631,14 +632,16 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
       await expect(missingRow.getByText("Rate missing", { exact: true })).toHaveCSS("color", AMBER);
       await expect(pendingRow.getByText("Rate pending", { exact: true })).toHaveCSS("color", AMBER);
 
-      // Dashboard: the newest row is the future-dated one, so it is in Recent activity: the same label, visible, in amber
-      // (the note on desktop, the short marker on phone). A missing-rate row is not guaranteed to be in the short list.
-      // T7: the seeded future row itself (matched by its own merchant), not the first "Rate pending" on the page.
+      // Dashboard: Recent activity stops at today (#231), so the future row is not in it. The row that has happened
+      // (Rate missing, today) is: the same label, visible, in amber (the note on desktop, the short marker on phone).
+      // T7: that row is matched by its own merchant, not by the first amber label on the page.
       await page.goto("/");
       const recent = page.getByRole("region", { name: "Recent activity", exact: true });
       const pendingItem = recent.getByRole("listitem").filter({ hasText: pending });
-      await expect(pendingItem).toHaveCount(1);
-      const visibleLabel = pendingItem.locator(".text-amber", { hasText: "Rate pending" }).filter({ visible: true });
+      await expect(pendingItem).toHaveCount(0);
+      const missingItem = recent.getByRole("listitem").filter({ hasText: missing });
+      await expect(missingItem).toHaveCount(1);
+      const visibleLabel = missingItem.locator(".text-amber", { hasText: "Rate missing" }).filter({ visible: true });
       await expect(visibleLabel).toHaveCount(1);
       await expect(visibleLabel).toHaveCSS("color", AMBER);
       await voidSyntheticRows(request, token, ids);
