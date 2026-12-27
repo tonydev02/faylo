@@ -182,9 +182,12 @@ INSERT INTO pg_temp.future_results VALUES ('k1', to_jsonb(pg_temp.food_yen(1))),
 SELECT pg_temp.post('expense', start_on, '11') FROM public.reporting_period(pg_temp.k(1));
 SELECT pg_temp.post('expense', end_on, '22') FROM public.reporting_period(pg_temp.k(1));
 SELECT pg_temp.post('expense', start_on, '44') FROM public.reporting_period(pg_temp.k(2));
+-- The last day of the current payday period: a later day of the period on screen, so it must not count yet.
+SELECT pg_temp.post('expense', end_on, '88') FROM public.reporting_period(pg_temp.k(0)) WHERE end_on > pg_temp.today();
 SELECT extensions.is(pg_temp.present_state(), (SELECT value FROM pg_temp.future_results WHERE label = 'present25'),
-  '28a with a payday period, future rows change no past or current figure either');
-SELECT pg_temp.post('expense', end_on, '88') FROM public.reporting_period(pg_temp.k(0));
+  '28a with a payday period, later days of the current period and future periods change no past or current figure');
+-- On that very day the row does count today, so it is added only after the comparison.
+SELECT pg_temp.post('expense', end_on, '88') FROM public.reporting_period(pg_temp.k(0)) WHERE end_on = pg_temp.today();
 SELECT extensions.is(pg_temp.food_yen(1) - (SELECT value::numeric FROM pg_temp.future_results WHERE label = 'k1'), 33::numeric, '28 the first and last day of a payday period count in it, the day before does not');
 SELECT extensions.is(pg_temp.food_yen(2) - (SELECT value::numeric FROM pg_temp.future_results WHERE label = 'k2'), 44::numeric, '29 the next payday starts the next period');
 SELECT extensions.is(
