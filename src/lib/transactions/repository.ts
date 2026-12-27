@@ -342,7 +342,7 @@ async function readStoredTints(supabase: SupabaseForCategories, ownerId: string)
 
 // A database that does not have the icon key or the tint yet refuses the save with the constraint or column name; the
 // owner is told what to wait for, not that the save failed in general.
-const UPDATE_REQUIRED_MESSAGE = "Icons and colours from the latest update are not available yet. Try again after the database update is applied.";
+const UPDATE_REQUIRED_MESSAGE = "Icons and colours are not available yet. Finish the Faylo update, then try again.";
 
 // The unique index refuses a name already used under the same parent, ignoring capitals (#200, decision 27).
 function isNameTaken(error: { code?: string; message?: string }): boolean {

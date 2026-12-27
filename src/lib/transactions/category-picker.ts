@@ -26,7 +26,7 @@ export type PickerOption = {
   tint: CategoryTint;
 };
 
-// heading is null for a top-level category without active subcategories: it is an option itself.
+// heading is null only for a top-level category that a correction keeps (#227): it is an option itself.
 export type PickerGroup = {
   id: string;
   heading: { name: string; icon: CategoryIconKey; tint: CategoryTint } | null;
@@ -44,24 +44,27 @@ function toOption(category: PickerCategory, parent: PickerCategory | null): Pick
   };
 }
 
-// Active categories of one kind. Parents by name; subcategories by name with "Other …" last.
-export function buildPickerGroups(categories: readonly PickerCategory[], kind: PickerCategory["kind"]): PickerGroup[] {
+// Active categories of one kind, after the setup. Parents by name; subcategories by name with "Other …" last. A parent without
+// active subcategories is not offered, because the database refuses it (#227). The one exception is savedCategoryId, the
+// category of the transaction being corrected: a correction may keep it.
+export function buildPickerGroups(
+  categories: readonly PickerCategory[],
+  kind: PickerCategory["kind"],
+  savedCategoryId = "",
+): PickerGroup[] {
   const active = categories.filter((category) => category.kind === kind && category.archivedAt === null);
   const parents = active.filter((category) => category.parentId === null).sort((left, right) => left.name.localeCompare(right.name));
-  return parents.map((parent) => {
+  return parents.flatMap((parent): PickerGroup[] => {
     const subcategories = sortSubcategories(active.filter((category) => category.parentId === parent.id));
-    if (subcategories.length === 0) return { id: parent.id, heading: null, options: [toOption(parent, null)] };
-    return {
+    if (subcategories.length === 0) {
+      return parent.id === savedCategoryId ? [{ id: parent.id, heading: null, options: [toOption(parent, null)] }] : [];
+    }
+    return [{
       id: parent.id,
       heading: { name: parent.name, icon: categoryIconFor(parent), tint: inheritedCategoryTint(parent, null) },
       options: subcategories.map((subcategory) => toOption(subcategory, parent)),
-    };
+    }];
   });
-}
-
-// Without any heading there is nothing to group: the form keeps its native select.
-export function hasSubcategoryGroups(groups: readonly PickerGroup[]): boolean {
-  return groups.some((group) => group.heading !== null);
 }
 
 export function pickerOptions(groups: readonly PickerGroup[]): PickerOption[] {
@@ -94,9 +97,11 @@ export function initialPickerValue(
   return { categoryId: "", hint: null };
 }
 
-// The text for the database's refusal of a parent with subcategories (#198). Null for any other error.
+// The text for the database's refusal of a top-level category (#198, #227). Null for any other error.
 export function transactionCategoryRefusal(error: { code?: unknown; message?: unknown; details?: unknown }): string | null {
-  return parseStructureRefusal(error)?.kind === "transaction_category"
+  const refusal = parseStructureRefusal(error);
+  if (refusal?.kind !== "transaction_category") return null;
+  return refusal.reason === "category_has_subcategories"
     ? "This category now has subcategories. Reload the page, then choose one of them."
-    : null;
+    : "This category has no active subcategories. Add one in Categories, or choose another category.";
 }

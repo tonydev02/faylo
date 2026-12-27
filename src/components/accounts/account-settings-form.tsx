@@ -84,9 +84,11 @@ export function ArchiveAccountForm({ accountId, accountName }: { accountId: stri
         <input checked={confirmed} className="account-checkbox mt-1" name="confirmArchive" onChange={(event) => setConfirmed(event.currentTarget.checked)} required type="checkbox" value="on" />
         <span>I understand {accountName} will become read-only and cannot receive new account activity.</span>
       </label>
-      <button className="inline-flex min-h-12 w-full items-center justify-center rounded-2xl border border-danger-line bg-danger-surface px-4 text-[14px] font-medium text-danger-ink transition-colors hover:bg-danger-hover disabled:cursor-wait disabled:opacity-60 sm:w-auto" disabled={pending} type="submit">
-        {pending ? "Archiving account…" : "Archive account"}
-      </button>
+      <div className="account-form-actions">
+        <button className="transaction-danger-button" disabled={pending} type="submit">
+          {pending ? "Archiving account…" : "Archive account"}
+        </button>
+      </div>
     </form>
   );
 }
@@ -119,9 +121,11 @@ export function DeleteAccountForm({ accountId, accountName }: { accountId: strin
           value={confirmation}
         />
       </div>
-      <button className="inline-flex min-h-12 w-full items-center justify-center rounded-2xl border border-danger-line bg-danger-surface px-4 text-[14px] font-medium text-danger-ink transition-colors hover:bg-danger-hover disabled:cursor-wait disabled:opacity-60 sm:w-auto" disabled={pending} type="submit">
-        {pending ? "Deleting account…" : "Delete account permanently"}
-      </button>
+      <div className="account-form-actions">
+        <button className="transaction-danger-button" disabled={pending} type="submit">
+          {pending ? "Deleting account…" : "Delete account permanently"}
+        </button>
+      </div>
     </form>
   );
 }

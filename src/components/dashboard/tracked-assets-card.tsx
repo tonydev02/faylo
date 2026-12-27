@@ -68,7 +68,7 @@ export function TrackedAssetsCard({ view, lines }: { view: TrackedAssetsView | n
     body = (
       <>
         <div className="relative flex items-start justify-between gap-3">{title}</div>
-        <p className="account-form-message mt-5" role="alert">Account balances are unavailable. Check the account balance projection migration.</p>
+        <p className="account-form-message mt-5" role="alert">Account balances are unavailable. Try reloading the Dashboard.</p>
       </>
     );
   } else if (view.total.includedCount === 0) {

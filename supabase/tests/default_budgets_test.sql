@@ -734,6 +734,8 @@ SELECT pg_temp.ok_call($$INSERT INTO public.category_setups (user_id, summary) V
 -- M. No figure other than a budget changes (from #191 the two category reads show the defaults; default_budgets_reads_test.sql)
 RESET ROLE;
 SELECT pg_temp.clear_budgets();
+-- The spending below is filed under a top-level category, which is possible only before the setup (#227).
+DELETE FROM public.category_setups WHERE user_id = 'e1900000-0000-4000-8000-000000000001';
 INSERT INTO public.accounts (id, user_id, name, account_kind, currency_code, opening_balance, opening_as_of) VALUES
   ('e1902000-0000-4000-8000-000000000001', 'e1900000-0000-4000-8000-000000000001', 'Defaults JPY bank', 'bank', 'JPY', 0, '2020-01-01');
 INSERT INTO public.payment_methods (id, user_id, name, method_kind, linked_account_id) VALUES

@@ -143,7 +143,6 @@ async function seedOnce(ownerId, token) {
   psql(`INSERT INTO public.categories (user_id, kind, name) VALUES ('${ownerId}', 'expense', 'Food & Drinks'), ('${ownerId}', 'expense', 'Gym'), ('${ownerId}', 'expense', 'Books'), ('${ownerId}', 'expense', 'Old gym')`);
   psql(`INSERT INTO public.categories (user_id, kind, name, parent_id) SELECT '${ownerId}', 'expense', sub.name, parent.id FROM (VALUES ('Lunch'), ('Dinner')) AS sub(name) CROSS JOIN public.categories AS parent WHERE parent.user_id = '${ownerId}' AND parent.name = 'Food & Drinks'`);
   psql(`INSERT INTO public.accounts (user_id, name, account_kind, currency_code, opening_balance, opening_as_of, include_in_assets) VALUES ('${ownerId}', 'Synthetic cash', 'cash', 'JPY', 0, current_date - 365, true)`);
-  setSetUp(ownerId, true);
   const ids = idsByName(ownerId);
   const api = await playwrightRequest.newContext();
   try {
@@ -152,6 +151,8 @@ async function seedOnce(ownerId, token) {
   } finally {
     await api.dispose();
   }
+  // The setup comes after the spending, which is filed under top-level categories (#227).
+  setSetUp(ownerId, true);
   // Old gym is archived after its spending, and its one row this month is written before it is archived.
   psql(`INSERT INTO public.category_budgets (user_id, category_id, month_start, limit_jpy) VALUES ('${ownerId}', '${ids["Old gym"]}', '${thisMonth()}-01', 1000)`);
   psql(`UPDATE public.categories SET archived_at = now() WHERE id = '${ids["Old gym"]}'`);
@@ -249,7 +250,6 @@ async function seedMockup(ownerId, token) {
     psql(`INSERT INTO public.categories (user_id, kind, name, icon, tint) VALUES ('${ownerId}', 'expense', '${category.name}', '${category.icon}', ${category.tint ? `'${category.tint}'` : "NULL"})`);
   }
   psql(`INSERT INTO public.accounts (user_id, name, account_kind, currency_code, opening_balance, opening_as_of, include_in_assets) VALUES ('${ownerId}', 'Synthetic cash', 'cash', 'JPY', 0, current_date - 365, true)`);
-  setSetUp(ownerId, true);
   ids = idsByName(ownerId);
   const api = await playwrightRequest.newContext();
   try {
@@ -260,6 +260,8 @@ async function seedMockup(ownerId, token) {
   } finally {
     await api.dispose();
   }
+  // The setup comes after the spending, which is filed under top-level categories (#227).
+  setSetUp(ownerId, true);
 }
 
 // The mockup's budgets for one state: last month's defaults as versions from last month (psql, past versions only), this

@@ -298,7 +298,7 @@ export function AccountsList({ accounts, model, selectedId, creating, notice }: 
         </div>
         <Link aria-label="Add account" className="page-add-button page-add-button--filled" data-confirm-discard="true" href={accountsHref(null, "create")} scroll={false}><Icon className="size-4" name="plus" /><span>Add account</span></Link>
       </header>
-      {notice && !inspectorOpen && <p className="account-workspace-notice" role="status">{NOTICE_TEXT[notice]}</p>}
+      {notice && !inspectorOpen && <p className={notice.endsWith("-failed") ? "tx-notice" : "cat-notice"} role="status">{NOTICE_TEXT[notice]}</p>}
       <div className="account-workspace-scroll" data-master-list-scroll tabIndex={inspectorOpen ? 0 : -1}>
         {accounts === null || model === null ? (
           <>

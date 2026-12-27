@@ -107,7 +107,7 @@ export function validateTransactionInput(fields: Record<string, unknown>): Trans
     const whole = amount.split(".", 1)[0] ?? "0";
     const fraction = amountMatch[2] ?? "";
     if (whole.length > MAX_NUMERIC_INTEGER_DIGITS) {
-      errors.amount = "This amount is too large for the database.";
+      errors.amount = "This amount is too large. Enter a smaller amount.";
     } else if (fractionDigits === null) {
       errors.currencyCode = "Choose a supported ISO currency.";
     } else if (fraction.length > fractionDigits) {
@@ -168,7 +168,7 @@ export function validateCardSettlementInput(fields: Record<string, unknown>): Ca
     const whole = amount.split(".", 1)[0] ?? "0";
     const fraction = amountMatch[2] ?? "";
     if (whole.length > MAX_NUMERIC_INTEGER_DIGITS) {
-      errors.amount = "This amount is too large for the database.";
+      errors.amount = "This amount is too large. Enter a smaller amount.";
     } else if (fractionDigits === null) {
       errors.currencyCode = "Choose a supported ISO currency.";
     } else if (fraction.length > fractionDigits) {
@@ -208,7 +208,7 @@ function movementAmountError(value: string, signed: boolean): string | null {
     ? "Enter a non-zero amount with digits, such as 1,200 or -1,200."
     : "Enter a positive amount with digits, such as 1,200 or 1,200.50.";
   const whole = value.replace(/^-/, "").split(".", 1)[0] ?? "0";
-  if (whole.length > MAX_NUMERIC_INTEGER_DIGITS) return "This amount is too large for the database.";
+  if (whole.length > MAX_NUMERIC_INTEGER_DIGITS) return "This amount is too large. Enter a smaller amount.";
   return null;
 }
 

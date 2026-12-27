@@ -86,7 +86,7 @@ export function BudgetProgressCard({
     <section aria-labelledby="budget-progress-title" className={CARD}>
       <CategoryCardHeader id="budget-progress-title" periodName={twoLayer ? periodName : null} title="Budget progress" />
       {ranking === null ? (
-        <p className="account-form-message mt-5" role="alert">Budget progress is unavailable. Check the dashboard reporting migration.</p>
+        <p className="account-form-message mt-5" role="alert">Budget progress is unavailable. Try reloading the Dashboard.</p>
       ) : ranking.budgetedCount === 0 ? (
         <div className={`mt-4 ${EMPTY_BOX}`}>
           No budgets set for this period. <Link className="font-medium text-mint underline underline-offset-4" href={budgetsHref}>Set a budget</Link>

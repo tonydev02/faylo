@@ -8,7 +8,7 @@ import { categoryPath } from "@/lib/transactions/presentation";
 import type { TransactionFormState, TransactionKind } from "@/lib/transactions/validation";
 import { drawerFormSubmit, useRefusalFocus } from "@/components/ui/refusal-focus";
 import { CategoryPicker } from "@/components/transactions/category-picker";
-import { buildPickerGroups, hasSubcategoryGroups, initialPickerValue } from "@/lib/transactions/category-picker";
+import { buildPickerGroups, initialPickerValue } from "@/lib/transactions/category-picker";
 import { DrawerActionRow } from "@/components/ui/drawer-action-row";
 import { FieldError } from "@/components/ui/field-error";
 
@@ -70,18 +70,20 @@ export function TransactionForm({
   const transactionKind: TransactionKind = initialValues?.transactionKind ?? "expense";
   const [amount, setAmount] = useState(initialValues?.amount ?? "");
   const [occurredOn, setOccurredOn] = useState(initialValues?.occurredOn ?? defaultDate);
-  // #201: two layers use the picker, whose headings cannot be chosen. A flat list keeps the native select.
-  const pickerGroups = categoriesSetUp ? buildPickerGroups(categories, transactionKind) : [];
-  const usesPicker = hasSubcategoryGroups(pickerGroups);
+  // #201, #227: after the setup only subcategories can be chosen, in the picker. Before it the native select stays.
   const savedCategoryId = initialValues?.categoryId ?? "";
-  const initialCategory = usesPicker ? initialPickerValue(categories, pickerGroups, savedCategoryId) : { categoryId: savedCategoryId, hint: null };
+  const pickerGroups = categoriesSetUp ? buildPickerGroups(categories, transactionKind, savedCategoryId) : [];
+  const usesPicker = pickerGroups.length > 0;
+  const initialCategory = categoriesSetUp ? initialPickerValue(categories, pickerGroups, savedCategoryId) : { categoryId: savedCategoryId, hint: null };
   const [categoryId, setCategoryId] = useState(initialCategory.categoryId);
   const [paymentMethodId, setPaymentMethodId] = useState(initialValues?.paymentMethodId ?? "");
   const [currencyCode, setCurrencyCode] = useState(initialValues?.currencyCode ?? "JPY");
   const [merchant, setMerchant] = useState(initialValues?.merchant ?? "");
   const [note, setNote] = useState(initialValues?.note ?? "");
   const [correctionReason, setCorrectionReason] = useState("");
-  const availableCategories = categories.filter((category) => category.kind === transactionKind && category.archivedAt === null);
+  // The native select's options. After the setup it is shown only when no subcategory exists, and then it offers nothing.
+  const availableCategories = categoriesSetUp ? [] : categories.filter((category) => category.kind === transactionKind && category.archivedAt === null);
+  const nothingToChoose = !usesPicker && availableCategories.length === 0;
   const availableMethods = paymentMethods.filter((method) => method.archivedAt === null && (transactionKind !== "income" || method.methodKind !== "credit_card") && (transactionKind !== "expense" || (method.accountKind !== "investment" && method.accountKind !== "gold")));
   const selectedMethod = availableMethods.find((method) => method.id === paymentMethodId);
   const categoryError = state.errors?.categoryId;
@@ -194,7 +196,11 @@ export function TransactionForm({
                 })}
               </select>
               <FieldError id="transaction-category-error" message={categoryError} />
-              {availableCategories.length === 0 && <p className="account-field-help">Create an {transactionKind} category before saving.</p>}
+              {nothingToChoose && (
+                <p className="account-field-help">
+                  {categoriesSetUp ? `Add an ${transactionKind} subcategory in Categories before saving.` : `Create an ${transactionKind} category before saving.`}
+                </p>
+              )}
             </div>
           </div>
         )}
@@ -245,7 +251,7 @@ export function TransactionForm({
       {setupLinks}
       <DrawerActionRow>
         <Link className="cat-secondary-button" data-confirm-discard="true" href={cancelHref} scroll={false}>Cancel</Link>
-        <button className="cat-primary-button" disabled={pending || availableCategories.length === 0} type="submit">
+        <button className="cat-primary-button" disabled={pending || nothingToChoose} type="submit">
           {pending ? "Saving transaction…" : correcting ? "Save correction" : "Save transaction"}
         </button>
       </DrawerActionRow>
