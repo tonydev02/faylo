@@ -71,8 +71,8 @@ export function pickerOptions(groups: readonly PickerGroup[]): PickerOption[] {
   return groups.flatMap((group) => group.options);
 }
 
-// Capitals and accents do not matter (#219): "cafe" finds "Drinks & Cafés".
-const searchable = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+// Capitals and Latin accents do not matter (#219): "cafe" finds "Drinks & Cafés", "di lai" finds "Đi lại". Japanese voiced marks do.
+const searchable = (text: string) => text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replaceAll("đ", "d");
 
 export function filterPickerOptions(groups: readonly PickerGroup[], query: string): PickerOption[] {
   const needle = searchable(query.trim());

@@ -83,3 +83,16 @@ test("the filter ignores accents, in the name and in the query (#219)", () => {
   assert.deepEqual(ids("CAFÉ"), ["cafes"]);
   assert.deepEqual(ids("résumé"), ["resume"]);
 });
+
+test("the filter reads Vietnamese without its marks and keeps Japanese voiced letters apart (#219)", () => {
+  const list = buildPickerGroups([
+    category("p", "Synthetic parent"),
+    category("move", "Đi lại", { parentId: "p" }),
+    category("school", "がくひ", { parentId: "p" }),
+  ], "expense");
+  const ids = (query) => filterPickerOptions(list, query).map((option) => option.id);
+  assert.deepEqual(ids("di lai"), ["move"]);
+  assert.deepEqual(ids("ĐI LẠI"), ["move"]);
+  assert.deepEqual(ids("がく"), ["school"]);
+  assert.deepEqual(ids("かく"), []);
+});
