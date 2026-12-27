@@ -33,6 +33,7 @@
 - `opening_balance_minor` (or exact decimal in native units)
 - `opening_as_of` date (the baseline from which transactions are tracked; no time-of-day)
 - `include_in_assets` boolean default true (the **Include in net worth** setting)
+- `icon` and `tint` nullable (#233): the owner's tile, from the same key lists as categories (`accounts_icon_known`, `accounts_tint_known`). NULL means automatic, from the type, the currency and the archived state (`src/lib/accounts/tile.ts`); each falls back on its own. A save that did not touch them does not write them.
 - Investment accounts only (built, #107): nullable `invested_so_far` (exact decimal) and `invested_so_far_on`; optional, set with the first valuation, or later with **Add invested so far** (the gain link under a value) or **Change invested so far** (account settings), both opening the invested-so-far form in the account drawer (#109). Blank means no gain is shown.
 - `status`: `active` | `archived`
 - `created_at`, `updated_at`
@@ -68,7 +69,7 @@ For `credit_card`, `linked_account_id` is not treated as an automatic debit sour
 - `id` UUID PK, `user_id` FK
 - `kind`: `income` | `expense`
 - `name`, `parent_id` nullable self-FK
-- `icon` nullable (#129, 162 keys from #198): one key of the icon set (`src/lib/categories/icons.ts`, enforced by `categories_icon_known`). NULL means none is saved; the app then picks the icon from the current name, and the same name always gives the same icon. A neutral icon is used when no name rule matches.
+- `icon` nullable (#129, 172 keys: 162 from #198 and ten from #233): one key of the icon set (`src/lib/categories/icons.ts`, enforced by `categories_icon_known`). NULL means none is saved; the app then picks the icon from the current name, and the same name always gives the same icon. A neutral icon is used when no name rule matches.
 - `tint` nullable (#198, picker #199): one of ten colour keys (`src/lib/categories/tints.ts`, enforced by `categories_tint_known`). NULL means the colour of the icon (the icon's fixed colour, neutral for the keys without one); a stored colour wins. A save that did not touch the colour does not write the column.
 - `archived_at` nullable
 

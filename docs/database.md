@@ -7,7 +7,7 @@ This schema implements the financial tables and RPCs for account balance project
 | Table | Purpose and lifecycle |
 |---|---|
 | `user_preferences` | One row per approved Auth user; default base currency `JPY`, timezone `Asia/Tokyo`. |
-| `accounts` | Bank, cash, and investment balance-tracked accounts. The opening amount and inclusive `opening_as_of` date are immutable. Currency and account kind are also immutable; archive instead of deleting a referenced account. Credit cards are not accounts. |
+| `accounts` | Bank, cash, and investment balance-tracked accounts. The opening amount and inclusive `opening_as_of` date are immutable. Currency and account kind are also immutable; archive instead of deleting a referenced account. Credit cards are not accounts. An optional icon and tint (#233, NULL is automatic) use the categories' key lists; the client role may insert and update both, and an archived account refuses the change like any other. |
 | `payment_methods` | Cash, debit, credit-card, bank-transfer, and other payment methods. A credit card cannot link to an account. Method type and linked account are immutable; archive instead of deleting a referenced method. |
 | `categories` | Income or expense categories: one level of subcategories under a same-owner, same-kind top-level category, an optional saved icon (#129; NULL derives the icon from the name) and tint (#198). Kind is immutable; the hierarchy and name rules are in the trigger and unique indexes of the two-layer migration. Archive instead of deleting a referenced category. |
 | `category_setups` | One row per owner once the one-time category setup (#198) has run: `set_up_at` and the setup summary. Owner-only read; written only by `set_up_categories`. |
@@ -289,7 +289,7 @@ The pgTAP suite uses only synthetic Auth identities and financial values inside 
 
 1. Back up the local `faylo` database first and keep the file outside the repository.
 2. Apply pending migrations in file-name order with `npx --yes supabase@2.122.1 migration up`. Never use `db reset` here: it deletes the data.
-3. The redesign (#126, #183, #194) adds ten migrations, `20261223000600_category_icons` to `20261228000000_open_future_months`. Apply this one before the app version that opens future months. It needs no new environment variable.
+3. The redesign (#126, #183, #194) adds eleven migrations, `20261223000600_category_icons` to `20261229000000_account_icons`. Apply them before the app version that uses them. It needs no new environment variable.
 
 ### One-time category setup
 
