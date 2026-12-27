@@ -163,9 +163,14 @@ SELECT extensions.throws_ok(
   'the reporting period RPC requires the first calendar day'
 );
 SELECT extensions.throws_ok(
-  $$SELECT * FROM public.reporting_period((SELECT next_month FROM pg_temp.reporting_period_test_context))$$,
+  $$SELECT * FROM public.reporting_period((SELECT (next_month + INTERVAL '12 months')::date FROM pg_temp.reporting_period_test_context))$$,
   '22023', 'future months are not available in historical reporting',
-  'the reporting period RPC rejects a future month'
+  'the reporting period RPC rejects a month more than 12 ahead'
+);
+SELECT extensions.is(
+  (SELECT period_key FROM public.reporting_period((SELECT next_month FROM pg_temp.reporting_period_test_context))),
+  (SELECT next_month FROM pg_temp.reporting_period_test_context),
+  'the reporting period RPC opens the next month'
 );
 
 -- Shape-only period key check: the first day of any month is a key, nothing else is.

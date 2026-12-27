@@ -675,7 +675,7 @@ SELECT extensions.is(
 );
 SELECT extensions.throws_ok(
   $$SELECT * FROM public.monthly_category_rollup('2999-01-01')$$,
-  '22023', NULL, 'a future period is refused, as in the existing monthly report'
+  '22023', NULL, 'a period more than 12 months ahead is refused, as in the existing monthly report'
 );
 SELECT extensions.throws_ok(
   $$SELECT * FROM public.monthly_category_rollup('2026-12-15')$$,

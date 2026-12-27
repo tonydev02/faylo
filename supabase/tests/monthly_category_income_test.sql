@@ -175,7 +175,7 @@ SELECT extensions.is(
 SELECT extensions.throws_ok(
   $$SELECT * FROM public.monthly_category_income('2999-01-01')$$,
   '22023', NULL,
-  'a future month is refused'
+  'a period more than 12 months ahead is refused'
 );
 RESET ROLE;
 
