@@ -58,7 +58,7 @@ async function createJpyAccount(request, token, name) {
 
 // The real page's first block per shape, and the loading shape it must line up with (#195 review 2, B6).
 const LOADED = {
-  "/accounts": { title: "h1:visible", figure: ".account-networth" },
+  "/accounts": { title: "h1:visible", figure: ".account-networth", list: ".account-workspace-group" },
   "/transactions": { title: "h1.tx-title", period: '[role="group"][aria-label="Reporting period"]', toolbar: "button:has-text('Filters')", row: ".tx-list-card" },
   "/categories": { title: ".cat-header h1", period: '[role="group"][aria-label="Reporting period"]', add: ".cat-header .page-add-button", figure: ".cat-summary", toolbar: ".cat-toolbar", row: ".cat-list-card" },
   "/categories/defaults": { title: ".cat-header h1", figure: ".cat-list-card:has(.cat-default-overall)", row: '[aria-labelledby="default-categories"] .cat-list-card' },

@@ -81,7 +81,7 @@ function LargestCategory({ breakdown }: { breakdown: SpendingBreakdown }) {
 function FlatSpending({ breakdown }: { breakdown: SpendingBreakdown }) {
   return (
     <>
-      <div className="my-auto grid grid-cols-[minmax(0,40%)_minmax(0,1fr)] items-center gap-4 py-5">
+      <div className="my-auto grid grid-cols-[minmax(0,34%)_minmax(0,1fr)] items-center gap-4 py-5 sm:grid-cols-[minmax(0,40%)_minmax(0,1fr)]">
         <Donut breakdown={breakdown} colorOf={(slice, index) => sliceColor(index, slice)} gap={FLAT_GAP} />
         <ul className="grid min-w-0 gap-3 text-[14px]">
           {breakdown.slices.map((slice, index) => (

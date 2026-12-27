@@ -1070,14 +1070,15 @@ test.describe("Categories two layers round 4", () => {
         assertNoProblems();
       });
 
-      test("P6 Under has its chevron, and its text is 14px on the desktop and 16px on the phone", async ({ page }) => {
+      test("P6 Under has its chevron, and its text is 15px on the desktop and 16px on the phone", async ({ page }) => {
         const assertNoProblems = guardConsole(page);
         await openCategories(page, "?create=category");
         const add = page.getByRole("dialog", { name: "Add category", exact: true });
         const under = add.locator("#new-category-parent");
         await expect(under).toBeVisible();
         expect(await under.evaluate((node) => getComputedStyle(node).backgroundImage)).not.toBe("none");
-        expect(await under.evaluate((node) => getComputedStyle(node).fontSize)).toBe(label === "phone" ? "16px" : "14px");
+        expect(await under.evaluate((node) => getComputedStyle(node).fontSize)).toBe(label === "phone" ? "16px" : "15px");
+        expect(await under.evaluate((node) => getComputedStyle(node).paddingLeft)).toBe("14px");
         assertNoProblems();
       });
 

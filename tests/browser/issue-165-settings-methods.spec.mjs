@@ -236,6 +236,10 @@ test.describe("Payment methods section and drawers (#165)", () => {
     await expect(section(page).getByRole("heading", { name: "No payment methods yet", exact: true })).toBeVisible();
     await expect(section(page).getByText("Create a cash or debit method for tracked balance movements, or a credit card for expense-only purchases.")).toBeVisible();
     await expect(section(page).getByRole("button", { name: "Add payment method", exact: true })).toHaveCount(2);
+    // #219: the card's row divider is for rows; the empty state is one block, so no line crosses it.
+    await expect(section(page).locator(".settings-empty > p")).toHaveCSS("border-top-width", "0px");
+    const divided = await page.locator(".settings-card:not(.settings-empty) > * + *").evaluateAll((nodes) => nodes.filter((node) => getComputedStyle(node).borderTopWidth === "1px").length);
+    assert.ok(divided > 0, "the other Settings cards keep their dividers");
 
     await expectScopeChecks(section(page), "empty list at 1440");
     await expectTextContrast(section(page), "empty list at 1440");

@@ -4,6 +4,7 @@
 // in Recent activity), I (small fixes), A (one form look).
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
@@ -15,6 +16,14 @@ const PUBLISHABLE_KEY = process.env.LOCAL_SUPABASE_PUBLISHABLE_KEY ?? "";
 const OWNER_ID = process.env.FAYLO_BROWSER_TEST_OWNER_ID ?? "";
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
+
+function psql(sql) {
+  const container = process.env.FAYLO_DB_CONTAINER;
+  assert.ok(container, "FAYLO_DB_CONTAINER is set by the browser runner");
+  const result = spawnSync("docker", ["exec", container, "psql", "-X", "-q", "-A", "-t", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-c", sql], { encoding: "utf8" });
+  assert.equal(result.status, 0, `psql failed: ${result.stderr}`);
+  return result.stdout.trim();
+}
 
 function tokyoToday() {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
@@ -1018,6 +1027,27 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
       await page.getByRole("button", { name: "Add payment method", exact: true }).first().click();
       await expect(drawer(page)).toBeVisible();
       await checkSelects(drawer(page).locator("select"), "Add payment method");
+      // Categories (#219): Under and Move to another category are the same select. Both need a set-up owner.
+      const [under] = await createCategories(request, token, [["expense", longName, "basket"], ["expense", `T4 195 second ${suffix}`, "basket"]]);
+      const [child] = await apiJson(request, "/rest/v1/categories", token, [{ user_id: OWNER_ID, kind: "expense", name: `T4 195 child ${suffix}`, parent_id: under.id }]);
+      const hadSetup = psql(`SELECT count(*) FROM public.category_setups WHERE user_id = '${OWNER_ID}'`) !== "0";
+      if (!hadSetup) psql(`INSERT INTO public.category_setups (user_id, summary) VALUES ('${OWNER_ID}', '{}'::jsonb)`);
+      try {
+        const sizes = async (select) => select.evaluate((node) => [getComputedStyle(node).fontSize, getComputedStyle(node).paddingLeft]);
+        const expected = [viewport.width <= 700 ? "16px" : "15px", "14px"];
+        await page.goto("/categories?create=category");
+        await expect(drawer(page).locator("#new-category-parent")).toBeVisible();
+        await checkSelects(drawer(page).locator("select"), "Add category");
+        assert.deepEqual(await sizes(drawer(page).locator("#new-category-parent")), expected, "Under");
+        await page.goto(`/categories?selected=${child.id}&open=${under.id}`);
+        await drawer(page).getByRole("button", { name: "Category settings" }).click();
+        const move = drawer(page).locator(`#category-move-${child.id}`);
+        await expect(move).toBeVisible();
+        await checkSelects(move, "Move to another category");
+        assert.deepEqual(await sizes(move), expected, "Move to another category");
+      } finally {
+        if (!hadSetup) psql(`DELETE FROM public.category_setups WHERE user_id = '${OWNER_ID}'`);
+      }
       assert.deepEqual(problems, [], "every select draws its chevron as specified");
     });
 

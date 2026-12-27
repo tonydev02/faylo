@@ -1251,6 +1251,18 @@ test.describe("Default budgets page (#193)", () => {
       assertNoProblems();
     });
 
+    test("R1b the overall amount ends on the rows' right edge (390, #219)", async ({ page }) => {
+      const assertNoProblems = guardConsole(page);
+      await setDefault(null, 60000);
+      await setDefault("Gym", 5000);
+      await openDefaults(page);
+      const right = (box) => box.x + box.width;
+      const overall = await boxOf(overallRow(page).locator(".cat-default-value"));
+      const gym = await boxOf(defaultRow(page, "Gym").locator(".cat-default-value"));
+      expect(Math.abs(right(overall) - right(gym))).toBeLessThanOrEqual(1);
+      assertNoProblems();
+    });
+
     test("R3 long names stay on their own lines and never run into the amount (390)", async ({ page }) => {
       const assertNoProblems = guardConsole(page);
       const longName = "W".repeat(40);

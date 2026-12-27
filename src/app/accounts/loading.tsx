@@ -10,8 +10,8 @@ export default function AccountsLoading() {
         <p className="sr-only" role="status">Loading accounts</p>
         <div aria-hidden="true" className="h-7 w-36 rounded-[12px] bg-raised motion-safe:animate-pulse md:h-8" data-loading-shape="title" />
         <div aria-hidden="true" className="mt-2 h-3 w-52 rounded-[12px] bg-raised motion-safe:animate-pulse" data-loading-shape="subtitle" />
-        <div aria-hidden="true" className="mt-5 h-40 rounded-[12px] border border-border bg-raised motion-safe:animate-pulse" data-loading-shape="figure" />
-        <div aria-hidden="true" className="mt-4 h-80 rounded-[12px] border border-border bg-raised motion-safe:animate-pulse" data-loading-shape="list" />
+        <div aria-hidden="true" className="mt-5 h-[146px] rounded-[12px] border border-border bg-raised motion-safe:animate-pulse md:h-[170px]" data-loading-shape="figure" />
+        <div aria-hidden="true" className="mt-3 h-80 rounded-[12px] border border-border bg-raised motion-safe:animate-pulse md:mt-4" data-loading-shape="list" />
       </div>
     </AppShell>
   );

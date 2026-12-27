@@ -767,6 +767,34 @@ test.describe("Category picker, Transactions and Dashboard in two layers", () =>
   test.describe("phone", () => {
     test.use({ viewport: PHONE });
 
+    test("9b before the setup the flat legend never breaks inside a word (390, #219)", async ({ page }) => {
+      const assertNoProblems = guardConsole(page);
+      setSetUp(ownerId, false);
+      try {
+        await page.goto("/");
+        const labels = region(page, "Spending by category").locator("li span.break-words");
+        await expect(labels.first()).toBeVisible();
+        const words = await labels.evaluateAll((nodes) => nodes.flatMap((node) => {
+          const textNode = node.firstChild;
+          return [...textNode.data.matchAll(/\S+/g)].map((match) => {
+            const range = document.createRange();
+            range.setStart(textNode, match.index);
+            range.setEnd(textNode, match.index + match[0].length);
+            return { word: match[0], lines: new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size };
+          });
+        }));
+        assert.ok(words.some(({ word }) => word.length >= 12), "the list has a long word to check");
+        assert.deepEqual(words.filter(({ lines }) => lines > 1), []);
+      } finally {
+        setSetUp(ownerId, true);
+      }
+      assertNoProblems();
+    });
+  });
+
+  test.describe("phone", () => {
+    test.use({ viewport: PHONE });
+
     test("11 Escape closes only the panel", async ({ page }) => {
       const assertNoProblems = guardConsole(page);
       await page.goto("/transactions?create=expense");
