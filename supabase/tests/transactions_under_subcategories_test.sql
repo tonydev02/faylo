@@ -157,6 +157,13 @@ SELECT extensions.is(
   (SELECT pg_catalog.string_agg(amount::text || ' ' || status::text, ', ' ORDER BY amount)
    FROM public.transactions WHERE category_id = pg_temp.cat(NULL, 'Healthcare')),
   '300 posted, 500 voided, 650 posted', '18 the original is voided and the replacement is posted in the same category');
+-- A retry of the same correction (#219): the same id, and no new row.
+SELECT extensions.is(
+  pg_temp.fix(pg_temp.tx('e2273000-0000-4000-8000-000000000011'), 'e2273000-0000-4000-8000-000000000021', pg_temp.cat(NULL, 'Healthcare'), '650'),
+  pg_temp.tx('e2273000-0000-4000-8000-000000000021'), '18a retrying the same correction returns the same transaction');
+SELECT extensions.is(
+  (SELECT count(*)::integer FROM public.transactions WHERE category_id = pg_temp.cat(NULL, 'Healthcare')),
+  3, '18b the retry adds no transaction');
 SELECT extensions.is(
   pg_temp.refusal($$SELECT pg_temp.post('e2273000-0000-4000-8000-000000000013', 'expense', pg_temp.cat(NULL, 'Healthcare'), '10')$$),
   pg_temp.needs_subcategory(), '19 the exception ends with the correction: a new expense there is refused');

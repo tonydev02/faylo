@@ -409,20 +409,17 @@ test("fresh-owner categories, corrections, voids, filters, transfers and adjustm
   await mobile.getByLabel("From").fill(economicDate);
   await mobile.getByLabel("Through").fill(economicDate);
   await mobile.getByRole("button", { name: "Apply filters" }).click();
+  // "Apply filters" replaces the search form when the new URL arrives: wait for it, so the next tap is not lost (#215).
+  await expect(mobile).toHaveURL(/[?&]status=posted/);
   await expect(mobile.getByRole("link", { name: /Salary/ })).toHaveCount(1);
   const dimensions = await mobile.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, viewportWidth: window.innerWidth }));
   assert.ok(dimensions.scrollWidth <= dimensions.viewportWidth, `mobile layout overflows by ${dimensions.scrollWidth - dimensions.viewportWidth}px`);
   await mobile.getByRole("region", { name: "Transaction list" }).scrollIntoViewIfNeeded();
   await capture(mobile, "issue-5-transactions-mobile.png", false);
 
-  // The toggle opens the search field. It is retried until the field shows: a click that lands before the page has hydrated
-  // does nothing, and the field then never opens. The field is clicked open only while it is hidden, so the toggle never closes it.
-  await expect(async () => {
-    if (!(await mobile.locator("#header-search-input").isVisible())) {
-      await mobile.getByRole("button", { name: "Search transactions" }).click();
-    }
-    await expect(mobile.locator("#header-search-input")).toBeVisible({ timeout: 2_000 });
-  }).toPass({ timeout: 30_000 });
+  // The toggle works before the page is interactive too (#215), so one tap is enough.
+  await mobile.getByRole("button", { name: "Search transactions" }).click();
+  await expect(mobile.locator("#header-search-input")).toBeVisible();
 
   await mobile.locator("#header-search-input").fill("no matching synthetic transaction");
 

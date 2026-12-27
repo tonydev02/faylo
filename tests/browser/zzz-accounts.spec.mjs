@@ -232,6 +232,7 @@ test("Accounts workspace preserves native balances, real movements, account edit
   await mobile.goto(`/accounts?selected=${bankId}`);
   const mobileInspector = mobile.getByRole("dialog");
   await expect(mobileInspector).toBeVisible();
+  await mobileInspector.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished))); // measured after the slide-in (#219)
   const accountCloseBox = await mobileInspector.getByRole("button", { name: "Close", exact: true }).boundingBox();
   assert.ok(accountCloseBox && accountCloseBox.width >= 44 && accountCloseBox.height >= 44, "mobile account drawer close target must be at least 44×44px");
   await expect(mobileInspector.getByRole("heading", { name: "Everyday checking", exact: true })).toBeVisible();
