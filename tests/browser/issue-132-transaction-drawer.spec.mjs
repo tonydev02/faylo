@@ -483,7 +483,7 @@ test("the rate-changed notice is a warning status, and it saves nothing", async 
   await page.goto(`/transactions?selected=${state.suggest}&fx=changed`);
   const status = page.getByRole("status");
   await expect(status).toContainText("Frankfurter's rate changed before you confirmed, so nothing was saved.");
-  await expect(page.locator(".transaction-success-note")).toHaveClass("transaction-success-note is-warning");
+  await expect(page.locator(".transaction-inspector-scroll > .cat-notice")).toHaveClass("cat-notice is-warning");
   assert.deepEqual(await snapshotsOf(request, token, state.suggest), [], "a changed rate saves nothing");
 });
 

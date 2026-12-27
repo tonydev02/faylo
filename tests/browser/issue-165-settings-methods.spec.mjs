@@ -674,7 +674,7 @@ test.describe("Payment methods section and drawers (#165)", () => {
     try {
       await page.goto("/settings");
       await expect(page.getByRole("heading", { level: 1, name: "Settings", exact: true })).toBeVisible();
-      await expect(section(page).getByRole("alert")).toHaveText("Payment methods are unavailable. Try again after the transaction database is available.");
+      await expect(section(page).getByRole("alert")).toHaveText("Payment methods could not be loaded. Try reloading the page.");
       await expect(section(page).getByRole("button", { name: "Add payment method", exact: true })).toHaveCount(0);
       await expect(section(page).locator(".settings-method-row")).toHaveCount(0);
       await expect(section(page).getByRole("link", { name: "Manage categories", exact: true })).toBeVisible();
