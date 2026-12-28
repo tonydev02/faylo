@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { isNativelyOpen } from "@/lib/shell/native-popover";
 import { isSearchShortcut } from "@/lib/shell/search-shortcut";
 import { Icon } from "@/components/shell/icons";
 import { SEARCH_FIELD_RADIUS_CLASS } from "@/components/shell/top-bar-classes";
@@ -15,11 +16,6 @@ function readIsMac() {
 
 function readShortcutLabel() {
   return readIsMac() ? "⌘ K" : "Ctrl K";
-}
-
-// Opened by the browser itself, before React had attached its handlers (#215).
-function isNativelyOpen(form: HTMLFormElement | null): form is HTMLFormElement {
-  return form !== null && typeof form.hidePopover === "function" && form.matches(":popover-open");
 }
 
 // The applied search text and the other filters a search keeps (#131). Typing does not apply the text: Enter does, and the

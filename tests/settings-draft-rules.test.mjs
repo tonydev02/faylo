@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { discardMessageFor, draftsMatch } from "../src/lib/forms/draft-rules.ts";
+import { discardMessageFor, draftsMatch, mergeDraftKeys } from "../src/lib/forms/draft-rules.ts";
 
 const saved = [{ name: "periodStartDay", index: 0, value: "25" }];
 
@@ -24,4 +24,13 @@ test("the dialog close message names the draft it discards (B3, F46)", () => {
   assert.equal(discardMessageFor(["create"], "close"), "Discard your unsaved payment-method changes and close Settings?");
   assert.equal(discardMessageFor(["rename:abc"], "close"), "Discard your unsaved payment-method changes and close Settings?");
   assert.equal(discardMessageFor(["reporting-period", "create"], "close"), "Discard your unsaved changes and close Settings?");
+});
+
+// #206: a sign-out asks for the drafts of both checks, and names a form found by both only once.
+test("the draft keys of two checks are joined without repeats", () => {
+  assert.deepEqual(mergeDraftKeys(["reporting-period"], ["reporting-period"]), ["reporting-period"]);
+  assert.deepEqual(mergeDraftKeys([], ["rename:abc"]), ["rename:abc"]);
+  assert.deepEqual(mergeDraftKeys(["reporting-period"], ["create"]), ["reporting-period", "create"]);
+  assert.deepEqual(mergeDraftKeys([], []), []);
+  assert.equal(discardMessageFor(mergeDraftKeys(["reporting-period"], ["reporting-period"])), "Discard your unsaved reporting period change and continue?");
 });

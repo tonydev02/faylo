@@ -142,7 +142,7 @@ export function AppShell({
         loading={loading}
         header={loading ? <LoadingTopBar wide={wide} /> :
           <header className="app-header sticky top-0 z-20 border-b border-border bg-chrome">
-            <div className={`relative mx-auto flex h-16 ${wide ? "" : "max-w-[1440px] "}items-center gap-2 px-4 sm:px-6 lg:h-[68px] lg:gap-[18px] lg:px-8`}>
+            <div className={`relative mx-auto flex h-16 ${wide ? "" : "app-header-column max-w-[1440px] "}items-center gap-2 px-4 sm:px-6 lg:h-[68px] lg:gap-[18px] lg:px-8`}>
               <div className="mr-auto lg:hidden">
                 <Brand />
               </div>

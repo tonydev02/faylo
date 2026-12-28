@@ -13,6 +13,8 @@ const failMissingFilter = process.env.FAYLO_BROWSER_MISSING_FILTER_ERROR === "1"
 // Paths that fail with a 503 until a spec changes the list (POST /__control with {"fail": [...]}). Used by the
 // Settings failure spec (#164) to make the reporting period reads or the save unavailable on demand.
 const runtimeFailures = new Set();
+// Fixed JSON answers per path (POST /__control with {"respond": {"/rest/v1/...": value}}; #206). Each control call sets them; none by default.
+const runtimeResponses = new Map();
 // Milliseconds to hold each /rest/v1/ request before it is forwarded (POST /__control with {"delay": ms}; #195 F holds the
 // data so a route's loading screen is on screen long enough to read). 0 means no delay.
 let restDelayMs = 0;
@@ -40,12 +42,15 @@ const server = http.createServer((request, response) => {
   function forwardRequest(requestBody) {
     if (requestUrl.pathname === "/__control") {
       try {
-        const { fail = [], delay = 0, listTransactions = "fail" } = JSON.parse(requestBody.toString("utf8") || "{}");
+        const { fail = [], delay = 0, listTransactions = "fail", respond = {} } = JSON.parse(requestBody.toString("utf8") || "{}");
         if (!Array.isArray(fail) || !fail.every((item) => typeof item === "string" && item.startsWith("/rest/v1/"))) throw new Error("bad");
         if (!Number.isInteger(delay) || delay < 0 || delay > 10_000) throw new Error("bad");
         if (listTransactions !== "fail" && listTransactions !== "ok") throw new Error("bad");
+        if (respond === null || typeof respond !== "object" || Array.isArray(respond) || !Object.keys(respond).every((item) => item.startsWith("/rest/v1/"))) throw new Error("bad");
         runtimeFailures.clear();
         for (const item of fail) runtimeFailures.add(item);
+        runtimeResponses.clear();
+        for (const [item, value] of Object.entries(respond)) runtimeResponses.set(item, value);
         restDelayMs = delay;
         listTransactionsOk = listTransactions === "ok";
         response.writeHead(200, { "content-type": "application/json" });
@@ -60,6 +65,12 @@ const server = http.createServer((request, response) => {
     if (runtimeFailures.has(requestUrl.pathname)) {
       const body = JSON.stringify({ code: "PGRST500", message: "Synthetic local browser-test failure.", details: null, hint: null });
       response.writeHead(503, { "content-type": "application/json", "content-length": Buffer.byteLength(body) });
+      response.end(body);
+      return;
+    }
+    if (runtimeResponses.has(requestUrl.pathname)) {
+      const body = JSON.stringify(runtimeResponses.get(requestUrl.pathname));
+      response.writeHead(200, { "content-type": "application/json", "content-length": Buffer.byteLength(body) });
       response.end(body);
       return;
     }

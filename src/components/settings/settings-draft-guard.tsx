@@ -124,6 +124,11 @@ export function discardSettingsDrafts() {
 export function SettingsDraftGuard({ children, resetDraftKey }: { children: ReactNode; resetDraftKey: string | null }) {
   const router = useRouter();
   const pathname = usePathname();
+  // Leaving Settings by any route ends its drafts (#206). Without this, one left by a redirect would ask at a later Back on another
+  // page. While a Settings form is still in the document (a remount), the drafts stay: the effect below puts them back.
+  useEffect(() => () => {
+    if (!document.querySelector("form[data-draft-key]")) discardSettingsDrafts();
+  }, []);
 
   useEffect(() => {
     if (!resetDraftKey) return;
