@@ -20,6 +20,7 @@
     "test:stack:stop": "node tests/isolated-stack.mjs stop",
     "review:capture": "node tests/review/capture.mjs",
     "test:browser": "node tests/browser/run.mjs",
+    "test:browser:production": "FAYLO_BROWSER_PRODUCTION=1 node tests/browser/run.mjs",
     "test:production": "node --test tests/production/build.mjs",
     "icons": "node scripts/render-app-icons.mjs",
     "lint": "eslint .",

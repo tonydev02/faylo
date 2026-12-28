@@ -25,7 +25,7 @@ export async function sessionCookie({ email = TEST_EMAIL, password = TEST_PASSWO
     path: "/",
     expires: Math.floor(Date.now() / 1000) + Number(session.expires_in ?? 3600),
     httpOnly: true,
-    secure: false,
+    secure: APP_ORIGIN.startsWith("https:"),
     sameSite: "Lax",
   };
 }
