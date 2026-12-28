@@ -14,8 +14,9 @@ export function conclude({ backup, preChecks, appCheck, database, app, changed, 
   if (![backup, preChecks, appCheck].every(passed)) return { ok: false, lines: ["Nothing was changed: the release stopped before the database and the app."] };
   if (!passed(database)) {
     if (changed === "no") return { ok: false, lines: ["Nothing was changed: the release stopped at the database, which is as before."] };
-    const first = changed === "yes" ? "The database was changed, but its check failed." : "It is not known whether the database was changed. Do not enter anything in Faylo until this is clear.";
-    return { ok: false, lines: [first, "The previous version of the app is still live.", RESTORE] };
+    if (changed === "yes") return { ok: false, lines: ["The database was changed, but its check failed.", "The app was not touched.", RESTORE] };
+    return { ok: false, lines: ["It is not known whether the database was changed. Do not enter anything in Faylo until this is clear.", "The app was not touched.",
+      "If it was changed, it is never restored automatically: that needs the owner. See docs/release.md, \"Read a failure\"."] };
   }
   const lines = [{
     previous: "The new version failed. The previous version of the app is live.",

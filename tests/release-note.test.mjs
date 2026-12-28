@@ -87,7 +87,7 @@ test("the result says what was changed and who has to act (#248)", () => {
     [{ preChecks: "failure", database: "skipped", app: "skipped", changed: "", state: "" }, nothing, null],
     [{ appCheck: "cancelled", database: "skipped", app: "skipped", changed: "", state: "" }, nothing, null],
     [{ database: "failure", app: "skipped", changed: "no", state: "" }, nothing, null],
-    [{ database: "failure", app: "skipped", changed: "yes", state: "" }, /previous version of the app is still live/, owner],
+    [{ database: "failure", app: "skipped", changed: "yes", state: "" }, /The app was not touched/, owner],
     [{ database: "failure", app: "skipped", changed: "", state: "" }, /not known whether the database was changed/, owner],
     [{ app: "failure", state: "previous" }, /previous version of the app is live/, owner],
     [{ app: "failure", changed: "no", state: "previous" }, /The database was not changed/, null],
@@ -103,6 +103,9 @@ test("the result says what was changed and who has to act (#248)", () => {
     if (restore) assert.match(text, restore);
     else assert.doesNotMatch(text, owner);
   }
+  const unknown = conclude({ ...good, database: "failure", app: "skipped", changed: "", state: "" }).lines.join(" ");
+  assert.match(unknown, /If it was changed/);
+  assert.doesNotMatch(unknown, /keeps the changes/);
   const again = conclude({ ...good, app: "failure", state: "", rerun: true });
   assert.equal(again.ok, false);
   assert.match(again.lines.join(" "), /old run.*Nothing was done.*first attempt/);

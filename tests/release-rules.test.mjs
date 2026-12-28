@@ -37,6 +37,18 @@ test("a migration may not control the transaction or the client (#248)", () => {
   assert.throws(() => checkMigrationText("x.sql", "SELECT 1;\n\\! ls"), /x\.sql.*backslash/);
   for (const text of ["SELECT '; COMMIT; ';", "SELECT E'\\'; COMMIT;';", "DO $x$ BEGIN PERFORM 1; END; $x$;", "SELECT '\\d';"]) assert.doesNotThrow(() => checkMigrationText("x.sql", text), text);
   assert.doesNotThrow(() => checkMigrationText("x.sql", "CREATE FUNCTION f() RETURNS void LANGUAGE plpgsql AS $$\nBEGIN\n  PERFORM 1;\nEND;\n$$;"));
+  for (const text of ["SELECT a$x$ FROM t; COMMIT; SELECT b$x$;", "SELECT 1 AS a$$; COMMIT; --$$", "SELECT $é$ ' $é$; COMMIT; SELECT ' ';", "-- c\rCOMMIT;"]) {
+    assert.throws(() => checkMigrationText("x.sql", text), /x\.sql.*transaction/, text);
+  }
+  for (const text of ["/* a /* b */ c */ COMMIT;", "/* /* */ ' */ COMMIT; SELECT '';"]) assert.throws(() => checkMigrationText("x.sql", text), /x\.sql.*comment inside a comment/, text);
+  for (const text of ["/* COMMIT; */ SELECT 1;", "DO $x$ /* a /* b */ */ BEGIN END; $x$;", "CREATE FUNCTION f() RETURNS void AS$$\r\nBEGIN\r\nEND;\r\n$$ LANGUAGE plpgsql;"]) assert.doesNotThrow(() => checkMigrationText("x.sql", text), text);
+});
+
+test("no function body of any migration is taken for a transaction (#248)", () => {
+  // The files up to December 2026 hold their own BEGIN and COMMIT lines and are never pending again. Without those lines all must pass.
+  const all = listMigrations(root);
+  assert.ok(all.length >= 40);
+  for (const { file } of all) checkMigrationText(file, readFileSync(path.join(root, "supabase/migrations", file), "utf8").replace(/^(BEGIN|COMMIT);\s*$/gm, ""));
 });
 
 test("the checker knows the repository's own files, and every migration after #233 passes it (#248)", () => {

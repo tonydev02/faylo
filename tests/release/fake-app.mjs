@@ -20,7 +20,9 @@ export async function startFakeApp(changes = {}) {
     response.setHeader("Strict-Transport-Security", "max-age=63072000");
     response.setHeader("X-Frame-Options", "DENY");
     response.setHeader("Content-Security-Policy", nonce ? `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'` : "default-src 'self'");
-    if (request.url === "/login") return response.end(`<h1>Sign in to Faylo</h1><script nonce="${nonce}"></script>`);
+    // What a production build says when a setting is missing (#255). React writes the apostrophe as &#x27;.
+    const notice = state().unconfigured === state().current ? "<p>Sign-in isn&#x27;t available right now</p>" : "";
+    if (request.url === "/login") return response.end(`<h1>Sign in to Faylo</h1>${notice}<script nonce="${nonce}"></script>`);
     if (request.url === "/") return response.writeHead(307, { Location: "/login?error=session" }).end();
     return response.writeHead(401, { "Content-Type": "application/json" }).end('{"error":"unauthorized"}');
   });

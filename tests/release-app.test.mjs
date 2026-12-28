@@ -108,3 +108,12 @@ test("an old run that is started again does nothing (#248)", async (t) => {
   assert.equal(live, "");
   assert.match(text, /Start a new release/);
 });
+
+test("a sign-in page with a setup problem fails the smoke test (#248)", async (t) => {
+  const { status, state, text } = await run(t, "deploy", { unconfigured: NEXT });
+  assert.equal(status, 1);
+  assert.equal(state.current, PREVIOUS);
+  assert.match(text, /the sign-in page is not configured/);
+  // The words are the app's own.
+  assert.ok(readFileSync(new URL("../src/lib/auth/login-message.ts", import.meta.url), "utf8").includes("Sign-in isn't available right now"));
+});

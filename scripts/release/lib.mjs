@@ -38,11 +38,14 @@ export function planMigrations({ files, applied, previous }) {
   return { pending, last, ahead: Boolean(previous) && last > previous };
 }
 
-// Leaves only the SQL outside comments, function bodies, texts and quoted names.
-const bare = (text) => text.replace(/--[^\n]*|\/\*[\s\S]*?\*\/|\$([A-Za-z_]\w*)?\$[\s\S]*?\$\1\$|\b[eE]'(?:\\[\s\S]|''|[^'\\])*'|'(?:''|[^'])*'|"(?:""|[^"])*"/g, " ");
+// Leaves only the SQL outside comments, function bodies, texts and quoted names. PostgreSQL allows a comment inside a comment;
+// this pattern does not follow that, so it leaves a mark and the file is refused.
+const bare = (text) => text.replace(/--[^\n\r]*|\/\*[\s\S]*?\*\/|(?<![\w$\u0080-\uffff])\$([A-Za-z_\u0080-\uffff][\w\u0080-\uffff]*)?\$[\s\S]*?\$\1\$|\b[eE]'(?:\\[\s\S]|''|[^'\\])*'|'(?:''|[^'])*'|"(?:""|[^"])*"/g,
+  (part) => (part.startsWith("/*") && part.includes("/*", 2) ? " /* " : " "));
 
 export function checkMigrationText(file, text) {
   const sql = bare(text);
+  if (/\/\*|\*\//.test(sql)) throw new BackupError(`${file} has a comment inside a comment, or one that does not end. Write it another way.`);
   if (sql.split(";").some((statement) => TRANSACTION_WORD.test(statement))) throw new BackupError(`${file} starts or ends a transaction itself. Remove that line: the release runs everything in one transaction.`);
   if (sql.includes("\\")) throw new BackupError(`${file} uses a backslash command. Migrations hold SQL only.`);
 }

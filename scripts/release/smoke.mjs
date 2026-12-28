@@ -12,7 +12,7 @@ async function look(origin, fetchImpl) {
     const page = await response.text();
     const nonce = /'nonce-([^']+)'/.exec(response.headers.get("content-security-policy") ?? "")?.[1];
     expect(response.status === 200, "the sign-in page does not open");
-    expect(page.includes("Sign in to Faylo") && !page.includes("Sign-in is not configured"), "the sign-in page is not configured");
+    expect(page.includes("Sign in to Faylo") && !page.includes("available right now"), "the sign-in page is not configured");
     expect(Boolean(nonce) && page.includes(`nonce="${nonce}"`), "the scripts do not carry the page's nonce");
     expect(Number(/max-age=(\d+)/.exec(response.headers.get("strict-transport-security") ?? "")?.[1]) >= 31_536_000, "HTTPS is not pinned");
     expect(response.headers.get("x-frame-options") === "DENY", "the security headers are missing");
