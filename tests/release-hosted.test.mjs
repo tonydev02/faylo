@@ -7,11 +7,18 @@ const target = { url: "https://project.example.invalid", key: "sb_publishable_sy
 const answer = (status, body) => async () => ({ status, json: async () => body });
 
 test("sign-ups must be off and Google on (#248)", async () => {
-  await assert.doesNotReject(checkSignUps(target, answer(200, { disable_signup: true, external: { google: true, anonymous_users: false } })));
+  await assert.doesNotReject(checkSignUps(target, answer(200, { disable_signup: true, external: { google: true, anonymous_users: false, email: false, phone: false } })));
   await assert.rejects(checkSignUps(target, answer(200, { disable_signup: false, external: { google: true } })), /Sign-ups are open/);
   await assert.rejects(checkSignUps(target, answer(200, {})), /Sign-ups are open/);
   await assert.rejects(checkSignUps(target, answer(200, { disable_signup: true, external: { google: true, anonymous_users: true } })), /Anonymous/);
   await assert.rejects(checkSignUps(target, answer(200, { disable_signup: true, external: {} })), /Google sign-in is off/);
+  const external = { google: true, anonymous_users: false, email: false, phone: false };
+  for (const name of ["email", "phone", "github"]) {
+    await assert.rejects(checkSignUps(target, answer(200, { disable_signup: true, external: { ...external, [name]: true } })), /Other ways to sign in/, name);
+  }
+  await assert.rejects(checkSignUps(target, answer(200, { disable_signup: true, saml_enabled: true, external })), /Other ways to sign in/);
+  // An answer that does not name Email or Phone proves nothing about them.
+  await assert.rejects(checkSignUps(target, answer(200, { disable_signup: true, external: { google: true } })), /list of ways to sign in could not be read/);
 });
 
 test("only the public schema may be exposed (#248)", async () => {

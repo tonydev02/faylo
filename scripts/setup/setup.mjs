@@ -135,7 +135,7 @@ async function release() {
   const target = { url: secrets.RELEASE_SUPABASE_URL, key: secrets.RELEASE_SUPABASE_PUBLISHABLE_KEY };
   await checkSignUps(target);
   await checkExposedSchemas(target);
-  say("Supabase: sign-ups are off, Google is on, only the public schema is exposed.");
+  say("Supabase: sign-ups are off, Google is on, Email and Phone are off, only the public schema is exposed.");
   await checkVercelProject({ project: secrets.VERCEL_PROJECT_ID, team: secrets.VERCEL_ORG_ID, token: secrets.VERCEL_TOKEN });
   say("Vercel: the token opens the project, and no Git repository is connected.");
   for (const text of await tokenWarnings(secrets.VERCEL_TOKEN)) say(`WARNING: ${text}`);

@@ -229,7 +229,7 @@ if (reads) {
 `);
   writeFileSync(path.join(home, "web.mjs"), `const body = (address) => {
   if (address.startsWith("https://github.com/")) return [404, null];
-  if (address.endsWith("/auth/v1/settings")) return [200, { disable_signup: true, external: { google: true } }];
+  if (address.endsWith("/auth/v1/settings")) return [200, { disable_signup: true, external: { google: true, email: false, phone: false } }];
   if (address.includes("/rest/v1/")) return [406, { code: "PGRST106", message: "The schema must be one of the following: public" }];
   if (address.includes("/v9/projects/")) return [200, { accountId: "team_synthetic" }];
   if (address.includes("/v5/user/tokens/current")) return [200, { token: { expiresAt: Date.now() + 86400000, scopes: [] } }];
@@ -258,11 +258,11 @@ globalThis.fetch = async (address) => { const [status, json] = body(String(addre
   assert.equal(steps.length, 0, "every question was asked");
   assert.match(text, /[ ;]echo[ ;]/, "the terminal shows typed text again");
   const log = existsSync(path.join(home, "gh.log")) ? readFileSync(path.join(home, "gh.log"), "utf8").trim().split("\n").map((item) => JSON.parse(item)) : [];
-  return { text, log, recipient: readFileSync(recipient, "utf8") };
+  return { text, log, code, recipient: readFileSync(recipient, "utf8") };
 }
 
 test("backup-key writes only the public key, after both copies were proven (#249)", { timeout: 30_000 }, async (t) => {
-  const { text, recipient } = await drive(t, "backup-key", [
+  const { text, recipient, code } = await drive(t, "backup-key", [
     ["Press Enter to show it: ", "\r"], ["Press Enter when both copies exist", "\r"],
     ["paste it here (hidden): ", "wrong\r"], ["paste it here (hidden): ", `${PRIVATE}\r`],
     ["last 12 characters (hidden): ", "wrong\r"], ["last 12 characters (hidden): ", `${PRIVATE.slice(-12)}\r`],
@@ -270,6 +270,8 @@ test("backup-key writes only the public key, after both copies were proven (#249
   assert.match(text, /ended 0/);
   assert.match(text, /This is not the same key/);
   assert.equal(recipient, `# comment\n${KEY}\n`);
+  const files = readdirSync(code, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile());
+  for (const entry of files) assert.equal(readFileSync(path.join(entry.parentPath, entry.name), "utf8").includes(PRIVATE), false, entry.name);
   assert.equal(text.split(PRIVATE).length, 2, "the private key is shown once");
   assert.ok(text.indexOf(PRIVATE) > text.indexOf("\u001b[?1049h") && text.indexOf(PRIVATE) < text.indexOf("\u001b[?1049l"), "only on the second screen");
 });
