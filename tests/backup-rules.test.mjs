@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -51,6 +53,7 @@ test("database errors become messages without connection details (#247)", () => 
     assert.match(message, expected);
     assert.doesNotMatch(message, /aws-9|supabase\.invalid|secret-value/);
   }
+  assert.match(classifyDatabaseError("ERROR:  42501", "RESTORE_DB"), /restore user is not allowed.*FAYLO_SHOW_DETAILS/);
 });
 
 test("storage errors become messages without details (#247)", () => {
@@ -129,4 +132,21 @@ test("the public key comes from one file and must be one key of the new kind (#2
   for (const text of [`${key}\n${key}\n`, "age1lvyvwawkr0mcnnnncaghunadrqkmuf9e6507x9y920xxpp866cnql7dp2z\n", "age1pq1short\n", `${key} extra\n`]) {
     assert.throws(() => read(text), /exactly one post-quantum/);
   }
+});
+
+test("stopping a script half-way still removes its work folder (#247)", async (t) => {
+  const parent = mkdtempSync(path.join(tmpdir(), "faylo-stop-"));
+  t.after(() => rmSync(parent, { recursive: true, force: true }));
+  const code = `import { mkdtempSync, rmSync } from "node:fs"; import { spawnSync } from "node:child_process";
+    import { runMain } from ${JSON.stringify(new URL("../scripts/backup/lib.mjs", import.meta.url).href)};
+    await runMain(async () => {
+      const dir = mkdtempSync(${JSON.stringify(path.join(parent, "work-"))});
+      try { process.stdout.write("ready"); spawnSync("sleep", ["2"]); } finally { rmSync(dir, { recursive: true, force: true }); }
+    });`;
+  const child = spawn(process.execPath, ["--input-type=module", "-e", code], { stdio: ["ignore", "pipe", "inherit"] });
+  const closed = once(child, "close");
+  await once(child.stdout, "data");
+  child.kill("SIGTERM");
+  await closed;
+  assert.deepEqual(readdirSync(parent), []);
 });

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -57,4 +57,24 @@ test("a folder inside the code repository is refused (#247)", (t) => {
   const { remote } = setup(t);
   const inside = path.join(path.dirname(fileURLToPath(import.meta.url)), "copies");
   assert.throws(() => pullBackups({ remote, folder: inside, now }), /outside the code repository/);
+});
+
+test("the copy script fails loudly when no backup is newer than two days (#247)", (t) => {
+  const { folder, remote } = setup(t);
+  const add = (date) => {
+    const file = path.join(path.dirname(folder), fileNameFor(backupStamp(date)));
+    writeFileSync(file, Buffer.concat([Buffer.from("age-encryption.org/v1\n"), Buffer.alloc(1000, 1)]));
+    storeBackup({ file, remote, now: date });
+  };
+  const pull = () => spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/backup/pull.mjs", import.meta.url))], {
+    encoding: "utf8", env: { PATH: process.env.PATH, HOME: path.dirname(folder), FAYLO_BACKUP_REMOTE: remote, FAYLO_BACKUP_FOLDER: folder },
+  });
+  add(new Date(Date.now() - 3 * day));
+  const stale = pull();
+  assert.equal(stale.status, 1);
+  assert.match(stale.stderr, /no backup from the last two days/);
+  add(new Date(Date.now() + 5 * day));
+  assert.equal(pull().status, 1, "a backup from the future is not a recent one");
+  add(new Date());
+  assert.equal(pull().status, 0);
 });

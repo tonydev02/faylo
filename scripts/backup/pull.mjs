@@ -43,7 +43,8 @@ export function pullBackups({ remote, folder, now = new Date() }) {
     const local = readdirSync(target).map((name) => /^faylo-(.+)\.tar\.age$/.exec(name)?.[1]).filter((stamp) => stamp && stampDate(stamp)).sort();
     const expired = expiredBackups(local, now);
     for (const stamp of expired) rmSync(path.join(target, fileNameFor(stamp)));
-    return { copied, removed: expired.length, newest: stamps.at(-1) ?? null };
+    // A backup dated in the future (a wrong clock) is not a recent one.
+    return { copied, removed: expired.length, newest: stamps.filter((stamp) => stampDate(stamp) - now < 24 * 60 * 60 * 1000).at(-1) ?? null };
   } finally {
     rmSync(work, { recursive: true, force: true });
   }

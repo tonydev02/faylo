@@ -14,7 +14,7 @@ test("the backup runs only on its schedule or by hand, never for a pull request 
   assert.deepEqual([...triggers.matchAll(/^ {2}(\w+):/gm)].map((match) => match[1]), ["schedule", "workflow_dispatch"]);
   assert.match(workflow, /^permissions:\n {2}contents: read$/m);
   assert.match(workflow, /^ {4}environment: backup$/m);
-  assert.match(workflow, /^ {4}if: github\.repository == 'tonydev02\/faylo' && vars\.BACKUP_ENABLED == 'true'$/m);
+  assert.match(workflow, /^ {4}if: github\.repository == 'tonydev02\/faylo' && github\.ref == 'refs\/heads\/main' && vars\.BACKUP_ENABLED == 'true'$/m);
 });
 
 test("the backup job keeps secrets away from other code and publishes nothing (#247)", () => {
@@ -27,6 +27,8 @@ test("the backup job keeps secrets away from other code and publishes nothing (#
     assert.ok(read(".github/workflows/checks.yml").includes(name), `${name} has the same pin as in checks.yml`);
   }
   assert.doesNotMatch(workflow, /npm |upload-artifact|FAYLO_SHOW_DETAILS|set -x|GITHUB_STEP_SUMMARY/);
+  assert.doesNotMatch(workflow, /BACKUP_RECIPIENT_FILE|StrictHostKeyChecking=no/);
+  assert.match(read("scripts/backup/store.mjs"), /StrictHostKeyChecking=yes/);
   for (const line of workflow.split("\n").filter((text) => /^\s+(- )?run:/.test(text))) assert.doesNotMatch(line, /\$\{\{/);
   for (const line of workflow.split("\n").filter((text) => text.includes("secrets."))) assert.match(line, /^ {10}BACKUP_[A-Z_]+: \$\{\{ secrets\.BACKUP_[A-Z_]+ \}\}$/);
   for (const file of ["lib", "create", "store", "restore", "pull"]) {

@@ -24,7 +24,7 @@ jobs:
   backup:
     name: Encrypted database backup
     # Off until the owner sets the repository variable BACKUP_ENABLED to true, after the setup.
-    if: github.repository == 'tonydev02/faylo' && vars.BACKUP_ENABLED == 'true'
+    if: github.repository == 'tonydev02/faylo' && github.ref == 'refs/heads/main' && vars.BACKUP_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Its secrets reach only this job, and only from main. No reviewer: a nightly job cannot wait for approval.

@@ -49,7 +49,7 @@ export function expiredBackups(stamps, now, { days = KEEP_DAYS, keep = KEEP_AT_L
     .reverse();
 }
 
-export function classifyDatabaseError(stderr) {
+export function classifyDatabaseError(stderr, purpose = "BACKUP_DB") {
   if (/password authentication failed|SASL/i.test(stderr)) return "The database password was refused. Check the user name and password secrets.";
   if (/certificate|SSL error|root\.crt/i.test(stderr)) return "The database server's certificate could not be checked. Check the certificate variable.";
   if (/server version mismatch/i.test(stderr)) return "The database runs a newer Postgres version than the backup tools. Update the pinned image.";
@@ -57,6 +57,9 @@ export function classifyDatabaseError(stderr) {
     return "The database did not answer. The free project may be paused: open the Supabase dashboard and resume it.";
   }
   const codes = [...stderr.matchAll(/(?:ERROR|FATAL):\s+([0-9A-Z]{5})\b/g)].map((match) => match[1]).filter((code) => code !== "22012");
+  if (purpose === "RESTORE_DB" && (codes.includes("42501") || /permission denied/i.test(stderr))) {
+    return "The restore user is not allowed to create something. Nothing was changed. Run again with FAYLO_SHOW_DETAILS=1 to see what.";
+  }
   if (codes.includes("42501") || /permission denied/i.test(stderr)) return "The backup role is not allowed to read everything it needs. Run scripts/backup/backup-role.sql again.";
   return `The database step failed for an unknown reason${codes[0] ? ` (code ${codes[0]})` : ""}.`;
 }
@@ -82,6 +85,7 @@ export function connectionFromEnv(prefix, env) {
   const missing = ["HOST", "USER", "PASSWORD", ...(tls ? ["CA_CERT"] : [])].filter((name) => !value(name));
   if (missing.length > 0) throw new BackupError(`Missing settings: ${missing.map((name) => `${prefix}_${name}`).join(", ")}.`);
   return {
+    purpose: prefix,
     tls,
     caCert: value("CA_CERT"),
     network: env.BACKUP_DOCKER_NETWORK || "bridge",
@@ -124,7 +128,7 @@ export function runClient(workDir, command, connection) {
   }
   if (result.status !== 0) {
     showDetails(result.stderr);
-    throw new BackupError(classifyDatabaseError(result.stderr));
+    throw new BackupError(classifyDatabaseError(result.stderr, connection?.purpose));
   }
   return result.stdout;
 }
@@ -210,6 +214,8 @@ export function hasAgeHeader(file) {
 }
 
 export async function runMain(action) {
+  // With a listener, Ctrl-C ends the running tool but not this script, so the `finally` blocks still remove plain files.
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => {});
   try {
     await action();
   } catch (error) {
