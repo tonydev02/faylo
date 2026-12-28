@@ -1,0 +1,1 @@
+# The owner's public backup key (age1pq1...) goes on the next line. It is not a secret. Changing it needs a pull request.

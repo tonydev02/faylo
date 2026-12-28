@@ -45,6 +45,10 @@ export async function signInWithGoogle(formData: FormData): Promise<void> {
   }
 
   if (!authorizationUrl) {
+    // Fixed text: the provider's error could hold an address (#255).
+    if (process.env.NODE_ENV === "production") {
+      console.error("[auth] Google sign-in could not start: Supabase gave no valid sign-in address.");
+    }
     await clearOAuthAttemptCookies();
     redirect("/login?error=oauth");
   }

@@ -3,7 +3,8 @@ import { Icon } from "@/components/app-shell";
 import { BrandMark } from "@/components/shell/brand-mark";
 import { signInWithGoogle, signOut } from "@/lib/auth/actions";
 import { safeReturnPath } from "@/lib/auth/access-policy";
-import { getConfiguredOwnerUserId, isOAuthConfigured } from "@/lib/auth/config";
+import { getAppOrigin, getConfiguredOwnerUserId, getSupabaseEnvironment, isOAuthConfigured } from "@/lib/auth/config";
+import { loginNotice, setupLogLine } from "@/lib/auth/login-message";
 import { getOwnerAccess } from "@/lib/auth/server";
 
 export const dynamic = "force-dynamic";
@@ -12,51 +13,28 @@ type LoginPageProps = {
   searchParams: Promise<{ error?: string | string[]; next?: string | string[]; "signed-out"?: string }>;
 };
 
-const errorMessages: Record<string, { title: string; message: string }> = {
-  callback: {
-    title: "Sign-in did not finish",
-    message: "Google sign-in could not be completed. Try again; no Faylo session was accepted.",
-  },
-  configuration: {
-    title: "Sign-in is not configured",
-    message: "The owner must finish the private Supabase and application configuration before access is available.",
-  },
-  "owner-not-configured": {
-    title: "Owner approval is required",
-    message: "Your Google sign-in created an Auth user, but no Supabase user ID is approved yet. The owner must configure the approved ID before anyone can enter Faylo.",
-  },
-  "not-authorized": {
-    title: "This account is not approved",
-    message: "This Google account is not the approved Faylo owner account. No private page or API access was granted.",
-  },
-  "auth-unavailable": {
-    title: "Authentication is temporarily unavailable",
-    message: "Faylo could not verify your session. Try again in a moment.",
-  },
-  oauth: {
-    title: "Google sign-in could not start",
-    message: "Faylo could not create a secure Google sign-in request. Check the setup and try again.",
-  },
-  session: {
-    title: "Sign in again",
-    message: "Your session is missing, expired, or could not be verified. No private content was returned.",
-  },
-};
-
 export default async function LoginPage({ searchParams }: LoginPageProps) {
   const params = await searchParams;
   const returnPath = safeReturnPath(typeof params.next === "string" ? params.next : null);
   const access = await getOwnerAccess();
   const oauthConfigured = isOAuthConfigured();
-  const ownerConfigured = getConfiguredOwnerUserId() !== null;
 
   if (access.status === "allowed") redirect(returnPath);
 
-  const requestedError = typeof params.error === "string" ? params.error : "";
-  const error = errorMessages[requestedError] ??
-    (access.status === "forbidden" ? errorMessages["not-authorized"] : null) ??
-    (access.status === "unavailable" ? errorMessages["auth-unavailable"] : null) ??
-    (access.status === "misconfigured" && !oauthConfigured ? errorMessages.configuration : null);
+  const production = process.env.NODE_ENV === "production";
+  const setup = {
+    supabase: getSupabaseEnvironment() !== null,
+    appUrl: getAppOrigin() !== null,
+    owner: getConfiguredOwnerUserId() !== null,
+  };
+  const { alert: error, hint } = loginNotice({
+    requestedError: typeof params.error === "string" ? params.error : "",
+    accessStatus: access.status,
+    setup,
+    production,
+  });
+  const setupProblem = setupLogLine(setup);
+  if (production && setupProblem) console.error(setupProblem);
   const signedOut = params["signed-out"] === "1";
 
   return (
@@ -78,7 +56,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
         {error && (
           <div aria-live="polite" className="mt-6 rounded-2xl border border-border bg-raised p-4" role="alert">
             <p className="text-[13px] font-medium text-ink">{error.title}</p>
-            <p className="mt-1.5 text-[12px] leading-5 text-muted">{error.message}</p>
+            {error.message && <p className="mt-1.5 text-[12px] leading-5 text-muted">{error.message}</p>}
           </div>
         )}
 
@@ -108,16 +86,12 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
           </form>
         )}
 
-        {!oauthConfigured && (
-          <p className="mt-4 text-[12px] leading-5 text-muted">
-            Google sign-in is unavailable until the owner configures the Supabase URL, publishable key, and canonical app URL.
-          </p>
+        {hint?.kind === "settings" && (
+          <p className="mt-4 text-[12px] leading-5 text-muted">{hint.text}</p>
         )}
 
-        {oauthConfigured && !ownerConfigured && (
-          <p className="mt-4 rounded-xl border border-forest/50 bg-forest/15 p-3 text-[12px] leading-5 text-muted">
-            No valid owner ID is approved yet. Sign-in is denied until the owner configures the approved Supabase user UUID.
-          </p>
+        {hint?.kind === "owner" && (
+          <p className="mt-4 rounded-xl border border-forest/50 bg-forest/15 p-3 text-[12px] leading-5 text-muted">{hint.text}</p>
         )}
       </section>
     </main>
