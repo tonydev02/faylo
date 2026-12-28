@@ -71,6 +71,8 @@ jobs:
         run: npm run test:db:upgrade
       - name: Run PostgreSQL and RLS integration tests
         run: npm run test:db
+      - name: Back up and restore synthetic data
+        run: npm run test:backup
       - name: Stop local Supabase
         if: always()
         run: supabase stop --no-backup

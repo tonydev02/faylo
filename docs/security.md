@@ -10,6 +10,7 @@ Faylo has one owner and holds private financial data. This page lists what prote
 - **Security headers.** The Content Security Policy allows Faylo's own scripts only, no framing by other sites, and no connection from the browser to another address. Search engines are told not to list the site.
 - **Limits on entries**, checked on the server: merchant 200 characters, notes 4,000, names 120, reasons 500, amounts 18 digits before the decimal point.
 - **CI** runs actions pinned to a commit, with a read-only token and no secrets. `main` takes changes only through a pull request with all checks passed. Secret scanning and push protection are on.
+- Backups are encrypted to a key that only the owner holds, made by a role that can only read, and stored in a private repository. See [backup and restore](backup-and-restore.md). Switched on during the hosted setup (#249).
 
 ## Accepted risks
 
