@@ -92,6 +92,8 @@ export function TransactionForm({
   const amountError = state.errors?.amount;
   const dateError = state.errors?.occurredOn;
   const currencyError = state.errors?.currencyCode;
+  const merchantError = state.errors?.merchant;
+  const noteError = state.errors?.note;
 
   function chooseMethod(methodId: string) {
     setPaymentMethodId(methodId);
@@ -228,12 +230,14 @@ export function TransactionForm({
 
         <div className="transaction-drawer-full">
           <label className="account-field-label" htmlFor="transaction-merchant">Merchant or source <span className="font-normal text-muted">· optional</span></label>
-          <input autoComplete="organization" className="account-field-control" id="transaction-merchant" maxLength={200} name="merchant" onChange={(event) => setMerchant(event.currentTarget.value)} placeholder="Where it happened" type="text" value={merchant} />
+          <input aria-describedby={merchantError ? "transaction-merchant-error" : undefined} aria-invalid={Boolean(merchantError)} autoComplete="organization" className="account-field-control" id="transaction-merchant" maxLength={200} name="merchant" onChange={(event) => setMerchant(event.currentTarget.value)} placeholder="Where it happened" type="text" value={merchant} />
+          <FieldError id="transaction-merchant-error" message={merchantError} />
         </div>
 
         <div className="transaction-drawer-full">
           <label className="account-field-label" htmlFor="transaction-note">Note <span className="font-normal text-muted">· optional</span></label>
-          <textarea className="account-field-control transaction-note-input" id="transaction-note" maxLength={4000} name="note" onChange={(event) => setNote(event.currentTarget.value)} placeholder="Add a detail for your records" value={note} />
+          <textarea aria-describedby={noteError ? "transaction-note-error" : undefined} aria-invalid={Boolean(noteError)} className="account-field-control transaction-note-input" id="transaction-note" maxLength={4000} name="note" onChange={(event) => setNote(event.currentTarget.value)} placeholder="Add a detail for your records" value={note} />
+          <FieldError id="transaction-note-error" message={noteError} />
         </div>
 
         {correcting && (

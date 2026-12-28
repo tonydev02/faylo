@@ -1,5 +1,6 @@
 import { removeGroupingSeparators } from "../amount-input.ts";
 import { currencyFractionDigits } from "./money.ts";
+import { MAX_NAME_LENGTH, NAME_TOO_LONG, amountTooLarge, longerThan } from "../validation-limits.ts";
 
 import { ACCOUNT_KINDS, type AccountKind } from "./account-kinds.ts";
 export { ACCOUNT_KINDS };
@@ -56,7 +57,6 @@ export type AccountValidation =
   | { ok: false; errors: AccountFieldErrors };
 
 const AMOUNT_PATTERN = /^([+-]?)(?:([0-9]+)(?:\.([0-9]+))?|\.([0-9]+))$/;
-const MAX_NUMERIC_INTEGER_DIGITS = 131_072;
 
 function isValidDateOnly(value: string): boolean {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
@@ -82,7 +82,7 @@ export function validateOpeningBalance(value: unknown, currencyCode: string): st
   if (fractionDigits === null) return "Choose a currency from the list.";
   const wholeDigits = match[2] ?? "0";
   const fraction = match[3] ?? match[4] ?? "";
-  if (wholeDigits.length > MAX_NUMERIC_INTEGER_DIGITS) return "This amount is too large to record.";
+  if (amountTooLarge(wholeDigits)) return "This amount is too large to record.";
   if (fraction.length > fractionDigits) {
     return fractionDigits === 0
       ? `${currencyCode} amounts must be whole numbers.`
@@ -96,6 +96,7 @@ export function validateAccountInput(fields: AccountInputFields): AccountValidat
   const errors: AccountFieldErrors = {};
   const name = typeof fields.name === "string" ? fields.name.trim() : "";
   if (!name) errors.name = "Enter an account name.";
+  else if (longerThan(name, MAX_NAME_LENGTH)) errors.name = NAME_TOO_LONG;
 
   const accountKind = typeof fields.accountKind === "string" ? fields.accountKind : "";
   if (!ACCOUNT_KINDS.includes(accountKind as AccountKind)) errors.accountKind = "Choose bank, cash, investment, or gold.";
@@ -135,6 +136,7 @@ export function validateAccountUpdate(nameValue: unknown, includeInAssetsValue: 
   const errors: Pick<AccountFieldErrors, "name" | "includeInAssets"> = {};
   const name = typeof nameValue === "string" ? nameValue.trim() : "";
   if (!name) errors.name = "Enter an account name.";
+  else if (longerThan(name, MAX_NAME_LENGTH)) errors.name = NAME_TOO_LONG;
   if (typeof includeInAssetsValue !== "boolean") {
     errors.includeInAssets = "Choose whether to include this account in net worth.";
   }

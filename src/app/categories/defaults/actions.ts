@@ -12,7 +12,8 @@ import { parseOpenParents } from "@/lib/categories/open-parents";
 import { getCategoryWithParent, isCategorySetUp } from "@/lib/categories/structure-repository";
 import { nextPeriodKey } from "@/lib/dashboard/period-navigation";
 import { listReportingPeriods } from "@/lib/dashboard/repository";
-import { parseWholeYen, type BudgetActionState } from "@/lib/dashboard/validation";
+import { isWholeYenTooLarge, parseWholeYen, type BudgetActionState } from "@/lib/dashboard/validation";
+import { AMOUNT_TOO_LARGE } from "@/lib/validation-limits";
 import { validateTransactionId } from "@/lib/transactions/validation";
 
 const UNAVAILABLE = "Budgets are unavailable right now.";
@@ -88,6 +89,7 @@ export async function saveDefaultBudgetAction(_previous: BudgetActionState, form
   const categoryId = budget === MONTHLY_SELECTION ? null : budget;
   const amountJpy = intent === "remove" ? null : parseWholeYen(formData.get("limitJpy"));
   if (intent === "save" && amountJpy === null) return failure("Enter a non-negative whole-yen budget.", "limitJpy");
+  if (isWholeYenTooLarge(amountJpy)) return failure(AMOUNT_TOO_LARGE, "limitJpy");
   if (categoryId !== null) {
     const refused = await categoriesRefused(owner.id);
     if (refused) return refused;

@@ -1,5 +1,6 @@
 import { MONTH_START_PATTERN } from "../validation-patterns.ts";
 import { latestPeriodKey } from "./period-navigation.ts";
+import { amountTooLarge } from "../validation-limits.ts";
 // A refusal can carry one follow-up link, for example to the monthly budget that must be raised first (#145).
 // field: a refusal of the amount names the limit field, which the form focuses (#200).
 export type BudgetActionState = { kind?: "success" | "error"; message?: string; action?: { href: string; label: string }; field?: "limitJpy" };
@@ -46,4 +47,10 @@ export function parseApplyTo(value: unknown): "month" | "later" | null {
 // A whole-yen amount as the budget forms submit it (#193): digits only, no sign, comma, space, decimals or leading zero.
 export function parseWholeYen(value: unknown): string | null {
   return typeof value === "string" && WHOLE_YEN_PATTERN.test(value) ? value : null;
+}
+
+// A whole-yen amount with more digits than the owner's limit (#246). Any other text is refused by the parsers above.
+export function isWholeYenTooLarge(value: unknown): boolean {
+  const yen = parseWholeYen(value);
+  return yen !== null && amountTooLarge(yen);
 }

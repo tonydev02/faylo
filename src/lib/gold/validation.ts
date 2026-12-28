@@ -1,6 +1,7 @@
 // Form validation for gold entries (#110). The database is the authority on dates, grams, ownership and oversell; this
 // layer gives the owner a field-level message before the request is sent. Money and grams stay as exact text.
 import { isValidLocalDate, normalizeAmountInput } from "../investments/validation.ts";
+import { AMOUNT_TOO_LARGE, amountTooLarge } from "../validation-limits.ts";
 import { parseGramsToMilligrams, type GoldEntryKind } from "./ledger.ts";
 
 export const GOLD_ENTRY_KINDS = ["starting", "buy", "sell", "price"] as const;
@@ -49,6 +50,8 @@ export function validateGoldEntryInput(
       errors.pricePerGram = "Enter the price per gram in yen.";
     } else if (!WHOLE_YEN.test(price) || BigInt(price) <= BigInt(0)) {
       errors.pricePerGram = "Use whole yen above zero, for example 14850.";
+    } else if (amountTooLarge(price)) {
+      errors.pricePerGram = AMOUNT_TOO_LARGE;
     } else {
       pricePerGram = price;
     }
@@ -58,6 +61,8 @@ export function validateGoldEntryInput(
       errors.grams = "Enter the grams.";
     } else if (!GRAMS_SHAPE.test(rawGrams)) {
       errors.grams = "Use digits and a decimal point, for example 12.5.";
+    } else if (amountTooLarge(rawGrams)) {
+      errors.grams = AMOUNT_TOO_LARGE;
     } else if (TOO_MANY_GRAM_DECIMALS.test(rawGrams)) {
       errors.grams = "Use at most three decimal places for grams.";
     } else if (parseGramsToMilligrams(rawGrams) === BigInt(0)) {
@@ -69,8 +74,9 @@ export function validateGoldEntryInput(
     if (kind !== "sell") {
       const rawPaid = typeof fields.totalPaid === "string" ? normalizeAmountInput(fields.totalPaid) : "";
       if (rawPaid.length > 0) {
-        if (WHOLE_YEN.test(rawPaid)) totalPaid = rawPaid;
-        else errors.totalPaid = "Use whole yen, for example 290000, or leave it blank.";
+        if (!WHOLE_YEN.test(rawPaid)) errors.totalPaid = "Use whole yen, for example 290000, or leave it blank.";
+        else if (amountTooLarge(rawPaid)) errors.totalPaid = AMOUNT_TOO_LARGE;
+        else totalPaid = rawPaid;
       }
     }
   }
