@@ -1,0 +1,56 @@
+# Nightly encrypted backup of the hosted database (#247). See docs/backup-and-restore.md.
+# This repository and its logs are public: the scripts print sizes and counts only, and no artifact is uploaded.
+name: Nightly backup
+
+on:
+  schedule:
+    # 03:17 in Tokyo. Not on the hour, when GitHub delays or drops scheduled runs.
+    - cron: "17 18 * * *"
+  workflow_dispatch:
+    inputs:
+      accept_smaller:
+        description: Accept a backup smaller than half of the last one
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: Encrypted database backup
+    # Off until the owner sets the repository variable BACKUP_ENABLED to true, after the setup.
+    if: github.repository == 'tonydev02/faylo' && vars.BACKUP_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Its secrets reach only this job, and only from main. No reviewer: a nightly job cannot wait for approval.
+    environment: backup
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - name: Install age
+        run: scripts/backup/install-age.sh "$RUNNER_TEMP/age"
+      - name: Dump and encrypt
+        env:
+          BACKUP_DB_HOST: ${{ secrets.BACKUP_DB_HOST }}
+          BACKUP_DB_USER: ${{ secrets.BACKUP_DB_USER }}
+          BACKUP_DB_PASSWORD: ${{ secrets.BACKUP_DB_PASSWORD }}
+          BACKUP_DB_CA_CERT: ${{ vars.BACKUP_DB_CA_CERT }}
+          BACKUP_AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+        run: AGE_BIN="$RUNNER_TEMP/age/age" BACKUP_OUTPUT_DIR="$RUNNER_TEMP/backup" node scripts/backup/create.mjs
+      - name: Store in the private repository
+        env:
+          BACKUP_STORAGE_REPOSITORY: ${{ secrets.BACKUP_STORAGE_REPOSITORY }}
+          BACKUP_STORAGE_DEPLOY_KEY: ${{ secrets.BACKUP_STORAGE_DEPLOY_KEY }}
+          BACKUP_ACCEPT_SMALLER: ${{ inputs.accept_smaller }}
+        run: BACKUP_OUTPUT_DIR="$RUNNER_TEMP/backup" node scripts/backup/store.mjs
