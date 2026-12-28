@@ -12,7 +12,7 @@ export const BRANCH_PREFIX = "backup/";
 export const KEEP_DAYS = 30;
 export const KEEP_AT_LEAST = 7;
 export const MIN_DUMP_BYTES = 50_000;
-export const ARCHIVE_FILES = ["app.dump", "auth.dump", "manifest.json"];
+export const ARCHIVE_FILES = ["app.dump", "auth.dump", "fingerprint.sql", "manifest.json"];
 export const REQUIRED_TABLES = [
   "auth.users", "auth.identities", "private.owner_allowlist", "public.accounts", "public.categories",
   "public.transactions", "public.account_entries", "supabase_migrations.schema_migrations",

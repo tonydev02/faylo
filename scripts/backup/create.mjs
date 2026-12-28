@@ -40,7 +40,7 @@ await runMain(async () => {
     const serverMajor = dump(workDir, connection);
     const entries = parseEntries(readFileSync(path.join(workDir, "entries.jsonl"), "utf8"));
     checkPlausible(entries, statSync(path.join(workDir, "app.dump")).size);
-    const files = Object.fromEntries(["app.dump", "auth.dump"].map((name) => [name, sha256File(path.join(workDir, name))]));
+    const files = Object.fromEntries(["app.dump", "auth.dump", "fingerprint.sql"].map((name) => [name, sha256File(path.join(workDir, name))]));
     writeFileSync(path.join(workDir, "manifest.json"), JSON.stringify({ format: 1, createdAt: createdAt.toISOString(), serverMajor, files, entries }));
 
     const archive = path.join(workDir, "backup.tar");

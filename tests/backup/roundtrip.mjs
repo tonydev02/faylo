@@ -79,7 +79,7 @@ try {
     ...base, BACKUP_DB_HOST: dbContainer, BACKUP_DB_NAME: SOURCE, BACKUP_DB_USER: "faylo_backup", BACKUP_DB_PASSWORD: password,
     BACKUP_RECIPIENT_FILE: recipientFile("recipient.txt", recipient), BACKUP_OUTPUT_DIR: path.join(temp, output), ...changes,
   } });
-  const restore = (file, identity) => run(process.execPath, ["scripts/backup/restore.mjs", "--backup", file, "--identity", path.join(temp, identity)], { env: {
+  const restore = (file, identity, target = dbContainer) => run(process.execPath, ["scripts/backup/restore.mjs", "--backup", file, "--identity", path.join(temp, identity), "--target", target], { env: {
     ...base, RESTORE_DB_HOST: dbContainer, RESTORE_DB_NAME: TARGET, RESTORE_DB_USER: "postgres", RESTORE_DB_PASSWORD: "postgres",
   } });
   const refused = (result, message) => {
@@ -112,6 +112,10 @@ try {
   const bytes = readFileSync(backup);
   for (const secret of ["backup-owner@local.test", "Backup dollars", "owner_allowlist", password]) assert.equal(bytes.includes(secret), false);
 
+  // A restore names the project it writes to, so a stale setting in the terminal cannot send the data to another empty project.
+  refused(restore(backup, "owner.txt", "another-project"), /--target/);
+  assert.equal(sql(TARGET, "SELECT count(*) FROM auth.users;"), "0");
+
   // Another key and a damaged file are refused, and the target stays empty.
   refused(restore(backup, "stranger.txt"), /could not be decrypted/);
   const damaged = path.join(temp, "damaged.tar.age");
@@ -120,6 +124,16 @@ try {
   writeFileSync(damaged, changed);
   refused(restore(damaged, "owner.txt"), /could not be decrypted/);
   assert.equal(sql(TARGET, "SELECT count(*) FROM auth.users;"), "0");
+
+  // A new project with a function in `public` (for example Supabase's automatic RLS helper) is refused before anything changes.
+  sql(TARGET, "CREATE FUNCTION public.control() RETURNS integer LANGUAGE sql AS 'SELECT 1';");
+  refused(restore(backup, "owner.txt"), /already has functions/);
+  sql(TARGET, "DROP FUNCTION public.control();");
+
+  // The backup brings its own fingerprint SQL, so a later edit of that file cannot make an old backup look damaged.
+  must(run(path.join(temp, "bin/age"), ["--decrypt", "--identity", path.join(temp, "owner.txt"), "--output", path.join(temp, "opened.tar"), backup]), "Opening the backup");
+  assert.deepEqual(must(run("tar", ["--list", "--file", path.join(temp, "opened.tar")]), "Listing the backup").trim().split("\n"),
+    ["app.dump", "auth.dump", "fingerprint.sql", "manifest.json"]);
 
   // The restore, then checks that do not use the script's own comparison.
   const restored = restore(backup, "owner.txt");
