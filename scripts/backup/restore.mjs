@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import {
   ARCHIVE_FILES, BackupError, compareEntries, connectionFromEnv, filterRestoreList, hasAgeHeader, parseEntries, runClient, runMain,
-  runTool, sha256File,
+  runTool, seriousDifferences, sha256File,
 } from "./lib.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -91,11 +91,13 @@ await runMain(async () => {
     copyFileSync(path.join(here, "fingerprint.sql"), path.join(workDir, "fingerprint.sql"));
     runClient(workDir, [...PSQL, "-f", "/work/fingerprint.sql"], connection);
     const differences = compareEntries(manifest.entries, parseEntries(readFileSync(path.join(workDir, "entries.jsonl"), "utf8")));
-    const serious = differences.filter((name) => !newer || name.startsWith("table "));
+    const serious = seriousDifferences(differences, newer);
     if (serious.length > 0) throw new BackupError(`The restored database differs from the backup: ${serious.join(", ")}. Do not use it.`);
-    if (differences.length > 0) process.stdout.write(`Check by hand, the newer Postgres version describes these differently: ${differences.join(", ")}.\n`);
     const tables = manifest.entries.filter((entry) => entry.kind === "table");
-    process.stdout.write(`Restored the backup of ${manifest.createdAt}: ${tables.length} tables, ${tables.reduce((sum, entry) => sum + entry.count, 0)} rows. All row counts and fingerprints are equal.\n`);
+    const summary = `Restored the backup of ${manifest.createdAt}: ${tables.length} tables, ${tables.reduce((sum, entry) => sum + entry.count, 0)} rows.`;
+    process.stdout.write(differences.length === 0
+      ? `${summary} All row counts and fingerprints are equal.\n`
+      : `${summary} Rows and rights are equal. The newer Postgres version describes these differently, check them by hand: ${differences.join(", ")}.\n`);
   } finally {
     rmSync(workDir, { recursive: true, force: true });
   }

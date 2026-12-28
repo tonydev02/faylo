@@ -46,7 +46,6 @@ jobs:
           BACKUP_DB_USER: ${{ secrets.BACKUP_DB_USER }}
           BACKUP_DB_PASSWORD: ${{ secrets.BACKUP_DB_PASSWORD }}
           BACKUP_DB_CA_CERT: ${{ vars.BACKUP_DB_CA_CERT }}
-          BACKUP_AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
         run: AGE_BIN="$RUNNER_TEMP/age/age" BACKUP_OUTPUT_DIR="$RUNNER_TEMP/backup" node scripts/backup/create.mjs
       - name: Store in the private repository
         env:

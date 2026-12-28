@@ -1,13 +1,14 @@
 // Dumps the database and encrypts the dump to the owner's public key (#247). Prints sizes and counts only.
-// Settings: BACKUP_DB_HOST, BACKUP_DB_USER, BACKUP_DB_PASSWORD, BACKUP_DB_CA_CERT, BACKUP_AGE_RECIPIENT, BACKUP_OUTPUT_DIR;
-// optional BACKUP_DB_PORT (5432), BACKUP_DB_NAME (postgres), AGE_BIN (age), BACKUP_DOCKER_NETWORK.
+// Settings: BACKUP_DB_HOST, BACKUP_DB_USER, BACKUP_DB_PASSWORD, BACKUP_DB_CA_CERT, BACKUP_OUTPUT_DIR;
+// optional BACKUP_DB_PORT (5432), BACKUP_DB_NAME (postgres), AGE_BIN (age), BACKUP_DOCKER_NETWORK,
+// BACKUP_RECIPIENT_FILE (scripts/backup/recipient.txt).
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   ARCHIVE_FILES, BackupError, backupStamp, checkPlausible, CLIENT_MAJOR, connectionFromEnv, fileNameFor, hasAgeHeader,
-  parseEntries, runClient, runMain, runTool, sha256File,
+  parseEntries, readRecipient, runClient, runMain, runTool, sha256File,
 } from "./lib.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -27,8 +28,7 @@ function dump(workDir, connection) {
 
 await runMain(async () => {
   const env = process.env;
-  const recipient = env.BACKUP_AGE_RECIPIENT?.trim() ?? "";
-  if (!/^age1pq1[0-9a-z]+$/.test(recipient)) throw new BackupError("BACKUP_AGE_RECIPIENT must be one post-quantum age public key (age1pq1...).");
+  const recipient = readRecipient(env.BACKUP_RECIPIENT_FILE || path.join(here, "recipient.txt"));
   if (!env.BACKUP_OUTPUT_DIR) throw new BackupError("Missing settings: BACKUP_OUTPUT_DIR.");
   const connection = connectionFromEnv("BACKUP_DB", env);
   const outputDir = path.resolve(env.BACKUP_OUTPUT_DIR);

@@ -69,6 +69,7 @@ try {
   };
   const recipient = key("owner.txt");
   key("stranger.txt");
+  const recipientFile = (name, text) => { const file = path.join(temp, name); writeFileSync(file, `${text}\n`); return file; };
 
   const network = must(run("docker", ["inspect", "-f", "{{range $name, $value := .NetworkSettings.Networks}}{{$name}} {{end}}", dbContainer]), "Reading the network").trim().split(" ")[0];
   const base = { PATH: process.env.PATH, HOME: process.env.HOME, AGE_BIN: path.join(temp, "bin/age"), BACKUP_DOCKER_NETWORK: network };
@@ -76,7 +77,7 @@ try {
   if (process.env.FAYLO_SHOW_DETAILS) base.FAYLO_SHOW_DETAILS = process.env.FAYLO_SHOW_DETAILS;
   const create = (output, changes = {}) => run(process.execPath, ["scripts/backup/create.mjs"], { env: {
     ...base, BACKUP_DB_HOST: dbContainer, BACKUP_DB_NAME: SOURCE, BACKUP_DB_USER: "faylo_backup", BACKUP_DB_PASSWORD: password,
-    BACKUP_AGE_RECIPIENT: recipient, BACKUP_OUTPUT_DIR: path.join(temp, output), ...changes,
+    BACKUP_RECIPIENT_FILE: recipientFile("recipient.txt", recipient), BACKUP_OUTPUT_DIR: path.join(temp, output), ...changes,
   } });
   const restore = (file, identity) => run(process.execPath, ["scripts/backup/restore.mjs", "--backup", file, "--identity", path.join(temp, identity)], { env: {
     ...base, RESTORE_DB_HOST: dbContainer, RESTORE_DB_NAME: TARGET, RESTORE_DB_USER: "postgres", RESTORE_DB_PASSWORD: "postgres",
@@ -96,7 +97,7 @@ try {
   // Refusals: wrong password, a database without Faylo's tables, a key of the old kind. None leaves a file.
   refused(create("wrong-password", { BACKUP_DB_PASSWORD: "wrong" }), /password was refused/);
   refused(create("empty-database", { BACKUP_DB_NAME: TARGET }), /unknown reason|missing or empty/);
-  refused(create("old-key", { BACKUP_AGE_RECIPIENT: "age1lvyvwawkr0mcnnnncaghunadrqkmuf9e6507x9y920xxpp866cnql7dp2z" }), /post-quantum/);
+  refused(create("old-key", { BACKUP_RECIPIENT_FILE: recipientFile("old.txt", "age1lvyvwawkr0mcnnnncaghunadrqkmuf9e6507x9y920xxpp866cnql7dp2z") }), /post-quantum/);
   for (const name of ["wrong-password", "empty-database"]) assert.deepEqual(readdirSync(path.join(temp, name)), []);
 
   // The backup itself: one encrypted file, and a log without names, addresses or the password.

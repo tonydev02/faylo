@@ -170,6 +170,26 @@ export function compareEntries(expected, actual) {
   return [...new Set([...left.keys(), ...right.keys()])].filter((name) => value(left.get(name)) !== value(right.get(name))).sort();
 }
 
+// A newer Postgres version may describe these in other words. Rows and rights must be equal on every version.
+const WORDING_KINDS = ["column (all)", "constraint (all)", "index (all)", "type (all)", "view (all)"];
+export function seriousDifferences(differences, newer) {
+  return newer ? differences.filter((name) => !WORDING_KINDS.includes(name)) : differences;
+}
+
+// The public key is committed, so a change is a pull request. It is not a secret.
+export function readRecipient(file) {
+  let text = "";
+  try {
+    text = readFileSync(file, "utf8");
+  } catch { /* reported below */ }
+  const lines = text.split("\n").map((line) => line.trim()).filter((line) => line && !line.startsWith("#"));
+  if (lines.length === 0) throw new BackupError("scripts/backup/recipient.txt holds no public key yet.");
+  if (lines.length !== 1 || !/^age1pq1[0-9a-z]{1000,}$/.test(lines[0])) {
+    throw new BackupError("scripts/backup/recipient.txt must hold exactly one post-quantum age public key (age1pq1...).");
+  }
+  return lines[0];
+}
+
 // Drops the `public` schema itself (a new project has its own) and the default grants of a role that only Supabase
 // may change. Supabase's own `db dump` leaves out the same role's default grants.
 export function filterRestoreList(list) {

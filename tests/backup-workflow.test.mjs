@@ -21,6 +21,7 @@ test("the backup job keeps secrets away from other code and publishes nothing (#
   const workflow = read(".github/workflows/backup.yml");
   const uses = [...workflow.matchAll(/uses: (\S+)/g)].map((match) => match[1]);
   assert.deepEqual(uses.map((name) => name.split("@")[0]), ["actions/checkout", "actions/setup-node"]);
+  assert.doesNotMatch(workflow, /RECIPIENT/, "the public key comes from the committed file only");
   for (const name of uses) {
     assert.match(name, /@[0-9a-f]{40}$/);
     assert.ok(read(".github/workflows/checks.yml").includes(name), `${name} has the same pin as in checks.yml`);

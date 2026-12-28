@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import test from "node:test";
 import {
   backupStamp, checkPlausible, classifyDatabaseError, classifyGitError, compareEntries, connectionFromEnv,
-  expiredBackups, fileNameFor, filterRestoreList, parseEntries, REQUIRED_TABLES, stampDate, usesTls,
+  expiredBackups, fileNameFor, filterRestoreList, parseEntries, readRecipient, REQUIRED_TABLES, seriousDifferences, stampDate, usesTls,
 } from "../scripts/backup/lib.mjs";
 
 const day = 24 * 60 * 60 * 1000;
@@ -105,4 +108,25 @@ test("the restore leaves the platform's own objects alone (#247)", () => {
   ].join("\n");
   const kept = filterRestoreList(list).split("\n").filter((line) => /^\d/.test(line)).map((line) => line.split(";")[0]);
   assert.deepEqual(kept, ["7", "4102", "300", "2500"]);
+});
+
+test("a newer Postgres version never excuses a change in rows or rights (#247)", () => {
+  const rights = ["default grant (all)", "function (all)", "grant (all)", "policy (all)", "relation (all)", "schema access (all)", "table public.accounts", "trigger (all)"];
+  const wording = ["column (all)", "constraint (all)", "index (all)", "type (all)", "view (all)"];
+  assert.deepEqual(seriousDifferences([...rights, ...wording], true), rights);
+  assert.deepEqual(seriousDifferences([...rights, ...wording], false), [...rights, ...wording]);
+});
+
+test("the public key comes from one file and must be one key of the new kind (#247)", (t) => {
+  const folder = mkdtempSync(path.join(tmpdir(), "faylo-recipient-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const file = path.join(folder, "recipient.txt");
+  const read = (text) => { writeFileSync(file, text); return readRecipient(file); };
+  const key = `age1pq1${"q".repeat(1900)}`;
+  assert.equal(read(`# The owner's public key\n${key}\n`), key);
+  assert.throws(() => readRecipient(path.join(folder, "missing.txt")), /holds no public key/);
+  for (const text of ["", "# not set yet\n"]) assert.throws(() => read(text), /holds no public key/);
+  for (const text of [`${key}\n${key}\n`, "age1lvyvwawkr0mcnnnncaghunadrqkmuf9e6507x9y920xxpp866cnql7dp2z\n", "age1pq1short\n", `${key} extra\n`]) {
+    assert.throws(() => read(text), /exactly one post-quantum/);
+  }
 });
