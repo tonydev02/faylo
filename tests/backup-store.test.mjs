@@ -86,3 +86,10 @@ test("a storage repository that strangers can see is refused (#247)", async () =
   await assert.rejects(assertPrivate("someone/storage", async () => { throw new Error("offline"); }), /could not be confirmed/);
   await assert.rejects(assertPrivate("https://example.invalid/x", async () => ({ status: 404 })), /owner\/name/);
 });
+
+test("a clock far in the future cannot remove the newest seven (#247)", (t) => {
+  const { remote, store } = setup(t);
+  for (let age = 10; age >= 1; age -= 1) store(new Date(now - age * day), 1000);
+  store(new Date(now.getTime() + 400 * day), 1000);
+  assert.equal(branches(remote).filter((name) => name.startsWith("backup/")).length, 7);
+});

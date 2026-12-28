@@ -11,7 +11,7 @@ export const CLIENT_MAJOR = 17;
 export const BRANCH_PREFIX = "backup/";
 export const KEEP_DAYS = 30;
 export const KEEP_AT_LEAST = 7;
-export const MIN_DUMP_BYTES = 50_000;
+export const MIN_DUMP_BYTES = 200_000; // The app dump of the synthetic seed measured 414,757 bytes (2026-12-28).
 export const ARCHIVE_FILES = ["app.dump", "auth.dump", "fingerprint.sql", "manifest.json"];
 export const REQUIRED_TABLES = [
   "auth.users", "auth.identities", "private.owner_allowlist", "public.accounts", "public.categories",

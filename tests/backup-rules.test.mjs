@@ -76,10 +76,10 @@ const entry = (name, count = 1, sha256 = "a".repeat(64), kind = "table") => ({ k
 
 test("a backup without its main tables or rows is refused (#247)", () => {
   const good = REQUIRED_TABLES.map((name) => entry(name));
-  assert.doesNotThrow(() => checkPlausible(good, 60_000));
-  assert.throws(() => checkPlausible(good.slice(1), 60_000), /tables are missing or empty/);
-  assert.throws(() => checkPlausible([...good.slice(1), entry(REQUIRED_TABLES[0], 0)], 60_000), /tables are missing or empty/);
-  assert.throws(() => checkPlausible(good, 49_999), /too small/);
+  assert.doesNotThrow(() => checkPlausible(good, 250_000));
+  assert.throws(() => checkPlausible(good.slice(1), 250_000), /tables are missing or empty/);
+  assert.throws(() => checkPlausible([...good.slice(1), entry(REQUIRED_TABLES[0], 0)], 250_000), /tables are missing or empty/);
+  assert.throws(() => checkPlausible(good, 199_999), /too small/);
 });
 
 test("fingerprints are compared both ways (#247)", () => {
