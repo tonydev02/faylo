@@ -4,10 +4,13 @@ import { spawn } from "node:child_process";
 import { after, before, test } from "node:test";
 
 const ORIGIN = "http://127.0.0.1:3117";
-let server;
+const children = [];
+let bare;
 
-before(async () => {
-  server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "--port", "3117"], {
+// Starts the built app without any setting except the given ones, and keeps what it writes to the error log.
+async function startServer(port, settings = {}) {
+  const origin = `http://127.0.0.1:${port}`;
+  const child = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "--port", String(port)], {
     env: {
       ...process.env,
       NODE_ENV: "production",
@@ -16,20 +19,27 @@ before(async () => {
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "",
       SUPABASE_OWNER_USER_ID: "",
       APP_URL: "",
+      ...settings,
     },
-    stdio: "ignore",
+    stdio: ["ignore", "ignore", "pipe"],
   });
+  children.push(child);
+  let log = "";
+  child.stderr.setEncoding("utf8");
+  child.stderr.on("data", (chunk) => { log += chunk; });
   const deadline = Date.now() + 60_000;
   for (;;) {
-    assert.equal(server.exitCode, null, "next start keeps running (is port 3117 free, and is there a build?)");
-    const ready = await fetch(`${ORIGIN}/login`).then((response) => response.ok, () => false);
-    if (ready) return;
+    assert.equal(child.exitCode, null, `next start keeps running (is port ${port} free, and is there a build?)`);
+    const ready = await fetch(`${origin}/login`).then((response) => response.ok, () => false);
+    if (ready) return { origin, log: () => log };
     assert.ok(Date.now() < deadline, "next start answers within 60 seconds");
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
-});
+}
 
-after(() => { server?.kill("SIGTERM"); });
+before(async () => { bare = await startServer(3117); });
+
+after(() => { for (const child of children) child.kill("SIGTERM"); });
 
 test("the production policy has no eval, and every script carries the page's nonce", async () => {
   const response = await fetch(`${ORIGIN}/login`);
@@ -74,4 +84,41 @@ test("every page answer carries the policy, also at an address that looks like a
     assert.equal(response.status, 200, path);
     assert.equal(response.headers.get("content-security-policy"), null, `${path} skips the proxy`);
   }
+});
+
+// The page may say one thing about a broken setup, and never what is missing (#255).
+async function assertNeutralLogin({ origin }) {
+  for (const path of ["/login", "/login?error=configuration", "/login?error=owner-not-configured", "/login?error=oauth"]) {
+    const html = await (await fetch(`${origin}${path}`)).text();
+    assert.equal(html.match(/role="alert"/g)?.length, 1, `${path} shows one message`);
+    assert.match(html, /role="alert"[^>]*><p[^>]*>Sign-in isn(?:'|&#x27;|&#39;)t available right now<\/p><\/div>/, path);
+    for (const hint of [
+      "Supabase", "publishable", "UUID", "owner ID", "canonical app URL", "the owner configures", "The owner must",
+      "Sign-in is not configured", "Owner approval is required", "Google sign-in could not start", "Check the setup",
+    ]) assert.equal(html.includes(hint), false, `${path} does not say "${hint}"`);
+  }
+}
+
+async function logged(server, text) {
+  const deadline = Date.now() + 5_000;
+  while (!server.log().includes(text) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.ok(server.log().includes(text), `the server log has "${text}"`);
+}
+
+test("without settings the login page shows only the neutral message; the log names the settings", async () => {
+  await assertNeutralLogin(bare);
+  await logged(bare, "Missing or not valid: NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, APP_URL, SUPABASE_OWNER_USER_ID.");
+});
+
+test("with only the owner id wrong, the page and the log keep it to themselves", async () => {
+  const settings = {
+    NEXT_PUBLIC_SUPABASE_URL: "https://synthetic-255.supabase.invalid",
+    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_synthetic255",
+    APP_URL: "https://faylo-255.invalid",
+    SUPABASE_OWNER_USER_ID: "wrong-owner-255",
+  };
+  const server = await startServer(3118, settings);
+  await assertNeutralLogin(server);
+  await logged(server, "Missing or not valid: SUPABASE_OWNER_USER_ID.");
+  for (const value of Object.values(settings)) assert.equal(server.log().includes(value), false, "the log holds no value");
 });
