@@ -147,6 +147,29 @@ test("before scripts load, the sign-in form may still go to Supabase", async ({ 
   }
 });
 
+test("a sign-in that Google refused returns to the login page of this address", async ({ browser }) => {
+  const context = await browser.newContext({ storageState: SIGNED_OUT });
+  try {
+    const page = await context.newPage();
+    const problems = await watchPage(page);
+    await page.goto("/auth/callback?error=access_denied");
+    await expect(page).toHaveURL(`${APP_ORIGIN}/login?error=callback`);
+    await settle(page);
+    expect(problems).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
+test("the page for an unknown address obeys the policy", async ({ page }) => {
+  const problems = await watchPage(page);
+  expect((await page.goto("/nothing-253"))?.status()).toBe(404);
+  await expect(page.getByText("This page could not be found.")).toBeVisible();
+  await settle(page);
+  // The 404 itself is wanted here, and the browser logs it. Nothing else may be reported.
+  expect(problems.filter((entry) => !/^(?:status 404: \/nothing-253$|console: Failed to load resource: .*\b404\b)/.test(entry))).toEqual([]);
+});
+
 test("an expired session is renewed, and the new cookie is protected", async ({ browser }) => {
   const cookie = await sessionCookie();
   const expired = { ...sessionOf(cookie), expires_at: Math.floor(Date.now() / 1000) - 60 };
@@ -154,8 +177,11 @@ test("an expired session is renewed, and the new cookie is protected", async ({ 
   const context = await browser.newContext({ storageState: { cookies: [{ ...cookie, value }], origins: [] } });
   try {
     const page = await context.newPage();
+    const problems = await watchPage(page);
     await page.goto("/");
     await expect(page.getByRole("region", { name: "Estimated net worth" })).toBeVisible();
+    await settle(page);
+    expect(problems).toEqual([]);
     expect((await context.request.get("/api/auth/session")).status()).toBe(200);
     // The new session may be split over several cookies.
     const renewed = (await context.cookies(APP_ORIGIN)).filter(({ name }) => name.startsWith(cookie.name));
@@ -207,14 +233,28 @@ for (const [size, viewport] of SIZES) {
       expect(problems).toEqual([]);
     });
 
-    test(`every main page loads and becomes interactive without a problem (${size})`, async ({ page }) => {
+    test(`every main page shows its content and becomes interactive without a problem (${size})`, async ({ page }) => {
       const problems = await watchPage(page);
-      for (const path of [
-        "/", "/accounts", `/accounts?selected=${ids.account}`, "/accounts?create=account", "/transactions", "/transactions?create=income",
-        "/transactions/transfer", "/categories", "/categories/defaults", "/categories/setup", "/settings",
+      const drawer = (name) => page.getByRole("dialog").getByRole("heading", { name, exact: true });
+      // Each page with something that is there only when its data was read or its drawer is open: a failed read still answers 200.
+      for (const [path, content] of [
+        ["/", page.getByRole("group", { name: /Estimated net worth balance by day/ })],
+        ["/accounts", page.getByText("Synthetic 253 account", { exact: true })],
+        [`/accounts?selected=${ids.account}`, drawer("Synthetic 253 account")],
+        ["/accounts?create=account", drawer("Add an account")],
+        ["/transactions", page.locator(".master-detail-list").getByText(`Synthetic 253 ${size}`, { exact: true })],
+        ["/transactions?create=income", drawer("Add income")],
+        ["/transactions/transfer", drawer("Transfer between accounts")],
+        ["/transactions/settlement", drawer("Settle a credit card")],
+        ["/transactions/adjustment", drawer("Adjust account balance")],
+        ["/categories", page.getByText("Synthetic 253 food", { exact: true })],
+        ["/categories/defaults", page.getByRole("heading", { name: "Expense categories", exact: true })],
+        ["/categories/setup", page.getByRole("combobox", { name: "Where Synthetic 253 food goes", exact: true })],
+        ["/settings", page.getByText("Synthetic 253 debit", { exact: true })],
       ]) {
         await page.goto(path);
-        await waitForReact(page.locator("#header-search-input"));
+        await expect(content.first(), path).toBeVisible();
+        await waitForReact(content.first());
         await settle(page);
         expect(problems, path).toEqual([]);
       }
