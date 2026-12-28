@@ -3,7 +3,8 @@ import { spawn, spawnSync } from "node:child_process";
 import { cpSync, existsSync } from "node:fs";
 import path from "node:path";
 import { requireDisposableTarget, resolveWorkdir } from "../target-guard.mjs";
-import { APP_ORIGIN } from "./constants.mjs";
+import { APP_ORIGIN, PRODUCTION, PRODUCTION_SPECS } from "./constants.mjs";
+import { prepareProductionApp } from "./production-app.mjs";
 import { checkShardCoverage, filesForShard, listSpecNames } from "./shards.mjs";
 
 // Set when the runner receives a stop signal while Playwright runs (#216).
@@ -71,6 +72,14 @@ function runPlaywright(args, env) {
 
 // FAYLO_BROWSER_SHARD selects one CI shard (1-6, see tests/browser/shards.mjs). Unset runs every spec file.
 const shardSetting = process.env.FAYLO_BROWSER_SHARD;
+const suppliedArguments = process.argv.slice(2);
+if (PRODUCTION) {
+  if (shardSetting) throw new Error("A production run has no shards; unset FAYLO_BROWSER_SHARD.");
+  const specs = suppliedArguments.filter((argument) => argument.endsWith(".spec.mjs"));
+  if (suppliedArguments.length > 0 && (specs.length === 0 || specs.some((name) => !PRODUCTION_SPECS.includes(name)))) {
+    throw new Error(`A production run takes only these specs:\n- ${PRODUCTION_SPECS.join("\n- ")}`);
+  }
+}
 const specNames = listSpecNames();
 if (shardSetting) {
   const problems = checkShardCoverage(specNames);
@@ -83,10 +92,12 @@ const { apiUrl, publishableKey, serviceRoleKey, dbContainer } = await requireDis
 if (!publishableKey || !serviceRoleKey) throw new Error("Supabase local status did not return the required test settings.");
 const parsedUrl = new URL(apiUrl);
 
-const suppliedArguments = process.argv.slice(2);
 const testRuns = suppliedArguments.length > 0
   ? [suppliedArguments]
-  : shardFiles.map((name) => [`tests/browser/${name}`]);
+  : PRODUCTION
+    ? PRODUCTION_SPECS.map((name) => [name])
+    : shardFiles.map((name) => [`tests/browser/${name}`]);
+const productionApp = PRODUCTION ? await prepareProductionApp({ supabaseUrl: parsedUrl.origin, publishableKey }) : null;
 
 for (const testArguments of testRuns) {
   const testOwnerId = process.env.FAYLO_BROWSER_TEST_OWNER_ID ?? randomUUID();
@@ -106,6 +117,7 @@ for (const testArguments of testRuns) {
     FAYLO_DB_CONTAINER: dbContainer,
     // Browser tests must not depend on live exchange rates: the Dashboard uses cached rates only.
     FAYLO_FX_PROVIDER_REFRESH: "disabled",
+    ...productionApp?.env,
   };
   const needsTransactionFailureProxy = testArguments.some((argument) => argument.endsWith("issue-40-transaction-error.spec.mjs")
     || argument.endsWith("issue-88-missing-jpy-conversion.spec.mjs")
@@ -140,3 +152,4 @@ for (const testArguments of testRuns) {
     break;
   }
 }
+await productionApp?.close();
