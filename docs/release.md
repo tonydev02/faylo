@@ -35,7 +35,7 @@ The run's page has one line under **Result** and one under the step that failed.
 | The migration ... was refused (code ...) | The database is as before. The migration needs a correction in a new pull request; the code is in the PostgreSQL manual, appendix A |
 | Tables changed without a declaration | The migration changes more than it says. Look at it before adding a declaration |
 | These checks failed | A protection of the data is missing. Do not release until it is understood |
-| Sign-ups are open; more than the public schema; a stranger is not refused | Correct the setting in Supabase at once: this concerns the live project, not only the release |
+| Sign-ups are open; other ways to sign in are on; more than the public schema; a stranger is not refused | Correct the setting in Supabase at once: this concerns the live project, not only the release |
 | Vercel refused the token | Make a new token (below) |
 | These Vercel settings are missing or wrong | Vercel, the project, Environment Variables: Production, type Config |
 | The app could not be built | The same commit built in the checks, so look at the Vercel settings first |
@@ -94,5 +94,5 @@ A finished release is marked `release-<Tokyo date>-<number>`. The next release n
 
 All in the GitHub environment `production`. A dry run does not use the secrets. The next release tries them before it changes anything.
 
-- `VERCEL_TOKEN` has an end date. Vercel, Account Settings, Tokens: scope the one project, a new end date, delete the old token. Who has this token can replace the app and read its settings. A false app could read the data when you next open Faylo, so do not open it before the next release.
+- `VERCEL_TOKEN` has an end date. Vercel, Account Settings, Tokens: scope the one project, a new end date, delete the old token. Who has this token can replace the app and read its settings. If someone else may have it: do not open Faylo, because a false app could read the data; delete the token in Vercel at once, make a new one, and start a release.
 - `RELEASE_DB_PASSWORD` is the password of the database's main user: it can read, change and delete everything. If someone else may have it: Supabase, Database Settings, reset the password at once, then enter the new one here.
