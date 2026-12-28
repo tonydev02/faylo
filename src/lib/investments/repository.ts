@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createSupabaseServerClient } from "@/lib/auth/server";
+import { INVESTMENT_REFUSALS, knownRefusal } from "@/lib/database-refusals";
 import { investmentValueState, type InvestmentValueState } from "./valuation-state.ts";
 import type { InvestmentValueInput } from "./validation.ts";
 
@@ -160,7 +161,7 @@ function mutationFailure(error: RpcError): InvestmentMutationResult {
   if (error?.code === "22023" || error?.code === "23514") {
     return { ok: false, kind: "rejected", message: error.code === "23514"
       ? "Use the account's currency precision, for example whole yen for JPY."
-      : error.message ?? "This value could not be saved." };
+      : knownRefusal(error.message, INVESTMENT_REFUSALS) };
   }
   return { ok: false, kind: "unavailable" };
 }

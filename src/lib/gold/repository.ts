@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createSupabaseServerClient } from "@/lib/auth/server";
+import { GOLD_REFUSALS, knownRefusal } from "@/lib/database-refusals";
 import type { GoldEntry, GoldEntryKind } from "./ledger.ts";
 import type { GoldUnknownEntry } from "./cost.ts";
 import type { GoldAccountSummary } from "./summary.ts";
@@ -172,7 +173,7 @@ type RpcError = { code?: string; message?: string } | null;
 
 function mutationFailure(error: RpcError): GoldMutationResult {
   if (error?.code === "P0002") return { ok: false, kind: "not-found" };
-  if (error?.code === "22023") return { ok: false, kind: "rejected", message: error.message ?? "This entry could not be saved." };
+  if (error?.code === "22023") return { ok: false, kind: "rejected", message: knownRefusal(error.message, GOLD_REFUSALS) };
   return { ok: false, kind: "unavailable" };
 }
 
