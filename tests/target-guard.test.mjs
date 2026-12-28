@@ -96,8 +96,11 @@ function isolatedFolder(t, api = 56321) {
 }
 
 test("without a named stack only a machine that GitHub throws away is accepted", (t) => {
-  assert.equal(targetProblem({ env: HOSTED }), null);
-  for (const env of [{}, { CI: "true" }, { GITHUB_ACTIONS: "true" }, { ...HOSTED, RUNNER_ENVIRONMENT: "self-hosted" }]) assert.match(targetProblem({ env }), /is not set/);
+  const checkout = "/home/runner/work/faylo/faylo";
+  assert.equal(targetProblem({ env: HOSTED, checkout }), null);
+  for (const env of [{}, { CI: "true" }, { GITHUB_ACTIONS: "true" }, { ...HOSTED, RUNNER_ENVIRONMENT: "self-hosted" }, { ...HOSTED, ACT: "true" }]) assert.match(targetProblem({ env, checkout }), /is not set/);
+  // The two variables alone, in a checkout on a PC.
+  assert.match(targetProblem({ env: HOSTED, checkout: "/home/someone/projects/faylo" }), /this is not a GitHub machine/);
   assert.equal(targetProblem({ workdir: isolatedFolder(t), env: {} }), null);
   assert.match(targetProblem({ workdir: "/nonexistent-faylo", env: {} }), /config\.toml/);
 });
@@ -105,6 +108,14 @@ test("without a named stack only a machine that GitHub throws away is accepted",
 test("a variable that would redirect the Supabase tool is refused", (t) => {
   const workdir = isolatedFolder(t);
   for (const name of ["SUPABASE_PROJECT_ID", "SUPABASE_WORKDIR", "SUPABASE_API_PORT", "SUPABASE_DB_PORT"]) assert.match(targetProblem({ workdir, env: { [name]: "x" } }), new RegExp(name));
+});
+
+test("a settings file that would redirect the Supabase tool is refused", (t) => {
+  for (const name of [".env", ".env.local", "supabase/.env", "supabase/.env.development", "supabase/config.json"]) {
+    const workdir = isolatedFolder(t);
+    writeFileSync(path.join(workdir, name), "");
+    assert.match(targetProblem({ workdir, env: {} }), /could point the Supabase tool at another stack/, name);
+  }
 });
 
 test("the default container or a default port is refused although the folder looks right", (t) => {

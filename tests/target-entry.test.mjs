@@ -48,4 +48,24 @@ for (const entry of ENTRIES) {
       assert.notEqual(result.status, 0);
     }
   });
+
+  // Lasting proof that the stand-ins record: an empty log is also what a stand-in that cannot run leaves.
+  test(`${entry} asks only the named test stack`, (t) => {
+    const { result, calls } = start(t, entry, workdirWith('project_id = "faylo-test"\n[api]\nport = 56321\n[db]\nport = 56322\n'));
+    assert.match(calls, /^npx --yes supabase@[\d.]+ status --output env --workdir \S+\/project\n$/);
+    assert.notEqual(result.status, 0);
+  });
 }
+
+// Scripts that start no test against a named target. test:stack:* and review:capture use the fixed test folder.
+const OTHER_SCRIPTS = ["dev", "build", "start", "test", "test:production", "icons", "lint", "typecheck",
+  "test:stack:start", "test:stack:reset", "test:stack:status", "test:stack:stop", "review:capture"];
+
+test("every npm script is a guarded entry or is listed as one that needs no target", () => {
+  const { scripts } = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
+  for (const [name, command] of Object.entries(scripts)) {
+    if (OTHER_SCRIPTS.includes(name)) continue;
+    const file = /^(?:[A-Z_]+=\S+ )*node (\S+)$/.exec(command)?.[1];
+    assert.ok(ENTRIES.includes(file), `${name}: call requireDisposableTarget first and add its file to ENTRIES`);
+  }
+});
