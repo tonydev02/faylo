@@ -75,6 +75,28 @@ jobs:
         run: npm run test:backup
       - name: Release synthetic data, with a forced failure at each step
         run: npm run test:release
+      # The production browser run (#253) is in this job because it has Supabase and ends minutes before the shards do.
+      - name: Read Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright Chromium
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - name: Install Chromium
+        run: npx playwright install chromium
+      - name: Run the browser smoke test against a production build
+        run: npm run test:browser:production
+      - name: Upload browser failure evidence
+        # Synthetic test owner only, as in the browser shards. Kept 7 days.
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: browser-evidence-production
+          path: browser-evidence/
+          retention-days: 7
+          if-no-files-found: ignore
       - name: Stop local Supabase
         if: always()
         run: supabase stop --no-backup

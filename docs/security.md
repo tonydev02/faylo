@@ -13,6 +13,7 @@ Faylo has one owner and holds private financial data. This page lists what prote
 - **CI** runs actions pinned to a commit, with a read-only token and no secrets. `main` takes changes only through a pull request with all checks passed. Secret scanning and push protection are on.
 - Backups are encrypted to a key that only the owner holds, made by a role that can only read, and stored in a private repository. See [backup and restore](backup-and-restore.md). Switched on during the hosted setup (#249).
 - **Releases** start only by the owner's hand, from `main`. Every release checks the protections above on the real database, that sign-ups are off, and that a stranger is refused. Its secrets reach only the step that needs them. See [release](release.md).
+- **The built app is tested in a browser** on every pull request: no page may break the Content Security Policy (#253).
 
 ## Accepted risks
 
@@ -29,7 +30,6 @@ Faylo has one owner and holds private financial data. This page lists what prote
 ## Still to do before real data goes online
 
 - Hosted settings, step by step (#249).
-- Sign-in and page tests against a production build over HTTPS (#253).
 
 ## Reporting a problem
 

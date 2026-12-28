@@ -107,7 +107,7 @@ export async function provisionBrowserFixtures(url, workdir, { ownerId = TEST_OW
       path: "/",
       expires: Math.floor(Date.now() / 1000) + Number(signIn.expires_in ?? 3600),
       httpOnly: true,
-      secure: false,
+      secure: APP_ORIGIN.startsWith("https:"),
       sameSite: "Lax",
     }],
     origins: [],

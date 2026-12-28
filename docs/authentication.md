@@ -102,6 +102,7 @@ Faylo's proxy refreshes Supabase cookies, but the private page and API also veri
 - `src/proxy.ts` also sends a Content Security Policy with a new nonce for each request; `next.config.ts` sends the fixed security headers (`src/lib/security/headers.ts`, #246). A new outside address for scripts, images or requests must be added there on purpose.
 - `tests/browser/issue-246-non-owner.spec.mjs` proves that a signed-in non-owner and a visitor without a session are refused on every page. Add each new page to its list.
 - `npm run test:production` checks the output of `npm run build`: headers, script nonces, and no access without configuration.
+- `npm run test:browser:production` signs in on a production build over HTTPS with a synthetic owner and checks the session cookies, the sign-in address and sign-out. The Google page itself is not tested.
 
 ## Owner setup still required
 
