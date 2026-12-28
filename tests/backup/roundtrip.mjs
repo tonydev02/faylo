@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -80,7 +80,7 @@ try {
     ...base, BACKUP_DB_HOST: dbContainer, BACKUP_DB_NAME: SOURCE, BACKUP_DB_USER: "faylo_backup", BACKUP_DB_PASSWORD: password,
     BACKUP_RECIPIENT_FILE: recipientFile("recipient.txt", recipient), BACKUP_OUTPUT_DIR: path.join(temp, output), ...changes,
   } });
-  const restore = (file, identity, target = dbContainer) => run(process.execPath, ["scripts/backup/restore.mjs", "--backup", file, "--identity", path.join(temp, identity), "--target", target], { env: {
+  const restore = (file, identity, target = dbContainer, extra = []) => run(process.execPath, ["scripts/backup/restore.mjs", "--backup", file, "--identity", path.join(temp, identity), "--target", target, ...extra], { env: {
     ...base, RESTORE_DB_HOST: dbContainer, RESTORE_DB_NAME: TARGET, RESTORE_DB_USER: "postgres", RESTORE_DB_PASSWORD: "postgres",
   } });
   const refused = (result, message) => {
@@ -208,6 +208,40 @@ try {
 
   // A second restore into the now filled database is refused.
   refused(restore(backup, "owner.txt"), /not empty/);
+
+  // A newer Postgres, without one: the same backup, marked as made by the version before and sealed again.
+  const olderBackup = (name, kind) => {
+    const folder = path.join(temp, name);
+    mkdirSync(folder);
+    must(run("tar", ["--extract", "--file", path.join(temp, "opened.tar"), "--directory", folder]), "Unpacking the backup");
+    const manifest = JSON.parse(readFileSync(path.join(folder, "manifest.json"), "utf8"));
+    manifest.serverMajor -= 1;
+    for (const entry of manifest.entries) if (entry.kind === kind) entry.sha256 = "0".repeat(64);
+    writeFileSync(path.join(folder, "manifest.json"), JSON.stringify(manifest));
+    must(run("tar", ["--create", "--file", path.join(folder, "backup.tar"), "--directory", folder, "app.dump", "auth.dump", "fingerprint.sql", "manifest.json"]), "Packing the backup");
+    must(run(path.join(temp, "bin/age"), ["--encrypt", "--recipient", recipient, "--output", path.join(temp, `${name}.tar.age`), path.join(folder, "backup.tar")]), "Sealing the backup");
+    return path.join(temp, `${name}.tar.age`);
+  };
+  const emptyTarget = () => {
+    sql("postgres", `DROP DATABASE IF EXISTS ${TARGET} WITH (FORCE);`, "supabase_admin");
+    createEmptyProject(TARGET);
+  };
+  const newerAllowed = ["--allow-newer-postgres"];
+
+  emptyTarget();
+  const wording = olderBackup("wording", "constraint");
+  refused(restore(wording, "owner.txt"), /newer Postgres version\. Nothing was changed/);
+  assert.equal(sql(TARGET, "SELECT count(*) FROM auth.users;"), "0");
+  const newer = restore(wording, "owner.txt", dbContainer, newerAllowed);
+  must(newer, "The restore into a newer version");
+  assert.match(newer.stdout, /Rows and rights are equal\. .*check them by hand: constraint \(all\)\.\n$/);
+  assert.doesNotMatch(newer.stdout, /fingerprints are equal/);
+
+  emptyTarget();
+  const lostRight = restore(olderBackup("lost-right", "policy"), "owner.txt", dbContainer, newerAllowed);
+  refused(lostRight, /differs from the backup: policy \(all\)\. Do not use it/);
+  assert.equal(lostRight.stdout, "");
+
   process.stdout.write(`Backup round trip passed: ${migrations.length} migrations, ${created.stdout}`);
 } finally {
   rmSync(temp, { recursive: true, force: true });
