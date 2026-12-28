@@ -183,3 +183,18 @@ export async function checkVercelProject({ project, team, token }, fetchImpl = f
   if (body?.accountId !== team) throw new BackupError("The Vercel team id is not the one of this project. Nothing was saved.");
   if (body.link) throw new BackupError("The Vercel project is connected to a Git repository. Disconnect it: Settings, Git. Nothing was saved.");
 }
+
+// Only warnings: Vercel does not document how a token for one project looks here.
+export async function tokenWarnings(token, fetchImpl = fetch, now = Date.now()) {
+  let info = null;
+  try {
+    const response = await fetchImpl("https://api.vercel.com/v5/user/tokens/current", { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20_000) });
+    if (response.status === 200) info = (await response.json())?.token ?? null;
+  } catch { /* reported below */ }
+  if (!info) return ["The end date and the scope of the token could not be read. Compare them by eye: one project, 90 days."];
+  const warnings = [];
+  if (!info.expiresAt) warnings.push("The token has no end date. Make a new one with 90 days.");
+  else if (Number(info.expiresAt) - now > 91 * 24 * 60 * 60 * 1000) warnings.push("The token is valid for longer than 90 days. Make a new one.");
+  if ((info.scopes ?? []).some((scope) => scope?.type === "user")) warnings.push("The token may open your whole account. Its scope must be this one project.");
+  return warnings;
+}

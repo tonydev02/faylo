@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { REQUIRED_CHECKS } from "../scripts/release/note.mjs";
 import {
-  checkVercelProject, environmentProblem, inspectSetup, makeKeyPair, neededSettings, saveSettings, scramVerifier,
+  checkVercelProject, environmentProblem, inspectSetup, makeKeyPair, neededSettings, saveSettings, scramVerifier, tokenWarnings,
 } from "../scripts/setup/lib.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -168,7 +168,7 @@ test("a new key pair is read from the tool's output and is of the new kind (#249
   assert.throws(() => makeKeyPair(tool), /could not be made/);
 });
 
-test("the helper refuses to run without a terminal, so no agent or log can take part (#249)", () => {
+test("the helper refuses to run without a terminal (#249)", () => {
   for (const command of ["backup-key", "deploy-key", "database", "release", "check"]) {
     const result = spawnSync(process.execPath, ["scripts/setup/setup.mjs", command], { cwd: root, encoding: "utf8", stdio: "pipe" });
     assert.equal(result.status, 1, command);
@@ -201,4 +201,122 @@ test("the helper uses no package (#249)", () => {
   for (const file of ["lib", "ask", "setup"]) {
     for (const [, name] of read(`scripts/setup/${file}.mjs`).matchAll(/from "([^"]+)"/g)) assert.match(name, /^(node:|\.\/|\.\.\/(backup|release)\/)/, file);
   }
+});
+
+// Runs a copy of the helper in a terminal of its own. Stand-ins: gh, age-keygen and every website. Nothing real is reached.
+const PRIVATE = `AGE-SECRET-KEY-PQ-1${"Q".repeat(46)}ENDOFTHEKEY7`;
+async function drive(t, command, steps) {
+  const home = folder(t);
+  const code = path.join(home, "code");
+  cpSync(path.join(root, "scripts"), path.join(code, "scripts"), { recursive: true });
+  cpSync(path.join(root, ".github/workflows"), path.join(code, ".github/workflows"), { recursive: true });
+  const recipient = path.join(code, "scripts/backup/recipient.txt");
+  writeFileSync(recipient, "# comment\n");
+  for (const name of ["bin", "faylo-tools"]) mkdirSync(path.join(home, name));
+  const program = (file, text) => { writeFileSync(path.join(home, file), text); chmodSync(path.join(home, file), 0o700); };
+  program("faylo-tools/age-keygen", `#!/bin/sh\nprintf '%s\\n' '# public key: ${KEY}' '${PRIVATE}'\n`);
+  writeFileSync(path.join(home, "answers.json"), JSON.stringify({ ...answers(), [`repos/${STORAGE}/keys`]: [] }));
+  program("bin/gh", `#!${process.execPath}
+const { appendFileSync, readFileSync } = require("node:fs");
+const args = process.argv.slice(2);
+const reads = args[0] === "api" && args.length === 2;
+appendFileSync(${JSON.stringify(path.join(home, "gh.log"))}, JSON.stringify({ args, input: reads ? "" : readFileSync(0, "utf8") }) + "\\n");
+if (reads) {
+  const found = JSON.parse(readFileSync(${JSON.stringify(path.join(home, "answers.json"))}, "utf8"))[args[1]];
+  if (found === undefined) { process.stderr.write("HTTP 404"); process.exit(1); }
+  process.stdout.write(JSON.stringify(found));
+}
+`);
+  writeFileSync(path.join(home, "web.mjs"), `const body = (address) => {
+  if (address.startsWith("https://github.com/")) return [404, null];
+  if (address.endsWith("/auth/v1/settings")) return [200, { disable_signup: true, external: { google: true } }];
+  if (address.includes("/rest/v1/")) return [406, { code: "PGRST106", message: "The schema must be one of the following: public" }];
+  if (address.includes("/v9/projects/")) return [200, { accountId: "team_synthetic" }];
+  if (address.includes("/v5/user/tokens/current")) return [200, { token: { expiresAt: Date.now() + 86400000, scopes: [] } }];
+  throw new Error("unexpected address");
+};
+globalThis.fetch = async (address) => { const [status, json] = body(String(address)); return { status, json: async () => json }; };
+`);
+  const line = `"${process.execPath}" --import "${path.join(home, "web.mjs")}" "${path.join(code, "scripts/setup/setup.mjs")}" ${command}; echo "ended $?"; stty -a; echo FINISHED`;
+  const child = spawn("script", ["-qec", line, "/dev/null"], {
+    stdio: ["pipe", "pipe", "inherit"], env: { ...process.env, HOME: home, PATH: `${path.join(home, "bin")}:${process.env.PATH}`, SHELL: "/bin/sh" },
+  });
+  // A test that fails while a question is open must not leave the program waiting.
+  t.after(() => { if (child.exitCode === null) child.kill(); });
+  let text = "";
+  let seen = 0;
+  child.stdout.on("data", (chunk) => {
+    text += chunk;
+    while (steps.length > 0 && text.indexOf(steps[0][0], seen) >= 0) {
+      const [question, reply] = steps.shift();
+      seen = text.indexOf(question, seen) + question.length;
+      child.stdin.write(reply);
+    }
+    if (text.includes("FINISHED")) child.stdin.end();
+  });
+  await once(child, "close");
+  assert.equal(steps.length, 0, "every question was asked");
+  assert.match(text, /[ ;]echo[ ;]/, "the terminal shows typed text again");
+  const log = existsSync(path.join(home, "gh.log")) ? readFileSync(path.join(home, "gh.log"), "utf8").trim().split("\n").map((item) => JSON.parse(item)) : [];
+  return { text, log, recipient: readFileSync(recipient, "utf8") };
+}
+
+test("backup-key writes only the public key, after both copies were proven (#249)", { timeout: 30_000 }, async (t) => {
+  const { text, recipient } = await drive(t, "backup-key", [
+    ["Press Enter to show it: ", "\r"], ["Press Enter when both copies exist", "\r"],
+    ["paste it here (hidden): ", "wrong\r"], ["paste it here (hidden): ", `${PRIVATE}\r`],
+    ["last 12 characters (hidden): ", "wrong\r"], ["last 12 characters (hidden): ", `${PRIVATE.slice(-12)}\r`],
+  ]);
+  assert.match(text, /ended 0/);
+  assert.match(text, /This is not the same key/);
+  assert.equal(recipient, `# comment\n${KEY}\n`);
+  assert.equal(text.split(PRIVATE).length, 2, "the private key is shown once");
+  assert.ok(text.indexOf(PRIVATE) > text.indexOf("\u001b[?1049h") && text.indexOf(PRIVATE) < text.indexOf("\u001b[?1049l"), "only on the second screen");
+});
+
+test("a Vercel token without an end date or for the whole account gives a warning (#249)", async () => {
+  const day = 24 * 60 * 60 * 1000;
+  const now = 1_800_000_000_000;
+  const answer = (status, token) => async (address, options) => {
+    assert.equal(address, "https://api.vercel.com/v5/user/tokens/current");
+    assert.equal(options.headers.Authorization, "Bearer vcp_synthetic");
+    return { status, json: async () => ({ token }) };
+  };
+  const warnings = (status, token) => tokenWarnings("vcp_synthetic", answer(status, token), now);
+  assert.deepEqual(await warnings(200, { expiresAt: now + 90 * day, scopes: [{ type: "team" }] }), []);
+  assert.match((await warnings(200, { scopes: [{ type: "team" }] })).join(), /no end date/);
+  assert.match((await warnings(200, { expiresAt: now + 365 * day, scopes: [] })).join(), /longer than 90 days/);
+  assert.match((await warnings(200, { expiresAt: now + 90 * day, scopes: [{ type: "user" }] })).join(), /whole account/);
+  assert.match((await warnings(403, null)).join(), /could not be read/);
+});
+
+test("Ctrl-C while the private key is checked writes nothing and gives the terminal back (#249)", { timeout: 30_000 }, async (t) => {
+  const { text, recipient } = await drive(t, "backup-key", [["Press Enter to show it: ", "\r"], ["Press Enter when both copies exist", "\r"], ["paste it here (hidden): ", "\u0003"]]);
+  assert.match(text, /Stopped\. Run the same command again/);
+  assert.match(text, /ended 1/);
+  assert.equal(recipient, "# comment\n");
+});
+
+test("deploy-key keeps the private half out of arguments, screen and disk (#249)", { timeout: 30_000 }, async (t) => {
+  const left = () => readdirSync("/dev/shm").filter((name) => name.startsWith("faylo-setup-"));
+  const before = left();
+  const { text, log } = await drive(t, "deploy-key", [["Storage repository (owner/name): ", `${STORAGE}\r`]]);
+  assert.match(text, /ended 0/);
+  assert.deepEqual(left(), before);
+  const saved = log.find((call) => call.args[2] === "BACKUP_STORAGE_DEPLOY_KEY");
+  assert.match(saved.input, /BEGIN OPENSSH PRIVATE KEY/);
+  assert.ok(log.some((call) => call.args.includes(`repos/${STORAGE}/keys`) && call.args.includes("read_only=false")));
+  assert.equal(`${text}${JSON.stringify(log.map((call) => call.args))}`.includes("PRIVATE KEY"), false);
+});
+
+test("release stores six settings and never shows the token (#249)", { timeout: 30_000 }, async (t) => {
+  const { text, log } = await drive(t, "release", [
+    ["Supabase project address: ", `https://${"a".repeat(20)}.supabase.co\r`], ["Supabase publishable key: ", "sb_publishable_synthetic\r"],
+    ["App address: ", "https://app.example.invalid\r"], ["Vercel team id: ", "team_synthetic\r"], ["Vercel project id: ", "prj_synthetic\r"],
+    ["Vercel token (hidden): ", "vcp_hiddenvalue\r"],
+  ]);
+  assert.match(text, /Six settings were saved/);
+  assert.equal(log.filter((call) => call.args[0] === "secret").length, 6);
+  assert.equal(log.find((call) => call.args[2] === "VERCEL_TOKEN").input, "vcp_hiddenvalue");
+  assert.equal(`${text}${JSON.stringify(log.map((call) => call.args))}`.includes("hiddenvalue"), false);
 });

@@ -9,7 +9,7 @@ import { assertPrivate } from "../backup/store.mjs";
 import { checkExposedSchemas, checkSignUps } from "../release/hosted.mjs";
 import { pause } from "../release/lib.mjs";
 import { ask } from "./ask.mjs";
-import { api, checkVercelProject, environmentProblem, gh, inspectSetup, loginAsBackupRole, makeKeyPair, neededSettings, saveSettings, setUpBackupRole } from "./lib.mjs";
+import { api, checkVercelProject, environmentProblem, gh, inspectSetup, loginAsBackupRole, makeKeyPair, neededSettings, saveSettings, setUpBackupRole, tokenWarnings } from "./lib.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const say = (text) => process.stdout.write(`${text}\n`);
@@ -52,7 +52,9 @@ async function backupKey() {
   await ask("Copy the key back from the password manager and paste it here", {
     hidden: true, valid: (answer) => answer === privateKey, hint: "This is not the same key. Try again, or press Ctrl-C and start over. Nothing was written yet.",
   });
-  await ask("Type yes if the offline copy exists too", matches(/^yes$/, "Make the offline copy first. If you lost the key, press Ctrl-C and start over."));
+  await ask("Now take the offline copy. Type its last 12 characters", {
+    hidden: true, valid: (answer) => answer.toUpperCase() === privateKey.slice(-12), hint: "This is not the end of the key. Correct the offline copy, or press Ctrl-C and start over.",
+  });
   writeFileSync(file, `${readFileSync(file, "utf8").trimEnd()}\n${publicKey}\n`);
   say("The password manager holds the right key. Only the PUBLIC key was written, to scripts/backup/recipient.txt.");
   say(`It ends with ${publicKey.slice(-12)}`);
@@ -136,6 +138,7 @@ async function release() {
   say("Supabase: sign-ups are off, Google is on, only the public schema is exposed.");
   await checkVercelProject({ project: secrets.VERCEL_PROJECT_ID, team: secrets.VERCEL_ORG_ID, token: secrets.VERCEL_TOKEN });
   say("Vercel: the token opens the project, and no Git repository is connected.");
+  for (const text of await tokenWarnings(secrets.VERCEL_TOKEN)) say(`WARNING: ${text}`);
   saveSettings(needed, "production", { secrets });
   say("Six settings were saved in GitHub.");
 }
@@ -145,7 +148,7 @@ async function check() {
   for (const { ok, text } of lines) say(`${ok ? "ok     " : "MISSING"} ${text}`);
   const missing = lines.filter((line) => !line.ok).length;
   if (missing > 0) throw new BackupError(`${missing} of ${lines.length} points are missing.`);
-  say(`All ${lines.length} points are fine. The settings on the websites of Vercel and Google are checked by eye (see the guide).`);
+  say(`All ${lines.length} points are fine. Not checked here: Supabase's Site URL and redirect address, the four Vercel settings, and Google. Look at them once more (steps 6 to 8).`);
 }
 
 await runMain(async () => {
