@@ -30,11 +30,21 @@ SELECT c.relname::text COLLATE "default" AS name FROM pg_catalog.pg_class AS c
 WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p') AND c.relname <> 'japanese_national_holidays'
   AND NOT (c.relrowsecurity AND c.relforcerowsecurity);
 
+-- Every policy has one and the same rule: my own row, and I am the approved owner. The rule is read from accounts and checked below.
+CREATE TEMP VIEW owner_rule AS
+SELECT p.qual AS rule FROM pg_catalog.pg_policies AS p
+WHERE p.schemaname = 'public' AND p.tablename = 'accounts' AND p.policyname = 'accounts_owner_only';
+
 CREATE TEMP VIEW policies_without_owner_check AS
 SELECT p.tablename::text COLLATE "default" AS name FROM pg_catalog.pg_policies AS p
 WHERE p.schemaname = 'public' AND p.tablename <> 'japanese_national_holidays'
-  AND (COALESCE(p.qual, p.with_check, '') NOT LIKE '%is_faylo_owner()%'
-    OR (p.with_check IS NOT NULL AND p.with_check NOT LIKE '%is_faylo_owner()%'));
+  AND (COALESCE(p.qual, p.with_check) IS DISTINCT FROM (SELECT rule FROM owner_rule)
+    OR (p.with_check IS NOT NULL AND p.with_check IS DISTINCT FROM (SELECT rule FROM owner_rule)));
+
+CREATE TEMP VIEW tables_with_rights_beyond_rls AS
+SELECT c.relname::text COLLATE "default" AS name FROM pg_catalog.pg_class AS c
+WHERE c.relnamespace IN ('public'::regnamespace, 'private'::regnamespace) AND c.relkind IN ('r', 'p')
+  AND has_table_privilege('authenticated', c.oid, 'TRUNCATE, REFERENCES, TRIGGER');
 
 CREATE TEMP VIEW views_that_bypass_rls AS
 SELECT c.relname::text COLLATE "default" AS name FROM pg_catalog.pg_class AS c
@@ -62,6 +72,9 @@ WHERE prosecdef AND NOT COALESCE(proconfig && ARRAY['search_path=""', 'search_pa
 SELECT extensions.ok((SELECT count(*) >= 18 FROM pg_catalog.pg_class WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p')), 'the catalogue lists the tables');
 SELECT extensions.ok((SELECT count(*) >= 48 FROM surface_functions WHERE pronamespace = 'public'::regnamespace), 'the catalogue lists the functions');
 SELECT extensions.is_empty('SELECT name FROM tables_without_forced_rls', 'every table but the holiday list forces row level security');
+SELECT extensions.ok((SELECT rule LIKE '%user_id = %auth.uid()%' AND rule LIKE '%private.is_faylo_owner()%' AND rule LIKE '% AND %' AND rule NOT LIKE '% OR %' FROM owner_rule),
+  'the common rule asks for the caller''s own row and for the approved owner');
+SELECT extensions.is_empty('SELECT name FROM tables_with_rights_beyond_rls', 'a signed-in user cannot truncate, reference or add triggers to any table');
 SELECT extensions.is_empty('SELECT name FROM policies_without_owner_check', 'every policy but the holiday list''s requires the approved owner');
 SELECT extensions.is_empty('SELECT name FROM views_that_bypass_rls', 'no view bypasses row level security');
 SELECT extensions.is_empty('SELECT name FROM relations_open_to_anon', 'anon has no privilege on any table or view');
@@ -98,6 +111,14 @@ BEGIN
     EXCEPTION WHEN OTHERS THEN
       INSERT INTO attempts VALUES ('delete', target.relname, SQLSTATE);
     END;
+    BEGIN
+      EXECUTE (SELECT format('UPDATE public.%I SET %I = %I', target.relname, a.attname, a.attname) FROM pg_catalog.pg_attribute AS a
+               WHERE a.attrelid = format('public.%I', target.relname)::regclass AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum LIMIT 1);
+      GET DIAGNOSTICS touched = ROW_COUNT;
+      INSERT INTO attempts VALUES ('update', target.relname, CASE WHEN touched = 0 THEN 'nothing' ELSE 'rows' END);
+    EXCEPTION WHEN OTHERS THEN
+      INSERT INTO attempts VALUES ('update', target.relname, SQLSTATE);
+    END;
   END LOOP;
   FOR target IN SELECT name, null_arguments FROM surface_functions WHERE pronamespace = 'public'::regnamespace AND has_function_privilege('authenticated', oid, 'EXECUTE') LOOP
     BEGIN
@@ -123,6 +144,7 @@ RESET ROLE;
 SELECT extensions.results_eq($$SELECT name FROM attempts WHERE action = 'read' AND outcome NOT IN ('nothing', '42501') ORDER BY name$$,
   ARRAY['japanese_national_holidays'], 'a non-owner reads the public holiday list and nothing else');
 SELECT extensions.is_empty($$SELECT name, outcome FROM attempts WHERE action = 'delete' AND outcome NOT IN ('nothing', '42501')$$, 'a non-owner deletes nothing');
+SELECT extensions.is_empty($$SELECT name, outcome FROM attempts WHERE action = 'update' AND outcome NOT IN ('nothing', '42501')$$, 'a non-owner updates nothing');
 SELECT extensions.results_eq($$SELECT name || ' ' || outcome FROM attempts WHERE action = 'run' AND outcome <> '42501' ORDER BY name$$,
   ARRAY['post_transaction 22023', 'save_reporting_period_settings 22023', 'save_reporting_period_start_day 22023'],
   'every function refuses a non-owner; these three ask for their arguments first and are tried again above');
@@ -130,11 +152,12 @@ SELECT extensions.is((SELECT count(*)::integer FROM public.accounts WHERE name L
 
 -- The checks can fail: an open table, view and function are named by every list.
 CREATE TABLE public.surface_probe (id integer);
-CREATE POLICY surface_probe_open ON public.surface_probe FOR SELECT TO authenticated USING (true);
+CREATE POLICY surface_probe_open ON public.surface_probe FOR SELECT TO authenticated USING (private.is_faylo_owner() OR true);
 CREATE VIEW public.surface_probe_view AS SELECT 1 AS id;
 CREATE FUNCTION public.surface_probe_rpc() RETURNS integer LANGUAGE sql SECURITY DEFINER AS 'SELECT 1';
 GRANT SELECT ON public.surface_probe, public.surface_probe_view TO anon;
 GRANT EXECUTE ON FUNCTION public.surface_probe_rpc() TO anon, authenticated;
+GRANT TRUNCATE ON public.surface_probe TO authenticated;
 SELECT extensions.results_eq('SELECT name FROM tables_without_forced_rls', ARRAY['surface_probe'], 'an unprotected table is found');
 SELECT extensions.results_eq('SELECT name FROM policies_without_owner_check', ARRAY['surface_probe'], 'an open policy is found');
 SELECT extensions.results_eq('SELECT name FROM views_that_bypass_rls', ARRAY['surface_probe_view'], 'an open view is found');
@@ -142,6 +165,7 @@ SELECT extensions.results_eq('SELECT name FROM relations_open_to_anon ORDER BY n
 SELECT extensions.results_eq('SELECT name FROM functions_open_to_anon', ARRAY['surface_probe_rpc'], 'a function open to anon is found');
 SELECT extensions.results_eq('SELECT name FROM definer_functions_without_search_path', ARRAY['surface_probe_rpc'], 'a definer function without a search path is found');
 SELECT extensions.ok(EXISTS (SELECT 1 FROM rpcs_without_owner_check WHERE name = 'surface_probe_rpc'), 'a function without the owner check is found');
+SELECT extensions.results_eq('SELECT name FROM tables_with_rights_beyond_rls', ARRAY['surface_probe'], 'a right that row level security does not cover is found');
 
 SELECT * FROM extensions.finish();
 ROLLBACK;
