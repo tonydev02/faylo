@@ -1,10 +1,22 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { getAuthCookieOptions, getSupabaseEnvironment } from "@/lib/auth/config";
+import { contentSecurityPolicy } from "@/lib/security/headers";
 
 export async function proxy(request: NextRequest) {
-  let response = NextResponse.next({ request });
   const environment = getSupabaseEnvironment();
+  const policy = contentSecurityPolicy({
+    nonce: Buffer.from(crypto.randomUUID()).toString("base64"),
+    supabaseOrigin: environment?.url ?? null,
+    development: process.env.NODE_ENV === "development",
+  });
+  // The headers are read again on each call, so refreshed cookies reach the page together with the policy.
+  const forward = () => {
+    const headers = new Headers(request.headers);
+    headers.set("Content-Security-Policy", policy);
+    return NextResponse.next({ request: { headers } });
+  };
+  let response = forward();
 
   if (environment) {
     const supabase = createServerClient(environment.url, environment.publishableKey, {
@@ -15,7 +27,7 @@ export async function proxy(request: NextRequest) {
         },
         setAll(cookiesToSet, headers) {
           for (const { name, value } of cookiesToSet) request.cookies.set(name, value);
-          response = NextResponse.next({ request });
+          response = forward();
           for (const { name, value, options } of cookiesToSet) {
             response.cookies.set(name, value, options);
           }
@@ -32,6 +44,7 @@ export async function proxy(request: NextRequest) {
     }
   }
 
+  response.headers.set("Content-Security-Policy", policy);
   response.headers.set("Cache-Control", "private, no-store");
   return response;
 }

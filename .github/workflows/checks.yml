@@ -37,6 +37,8 @@ jobs:
         run: npm run typecheck
       - name: Build
         run: npm run build
+      - name: Check the production build
+        run: npm run test:production
 
   database:
     name: Database tests (pgTAP and FX upgrade)
