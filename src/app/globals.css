@@ -7731,6 +7731,40 @@ button:disabled {
   inset: 64px 0 auto 0;
 }
 
+/* The avatar menu opened by the browser before the page is interactive (#241): 8px under the 44px button and on its right edge,
+   where the menu sits afterwards. The header is 64px high (68px from 1024px) and its padding is 16, 24 and 32px. */
+#account-menu:popover-open {
+  display: block;
+  position: fixed;
+  inset: 62px 16px auto auto;
+  margin: 0;
+  overflow: visible;
+  color: inherit;
+}
+
+@media (min-width: 640px) {
+  #account-menu:popover-open {
+    right: 24px;
+  }
+}
+
+@media (min-width: 1024px) {
+  #account-menu:popover-open {
+    --account-menu-rail: 204px;
+    top: 64px;
+    right: 32px;
+  }
+
+  .app-sidebar[data-expanded="false"] ~ div #account-menu:popover-open {
+    --account-menu-rail: 72px;
+  }
+
+  /* The centred 1440px column beside the sidebar. */
+  .app-header-column #account-menu:popover-open {
+    right: max(32px, calc((100% - var(--account-menu-rail) - 1440px) / 2 + 32px));
+  }
+}
+
 /* One select chevron for every native select in the app (#195, P-008). The select keeps its options and keyboard; the arrow is
    drawn on it, about 10px wide, 14px from the right edge (the field's 14px text inset), centred vertically. The right padding
    keeps the text clear of it, and long option text ends in an ellipsis before it. No other arrow element is rendered. */
