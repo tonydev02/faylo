@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -68,4 +68,33 @@ test("every npm script is a guarded entry or is listed as one that needs no targ
     const file = /^(?:[A-Z_]+=\S+ )*node (\S+)$/.exec(command)?.[1];
     assert.ok(ENTRIES.includes(file), `${name}: call requireDisposableTarget first and add its file to ENTRIES`);
   }
+});
+
+test("test:stack:reset leaves redirecting files out of the copy and refuses them in the test folder", (t) => {
+  const folder = mkdtempSync(path.join(tmpdir(), "faylo-stack-entry-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const log = path.join(folder, "calls.log");
+  mkdirSync(path.join(folder, "bin"));
+  writeFileSync(path.join(folder, "bin/npx"), `#!/bin/sh\necho "npx $*" >> "${log}"\n`);
+  chmodSync(path.join(folder, "bin/npx"), 0o700);
+  mkdirSync(path.join(folder, "tests"));
+  for (const name of ["isolated-stack.mjs", "target-guard.mjs"]) copyFileSync(path.join(root, "tests", name), path.join(folder, "tests", name));
+  mkdirSync(path.join(folder, "supabase"));
+  writeFileSync(path.join(folder, "supabase/config.toml"), 'project_id = "faylo"\n');
+  writeFileSync(path.join(folder, "supabase/.env"), "SUPABASE_PROJECT_ID=faylo\n");
+  writeFileSync(path.join(folder, "supabase/config.json"), "{}");
+  const reset = (extra = {}) => {
+    rmSync(log, { force: true });
+    const result = spawnSync(process.execPath, ["tests/isolated-stack.mjs", "reset"], { cwd: folder, encoding: "utf8", env: { PATH: path.join(folder, "bin"), HOME: folder, ...extra } });
+    return { status: result.status, calls: existsSync(log) ? readFileSync(log, "utf8") : "" };
+  };
+
+  const allowed = reset();
+  assert.equal(allowed.status, 0);
+  assert.match(allowed.calls, /^npx --yes supabase@[\d.]+ db reset --local --no-seed --yes --workdir \S+\/\.supabase-isolated\n$/);
+  for (const name of [".env", "config.json"]) assert.equal(existsSync(path.join(folder, ".supabase-isolated/supabase", name)), false, name);
+
+  assert.deepEqual(reset({ SUPABASE_PROJECT_ID: "faylo" }), { status: 1, calls: "" });
+  writeFileSync(path.join(folder, ".supabase-isolated/.env"), "");
+  assert.deepEqual(reset(), { status: 1, calls: "" });
 });
