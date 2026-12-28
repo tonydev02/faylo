@@ -97,7 +97,7 @@ try {
 
   // Refusals: wrong password, a database without Faylo's tables, a key of the old kind. None leaves a file.
   refused(create("wrong-password", { BACKUP_DB_PASSWORD: "wrong" }), /password was refused/);
-  refused(create("empty-database", { BACKUP_DB_NAME: TARGET }), /unknown reason|missing or empty/);
+  refused(create("empty-database", { BACKUP_DB_NAME: TARGET }), /holds no Faylo data yet/);
   refused(create("old-key", { BACKUP_RECIPIENT_FILE: recipientFile("old.txt", "age1lvyvwawkr0mcnnnncaghunadrqkmuf9e6507x9y920xxpp866cnql7dp2z") }), /post-quantum/);
   for (const name of ["wrong-password", "empty-database"]) assert.deepEqual(readdirSync(path.join(temp, name)), []);
 

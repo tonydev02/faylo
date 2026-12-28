@@ -44,6 +44,7 @@ test("database errors become messages without connection details (#247)", () => 
     [`connection to server at "${host}" failed: timeout expired`, /may be paused/],
     ["pg_dump: error: aborting because of server version mismatch", /newer Postgres version/],
     [`connection to server at "${host}" failed: SSL error: certificate verify failed`, /certificate/],
+    ["pg_dump: error: no matching schemas were found for pattern \"private\"\npsql:/work/session.sql:12: ERROR:  22012", /answered.*holds no Faylo data yet/],
     ["ERROR:  42501", /not allowed to read/],
     ["ERROR:  XX001", /unknown reason \(code XX001\)/],
     ["something else about secret-value", /unknown reason/],

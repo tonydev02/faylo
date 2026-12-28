@@ -20,6 +20,7 @@ GitHub sends a failure email. The message in the log says what to do and never h
 |---|---|
 | The database did not answer | Open the Supabase dashboard. If the project is paused, resume it, then run the workflow by hand |
 | The database password was refused | Set a new password for `faylo_backup` and enter it as the secret `BACKUP_DB_PASSWORD` |
+| The database answered, but it holds no Faylo data yet | The project is new and empty. Load data first (restore below) |
 | Newer Postgres version | Update the pinned image in `scripts/backup/lib.mjs` |
 | Main tables are missing or empty, too small, or less than half the size | Do not ignore it. Look at the data in Faylo first. After a planned large deletion, run the workflow by hand with "accept a smaller backup" |
 | age download does not match its checksum | Do not change the checksum. Check the age project's release page |
