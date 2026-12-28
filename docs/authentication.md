@@ -69,6 +69,8 @@ Do not substitute a client-supplied email, user ID, or user metadata for this se
 
 ## 5. Configure production
 
+The owner's hosted project is set up with [hosted setup](hosted-setup.md). Where the two differ, that guide is right.
+
 In the production hosting provider's server environment, set:
 
 - `NEXT_PUBLIC_SUPABASE_URL` — the production Supabase project URL.
