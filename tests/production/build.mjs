@@ -63,3 +63,15 @@ test("the image optimiser is closed", async () => {
   const response = await fetch(`${ORIGIN}/_next/image?url=%2Ficons%2Ficon-192.png&w=640&q=75`);
   assert.equal(response.status, 404);
 });
+
+test("every page answer carries the policy, also at an address that looks like a file", async () => {
+  for (const path of ["/nothing-246", "/nothing-246.png", "/accounts/nothing-246.svg", "/favicon.ico", "/_next/image?url=%2Ficons%2Ficon-192.png&w=640&q=75"]) {
+    const response = await fetch(`${ORIGIN}${path}`, { redirect: "manual" });
+    assert.match(response.headers.get("content-security-policy") ?? "", /'nonce-/, path);
+  }
+  for (const path of ["/icon.svg", "/apple-icon.png", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/icon-maskable-512.png"]) {
+    const response = await fetch(`${ORIGIN}${path}`);
+    assert.equal(response.status, 200, path);
+    assert.equal(response.headers.get("content-security-policy"), null, `${path} skips the proxy`);
+  }
+});
