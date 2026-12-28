@@ -83,6 +83,9 @@ WITH scope AS (
   SELECT 'default grant', concat_ws('|', s.nspname, d.defaclobjtype::text, CASE WHEN x.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(x.grantee)::text END, x.privilege_type, x.is_grantable)
   FROM pg_default_acl AS d JOIN scope AS s ON s.oid = d.defaclnamespace, aclexplode(d.defaclacl) AS x
   WHERE pg_get_userbyid(d.defaclrole) = 'postgres'
+  UNION ALL
+  SELECT 'schema access', concat_ws('|', r.rolname, p.privilege, has_schema_privilege(r.rolname, 'public', p.privilege))
+  FROM pg_roles AS r CROSS JOIN (VALUES ('USAGE'), ('CREATE')) AS p(privilege) WHERE r.rolname IN ('anon', 'authenticated')
 )
 SELECT json_build_object('kind', kind, 'name', '(all)', 'count', count(*), 'sha256',
   encode(sha256(convert_to(string_agg(line, E'\n' ORDER BY line COLLATE "C"), 'UTF8')), 'hex'))
