@@ -131,10 +131,12 @@ for (const viewport of [DESKTOP, PHONE]) {
         const page = await context.newPage();
         await page.goto("/");
         await avatar(page).click();
+        await expect(menuOf(page)).toBeVisible();
         await menuOf(page).getByRole("link", { name: "Settings", exact: true }).click();
         await expect(page).toHaveURL(/\/settings$/);
         await expect(page.getByRole("heading", { level: 1, name: "Settings", exact: true })).toBeVisible();
         await avatar(page).click();
+        await expect(menuOf(page)).toBeVisible();
         await menuOf(page).getByRole("button", { name: "Sign out", exact: true }).click();
         await expect(page).toHaveURL(/\/login\?signed-out=1$/);
         await page.goto("/settings");
@@ -155,16 +157,22 @@ const PLACES = [
   ["/transactions", 1920, 1000, "expanded"],
   ["/", 1024, 800, "expanded"],
   ["/", 768, 900, "expanded"],
+  ["/", 640, 900, "expanded"],
   ["/", 390, 844, "expanded"],
+  // A larger text size in the browser: the header grows with it.
+  ["/", 1440, 900, "expanded", 20],
+  ["/", 390, 844, "expanded", 20],
 ];
-for (const [url, width, height, sidebar] of PLACES) {
-  test(`the menu has one place before and after the page is interactive: ${url} at ${width}, sidebar ${sidebar}`, async ({ page, context }) => {
+for (const [url, width, height, sidebar, textSize = 16] of PLACES) {
+  test(`the menu has one place before and after the page is interactive: ${url} at ${width}, sidebar ${sidebar}, text ${textSize}px`, async ({ page, context }) => {
     await context.addCookies([{ name: "faylo-sidebar", value: sidebar, url: APP_ORIGIN }]);
     await page.setViewportSize({ width, height });
     const release = await holdScripts(page);
     let before;
     try {
       await page.goto(url, { waitUntil: "commit" });
+      await expect(avatar(page)).toBeVisible();
+      if (textSize !== 16) await page.addStyleTag({ content: `html { font-size: ${textSize}px !important; }` });
       await avatar(page).click();
       await expect(menuOf(page)).toBeVisible();
       expect(await nativelyOpen(menuOf(page))).toBe(true);
