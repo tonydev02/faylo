@@ -43,7 +43,7 @@ Cron writes the warning to the log file, where nobody sees it. Add `tail -n 1 ~/
 
 A restore needs an **empty** database, a backup file, and the private key. It never changes a database that holds data.
 
-You need this repository, Docker running, Node.js, a backup file, and the private key. If the PC is lost: clone this public repository and take the newest branch of the storage repository. Use a file you copied before the trouble began. Encryption does not prove who made a file.
+You need this repository, Docker running, Node.js, a backup file, and the private key. If the PC is lost: clone this public repository, sign in to GitHub, and run the copy script above; it fetches every stored backup. Use a file you copied before the trouble began. Encryption does not prove who made a file.
 
 1. Create a new Supabase project in the same region. Do not apply migrations: the backup holds them. Leave automatic RLS off. The backup brings its own rules.
 2. Install age: `scripts/backup/install-age.sh ~/faylo-tools`.
@@ -58,12 +58,17 @@ You need this repository, Docker running, Node.js, a backup file, and the privat
 
        node scripts/backup/restore.mjs --backup ~/faylo-backups/<file>.tar.age --identity ~/faylo-key.txt --target <project reference>
 
-   It ends with "All row counts and fingerprints are equal." Any other ending: do not use the new project. A failure before the end leaves it empty; after a "differs" message delete the project and start again. If it stops with an unknown reason, run it again with `FAYLO_SHOW_DETAILS=1` in front. That output can show your data: do not paste it anywhere.
-6. Set up the new project as in the setup guide: Google sign-in, allowed addresses, sign-up off, only the `public` schema exposed. Run `scripts/backup/backup-role.sql`, set its password, and replace the secrets `BACKUP_DB_HOST`, `BACKUP_DB_USER` and `BACKUP_DB_PASSWORD`. Give the app the new project address and publishable key. The owner id stays the same. If the app is newer than the backup, apply the missing migrations through the release workflow before using the app. Then run the backup workflow by hand.
+   Good endings:
+
+   - "All row counts and fingerprints are equal."
+   - Only if the new project runs a newer Postgres version: the script first refuses and names `--allow-newer-postgres`. Run it again with that option added. "Rows and rights are equal", followed by a list to check by hand, is then a good ending. Keep the list and have it checked before you rely on the project.
+
+   Any other ending: do not use the new project. After "differs", or when a new try says "not empty", delete the project and start again with step 1. If it stops with an unknown reason, run it again with `FAYLO_SHOW_DETAILS=1` in front. That output can show your data: do not paste it anywhere.
+6. Set up the new project as in the setup guide: Google sign-in, allowed addresses, sign-up off, only the `public` schema exposed. Run `scripts/backup/backup-role.sql`, set its password, and replace the secrets `BACKUP_DB_HOST`, `BACKUP_DB_USER` and `BACKUP_DB_PASSWORD` and the variable `BACKUP_DB_CA_CERT`. Give the app the new project address and publishable key. The owner id stays the same. If the app is newer than the backup, apply the missing migrations through the release workflow before using the app. Then run the backup workflow by hand.
 7. Sign in to Faylo and compare the balances with what you know.
 8. Delete the key file (`shred -u ~/faylo-key.txt`) and close the terminal.
 
-Check the key every three months and after every change of the key: `~/faylo-tools/age -d -i ~/faylo-key.txt ~/faylo-backups/<newest file> | tar -t` must list four files. Do a full restore into a throwaway project before going live and once a year. GitHub cannot notice a wrong key; only this check can.
+Check the key every three months and after every change of the key. Save the key as in step 3, run `~/faylo-tools/age -d -i ~/faylo-key.txt ~/faylo-backups/<newest file> | tar -t`, which must list four files, and delete the key file as in step 8. Do a full restore into a throwaway project before going live and once a year. GitHub cannot notice a wrong key; only this check can.
 
 ## The private key
 
