@@ -9,6 +9,7 @@ Faylo has one owner and holds private financial data. This page lists what prote
 - **Only the `public` schema is reachable** through the data API.
 - **Security headers.** The Content Security Policy allows Faylo's own scripts only, no framing by other sites, and no connection from the browser to another address. Search engines are told not to list the site.
 - **Limits on entries**, checked on the server: merchant 200 characters, notes 4,000, names 120, reasons 500, amounts 18 digits before the decimal point.
+- **Messages say little.** In production the login page never names a missing setting; the server log does. A database message is shown only when it is one of Faylo's own sentences.
 - **CI** runs actions pinned to a commit, with a read-only token and no secrets. `main` takes changes only through a pull request with all checks passed. Secret scanning and push protection are on.
 - Backups are encrypted to a key that only the owner holds, made by a role that can only read, and stored in a private repository. See [backup and restore](backup-and-restore.md). Switched on during the hosted setup (#249).
 - **Releases** start only by the owner's hand, from `main`. Every release checks the protections above on the real database, that sign-ups are off, and that a stranger is refused. Its secrets reach only the step that needs them. See [release](release.md).

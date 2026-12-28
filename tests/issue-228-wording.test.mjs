@@ -14,7 +14,7 @@ const ROWS = [
   { row: 19, file: "src/app/transactions/actions.ts", old: "Adjustment storage is unavailable. Try again.", text: "The adjustment could not be saved. Try again." },
   { row: 20, file: "src/app/transactions/actions.ts", old: "Transaction storage is unavailable. The original transaction was not changed.", text: "The correction could not be saved. The original transaction was not changed. Try again." },
   { row: 21, file: "src/lib/transactions/fx-service.ts", old: "FX revision storage is unavailable. The native transaction was not changed.", text: "The rate could not be saved. The original transaction was not changed. Try again." },
-  { row: 22, file: "src/app/login/page.tsx", old: "Faylo could not verify your session with Supabase. Try again in a moment.", text: "Faylo could not verify your session. Try again in a moment." },
+  { row: 22, file: "src/lib/auth/login-message.ts", old: "Faylo could not verify your session with Supabase. Try again in a moment.", text: "Faylo could not verify your session. Try again in a moment." },
 ];
 
 const sources = new Map();
@@ -29,3 +29,8 @@ for (const { row, file, old, text } of ROWS) {
     assert.ok(!source.includes(old), `the old text is gone from ${file}: ${old}`);
   });
 }
+
+test("#255: the login page does not hold the old Supabase wording (the text moved to login-message.ts)", async () => {
+  const page = await readFile(new URL("../src/app/login/page.tsx", import.meta.url), "utf8");
+  assert.equal(page.includes("Faylo could not verify your session with Supabase. Try again in a moment."), false);
+});

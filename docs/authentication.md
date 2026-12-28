@@ -78,6 +78,8 @@ In the production hosting provider's server environment, set:
 
 Set the values in the server's Production environment and redeploy. Keep `SUPABASE_OWNER_USER_ID` server-only. Never define a service-role key for Faylo or commit `.env.local`. If preview deployments are enabled, configure their exact OAuth callback URLs and use an intentionally approved test user; do not copy production owner access into an untrusted preview environment.
 
+A production build does not say what is missing. The login page shows "Sign-in isn't available right now", and the server log names the missing settings (names only). During the first sign-in, before the owner UUID is approved, this message is expected: Supabase has created the user, so continue with step 2 of the bootstrap.
+
 ## 6. Verify the complete flow
 
 1. Run `npm test`, `npm run lint`, `npm run typecheck`, and `npm run build`.
