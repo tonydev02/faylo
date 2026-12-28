@@ -1,0 +1,229 @@
+# A release of Faylo, started by the owner (#248). See docs/release.md. Nothing else deploys the app or changes the hosted database.
+# This repository and its logs are public: the scripts print fixed texts, counts and names from the public code only.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Dry run - only show what the release contains
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  # The same group as the nightly backup, so that the two never overlap.
+  group: nightly-backup
+  cancel-in-progress: false
+
+jobs:
+  note:
+    name: Release note
+    if: github.repository == 'tonydev02/faylo'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      proceed: ${{ steps.note.outputs.proceed }}
+      first: ${{ steps.note.outputs.first }}
+      previous_migration: ${{ steps.note.outputs.previous_migration }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - name: Show what this release contains
+        id: note
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RELEASE_DRY_RUN: ${{ inputs.dry_run }}
+          RELEASE_ENABLED: ${{ vars.RELEASE_ENABLED }}
+        run: node scripts/release/note.mjs
+
+  backup:
+    name: Backup
+    needs: note
+    if: needs.note.outputs.proceed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: backup
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - name: Install age
+        run: scripts/backup/install-age.sh "$RUNNER_TEMP/age"
+      - name: Dump and encrypt
+        env:
+          BACKUP_DB_HOST: ${{ secrets.BACKUP_DB_HOST }}
+          BACKUP_DB_USER: ${{ secrets.BACKUP_DB_USER }}
+          BACKUP_DB_PASSWORD: ${{ secrets.BACKUP_DB_PASSWORD }}
+          BACKUP_DB_CA_CERT: ${{ vars.BACKUP_DB_CA_CERT }}
+        run: AGE_BIN="$RUNNER_TEMP/age/age" BACKUP_OUTPUT_DIR="$RUNNER_TEMP/backup" node scripts/backup/create.mjs
+      - name: Store in the private repository
+        env:
+          BACKUP_STORAGE_REPOSITORY: ${{ secrets.BACKUP_STORAGE_REPOSITORY }}
+          BACKUP_STORAGE_DEPLOY_KEY: ${{ secrets.BACKUP_STORAGE_DEPLOY_KEY }}
+          BACKUP_ACCEPT_SMALLER: "false"
+        run: BACKUP_OUTPUT_DIR="$RUNNER_TEMP/backup" node scripts/backup/store.mjs
+
+  pre-checks:
+    name: Pre-checks (database and settings)
+    needs: [note, backup]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - name: Check the hosted settings
+        env:
+          RELEASE_SUPABASE_URL: ${{ secrets.RELEASE_SUPABASE_URL }}
+          RELEASE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.RELEASE_SUPABASE_PUBLISHABLE_KEY }}
+        run: node scripts/release/hosted.mjs
+      - name: Try the migrations and roll back
+        env:
+          RELEASE_DB_HOST: ${{ secrets.RELEASE_DB_HOST }}
+          RELEASE_DB_USER: ${{ secrets.RELEASE_DB_USER }}
+          RELEASE_DB_PASSWORD: ${{ secrets.RELEASE_DB_PASSWORD }}
+          RELEASE_DB_CA_CERT: ${{ vars.RELEASE_DB_CA_CERT }}
+          RELEASE_PREVIOUS_MIGRATION: ${{ needs.note.outputs.previous_migration }}
+        run: node scripts/release/database.mjs check
+
+  app-check:
+    name: Pre-checks (app)
+    needs: [note, backup]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - name: Install the Vercel tool
+        run: mkdir -p "$RUNNER_TEMP/vercel" && cp scripts/release/vercel-cli/package*.json "$RUNNER_TEMP/vercel/" && npm ci --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/vercel"
+      - name: Build the app without putting it online
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          RELEASE_APP_URL: ${{ secrets.RELEASE_APP_URL }}
+          RELEASE_SUPABASE_URL: ${{ secrets.RELEASE_SUPABASE_URL }}
+          RELEASE_FIRST: ${{ needs.note.outputs.first }}
+        run: VERCEL_BIN="$RUNNER_TEMP/vercel/node_modules/.bin/vercel" node scripts/release/app.mjs check
+
+  database:
+    name: Migrations and post-checks
+    needs: [note, pre-checks, app-check]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    outputs:
+      changed: ${{ steps.apply.outputs.changed }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - name: Apply the migrations
+        id: apply
+        env:
+          RELEASE_DB_HOST: ${{ secrets.RELEASE_DB_HOST }}
+          RELEASE_DB_USER: ${{ secrets.RELEASE_DB_USER }}
+          RELEASE_DB_PASSWORD: ${{ secrets.RELEASE_DB_PASSWORD }}
+          RELEASE_DB_CA_CERT: ${{ vars.RELEASE_DB_CA_CERT }}
+          RELEASE_PREVIOUS_MIGRATION: ${{ needs.note.outputs.previous_migration }}
+        run: node scripts/release/database.mjs apply
+      - name: Check the hosted settings again
+        env:
+          RELEASE_SUPABASE_URL: ${{ secrets.RELEASE_SUPABASE_URL }}
+          RELEASE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.RELEASE_SUPABASE_PUBLISHABLE_KEY }}
+        run: node scripts/release/hosted.mjs
+
+  app:
+    name: Deploy and smoke test
+    needs: [note, database]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    outputs:
+      state: ${{ steps.deploy.outputs.state }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - name: Install the Vercel tool
+        run: mkdir -p "$RUNNER_TEMP/vercel" && cp scripts/release/vercel-cli/package*.json "$RUNNER_TEMP/vercel/" && npm ci --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/vercel"
+      - name: Put the new version online
+        id: deploy
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          RELEASE_APP_URL: ${{ secrets.RELEASE_APP_URL }}
+          RELEASE_SUPABASE_URL: ${{ secrets.RELEASE_SUPABASE_URL }}
+          RELEASE_FIRST: ${{ needs.note.outputs.first }}
+        run: VERCEL_BIN="$RUNNER_TEMP/vercel/node_modules/.bin/vercel" node scripts/release/app.mjs deploy
+
+  result:
+    name: Result
+    needs: [note, backup, pre-checks, app-check, database, app]
+    if: always() && needs.note.outputs.proceed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - name: Say what happened and mark a finished release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RESULT_BACKUP: ${{ needs.backup.result }}
+          RESULT_PRE_CHECKS: ${{ needs.pre-checks.result }}
+          RESULT_APP_CHECK: ${{ needs.app-check.result }}
+          RESULT_DATABASE: ${{ needs.database.result }}
+          RESULT_APP: ${{ needs.app.result }}
+          DATABASE_CHANGED: ${{ needs.database.outputs.changed }}
+          APP_STATE: ${{ needs.app.outputs.state }}
+        run: node scripts/release/result.mjs

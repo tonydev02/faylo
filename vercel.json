@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "installCommand": "npm ci",
+  "regions": ["hnd1"],
+  "git": {
+    "deploymentEnabled": false
+  }
+}

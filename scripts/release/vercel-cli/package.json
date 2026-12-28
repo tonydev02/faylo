@@ -1,0 +1,8 @@
+{
+  "name": "faylo-release-vercel-cli",
+  "private": true,
+  "description": "The pinned Vercel CLI of the release workflow. Separate, so that nobody else has to install it.",
+  "dependencies": {
+    "vercel": "69.10.0"
+  }
+}
