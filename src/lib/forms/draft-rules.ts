@@ -39,3 +39,8 @@ export function discardMessageFor(draftKeys: readonly string[], action: DiscardA
   if (key === "create" || key.startsWith("rename:") || key.startsWith("archive:")) return discardMessage("payment-method changes", action);
   return discardMessage("changes", action);
 }
+
+// The unsaved drafts found by several checks, each named once (#206).
+export function mergeDraftKeys(...lists: readonly (readonly string[])[]): string[] {
+  return Array.from(new Set(lists.flat()));
+}
