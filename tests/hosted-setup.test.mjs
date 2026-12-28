@@ -237,7 +237,7 @@ if (reads) {
 };
 globalThis.fetch = async (address) => { const [status, json] = body(String(address)); return { status, json: async () => json }; };
 `);
-  const line = `"${process.execPath}" --import "${path.join(home, "web.mjs")}" "${path.join(code, "scripts/setup/setup.mjs")}" ${command}; echo "ended $?"; stty -a; echo FINISHED`;
+  const line = `stty echo; "${process.execPath}" --import "${path.join(home, "web.mjs")}" "${path.join(code, "scripts/setup/setup.mjs")}" ${command}; echo "ended $?"; stty -a; echo FINISHED`;
   const child = spawn("script", ["-qec", line, "/dev/null"], {
     stdio: ["pipe", "pipe", "inherit"], env: { ...process.env, HOME: home, PATH: `${path.join(home, "bin")}:${process.env.PATH}`, SHELL: "/bin/sh" },
   });
