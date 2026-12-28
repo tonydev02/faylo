@@ -73,6 +73,8 @@ jobs:
         run: npm run test:db
       - name: Back up and restore synthetic data
         run: npm run test:backup
+      - name: Release synthetic data, with a forced failure at each step
+        run: npm run test:release
       - name: Stop local Supabase
         if: always()
         run: supabase stop --no-backup

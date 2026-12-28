@@ -230,11 +230,14 @@ npx --yes supabase@2.122.1 db reset --local  # destructive to the local Supabase
 npm run test:db                              # pgTAP integration tests
 npm run test:db:upgrade                 # local-only upgrade test with synthetic pre-Issue #8 transactions
 npm run test:backup                          # backup and restore round trip in two scratch databases
+npm run test:release                         # a release with a forced failure at each step, in two scratch databases
 npx playwright install chromium             # once per local browser environment
 npm run test:browser                         # browser suite with synthetic local data
 SAVE_BROWSER_SCREENSHOTS=1 npm run test:browser -- --grep "Issue 8" # Issue 8 resolved/pending/incomplete desktop and mobile screenshots
 npx --yes supabase@2.122.1 stop --no-backup
 ```
+
+A new migration follows the rules in [release](release.md#rules-for-a-migration): add first, remove in a later release.
 
 `supabase db reset --local` rebuilds the database from versioned migrations and is the clean-database migration check. Never add `--linked` to a local reset command. `npm test`, `npm run lint`, `npm run typecheck`, and `npm run build` cover application checks. GitHub Actions also runs local Supabase/PostgreSQL integration and the browser suite on pull requests. The database tests and the upgrade test share one job; the browser suite runs in six shards (`FAYLO_BROWSER_SHARD=1` to `6`), each with its own local Supabase. `tests/browser/shards.mjs` assigns each spec file to a shard automatically from the committed durations in `tests/browser/shard-durations.json`. CI starts Supabase without the Studio, analytics (logflare), vector, realtime, storage, imgproxy, and edge-runtime containers, which no test or app code calls. CI does not run `supabase db reset` before the tests: a fresh `supabase start` applies every migration, and the upgrade test resets the database itself.
 
@@ -301,19 +304,9 @@ On Categories, "Set up categories" opens `/categories/setup`. It lists every exi
 - Run it before setting category defaults. The Default budgets page offers only the overall default until then, and the database refuses the setup while a category default exists.
 - Afterwards, new transactions use a subcategory, not a parent that has active subcategories.
 
-## Safe hosted deployment process
+## Hosted deployment
 
-No migration in Issue 8 has been applied to the hosted Faylo project. Do not run a remote migration without explicit owner approval. When approved:
-
-1. Confirm the target project reference and environment, check the current migration history/schema, and create and verify a recoverable database backup (including a tested restore or point-in-time recovery plan). Do not rely on a local reset as a hosted backup. See [backup and restore](backup-and-restore.md).
-2. Review the exact migration diff and any project-specific objects/privileges with the owner. Issue #3 creates the financial schema and private owner allowlist; Issue #4 adds the owner-checked invoker-rights account balance projection, opening-date effectiveness, and an archived-account immutability guard; Issue #5 adds correction audit linkage and RPCs for correction, transaction history, and native-currency monthly totals; Issue #6 extends transaction history to include card settlements without changing expense totals; Issue #7 adds transfer and balance-adjustment movements plus audit-aware history, without changing `post_transaction` or report semantics; Issue #8 adds owner-scoped historical FX cache/snapshots, audit RPCs, and JPY reporting metadata without changing native transaction amounts or account balances. These migrations do not seed real owner data or alter existing financial rows.
-3. Authenticate the Supabase CLI with an approved operator credential, link only the Faylo project (`supabase link --project-ref <project-ref>`), and review `supabase migration list --linked`. Do not copy credentials into the repository or client environment.
-4. With approval, apply the pending migrations using `supabase db push --linked` during a controlled change window. Stop on any unexpected migration-history or schema difference; do not use repair/reset commands to force deployment.
-5. Provision the allowlist as above, verify owner and non-owner RLS through the API, inspect the resulting schema/migration history, and record the deployment and backup reference. If any step fails, stop and use the verified restore plan; do not improvise a destructive rollback against financial data.
-
-The hosted project was not linked, queried, or changed for Issues #3–#8. The account-balance, transaction-experience, card-settlement-history, own-account-movement-history, and historical FX reporting migrations are not deployed.
-
-The Issue #9 dashboard/budget migration has not been applied to hosted Faylo. The #100 reporting-period resolver migration (`20261220000000`), the #101 start-day migration (`20261220000100`) and the #102 business-day shift migration (`20261221000000`, which also loads the holiday table) have not been applied to hosted Faylo either.
+The hosted database changes only through the release workflow that the owner starts: see [release](release.md). Never run `supabase link`, `supabase db push` or `supabase migration repair` against the hosted project. Its first content comes from a restored backup, which brings the migration history with it: see [backup and restore](backup-and-restore.md).
 
 ## Known limitations and future integration points
 
