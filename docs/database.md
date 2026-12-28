@@ -222,11 +222,12 @@ Account pages and Server Actions use the user's authenticated server-side Supaba
 
 > If parts of Faylo say "could not be loaded" or "unavailable" after an update and a reload does not help, check that every migration in `supabase/migrations/` has been applied to the project.
 
-Install the Supabase CLI and Docker using the official Supabase local-development instructions. From the repository root:
+Install the Supabase CLI and Docker using the official Supabase local-development instructions. Never run "supabase db reset", "supabase stop --no-backup" or "supabase db push" by hand in this folder: they act on the default stack, which can hold real data. From the repository root:
 
 ```bash
-npx --yes supabase@2.122.1 start
-npx --yes supabase@2.122.1 db reset --local  # destructive to the local Supabase database only
+npm run test:stack:start
+npm run test:stack:reset  # rebuilds the test database only
+export FAYLO_SUPABASE_WORKDIR=.supabase-isolated
 npm run test:db                              # pgTAP integration tests
 npm run test:db:upgrade                 # local-only upgrade test with synthetic pre-Issue #8 transactions
 npm run test:backup                          # backup and restore round trip in two scratch databases
@@ -235,7 +236,7 @@ npx playwright install chromium             # once per local browser environment
 npm run test:browser                         # browser suite with synthetic local data
 npm run test:browser:production               # short browser run against a production build
 SAVE_BROWSER_SCREENSHOTS=1 npm run test:browser -- --grep "Issue 8" # Issue 8 resolved/pending/incomplete desktop and mobile screenshots
-npx --yes supabase@2.122.1 stop --no-backup
+npm run test:stack:stop
 ```
 
 A new migration follows the rules in [release](release.md#rules-for-a-migration): add first, remove in a later release.
@@ -252,7 +253,7 @@ Stopping a browser run (`npm run test:browser`, or `node tests/browser/run.mjs <
 
 ### Test target guard and isolated test stack
 
-Before any write, `npm run test:db`, `npm run test:db:upgrade`, and `npm run test:browser` ask the Supabase target whether it is disposable: the API must be loopback and every Auth user must have an `@local.test` email. The default local project `faylo` holds the owner's real account, so these commands refuse it and print the detected project and the expected target. Nothing is written when the guard refuses. `npm run test:target` runs the same check read-only and exits non-zero when the target is refused. Fresh CI stacks pass, so the CI commands are unchanged. The browser setup also saves `private.owner_allowlist` before the run and restores it afterwards, including when the run fails. The snapshot lives in the ignored `.faylo-test-state/` folder keyed by project id; if a run is killed, the next run on the same project restores it first. A refused target writes nothing.
+Every command that tests against a database (test:db, test:db:upgrade, test:backup, test:release, test:browser, test:browser:production, test:target) first needs a named test stack: FAYLO_SUPABASE_WORKDIR must point to a folder whose config.toml says faylo-test and has its own ports. Otherwise it stops before it starts any program. Then the addresses that answer are compared with that folder, and every Auth user must have an @local.test email. The default stack is accepted only on a GitHub-hosted CI machine. `npm run test:target` runs the same check read-only and exits non-zero when the target is refused. The browser setup also saves `private.owner_allowlist` before the run and restores it afterwards, including when the run fails. The snapshot lives in the ignored `.faylo-test-state/` folder keyed by project id; if a run is killed, the next run on the same project restores it first. A refused target writes nothing.
 
 To run the destructive tests safely, use the isolated stack. It is a separate project (`faylo-test`) with its own containers and ports 56320–56329, so the default local stack and its data are untouched:
 
