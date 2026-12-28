@@ -1,0 +1,83 @@
+# Backup and restore
+
+Every night a GitHub workflow (`.github/workflows/backup.yml`) copies the hosted database, encrypts the copy and stores it in a private repository. Only the owner's private key can open it.
+
+## What is in a backup
+
+- Everything Faylo stores: the `public` and `private` schemas with their rules and grants, and the migration history.
+- The owner's sign-in: the rows of `auth.users` and `auth.identities`. The user id and the Google sign-in keep working after a restore.
+- A list of row counts and fingerprints, and the SQL that made them, used to check a restore. It is inside the encrypted file.
+
+Not in a backup: active sessions (sign in again), Supabase's own schemas, project settings (Google sign-in, allowed addresses, sign-up off, exposed schemas), API keys, and the backup role.
+
+At most one day of entries can be lost. Backups are kept for 30 days; the newest seven are kept whatever their age. Each backup is one branch `backup/<UTC time>` in the storage repository. GitHub may keep a deleted branch's file for a while; it stays encrypted.
+
+## When a backup fails
+
+GitHub sends a failure email. The message in the log says what to do and never holds details, because the log is public.
+
+| Message | What to do |
+|---|---|
+| The database did not answer | Open the Supabase dashboard. If the project is paused, resume it, then run the workflow by hand |
+| The database password was refused | Set a new password for `faylo_backup` and enter it as the secret `BACKUP_DB_PASSWORD` |
+| Newer Postgres version | Update the pinned image in `scripts/backup/lib.mjs` |
+| Main tables are missing or empty, too small, or less than half the size | Do not ignore it. Look at the data in Faylo first. After a planned large deletion, run the workflow by hand with "accept a smaller backup" |
+| age download does not match its checksum | Do not change the checksum. Check the age project's release page |
+| The storage repository refused the key | Make a new deploy key (below) |
+| The storage repository is full or the file is too large | Look at the size of the storage repository in its settings |
+| recipient.txt holds no public key yet / must hold exactly one post-quantum key | Correct the file through a pull request |
+
+No email also needs attention: GitHub switches scheduled workflows off after 60 days without activity in a public repository. The copy script below reports when no backup is newer than two days. To switch the workflow on again: Actions, Nightly backup, Enable workflow.
+
+## Copy the backups to the PC
+
+    FAYLO_BACKUP_REMOTE=<address of the storage repository> node scripts/backup/pull.mjs
+
+The files go to `~/faylo-backups` (or `FAYLO_BACKUP_FOLDER`). Nothing is decrypted. Running it again copies only new files. To run it every day at 12:30 while WSL is running, add this line with `crontab -e`; the full path of `node` comes from `which node`:
+
+    30 12 * * * cd <folder of the code> && FAYLO_BACKUP_REMOTE=<address> <path of node> scripts/backup/pull.mjs >> ~/faylo-backups.log 2>&1
+
+Cron writes the warning to the log file, where nobody sees it. Add `tail -n 1 ~/faylo-backups.log` to `~/.zshrc`, so each new terminal shows the last result.
+
+## Restore
+
+A restore needs an **empty** database, a backup file, and the private key. It never changes a database that holds data.
+
+You need this repository, Docker running, Node.js, a backup file, and the private key. If the PC is lost: clone this public repository and take the newest branch of the storage repository. Use a file you copied before the trouble began. Encryption does not prove who made a file.
+
+1. Create a new Supabase project in the same region. Do not apply migrations: the backup holds them. Leave automatic RLS off. The backup brings its own rules.
+2. Install age: `scripts/backup/install-age.sh ~/faylo-tools`.
+3. Save the private key from the password manager to a file that only you can read, outside the code folder, for example `~/faylo-key.txt` (`chmod 600 ~/faylo-key.txt`).
+4. Enter the new project's connection. Use the **session pooler** address (port 5432) from the Connect panel, the user `postgres.<project reference>`, and the certificate from Database Settings, SSL Configuration. The password is typed once here and never saved:
+
+       export AGE_BIN=~/faylo-tools/age RESTORE_DB_HOST=<host> RESTORE_DB_USER=<user>
+       export RESTORE_DB_CA_CERT="$(cat <certificate file>)"
+       read -rs RESTORE_DB_PASSWORD && export RESTORE_DB_PASSWORD
+
+5. Restore, naming the same project reference in `--target`:
+
+       node scripts/backup/restore.mjs --backup ~/faylo-backups/<file>.tar.age --identity ~/faylo-key.txt --target <project reference>
+
+   It ends with "All row counts and fingerprints are equal." Any other ending: do not use the new project. A failure before the end leaves it empty; after a "differs" message delete the project and start again. If it stops with an unknown reason, run it again with `FAYLO_SHOW_DETAILS=1` in front. That output can show your data: do not paste it anywhere.
+6. Set up the new project as in the setup guide: Google sign-in, allowed addresses, sign-up off, only the `public` schema exposed. Run `scripts/backup/backup-role.sql`, set its password, and replace the secrets `BACKUP_DB_HOST`, `BACKUP_DB_USER` and `BACKUP_DB_PASSWORD`. Give the app the new project address and publishable key. The owner id stays the same. If the app is newer than the backup, apply the missing migrations through the release workflow before using the app. Then run the backup workflow by hand.
+7. Sign in to Faylo and compare the balances with what you know.
+8. Delete the key file (`shred -u ~/faylo-key.txt`) and close the terminal.
+
+Check the key every three months and after every change of the key: `~/faylo-tools/age -d -i ~/faylo-key.txt ~/faylo-backups/<newest file> | tar -t` must list four files. Do a full restore into a throwaway project before going live and once a year. GitHub cannot notice a wrong key; only this check can.
+
+## The private key
+
+- It is one line that starts with `AGE-SECRET-KEY-PQ-1`. Keep it in the password manager and on paper or a USB stick in another place. Never in GitHub, a chat or an email.
+- **If it is lost, every backup made for it is unreadable, forever.** Nobody can recover it. While the live database still works, nothing else is lost: make a new key at once and run a backup.
+- If someone else has it, they can read every backup they can reach. Make a new key, then delete the old branches in the storage repository and the old files on the PC. Copies that someone already took stay readable.
+
+### Change the key
+
+1. `~/faylo-tools/age-keygen -o ~/faylo-key-new.txt`. Store the private line in both places.
+2. Replace the line in `scripts/backup/recipient.txt` through a pull request, with the public key (`~/faylo-tools/age-keygen -y ~/faylo-key-new.txt`).
+3. Run the workflow by hand, copy the backup to the PC, and check that the new key opens it: `~/faylo-tools/age -d -i ~/faylo-key-new.txt <file> | tar -t` lists four files.
+4. Keep the old key for 30 days: the older backups need it. Then delete it and the key files.
+
+### Change the deploy key
+
+The deploy key has no end date. If it was removed or may be known to others: make a new pair (`ssh-keygen -t ed25519 -N "" -f ~/faylo-deploy`), add the public file to the storage repository with write access, replace the secret `BACKUP_STORAGE_DEPLOY_KEY`, run the workflow by hand, remove the old key from the repository, and delete both files.
