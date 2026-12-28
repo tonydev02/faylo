@@ -222,7 +222,7 @@ Account pages and Server Actions use the user's authenticated server-side Supaba
 
 > If parts of Faylo say "could not be loaded" or "unavailable" after an update and a reload does not help, check that every migration in `supabase/migrations/` has been applied to the project.
 
-Install the Supabase CLI and Docker using the official Supabase local-development instructions. Never run "supabase db reset", "supabase stop --no-backup" or "supabase db push" by hand in this folder: they act on the default stack, which can hold real data. The app's own local database starts with "npx --yes supabase@2.122.1 start" and stops with "npx --yes supabase@2.122.1 stop", which keeps its data. For tests, use the separate test stack. From the repository root:
+Install the Supabase CLI and Docker using the official Supabase local-development instructions. Never run "supabase db reset", "supabase stop --no-backup" or "supabase db push" by hand in this folder: they act on the default stack, which can hold real data. The app's own local database starts with "npx --yes supabase@2.122.1 start" and stops with "npx --yes supabase@2.122.1 stop", which keeps its data. Always run both in the folder whose `supabase/config.toml` holds your own sign-in settings. Another copy of this repository has the same project name, so it would open the same data without those settings. For tests, use the separate test stack. From the repository root:
 
 ```bash
 npm run test:stack:start
