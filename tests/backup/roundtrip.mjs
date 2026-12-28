@@ -3,13 +3,13 @@
 // read, for the definition of Supabase's auth schema. The scripts under test are the ones the nightly job runs.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { requireDisposableTarget, resolveWorkdir } from "../target-guard.mjs";
-import { compareEntries, parseEntries } from "../../scripts/backup/lib.mjs";
+import { compareEntries, connectionFromEnv, parseEntries } from "../../scripts/backup/lib.mjs";
+import { loginAsBackupRole, makeKeyPair, setUpBackupRole } from "../../scripts/setup/lib.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const SOURCE = "faylo_backup_source";
@@ -59,9 +59,18 @@ try {
     ${migrations.map((name) => `('${name.split("_")[0]}', '${name.slice(name.indexOf("_") + 1, -4)}')`).join(",\n")};`);
   sql(SOURCE, readFileSync(path.join(root, "tests/backup/seed.sql"), "utf8"));
 
-  const password = randomBytes(24).toString("hex");
-  sql(SOURCE, readFileSync(path.join(root, "scripts/backup/backup-role.sql"), "utf8"));
-  sql(SOURCE, `ALTER ROLE faylo_backup PASSWORD '${password}';`);
+  const network = must(run("docker", ["inspect", "-f", "{{range $name, $value := .NetworkSettings.Networks}}{{$name}} {{end}}", dbContainer]), "Reading the network").trim().split(" ")[0];
+  // The owner's setup helper makes the role (#249). Run again, it only gives a new password, and the old one stops working.
+  const as249 = (user, secret) => connectionFromEnv("SETUP_DB", {
+    SETUP_DB_HOST: dbContainer, SETUP_DB_NAME: SOURCE, SETUP_DB_USER: user, SETUP_DB_PASSWORD: secret, BACKUP_DOCKER_NETWORK: network,
+  });
+  const firstSetup = setUpBackupRole(as249("postgres", "postgres"));
+  const secondSetup = setUpBackupRole(as249("postgres", "postgres"));
+  assert.deepEqual([firstSetup.created, secondSetup.created], [true, false]);
+  assert.throws(() => loginAsBackupRole(as249("faylo_backup", firstSetup.password)), /password was refused/);
+  loginAsBackupRole(as249("faylo_backup", secondSetup.password));
+  assert.throws(() => setUpBackupRole(as249("faylo_backup", secondSetup.password)), /postgres user/);
+  const { password } = secondSetup;
 
   must(run("scripts/backup/install-age.sh", [path.join(temp, "bin")]), "Installing age");
   const key = (name) => {
@@ -69,10 +78,11 @@ try {
     return must(run(path.join(temp, "bin/age-keygen"), ["-y", path.join(temp, name)]), "Reading the test key").trim();
   };
   const recipient = key("owner.txt");
+  const pair = makeKeyPair(path.join(temp, "bin/age-keygen"));
+  assert.equal(must(run(path.join(temp, "bin/age-keygen"), ["-y"], { input: `${pair.privateKey}\n` }), "Reading the new key").trim(), pair.publicKey);
   key("stranger.txt");
   const recipientFile = (name, text) => { const file = path.join(temp, name); writeFileSync(file, `${text}\n`); return file; };
 
-  const network = must(run("docker", ["inspect", "-f", "{{range $name, $value := .NetworkSettings.Networks}}{{$name}} {{end}}", dbContainer]), "Reading the network").trim().split(" ")[0];
   const base = { PATH: process.env.PATH, HOME: process.env.HOME, AGE_BIN: path.join(temp, "bin/age"), BACKUP_DOCKER_NETWORK: network };
   if (process.env.DOCKER_HOST) base.DOCKER_HOST = process.env.DOCKER_HOST;
   if (process.env.FAYLO_SHOW_DETAILS) base.FAYLO_SHOW_DETAILS = process.env.FAYLO_SHOW_DETAILS;
@@ -97,7 +107,7 @@ try {
 
   // Refusals: wrong password, a database without Faylo's tables, a key of the old kind. None leaves a file.
   refused(create("wrong-password", { BACKUP_DB_PASSWORD: "wrong" }), /password was refused/);
-  refused(create("empty-database", { BACKUP_DB_NAME: TARGET }), /unknown reason|missing or empty/);
+  refused(create("empty-database", { BACKUP_DB_NAME: TARGET }), /holds no Faylo data yet/);
   refused(create("old-key", { BACKUP_RECIPIENT_FILE: recipientFile("old.txt", "age1lvyvwawkr0mcnnnncaghunadrqkmuf9e6507x9y920xxpp866cnql7dp2z") }), /post-quantum/);
   for (const name of ["wrong-password", "empty-database"]) assert.deepEqual(readdirSync(path.join(temp, name)), []);
 

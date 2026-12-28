@@ -35,7 +35,7 @@ The run's page has one line under **Result** and one under the step that failed.
 | The migration ... was refused (code ...) | The database is as before. The migration needs a correction in a new pull request; the code is in the PostgreSQL manual, appendix A |
 | Tables changed without a declaration | The migration changes more than it says. Look at it before adding a declaration |
 | These checks failed | A protection of the data is missing. Do not release until it is understood |
-| Sign-ups are open; more than the public schema; a stranger is not refused | Correct the setting in Supabase at once: this concerns the live project, not only the release |
+| Sign-ups are open; other ways to sign in are on; more than the public schema; a stranger is not refused | Correct the setting in Supabase at once: this concerns the live project, not only the release |
 | Vercel refused the token | Make a new token (below) |
 | These Vercel settings are missing or wrong | Vercel, the project, Environment Variables: Production, type Config |
 | The app could not be built | The same commit built in the checks, so look at the Vercel settings first |
@@ -65,8 +65,8 @@ Restore only when entries are wrong or lost because of the release. A restore re
 1. Enter nothing more in Faylo.
 2. Note the time of the failed release. Its backup is the newest one before the step "Migrations and post-checks".
 3. Decide: the owner says "restore the backup of <time>". Nobody else starts a restore.
-4. Follow "Restore" in [backup and restore](backup-and-restore.md). Then change the addresses, keys and passwords in the GitHub environments `production` and `backup` and in Vercel to the new project.
-5. Start a release with **Only after restoring a backup** ticked. It brings the database up to the present code and builds the app with the new addresses. If a migration of that release was the problem, first merge the correction.
+4. If a migration of that release was the problem, first merge the correction. Otherwise the next release runs it again.
+5. Follow "Restore" in [backup and restore](backup-and-restore.md) to its end. Its step 6 moves all addresses, keys and passwords to the new project and starts a release with **Only after restoring a backup** ticked. That release brings the database up to the present code and builds the app with the new addresses.
 
 ## Rules for a migration
 
@@ -94,5 +94,5 @@ A finished release is marked `release-<Tokyo date>-<number>`. The next release n
 
 All in the GitHub environment `production`. A dry run does not use the secrets. The next release tries them before it changes anything.
 
-- `VERCEL_TOKEN` has an end date. Vercel, Account Settings, Tokens: scope the one project, a new end date, delete the old token. Who has this token can replace the app and read its settings, but not the data.
+- `VERCEL_TOKEN` has an end date. Vercel, Account Settings, Tokens: scope the one project, a new end date, delete the old token. Who has this token can replace the app and read its settings. If someone else may have it: do not open Faylo, because a false app could read the data; delete the token in Vercel at once, make a new one, and start a release.
 - `RELEASE_DB_PASSWORD` is the password of the database's main user: it can read, change and delete everything. If someone else may have it: Supabase, Database Settings, reset the password at once, then enter the new one here.

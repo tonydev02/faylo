@@ -22,6 +22,10 @@ export async function checkSignUps(target, fetchImpl = fetch) {
   if (body?.disable_signup !== true) throw new BackupError("Sign-ups are open. Switch them off in Supabase, Authentication.");
   if (body.external?.anonymous_users === true) throw new BackupError("Anonymous sign-ins are on. Switch them off in Supabase, Authentication.");
   if (body.external?.google !== true) throw new BackupError("Google sign-in is off. Switch it on in Supabase, Authentication.");
+  if (body.saml_enabled === true || Object.entries(body.external).some(([name, on]) => on === true && name !== "google")) {
+    throw new BackupError("Other ways to sign in than Google are on, for example Email. Switch them off in Supabase, Authentication, providers.");
+  }
+  if (body.external.email !== false || body.external.phone !== false) throw new BackupError("The list of ways to sign in could not be read. Check in Supabase, Authentication, providers, that only Google is on, and report this.");
 }
 
 export async function checkExposedSchemas(target, fetchImpl = fetch) {
@@ -48,6 +52,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     await checkSignUps(target);
     await checkExposedSchemas(target);
     await checkStrangerRefused(target);
-    say("Sign-ups are off, only the public schema is exposed, a stranger is refused.");
+    say("Sign-ups are off, Email and Phone are off, only the public schema is exposed, a stranger is refused.");
   });
 }

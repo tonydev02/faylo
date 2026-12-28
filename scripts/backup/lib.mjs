@@ -53,6 +53,7 @@ export function classifyDatabaseError(stderr, purpose = "BACKUP_DB") {
   if (/password authentication failed|SASL/i.test(stderr)) return "The database password was refused. Check the user name and password secrets.";
   if (/certificate|SSL error|root\.crt/i.test(stderr)) return "The database server's certificate could not be checked. Check the certificate variable.";
   if (/server version mismatch/i.test(stderr)) return "The database runs a newer Postgres version than the backup tools. Update the pinned image.";
+  if (/no matching (?:schemas|tables) were found/i.test(stderr)) return "The database answered, but it holds no Faylo data yet. Nothing was stored.";
   if (/tenant|not found|could not translate host name|timeout expired|timed out|refused|unreachable|closed the connection/i.test(stderr)) {
     return "The database did not answer. The free project may be paused: open the Supabase dashboard and resume it.";
   }

@@ -201,7 +201,7 @@ This is stricter than `auth.uid() = user_id`: a different authenticated Google u
 
 The database owner UUID and the server-side `SUPABASE_OWNER_USER_ID` must be the same value. Provisioning is deny-first:
 
-1. Apply the reviewed migrations to the intended Faylo project while the allowlist is empty. All financial access remains denied.
+1. Apply the reviewed migrations to a new local project while the allowlist is empty. All financial access remains denied.
 2. Complete the Issue #2 Google sign-in bootstrap once. In Supabase Dashboard → Authentication → Users, copy the approved user's Supabase **User UID**. Do not use email or client metadata.
 3. Configure that UUID as the server-only `SUPABASE_OWNER_USER_ID` using the existing authentication setup, then use the trusted Supabase SQL Editor as the project database administrator to provision the database allowlist:
 
@@ -215,6 +215,8 @@ The database owner UUID and the server-side `SUPABASE_OWNER_USER_ID` must be the
 
    Confirm exactly one row is returned and that its UUID matches the server configuration. This placeholder is not an actual Faylo owner ID. The authenticated browser role cannot select or modify the allowlist. Owner changes are a privileged operational decision because the allowlisted identity can access the existing records.
 4. Confirm anonymous access and a second authenticated test account remain denied. Disable additional sign-ups as described in `docs/authentication.md` when appropriate.
+
+This list is for a local project. The hosted project gets its tables, the owner's user and the allowlist from a restored backup, with sign-ups switched off from the start: see [hosted setup](hosted-setup.md).
 
 Account pages and Server Actions use the user's authenticated server-side Supabase session; the browser never accesses Supabase directly. Database RLS remains active for these requests. Never put a `service_role`/secret key in browser or normal server request paths; it is unnecessary here and bypass-capable roles are outside this RLS boundary.
 
