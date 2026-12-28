@@ -1,6 +1,6 @@
 # Hosted setup
 
-For the owner. You do this once, by hand. It creates the accounts, projects, keys and settings that Faylo needs to run online. It loads no data and puts nothing online: that is the rehearsal, which comes next.
+For the owner. You do this once, by hand. It creates the accounts, projects, keys and settings that Faylo needs to run online. It loads no data and does not put Faylo online: that is the rehearsal, which comes next.
 
 Time: about two hours, plus one wait for GitHub's checks. You can stop after any step and go on later.
 
@@ -10,6 +10,7 @@ Time: about two hours, plus one wait for GitHub's checks. You can stop after any
 - Close screen sharing. Never run these steps inside a recorded terminal.
 - If a secret was shown to somebody, replace it at once: the table "Every setting" says how.
 - Websites change. Each step says what to find and what to set. If you cannot find something, stop and ask; do not guess.
+- Everything here is free. Enter no card. Say no to: Vercel "Pro" or "Pro trial" and buying a domain; Supabase "Pro", a larger compute size, the "IPv4 add-on" and custom domains; Google Cloud's free trial and any billing account. If a page will not go on without a card, stop and ask.
 
 What goes where:
 
@@ -20,7 +21,7 @@ What goes where:
 | GitHub environments `backup` and `production` | everything the workflows need |
 | Vercel | four settings of the app |
 | Supabase | the Google client secret |
-| This PC | nothing secret |
+| This PC | no password or key of Faylo. But the GitHub sign-in of the tool gh is here, and it can change the code and the settings: lock the PC, and let no agent merge or start a workflow without your word |
 
 Already done, nothing to do: `main` accepts only pull requests with nine green checks; tags `release-*` cannot be moved or deleted; secret scanning, push protection and private vulnerability reporting are on; the workflow token can only read.
 
@@ -50,7 +51,8 @@ Already done, nothing to do: `main` accepts only pull requests with nine green c
 
        gh repo clone tonydev02/faylo ~/faylo-setup && cd ~/faylo-setup
 
-3. **Check:** `node --version` shows 24 or higher, `docker version` shows a server, `gh auth status` shows your account.
+3. **Check:** `node --version` shows 24 or higher, `docker version` shows a server, `gh auth status` shows your account and, under Token scopes, `repo`.
+4. Run `gh auth setup-git`. Step 13 needs it to read the private repository.
 
 If it fails: start Docker; run `gh auth login`.
 
@@ -68,7 +70,7 @@ Pages: [new repository](https://docs.github.com/en/repositories/creating-and-man
 
 ### 2. Two GitHub environments and the failure emails
 
-They must exist before any workflow is switched on: a job that names a missing environment creates it without rules.
+They must exist before any workflow is switched on (a GitHub environment is a locked drawer for secrets that only `main` can open): a job that names a missing environment creates it without rules.
 
 1. In `tonydev02/faylo`: Settings, Environments, New environment, name `backup`.
 2. Deployment branches and tags: **Selected branches and tags**, add a rule for the branch `main`. No other rule.
@@ -89,7 +91,9 @@ The public key locks a backup and is not a secret. The private key opens it. **W
 
        node scripts/setup/setup.mjs backup-key
 
-   It shows the private key once, waits until you have stored it in both places, and asks you to paste it back from the password manager. It writes only the public key, to `scripts/backup/recipient.txt`.
+   It shows the private key once, waits until you have stored it in both places, asks you to paste it back from the password manager, and asks for the last 12 characters of the offline copy. It writes only the public key, to `scripts/backup/recipient.txt`.
+
+   For the offline copy a text file on a USB stick or a printed page is best. If you write by hand, compare it letter by letter. The part after "PQ-1" never holds the letters B, I or O or the digit 1.
 2. Clear the clipboard history (Windows key + V, Clear all) if you copied the key.
 3. Bring the public key into the code:
 
@@ -101,15 +105,17 @@ The public key locks a backup and is not a secret. The private key opens it. **W
        git switch main
 
    `git diff --stat` must name one file, `recipient.txt`.
-4. Go on with step 4. When the nine checks are green, open the pull request and compare the end of the long line with the twelve letters the helper printed. Then merge and run `git pull`.
+4. Go on with step 4. The nine checks take about 16 minutes. Before step 9, come back: when they are green, open the pull request and compare the end of the long line with the twelve letters the helper printed. Merge, then run `git pull`. GitHub now checks `main` once more, another 16 minutes; step 13 needs that.
 5. **Check:** the helper said "The password manager holds the right key", and after the merge the file on GitHub has one line that starts with `age1pq1`.
 
 If you closed the window too early: nothing was written. Run the command again; the first key is worthless, delete it from the password manager.
 
+After the pull request is open, do not run this command again: it would make a second key.
+
 ### 4. Supabase project
 
 1. Password manager: make a new password of 40 letters and digits, name it "Faylo database". It is the master key of your data: whoever has it can read, change and delete everything.
-2. Supabase, New project, on the **free** plan. Region: **Northeast Asia (Tokyo)**, not "Asia-Pacific". The region cannot be changed later. Enter the password from above.
+2. Supabase, New project, on the **free** plan (the plan belongs to the organization: make a new free one if yours is paid, because there every project costs money). Region: **Northeast Asia (Tokyo)**, not "Asia-Pacific". The region cannot be changed later. Enter the password from above.
 3. If the form offers them: Data API **on**, "Automatically expose new tables" **off**, automatic row level security **off**. The backup brings Faylo's own rules, and a restore refuses a project where the automatic helper is installed.
 4. Do not create tables, run SQL or sign in to Faylo. The first load of data needs an empty project.
 5. Database Settings, SSL Configuration: **download the certificate**, and switch **Enforce SSL on incoming connections** on. Leave Network Restrictions open: GitHub's machines have no fixed address.
@@ -124,22 +130,33 @@ Pages: [regions](https://supabase.com/docs/guides/platform/regions), [certificat
 The project must have no connection to GitHub, so that only the release workflow can put something online. Vercel's website makes a project only from a repository or a template, so this one step uses its command line tool.
 
 1. Choose a name: small letters, digits and `-`. It becomes the public address, so leave out your own name.
-2. In an empty folder:
+2. Install the tool from the project's own list of versions, sign in and make the project:
 
-       mkdir ~/vercel-setup && cd ~/vercel-setup
-       npx vercel@69.10.0 login
-       npx vercel@69.10.0 project create <name>
-       npx vercel@69.10.0 logout
+       mkdir -p ~/vercel-setup/page
+       cp ~/faylo-setup/scripts/release/vercel-cli/package*.json ~/vercel-setup/
+       cd ~/vercel-setup && npm ci --ignore-scripts
+       npx vercel login
+       npx vercel project create <name>
+
+   Leave this window open.
+3. On Vercel's website, open the project, Settings, Domains. It must list `<name>.vercel.app`. If the list is empty, add exactly that name. Do not buy a domain. If Vercel refuses or does not offer it, put an empty page online; that gives the project its address:
+
+       cd ~/vercel-setup/page && echo "Not open yet" > index.html
+       npx vercel link --project <name> --yes
+       npx vercel deploy --prod --yes
+
+   Reload Domains. If the address there is not `<name>.vercel.app`, the name belongs to somebody else: delete the project and begin again with another name.
+4. Sign out. Without this, a sign-in to your whole Vercel account stays on the PC:
+
+       cd ~/vercel-setup && npx vercel logout
        cd ~/faylo-setup && rm -r ~/vercel-setup
 
-   `logout` matters: without it a sign-in to your whole Vercel account stays on the PC.
-3. On Vercel's website, open the project:
+5. In the project:
    - Settings, Git: **no repository is connected**. If one is: Disconnect.
-   - Settings, Domains: note the address that ends in `.vercel.app`. If the list is empty, add `<name>.vercel.app`. If Vercel refuses the name, it belongs to somebody else: delete the project and choose another name. If you cannot get an address here, stop and ask: the next steps need it.
-   - Deployment Protection: Vercel Authentication on, **Standard Protection**. It closes the addresses of single versions and leaves the app's address open.
+   - Settings, Deployment Protection: Vercel Authentication on, **Standard Protection**. It closes the addresses of single versions and leaves the app's address open.
    - Settings, General: note the **Project ID** (`prj_...`).
    - The team's Settings, General: note the **Team ID** (`team_...`).
-4. **Check:** you have three notes: the address `https://<name>.vercel.app` without a slash at the end, the project id, the team id. None is a password, but do not publish them.
+6. **Check:** you have three notes: the address `https://<name>.vercel.app` without a slash at the end, the project id, the team id. None is a password, but do not publish them.
 
 The free plan is for personal, non-commercial use. If its monthly limits are used up, the app stops until they are free again; it costs nothing.
 
@@ -151,7 +168,7 @@ You need: the project reference of Supabase (the 20 letters in its address) and 
 
 1. Google Cloud Console, Google Auth Platform. Use the project you already have for Faylo, or make a new one.
 2. Data Access: only `openid`, `email` and `profile`. With more than these, Google treats the app differently.
-3. Audience: External. "Testing" is fine. Google's list of test users does **not** keep strangers out of an app that asks only for these three; step 7 does.
+3. Audience: External. "Testing" is fine. Google's list of test users does **not** keep strangers out of an app that asks only for these three; step 7 does. Leave it on Testing: publishing is not needed, and the 7-day limit of test apps does not apply to these three.
 4. Clients, Create client, type **Web application**, name "Faylo hosted". Leave the client of your PC version as it is.
    - Authorized JavaScript origins: `https://<name>.vercel.app`
    - Authorized redirect URIs: only `https://<project reference>.supabase.co/auth/v1/callback`
@@ -178,8 +195,8 @@ Pages: [Supabase: Google](https://supabase.com/docs/guides/auth/social-login/aut
 | Data API, settings | Enable Data API | on |
 | | Exposed schemas | exactly `public`. Remove `graphql_public` if it is there |
 | | Automatically expose new tables | off |
-| Settings, API Keys | Publishable key (`sb_publishable_...`) | note it; create one if there is none. It is public |
-| | Legacy `anon` and `service_role` keys | disable them. Faylo does not use them |
+| Settings, API Keys | Publishable key (`sb_publishable_...`, a public name for the project, not a password) | note it; create one if there is none. It is public |
+| | Legacy `anon` and `service_role` keys | disable them, only after the line above is done. Faylo does not use them |
 
 "Confirm email" does not matter: the email provider is off. Do not copy a secret key (`sb_secret_...`) anywhere; Faylo has no use for one. Leave the rate limits as they are.
 
@@ -212,11 +229,11 @@ Lets the nightly job write into the storage repository, and nothing else.
 
 It asks for the storage repository, makes the key in memory, gives the public half to that repository with write access, and stores the private half and the repository's name in the environment `backup`. You never see the private half, and you need no copy: a lost key is simply replaced by running this again.
 
-**Check:** the last line says "No copy is left on this PC". The storage repository's Settings, Deploy keys shows one key with "Read/write".
+**Check:** the last line says "No copy is left on this PC". The storage repository's Settings, Deploy keys shows one key with "Read/write". GitHub sends an email about the new key. That is expected.
 
 ### 10. Database user
 
-You need: the certificate file, the database password, and from the project's **Connect** panel, **Session pooler**: the host and the project reference (the part after `postgres.` in the user name). Take the session pooler, port 5432: GitHub cannot reach the direct address.
+You need: the certificate file, the database password, and from the project's **Connect** panel, **Session pooler** (the pooler is Supabase's front door for programs): the host and the project reference (the part after `postgres.` in the user name). Take the session pooler, port 5432: GitHub cannot reach the direct address. The host must contain "ap-northeast-1" (Tokyo). Supabase may offer an "IPv4 add-on" there: it costs money and is not needed.
 
     node scripts/setup/setup.mjs database
 
@@ -226,8 +243,9 @@ You type the password once; it is not shown and not saved on the PC. The helper 
 
 | Message | What to do |
 |---|---|
-| The database password was refused | Type it again. If it is lost: Database Settings, reset it, save the new one |
-| The database did not answer | Is the project paused or still starting? Is the host from the session pooler? |
+| The database password was refused, and no line "The read-only backup role was made" above it | Copy the password from the password manager and run the command again, once. If it is lost: Database Settings, reset it, save the new one |
+| The database password was refused, after the line "The read-only backup role was made" or "It has a new password" | Your password was right. Wait five minutes and run the command again |
+| The database did not answer, or an unknown reason | After two wrong passwords Supabase can block your address for 30 minutes: wait, or Database Settings, Network Bans, unban. Otherwise: is the project paused or still starting? Is the host from the session pooler? |
 | certificate could not be checked | Download the certificate again, from this project |
 | The database refused to make the backup role / the pinned image must be updated first | Stop and report it. Do not work around it |
 
@@ -243,6 +261,8 @@ You type the password once; it is not shown and not saved on the PC. The helper 
 4. Put "Renew the Vercel token of Faylo" in your calendar, in 80 days and repeating.
 5. **Check:** three good lines: Supabase's settings are right, the token opens the project and no Git repository is connected, "Six settings were saved in GitHub".
 
+A line that starts with WARNING: delete the token in Vercel, make it again as in point 1, and run the command again.
+
 If a line fails, nothing was saved. Correct what it names and run the command again.
 
 Page: [tokens](https://vercel.com/docs/accounts/access-tokens).
@@ -257,9 +277,10 @@ It prints one line for each point: `ok` or `MISSING`, with names only, never a v
 
 ### 13. First runs
 
-1. **Release, dry run.** GitHub, Actions, Release, Run workflow, branch `main`, leave **Dry run** ticked. It needs no secret and changes nothing. **Check:** green, with "All nine required checks passed on this commit" and "Dry run: nothing was changed".
+1. **Release, dry run.** GitHub, Actions, Release, Run workflow, branch `main`, leave **Dry run** ticked. It needs no secret and changes nothing. **Check:** green, with "All nine required checks passed on this commit" and "Dry run: nothing was changed". If it says "The required checks are not finished on this commit", wait for the checks of your merge and start it again.
 2. **Switch the backup on.** Settings, Secrets and variables, Actions, Variables, **Repository** variables (not an environment): `BACKUP_ENABLED` with the value `true`.
-3. **Backup, by hand.** Actions, Nightly backup, Run workflow, branch `main`. The project is still empty, so this run **must fail**, with exactly this line: "The database answered, but it holds no Faylo data yet. Nothing was stored." **Check:** that line, and an email about the failed run. The line proves the address, the user, the password and the certificate; the email proves that you will hear about a real failure.
+3. **One test alarm.** The failure email is the only alarm Faylo has, so you set it off once on purpose. Actions, Nightly backup, Run workflow, branch `main`. The project is empty, so the run turns red with exactly this line: "The database answered, but it holds no Faylo data yet. Nothing was stored." **Check:** that line, and the email. Any other line is a real fault: look it up in [backup and restore](backup-and-restore.md). From now on every red run is real.
+   This proves the address, the user, the password and the certificate. The deploy key and the storage repository are tried in the rehearsal.
 4. Read the log as a stranger would: it must show no address, no project reference and no repository name.
 5. **Copy to the PC.**
 
@@ -274,13 +295,20 @@ Stop here. Leave `RELEASE_ENABLED` unset.
 
 ## The same steps for another Supabase project
 
-The project of this guide is used for the rehearsal and deleted afterwards. The real one is made the same way, and so is a new one after an emergency. Everything on GitHub and Vercel stays. Repeat only:
+The project of this guide is used for the rehearsal and deleted afterwards. The real one is made the same way, and so is a new one after an emergency.
 
-- step 4;
-- step 6: in the same Google client, replace the redirect address; add a new client secret if the old one is gone;
-- step 7;
-- step 8: the two values that start with `NEXT_PUBLIC_SUPABASE_`. The next release builds them in;
-- steps 10, 11 and 12. Step 11 needs a new Vercel token; delete the old one.
+These stay as they are: the storage repository, both GitHub environments, the backup key, the deploy key, the Vercel project with its address, and the Google client.
+
+1. Delete the repository variables `BACKUP_ENABLED` and `RELEASE_ENABLED`, so that nothing runs with half of the new settings.
+2. **Only after a rehearsal, never after an emergency:** in the storage repository delete every branch that starts with `backup/`, and on the PC the files in `~/faylo-backups`. They hold synthetic data. The branch `main` stays.
+3. Step 4: the new project, with a new database password. The free plan allows two active projects: delete the rehearsal's projects first.
+4. Step 6: in the same Google client, replace the redirect address by the one with the new project reference. If the client secret is not at hand: Google, Add secret; delete the old one after the first sign-in.
+5. Step 7, all of it. A new project starts with Supabase's own settings.
+6. Step 8: the two values that start with `NEXT_PUBLIC_SUPABASE_`. The next release builds them in.
+7. Steps 10, 11 and 12. They overwrite every old value. Step 11 needs a new Vercel token; delete the old one.
+8. **Check:** in GitHub, Settings, Environments, all four `..._DB_...` secrets and variables of `backup`, and all ten entries of `production`, show today's date.
+
+Load the data next. Only then set `BACKUP_ENABLED` again and run the backup by hand: this time it must be green. Set `RELEASE_ENABLED` before the first release.
 
 About 50 minutes.
 
@@ -302,7 +330,7 @@ About 50 minutes.
 | `RELEASE_SUPABASE_PUBLISHABLE_KEY` | `production`, secret | public key of the data API | nothing, the database refuses strangers | Supabase, API Keys; then steps 8 and 11 |
 | `RELEASE_APP_URL` | `production`, secret | address of the app | nothing | step 11 |
 | `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` | `production`, secrets | ids of the team and the project | nothing by themselves | step 11 |
-| `VERCEL_TOKEN` | `production`, secret, 90 days | may put versions online in this one project | can replace the app by a false one; no data | delete it in Vercel at once, then step 11 |
+| `VERCEL_TOKEN` | `production`, secret, 90 days | may put versions online in this one project | can replace the app by a false one, which could read and change your data when you next open Faylo | do not open Faylo; delete it in Vercel at once, then step 11 |
 | `BACKUP_ENABLED` | repository variable | `true` switches the nightly backup on | | |
 | `RELEASE_ENABLED` | repository variable | `true` allows a real release. Set in the rehearsal | | |
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `APP_URL`, `SUPABASE_OWNER_USER_ID` | Vercel, Production, Config | step 8 | nothing by themselves | step 8, then a release |
@@ -325,16 +353,17 @@ To renew only the Vercel token: make it as in step 11, then `gh secret set VERCE
 
 ## Undo everything
 
-In this order, so that nothing runs without its other half:
+In this order. Points 2 to 9 cannot be taken back.
 
-1. GitHub, repository variables: delete `RELEASE_ENABLED` and `BACKUP_ENABLED`.
-2. Vercel: delete the token, then the project.
-3. GitHub: delete the environments `production` and `backup`. Their secrets go with them.
+1. If the project holds real data: run the backup by hand, copy it to the PC (step 13, point 5) and open it with the private key ([how](backup-and-restore.md)). Go on only when it lists four files.
+2. GitHub, repository variables: delete `RELEASE_ENABLED` and `BACKUP_ENABLED`.
+3. Vercel: delete the token, then the project.
 4. Storage repository: delete the deploy key.
-5. Supabase: if real data is in it, first make and open a backup. Then Settings, General, Delete project. This cannot be undone.
-6. Google: delete the client "Faylo hosted".
-7. Delete the storage repository, only if you want no backup any more.
-8. Take the public key out of `recipient.txt` by a pull request. Keep the private key as long as any backup file exists, also on the PC in `~/faylo-backups`.
-9. Delete `~/faylo-setup` and `~/faylo-tools`.
+5. GitHub: delete the environments `production` and `backup`. Their secrets go with them.
+6. Supabase: Settings, General, Delete project.
+7. Google: delete the client "Faylo hosted".
+8. Delete the storage repository, only if you want no backup any more.
+9. Take the public key out of `recipient.txt` by a pull request. Keep the private key as long as any backup file exists, also on the PC in `~/faylo-backups`.
+10. Delete `~/faylo-setup` and `~/faylo-tools`.
 
 Your Faylo on the PC is not touched by any of this.

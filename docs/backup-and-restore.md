@@ -19,7 +19,7 @@ GitHub sends a failure email. The message in the log says what to do and never h
 | Message | What to do |
 |---|---|
 | The database did not answer | Open the Supabase dashboard. If the project is paused, resume it, then run the workflow by hand |
-| The database password was refused | Set a new password for `faylo_backup` and enter it as the secret `BACKUP_DB_PASSWORD` |
+| The database password was refused | Run `node scripts/setup/setup.mjs database` ([hosted setup](hosted-setup.md), step 10). It sets and stores a new one |
 | The database answered, but it holds no Faylo data yet | The project is new and empty. Load data first (restore below) |
 | Newer Postgres version | Update the pinned image in `scripts/backup/lib.mjs` |
 | Main tables are missing or empty, too small, or less than half the size | Do not ignore it. Look at the data in Faylo first. After a planned large deletion, run the workflow by hand with "accept a smaller backup" |
@@ -65,7 +65,7 @@ You need this repository, Docker running, Node.js, a backup file, and the privat
    - Only if the new project runs a newer Postgres version: the script first refuses and names `--allow-newer-postgres`. Run it again with that option added. "Rows and rights are equal", followed by a list to check by hand, is then a good ending. Keep the list and have it checked before you rely on the project.
 
    Any other ending: do not use the new project. After "differs", or when a new try says "not empty", delete the project and start again with step 1. If it stops with an unknown reason, run it again with `FAYLO_SHOW_DETAILS=1` in front. That output can show your data: do not paste it anywhere.
-6. Set up the new project as in "The same steps for another Supabase project" of the [setup guide](hosted-setup.md): Google sign-in, allowed addresses, sign-up off, only the `public` schema exposed. Run `scripts/backup/backup-role.sql`, set its password, and replace the secrets `BACKUP_DB_HOST`, `BACKUP_DB_USER` and `BACKUP_DB_PASSWORD` and the variable `BACKUP_DB_CA_CERT`. In the environment `production` replace `RELEASE_DB_HOST`, `RELEASE_DB_USER`, `RELEASE_DB_PASSWORD`, `RELEASE_DB_CA_CERT`, `RELEASE_SUPABASE_URL` and `RELEASE_SUPABASE_PUBLISHABLE_KEY`, and in Vercel the two `NEXT_PUBLIC_SUPABASE_` settings. Give the app the new project address and publishable key. The owner id stays the same. If the app is newer than the backup, start a release with **Only after restoring a backup** ticked before using the app. Then run the backup workflow by hand. The helper commands `database` and `release` of the setup guide make the backup user and replace the GitHub settings named here.
+6. Set up the new project as in "The same steps for another Supabase project" of the [setup guide](hosted-setup.md): Google sign-in, allowed addresses, sign-up off, only the `public` schema exposed. The helper commands `database` and `release` named there make the backup user and replace all GitHub settings; do not do that by hand as well. Change the two `NEXT_PUBLIC_SUPABASE_` settings in Vercel yourself. Give the app the new project address and publishable key. The owner id stays the same. If the app is newer than the backup, start a release with **Only after restoring a backup** ticked before using the app. Then run the backup workflow by hand.
 7. Sign in to Faylo and compare the balances with what you know.
 8. Delete the key file (`shred -u ~/faylo-key.txt`) and close the terminal.
 

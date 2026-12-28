@@ -35,3 +35,7 @@ pnpm-debug.log*
 # Local agent skill installation artifacts
 /.agents/
 /skills-lock.json
+
+# Never commit: a private backup key or a backup file
+*faylo-key*
+*.tar.age

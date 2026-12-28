@@ -94,5 +94,5 @@ A finished release is marked `release-<Tokyo date>-<number>`. The next release n
 
 All in the GitHub environment `production`. A dry run does not use the secrets. The next release tries them before it changes anything.
 
-- `VERCEL_TOKEN` has an end date. Vercel, Account Settings, Tokens: scope the one project, a new end date, delete the old token. Who has this token can replace the app and read its settings, but not the data.
+- `VERCEL_TOKEN` has an end date. Vercel, Account Settings, Tokens: scope the one project, a new end date, delete the old token. Who has this token can replace the app and read its settings. A false app could read the data when you next open Faylo, so do not open it before the next release.
 - `RELEASE_DB_PASSWORD` is the password of the database's main user: it can read, change and delete everything. If someone else may have it: Supabase, Database Settings, reset the password at once, then enter the new one here.
