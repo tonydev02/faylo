@@ -30,7 +30,7 @@ export async function GET(request: Request): Promise<Response> {
   const appOrigin = getAppOrigin();
   if (!appOrigin) {
     return Response.json(
-      { error: "authentication_not_configured" },
+      { error: "auth_unavailable" },
       { status: 503, headers: { "Cache-Control": "private, no-store" } },
     );
   }

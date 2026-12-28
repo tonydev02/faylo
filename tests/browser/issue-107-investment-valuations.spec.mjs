@@ -192,6 +192,16 @@ for (const viewport of VIEWPORTS) {
       await expect(page.getByLabel("Date", { exact: true })).toHaveValue(tokyoDaysAgo(-1));
     });
 
+    test("a value before the account's opening date shows Faylo's own database sentence (#255)", async ({ page }) => {
+      const accountName = `255 early ${viewport.label}-${Date.now()}`;
+      const accountId = await createAccount(page, { name: accountName, kind: "investment", openingDate: tokyoDaysAgo(30), balance: "0" });
+      await page.goto(`/accounts?selected=${accountId}`);
+      await page.getByLabel("Date", { exact: true }).fill(tokyoDaysAgo(31));
+      await page.getByLabel("Value in JPY", { exact: true }).fill("1000");
+      await page.getByRole("button", { name: "Save first value" }).click();
+      await expect(page.getByText("a valuation cannot be dated before the account opening date", { exact: true })).toBeVisible();
+    });
+
     // Wrap-up S11: a refused save moves focus to the first invalid field, as every other drawer form does.
     test("a refused first value focuses its invalid field and keeps what was typed", async ({ page }) => {
       const accountName = `107 refusal focus ${viewport.label}-${Date.now()}`;
