@@ -195,7 +195,7 @@ Posted events and entries are append-only. `public.void_transaction(id, reason)`
 
 ## Database authorization
 
-All user-owned tables have RLS enabled and forced, with policies requiring both `auth.uid() = user_id` and membership in `private.owner_allowlist`. The allowlist has a singleton key, an Auth-user foreign key, no grants to `anon` or `authenticated`, and lives in the `private` schema. The local API schema list exposes `public`, `storage`, and `graphql_public`, not `private`.
+All user-owned tables have RLS enabled and forced, with policies requiring both `auth.uid() = user_id` and membership in `private.owner_allowlist`. The allowlist has a singleton key, an Auth-user foreign key, no grants to `anon` or `authenticated`, and lives in the `private` schema. The API schema list exposes `public` only (#246); the hosted project must have the same setting. `supabase/tests/public_api_surface_test.sql` reads the catalogue and fails when a new table, view or function is open to anyone but the owner. The public holiday list is its one exception.
 
 This is stricter than `auth.uid() = user_id`: a different authenticated Google user cannot read records or create a Faylo row with their own UUID. Table grants are also explicit; anonymous users have no table access. Posting, voiding, and correction RPCs are executable only by `authenticated` and re-check the allowlisted session inside each function. These security-definer RPCs pin an empty `search_path` and schema-qualify referenced objects. Transaction list and totals RPCs use invoker rights and the same owner check with RLS-backed reads.
 
