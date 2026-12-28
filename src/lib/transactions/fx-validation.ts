@@ -1,5 +1,6 @@
 import { isPositiveDecimal } from "./fx-decimal.ts";
 import { isValidTransactionDate } from "./validation.ts";
+import { MAX_REASON_LENGTH, longerThan } from "../validation-limits.ts";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -26,7 +27,7 @@ export function validateReportingFxOverride(fields: {
 
   if (!isPositiveDecimal(rate)) errors.rate = "Enter a positive decimal rate, for example 150.25.";
   if (!isValidTransactionDate(effectiveOn)) errors.effectiveOn = "Choose a real calendar date.";
-  if (note.length === 0 || note.length > 500) errors.note = "Explain the manual reporting rate in 1–500 characters.";
+  if (note.length === 0 || longerThan(note, MAX_REASON_LENGTH)) errors.note = "Explain the manual reporting rate in 1–500 characters.";
   if (!transactionId || !idempotencyKey) return { ok: false, errors: { ...errors, note: errors.note ?? "This transaction could not be verified." } };
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return { ok: true, value: { transactionId, idempotencyKey, rate, effectiveOn, note } };

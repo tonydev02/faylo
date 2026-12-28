@@ -13,6 +13,7 @@ import {
   validateTransactionInput,
   validateVoidReason,
 } from "../src/lib/transactions/validation.ts";
+import { validateReportingFxOverride } from "../src/lib/transactions/fx-validation.ts";
 
 // The owner's limits (#246, decision D3 of 2026-12-28). Each limit itself is accepted; one more is refused.
 const ID = "a1111111-1111-4111-8111-111111111111";
@@ -89,4 +90,10 @@ test("opening balances, valuations, gold and budgets have the same amount limit"
   assert.equal(isWholeYenTooLarge(TOO_LONG), true);
   assert.equal(isWholeYenTooLarge("abc"), false);
   assert.equal(isWholeYenTooLarge(null), false);
+});
+
+test("the explanation of a manual rate has 500 characters at most, and a line break counts once", () => {
+  const override = (note) => validateReportingFxOverride({ transactionId: ID, idempotencyKey: KEY, rate: "150.25", effectiveOn: DAY, note });
+  assert.equal(override(`${"r".repeat(498)}\r\nr`).ok, true);
+  assert.deepEqual(errorsOf(override(`${"r".repeat(499)}\r\nr`)), { note: "Explain the manual reporting rate in 1–500 characters." });
 });
