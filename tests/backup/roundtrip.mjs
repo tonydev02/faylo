@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { requireDisposableTarget, resolveWorkdir } from "../target-guard.mjs";
+import { compareEntries, parseEntries } from "../../scripts/backup/lib.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const SOURCE = "faylo_backup_source";
@@ -154,6 +155,47 @@ try {
   assert.equal(after.google, "synthetic-google-subject");
   assert.equal(after.migrations, migrations.length);
   assert.equal(after.transactions.length, 4);
+
+  // Controls: each change to the restored database must show up in exactly its own fingerprint. Every one is rolled back.
+  const fingerprintSql = readFileSync(path.join(root, "scripts/backup/fingerprint.sql"), "utf8").split("\n").filter((line) => !line.startsWith("\\o")).join("\n");
+  const fingerprints = (change = "") => parseEntries(sql(TARGET, `BEGIN;\n${change}\n${fingerprintSql}\nROLLBACK;`));
+  const untouched = fingerprints();
+  for (const [change, kind] of [
+    ["ALTER POLICY accounts_owner_only ON public.accounts USING (true);", "policy (all)"],
+    ["ALTER POLICY accounts_owner_only ON public.accounts WITH CHECK (true);", "policy (all)"],
+    ["ALTER POLICY accounts_owner_only ON public.accounts TO anon;", "policy (all)"],
+    ["ALTER TABLE public.accounts DISABLE ROW LEVEL SECURITY;", "relation (all)"],
+    ["ALTER TABLE public.accounts NO FORCE ROW LEVEL SECURITY;", "relation (all)"],
+    ["DO $do$ BEGIN EXECUTE replace(pg_get_functiondef('private.is_faylo_owner()'::regprocedure), 'SELECT 1', 'SELECT 2'); END $do$;", "function (all)"],
+    ["ALTER FUNCTION private.is_faylo_owner() SECURITY INVOKER;", "function (all)"],
+    ["ALTER FUNCTION private.is_faylo_owner() RESET search_path;", "function (all)"],
+    ["DROP TRIGGER account_entries_reject_mutation ON public.account_entries;", "trigger (all)"],
+    ["ALTER TABLE public.account_entries DISABLE TRIGGER account_entries_reject_mutation;", "trigger (all)"],
+    ["ALTER TABLE public.accounts ADD CONSTRAINT control_check CHECK (true);", "constraint (all)"],
+    ["GRANT SELECT ON public.accounts TO anon;", "grant (all)"],
+    ["GRANT UPDATE (opening_balance) ON public.accounts TO authenticated;", "grant (all)"],
+    ["GRANT EXECUTE ON FUNCTION private.is_faylo_owner() TO anon;", "grant (all)"],
+    ["ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE ALL ON TABLES FROM anon;", "default grant (all)"],
+    ["UPDATE public.accounts SET name = 'Changed' WHERE name = 'Backup yen';", "table public.accounts"],
+    ["GRANT CREATE ON SCHEMA public TO authenticated;", "schema access (all)"],
+  ]) assert.deepEqual(compareEntries(untouched, fingerprints(change)), [kind], change);
+
+  // Rights read straight from the catalogs, without the fingerprint script: the same answer on the source and the target.
+  const rights = `SELECT json_agg(line ORDER BY line COLLATE "C") FROM (
+    SELECT concat_ws('|', r, c.oid::regclass, p, has_table_privilege(r::name, c.oid, p)) AS line
+    FROM pg_class AS c, unnest(ARRAY['anon', 'authenticated', 'service_role']) AS r,
+      unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN']) AS p
+    WHERE c.relnamespace IN ('public'::regnamespace, 'private'::regnamespace) AND c.relkind = 'r'
+    UNION ALL
+    SELECT concat_ws('|', r, c.oid::regclass, a.attname, p, has_column_privilege(r::name, c.oid, a.attnum, p))
+    FROM pg_class AS c JOIN pg_attribute AS a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped,
+      unnest(ARRAY['anon', 'authenticated']) AS r, unnest(ARRAY['SELECT', 'INSERT', 'UPDATE']) AS p
+    WHERE c.relnamespace IN ('public'::regnamespace, 'private'::regnamespace) AND c.relkind = 'r'
+    UNION ALL
+    SELECT concat_ws('|', r, f.oid::regprocedure, has_function_privilege(r::name, f.oid, 'EXECUTE'))
+    FROM pg_proc AS f, unnest(ARRAY['anon', 'authenticated', 'service_role']) AS r
+    WHERE f.pronamespace IN ('public'::regnamespace, 'private'::regnamespace)) AS every_right`;
+  assert.deepEqual(JSON.parse(sql(TARGET, rights)), JSON.parse(sql(SOURCE, rights)));
 
   // The restored Faylo works: the owner sees and adds entries, a stranger sees nothing.
   const as = (user, statement) => sql(TARGET, `BEGIN; SET LOCAL request.jwt.claim.sub = '${user}';
