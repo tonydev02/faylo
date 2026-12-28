@@ -26,7 +26,7 @@ Faylo has one owner and holds private financial data. This page lists what prote
 ## Still to do before real data goes online
 
 - Hosted settings, step by step (#249).
-- Sign-in and page tests against a production build over HTTPS (#246).
+- Sign-in and page tests against a production build over HTTPS (#253).
 
 ## Reporting a problem
 
