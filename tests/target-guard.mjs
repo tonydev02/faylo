@@ -9,8 +9,57 @@ import { pathToFileURL } from "node:url";
 
 export const SYNTHETIC_EMAIL_SUFFIX = "@local.test";
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
+export const ISOLATED_PROJECT_ID = "faylo-test";
+// The default local stack holds the owner's real data. Its container and ports are refused whatever else looks right.
+const DEFAULT_CONTAINER = "supabase_db_faylo";
+const isDefaultPort = (port) => port >= 54320 && port <= 54329;
+// A machine that GitHub makes for one job and throws away. Only there may the default stack be used.
+const isThrowawayMachine = (env) => env.GITHUB_ACTIONS === "true" && env.RUNNER_ENVIRONMENT === "github-hosted";
+
+function configPort(config, section) {
+  const body = config.split(/^(?=\[)/m).find((part) => part.startsWith(`[${section}]`)) ?? "";
+  return Number(/^port\s*=\s*(\d+)\s*$/m.exec(body)?.[1] ?? 0);
+}
+
+const readConfig = (workdir) => readFileSync(path.join(workdir, "supabase", "config.toml"), "utf8");
+
+// The Supabase tool lets such variables win over config.toml.
+export function overrideProblem(env = process.env) {
+  const name = ["SUPABASE_PROJECT_ID", "SUPABASE_WORKDIR", "SUPABASE_API_PORT", "SUPABASE_DB_PORT", "SUPABASE_DB_SHADOW_PORT"].find((item) => env[item] !== undefined);
+  return name ? `The variable ${name} is set and could point the Supabase tool at another stack. Unset it.` : null;
+}
+
+// First barrier, before any program starts and any address is asked. Null means: go on.
+export function targetProblem({ workdir, env = process.env }) {
+  if (!workdir) return isThrowawayMachine(env) ? null : "FAYLO_SUPABASE_WORKDIR is not set, so no Supabase stack was contacted.";
+  const override = overrideProblem(env);
+  if (override) return override;
+  let config;
+  try {
+    config = readConfig(workdir);
+  } catch {
+    return "The folder in FAYLO_SUPABASE_WORKDIR has no supabase/config.toml.";
+  }
+  if (parseProjectId(config) !== ISOLATED_PROJECT_ID) return `The folder in FAYLO_SUPABASE_WORKDIR belongs to another project than ${ISOLATED_PROJECT_ID}.`;
+  if (["api", "db"].some((section) => !configPort(config, section) || isDefaultPort(configPort(config, section)))) return "The folder in FAYLO_SUPABASE_WORKDIR has no ports of its own.";
+  return null;
+}
+
+// Second barrier, on what the Supabase tool really answered.
+export function resolvedProblem({ workdir, env = process.env, dbContainer, apiUrl, dbUrl }) {
+  if (!workdir) return targetProblem({ workdir, env });
+  if (dbContainer === DEFAULT_CONTAINER || dbContainer !== `supabase_db_${ISOLATED_PROJECT_ID}`) return "The database container is not the one of the test stack.";
+  const config = readConfig(workdir);
+  for (const [address, section] of [[apiUrl, "api"], [dbUrl, "db"]]) {
+    if (section === "db" && !address) continue;
+    const port = Number(URL.parse(address)?.port);
+    if (!port || isDefaultPort(port) || port !== configPort(config, section)) return "The addresses that answered are not those of the test stack.";
+  }
+  return null;
+}
+
 const EXPECTED_DESCRIPTION = "a disposable Supabase project: loopback API and only @local.test Auth users "
-  + "(fresh CI stack, or the isolated stack from FAYLO_SUPABASE_WORKDIR, project id faylo-test)";
+  + "(the stack of a GitHub-hosted CI job, or the isolated stack from FAYLO_SUPABASE_WORKDIR, project id faylo-test)";
 
 function refuse(detectedProjectId, reason) {
   return { allowed: false, detectedProjectId, reason, expected: EXPECTED_DESCRIPTION };
@@ -18,6 +67,7 @@ function refuse(detectedProjectId, reason) {
 
 export function assessTestTarget(facts) {
   const detectedProjectId = facts.projectId;
+  if (facts.refusal) return refuse(detectedProjectId, facts.refusal);
   if (!facts.statusOk) return refuse(detectedProjectId, "Supabase status could not be read; target is unknown.");
   if (!detectedProjectId) return refuse(detectedProjectId, "Could not detect the Supabase project id from supabase/config.toml; run from the project folder.");
 
@@ -103,7 +153,9 @@ async function listAuthUserEmails(apiUrl, serviceRoleKey, fetchImpl) {
 }
 
 // Read-only: runs `supabase status`, reads project_id, and lists Auth users with the service key.
-export async function inspectTestTarget({ workdir = resolveWorkdir(), fetchImpl = fetch } = {}) {
+export async function inspectTestTarget({ workdir = resolveWorkdir(), env = process.env, fetchImpl = fetch, spawnImpl = spawnSync } = {}) {
+  const refusal = targetProblem({ workdir, env });
+  if (refusal) return { statusOk: false, refusal };
   const configDir = workdir ?? process.cwd();
   let projectId;
   try {
@@ -112,7 +164,7 @@ export async function inspectTestTarget({ workdir = resolveWorkdir(), fetchImpl 
     projectId = undefined;
   }
 
-  const status = spawnSync("npx", supabaseCliArgs([...SUPABASE_CLI, "status", "--output", "env"], workdir), {
+  const status = spawnImpl("npx", supabaseCliArgs([...SUPABASE_CLI, "status", "--output", "env"], workdir), {
     cwd: process.cwd(),
     encoding: "utf8",
   });
@@ -126,7 +178,8 @@ export async function inspectTestTarget({ workdir = resolveWorkdir(), fetchImpl 
     publishableKey: values.get("PUBLISHABLE_KEY") ?? values.get("ANON_KEY"),
     serviceRoleKey: values.get("SERVICE_ROLE_KEY"),
   };
-  if (statusOk && isLoopbackUrl(apiUrl)) {
+  if (statusOk) facts.refusal = resolvedProblem({ workdir, env, dbContainer: `supabase_db_${projectId}`, apiUrl, dbUrl: values.get("DB_URL") }) ?? undefined;
+  if (statusOk && !facts.refusal && isLoopbackUrl(apiUrl)) {
     facts.authUsers = await listAuthUserEmails(apiUrl, facts.serviceRoleKey, fetchImpl);
   }
   return facts;
@@ -136,6 +189,15 @@ export async function inspectTestTarget({ workdir = resolveWorkdir(), fetchImpl 
 export async function requireDisposableTarget(options = {}) {
   const facts = await inspectTestTarget(options);
   const decision = assessTestTarget(facts);
+  if (facts.refusal) {
+    throw new Error([
+      `Refused; nothing was written. ${facts.refusal}`,
+      "Database and browser tests run only on the isolated test stack:",
+      "  npm run test:stack:start",
+      "  FAYLO_SUPABASE_WORKDIR=.supabase-isolated npm run <the same command>",
+      "See docs/database.md, \"Test target guard and isolated test stack\".",
+    ].join("\n"));
+  }
   if (!decision.allowed) {
     throw new Error([
       `Refusing to run tests against this Supabase target; nothing was written.`,

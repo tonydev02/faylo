@@ -68,7 +68,6 @@ exit 2
 function makeFixture() {
   const dir = mkdtempSync(path.join(os.tmpdir(), "faylo-runner-interrupt-"));
   mkdirSync(path.join(dir, "supabase"));
-  writeFileSync(path.join(dir, "supabase", "config.toml"), 'project_id = "faylo-test"\n');
   mkdirSync(path.join(dir, "node_modules", "@playwright", "test"), { recursive: true });
   writeFileSync(path.join(dir, "node_modules", "@playwright", "test", "cli.js"), STUB_PLAYWRIGHT);
   writeFileSync(path.join(dir, "listener.cjs"), LISTENER);
@@ -84,12 +83,19 @@ function startFakeSupabase() {
       res.setHeader("content-type", "application/json");
       res.end(JSON.stringify({ users: [{ email: "owner@local.test" }] }));
     });
-    server.listen(0, "127.0.0.1", () => resolve(server));
+    // The guard refuses the default stack's ports, and the system may hand one out.
+    const listen = () => server.listen(0, "127.0.0.1", () => {
+      const { port } = server.address();
+      if (port >= 54320 && port <= 54329) server.close(listen);
+      else resolve(server);
+    });
+    listen();
   });
 }
 
 // The runner is a process-group leader, as it is under `timeout`, which signals the whole group (not only the runner).
 function startRunner(fixture, apiPort, { args, mode = "hold", graceMs }) {
+  writeFileSync(path.join(fixture, "supabase", "config.toml"), `project_id = "faylo-test"\n\n[api]\nport = ${apiPort}\n\n[db]\nport = 56322\n`);
   const env = {
     ...process.env,
     PATH: `${path.join(fixture, "bin")}${path.delimiter}${process.env.PATH}`,
@@ -97,8 +103,9 @@ function startRunner(fixture, apiPort, { args, mode = "hold", graceMs }) {
     STUB_STATE_DIR: fixture,
     STUB_LISTENER: path.join(fixture, "listener.cjs"),
     STUB_MODE: mode,
+    FAYLO_SUPABASE_WORKDIR: fixture,
   };
-  for (const key of ["CI", "FAYLO_SUPABASE_WORKDIR", "FAYLO_BROWSER_SHARD", "FAYLO_BROWSER_PROXY_URL",
+  for (const key of ["CI", "FAYLO_BROWSER_SHARD", "FAYLO_BROWSER_PROXY_URL",
     "FAYLO_BROWSER_MISSING_FILTER_ERROR", "FAYLO_BROWSER_TEST_OWNER_ID", "FAYLO_BROWSER_TEST_EMAIL",
     "FAYLO_BROWSER_STOP_GRACE_MS"]) {
     delete env[key];
