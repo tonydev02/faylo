@@ -79,6 +79,13 @@ SELECT extensions.is_empty('SELECT name FROM policies_without_owner_check', 'eve
 SELECT extensions.is_empty('SELECT name FROM views_that_bypass_rls', 'no view bypasses row level security');
 SELECT extensions.is_empty('SELECT name FROM relations_open_to_anon', 'anon has no privilege on any table or view');
 SELECT extensions.is_empty('SELECT name FROM functions_open_to_anon', 'anon can run no function');
+SELECT extensions.is_empty($$SELECT c.relname FROM pg_catalog.pg_class AS c
+  WHERE c.relnamespace = 'private'::regnamespace AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
+    AND (has_table_privilege('authenticated', c.oid, 'SELECT, INSERT, UPDATE, DELETE')
+      OR has_any_column_privilege('authenticated', c.oid, 'SELECT, INSERT, UPDATE'))$$, 'a signed-in user has no right on any private table');
+SELECT extensions.results_eq($$SELECT name FROM surface_functions
+  WHERE pronamespace = 'private'::regnamespace AND prosecdef AND has_function_privilege('authenticated', oid, 'EXECUTE') ORDER BY name$$,
+  ARRAY['amount_uses_currency_scale', 'is_faylo_owner'], 'a signed-in user can run only these two private definer functions');
 SELECT extensions.is_empty('SELECT name FROM definer_functions_without_search_path', 'every security definer function pins an empty search path');
 -- These two compare the caller with p_user_id and write as the caller, so the table's policy refuses (tested below).
 SELECT extensions.results_eq('SELECT name FROM rpcs_without_owner_check ORDER BY name',
