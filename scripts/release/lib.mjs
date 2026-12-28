@@ -5,9 +5,10 @@ import path from "node:path";
 import { BackupError, classifyDatabaseError, runMain } from "../backup/lib.mjs";
 
 const HISTORY_TABLE = "supabase_migrations.schema_migrations";
-const TRANSACTION_CONTROL = /^\s*(?:(?:BEGIN|COMMIT|ROLLBACK|ABORT)(?:\s+(?:WORK|TRANSACTION))?|START\s+TRANSACTION[^;]*)\s*;/im;
-// Every step starts from the role's own settings. A statement waits at most 10 seconds for a lock.
-const SETTINGS = "RESET ALL;\nSET LOCAL lock_timeout = '10s';\nSET LOCAL statement_timeout = '5min';";
+const TRANSACTION_WORD = /^\s*(?:BEGIN|COMMIT|END|ROLLBACK|ABORT|SAVEPOINT|RELEASE|START\s+TRANSACTION|PREPARE\s+TRANSACTION)\b/i;
+// Every step starts from the role's own settings. A statement waits at most 10 seconds for a lock. A transaction that sits idle
+// for a minute (a cut connection) is ended, so that it cannot keep the locks.
+const SETTINGS = "RESET ROLE;\nRESET ALL;\nSET LOCAL lock_timeout = '10s';\nSET LOCAL statement_timeout = '5min';\nSET LOCAL idle_in_transaction_session_timeout = '1min';";
 // Reading goes on; writing waits until the end, so the fingerprints before and after differ only by the migrations.
 const LOCK_TABLES = `SELECT format('LOCK TABLE %I.%I IN EXCLUSIVE MODE', n.nspname, c.relname)
 FROM pg_class AS c JOIN pg_namespace AS n ON n.oid = c.relnamespace
@@ -33,13 +34,17 @@ export function planMigrations({ files, applied, previous }) {
   const pending = files.filter((file) => !done.has(file.version));
   const skipped = pending.filter((file) => file.version < last);
   if (skipped.length > 0) throw new BackupError(`An older migration was never applied: ${skipped.map((file) => file.file).join(", ")}. Give it a newer number.`);
-  if (previous && last < previous) throw new BackupError("The database is behind the last release. Was an old backup restored? Ask for help before releasing.");
+  if (previous && last < previous) throw new BackupError("The database is behind the last release. If you restored an older backup, start again and tick \"Only after restoring a backup\". Otherwise ask for help first.");
   return { pending, last, ahead: Boolean(previous) && last > previous };
 }
 
+// Leaves only the SQL outside comments, function bodies, texts and quoted names.
+const bare = (text) => text.replace(/--[^\n]*|\/\*[\s\S]*?\*\/|\$([A-Za-z_]\w*)?\$[\s\S]*?\$\1\$|\b[eE]'(?:\\[\s\S]|''|[^'\\])*'|'(?:''|[^'])*'|"(?:""|[^"])*"/g, " ");
+
 export function checkMigrationText(file, text) {
-  if (TRANSACTION_CONTROL.test(text)) throw new BackupError(`${file} starts or ends a transaction itself. Remove that line: the release runs everything in one transaction.`);
-  if (/^\s*\\/m.test(text)) throw new BackupError(`${file} has a line that starts with a backslash. Migrations hold SQL only.`);
+  const sql = bare(text);
+  if (sql.split(";").some((statement) => TRANSACTION_WORD.test(statement))) throw new BackupError(`${file} starts or ends a transaction itself. Remove that line: the release runs everything in one transaction.`);
+  if (sql.includes("\\")) throw new BackupError(`${file} uses a backslash command. Migrations hold SQL only.`);
 }
 
 // supabase/release/<version>.json, optional: what a migration may change, and its own checks.
@@ -104,7 +109,7 @@ export function releaseSql({ pending, checks, end }) {
     "\\set ON_ERROR_STOP on", "\\set VERBOSITY sqlstate", "BEGIN ISOLATION LEVEL REPEATABLE READ;", SETTINGS,
     ...(pending.length > 0 ? [LOCK_TABLES, ...fingerprint("before")] : []),
     ...pending.flatMap((migration, index) => [
-      SETTINGS, `\\i /work/m${index}.sql`,
+      SETTINGS, `\\i /work/m${index}.sql`, "SET CONSTRAINTS ALL IMMEDIATE;",
       `INSERT INTO supabase_migrations.schema_migrations (version, name) VALUES (${quote(migration.version)}, ${quote(migration.name)});`,
     ]),
     ...(pending.length > 0 ? fingerprint("after") : []),
@@ -143,6 +148,11 @@ export function say(line) {
 
 export function setOutput(name, value) {
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${name}=${value}\n`);
+}
+
+// GitHub can run an old release again, with its old commit. That could put an old app online.
+export function refuseRerun() {
+  if (Number(process.env.GITHUB_RUN_ATTEMPT || 1) > 1) throw new BackupError("This is an old run started again. Nothing was done here. Start a new release: Actions, Release, Run workflow.");
 }
 
 // Runs one stage and writes its outcome to the run's summary page. A failure ends the process with code 1.

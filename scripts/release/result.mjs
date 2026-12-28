@@ -7,12 +7,13 @@ import { releaseTags } from "./note.mjs";
 
 const RESTORE = "The database keeps the changes of this release. It is never restored automatically: that needs the owner. See docs/release.md, \"When the database has to go back\".";
 
-export function conclude({ backup, preChecks, appCheck, database, app, changed, state }) {
+export function conclude({ backup, preChecks, appCheck, database, app, changed, state, rerun = false }) {
   const passed = (result) => result === "success";
   if ([backup, preChecks, appCheck, database, app].every(passed)) return { ok: true, lines: ["Released."] };
+  if (rerun) return { ok: false, lines: ["This is an old run started again. Nothing was done this time. Read the result of the first attempt, then start a new release."] };
   if (![backup, preChecks, appCheck].every(passed)) return { ok: false, lines: ["Nothing was changed: the release stopped before the database and the app."] };
   if (!passed(database)) {
-    if (changed === "no") return { ok: false, lines: ["Nothing was changed: the database refused the release and is as before."] };
+    if (changed === "no") return { ok: false, lines: ["Nothing was changed: the release stopped at the database, which is as before."] };
     const first = changed === "yes" ? "The database was changed, but its check failed." : "It is not known whether the database was changed. Do not enter anything in Faylo until this is clear.";
     return { ok: false, lines: [first, "The previous version of the app is still live.", RESTORE] };
   }
@@ -32,7 +33,7 @@ export function nextTag(names, now) {
 
 async function tagRelease({ api, repository, sha, token }) {
   const headers = { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" };
-  const failed = new BackupError(`The release is live, but it could not be marked. Make the tag by hand on commit ${sha.slice(0, 7)}: docs/release.md, "The release tag".`);
+  const failed = new BackupError(`The release is live, but it could not be marked. Make the tag by hand on commit ${sha.slice(0, 7)}: docs/release.md, "The release tag". Or use "Re-run failed jobs" on this run.`);
   try {
     const found = await fetch(`${api}/repos/${repository}/git/matching-refs/tags/release-`, { headers });
     if (!found.ok) throw failed;
@@ -50,7 +51,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const { env } = process;
     const { ok, lines } = conclude({
       backup: env.RESULT_BACKUP, preChecks: env.RESULT_PRE_CHECKS, appCheck: env.RESULT_APP_CHECK, database: env.RESULT_DATABASE, app: env.RESULT_APP,
-      changed: env.DATABASE_CHANGED, state: env.APP_STATE,
+      changed: env.DATABASE_CHANGED, state: env.APP_STATE, rerun: Number(env.GITHUB_RUN_ATTEMPT || 1) > 1,
     });
     if (!ok) throw new BackupError(lines.join(" "));
     const tag = await tagRelease({ api: env.GITHUB_API_URL, repository: env.GITHUB_REPOSITORY, sha: env.GITHUB_SHA, token: env.GITHUB_TOKEN });

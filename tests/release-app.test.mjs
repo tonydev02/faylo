@@ -55,6 +55,8 @@ test("the new version is staged, made live and tested (#248)", async (t) => {
   assert.ok(state.calls.includes("deploy --prebuilt --prod --skip-domain --json --yes"));
   assert.ok(calls.indexOf("deploy") < calls.indexOf("promote"));
   assert.equal(calls.includes("rollback"), false);
+  assert.equal(state.withToken.includes("build"), false, "the app's packages do not see the token");
+  assert.ok(["inspect", "pull", "deploy", "promote"].every((command) => state.withToken.includes(command)));
 });
 
 test("a failed build, deploy or switch leaves the previous version live (#248)", async (t) => {
@@ -75,6 +77,11 @@ test("a new version that fails the smoke test is replaced by the previous one (#
   assert.match(text, /previous version of the app is live/);
 });
 
+test("an expired certificate is not taken for an expired token (#248)", async (t) => {
+  assert.match((await run(t, "check", { fail: ["pull"], message: "The token has expired" })).text, /Vercel refused the token/);
+  assert.doesNotMatch((await run(t, "check", { fail: ["pull"], message: "The certificate has expired" })).text, /Vercel refused the token/);
+});
+
 test("a return that fails is said plainly (#248)", async (t) => {
   const { status, live, text } = await run(t, "deploy", { broken: NEXT, fail: ["rollback"] });
   assert.equal(status, 1);
@@ -89,4 +96,15 @@ test("the first release has no earlier version (#248)", async (t) => {
   const bad = await run(t, "deploy", { current: null, broken: NEXT }, { RELEASE_FIRST: "true" });
   assert.equal(bad.live, "state=none");
   assert.match(bad.text, /no earlier version/);
+  const unbuilt = await run(t, "deploy", { current: null, fail: ["build"] }, { RELEASE_FIRST: "true" });
+  assert.equal(unbuilt.live, "state=none");
+});
+
+test("an old run that is started again does nothing (#248)", async (t) => {
+  const { status, state, text, live, calls } = await run(t, "deploy", {}, { GITHUB_RUN_ATTEMPT: "2" });
+  assert.equal(status, 1);
+  assert.deepEqual(calls, []);
+  assert.equal(state.current, PREVIOUS);
+  assert.equal(live, "");
+  assert.match(text, /Start a new release/);
 });

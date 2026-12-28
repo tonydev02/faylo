@@ -6,6 +6,7 @@ const file = process.env.FAKE_VERCEL_STATE;
 const state = JSON.parse(readFileSync(file, "utf8"));
 const [command, ...args] = process.argv.slice(2);
 state.calls.push([command, ...args].join(" "));
+if (process.env.VERCEL_TOKEN) (state.withToken ??= []).push(command);
 const finish = (code, text = "") => {
   writeFileSync(file, JSON.stringify(state));
   process[code === 0 ? "stdout" : "stderr"].write(text);

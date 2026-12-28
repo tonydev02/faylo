@@ -8,13 +8,14 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkExposedSchemas, checkStrangerRefused } from "../../scripts/release/hosted.mjs";
+import { checkExposedSchemas, checkSignUps, checkStrangerRefused } from "../../scripts/release/hosted.mjs";
 import { requireDisposableTarget, resolveWorkdir } from "../target-guard.mjs";
 import { NEXT, PREVIOUS, startFakeApp, TOKEN } from "./fake-app.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const SOURCE = "faylo_release_source";
 const TARGET = "faylo_release_target";
+const REST = "faylo_release_rest";
 const { dbContainer, apiUrl, publishableKey } = await requireDisposableTarget({ workdir: resolveWorkdir() });
 
 function must(command, args, input) {
@@ -27,6 +28,29 @@ function must(command, args, input) {
 const inContainer = (args, input) => must("docker", ["exec", "-i", "-e", "PGPASSWORD=postgres", dbContainer, ...args], input);
 const sql = (database, input, user = "postgres") => inContainer(["psql", "-X", "-q", "-A", "-t", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1", "-U", user, "-d", database], input).trim();
 const dropScratch = () => sql("postgres", `DROP DATABASE IF EXISTS ${TARGET} WITH (FORCE);\nDROP DATABASE IF EXISTS ${SOURCE} WITH (FORCE);\nDROP ROLE IF EXISTS faylo_backup;`, "supabase_admin");
+const removeRest = () => spawnSync("docker", ["rm", "--force", REST], { encoding: "utf8" });
+
+// A data API of the test's own on the scratch database, so that wrong settings can be tried without touching the shared stack.
+async function withDataApi(schemas, action) {
+  removeRest();
+  const image = must("docker", ["inspect", "-f", "{{.Config.Image}}", dbContainer.replace("supabase_db_", "supabase_rest_")]).trim();
+  const network = must("docker", ["inspect", "-f", "{{range $name, $value := .NetworkSettings.Networks}}{{$name}} {{end}}", dbContainer]).trim().split(" ")[0];
+  // The local development password of every Supabase stack, not a secret.
+  must("docker", ["run", "--detach", "--rm", "--name", REST, "--network", network, "--publish", "127.0.0.1::3000",
+    "--env", `PGRST_DB_URI=postgresql://authenticator:postgres@${dbContainer}:5432/${TARGET}`, "--env", `PGRST_DB_SCHEMAS=${schemas}`, "--env", "PGRST_DB_ANON_ROLE=anon", image]);
+  try {
+    const origin = `http://${must("docker", ["port", REST, "3000/tcp"]).trim().split("\n")[0]}`;
+    const deadline = Date.now() + 30_000;
+    while (!(await fetch(`${origin}/accounts?select=id&limit=1`).then((response) => response.status < 500, () => false))) {
+      assert.ok(Date.now() < deadline, "the test's own data API answers within 30 seconds");
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    // The hosted gateway adds /rest/v1; this container has no gateway.
+    await action((address, options) => fetch(address.replace("/rest/v1/", "/"), options), { url: origin, key: publishableKey });
+  } finally {
+    removeRest();
+  }
+}
 
 function createSource() {
   sql("postgres", `CREATE DATABASE ${SOURCE} OWNER postgres TEMPLATE template0;`, "supabase_admin");
@@ -91,13 +115,16 @@ try {
     undeclared: codeWith("undeclared", { [FIRST]: ADD_COLUMN }),
     // The second file fails after the first one worked: the first must be gone too. Its error quotes a value.
     broken: codeWith("broken", { [FIRST]: ADD_COLUMN, [SECOND]: "SELECT name::integer FROM public.accounts;" }, { [FIRST]: DECLARED }),
-    lost: codeWith("lost", { [FIRST]: "DELETE FROM public.fx_rate_cache;\nDELETE FROM public.payment_methods WHERE name = 'Backup cash';\nDELETE FROM public.user_preferences;" }, { [FIRST]: { tables: { "public.user_preferences": "content" } } }),
+    lost: codeWith("lost", { [FIRST]: "DELETE FROM public.user_preferences;" }, { [FIRST]: { tables: { "public.user_preferences": "content" } } }),
     open: codeWith("open", { [FIRST]: "CREATE TABLE public.synthetic_open (id integer);" }),
-    writing: codeWith("writing", { [FIRST]: "SELECT 1;" }, { [FIRST]: { checks: [{ name: "a check that writes", sql: "SELECT setval('private.synthetic_missing', 1) = 1" }] } }),
+    writing: codeWith("writing", { [FIRST]: "SELECT 1;" }, { [FIRST]: { checks: [{ name: "a check that writes", sql: "SELECT lo_create(0) IS NOT NULL" }] } }),
+    hidden: codeWith("hidden", { [FIRST]: `${ADD_COLUMN} COMMIT;` }, { [FIRST]: DECLARED }),
+    concurrent: codeWith("concurrent", { [FIRST]: "CREATE INDEX CONCURRENTLY synthetic_index ON public.accounts (name);" }),
+    deferred: codeWith("deferred", { [FIRST]: "CREATE TABLE private.synthetic_a (id integer PRIMARY KEY);\nCREATE TABLE private.synthetic_b (a integer REFERENCES private.synthetic_a DEFERRABLE INITIALLY DEFERRED);\nINSERT INTO private.synthetic_b VALUES (1);" }),
   };
 
   // The jobs of release.yml in their order. tests/release-workflow.test.mjs checks that the workflow has the same order.
-  async function release({ check = "good", apply = check, backupPassword = password, app = {} }) {
+  async function release({ check = "good", apply = check, backupPassword = password, app = {}, previous = lastReal, restored = false }) {
     sql("postgres", `DROP DATABASE IF EXISTS ${TARGET} WITH (FORCE);\nCREATE DATABASE ${TARGET} OWNER postgres TEMPLATE ${SOURCE};`, "supabase_admin");
     const fake = await startFakeApp(app);
     const summary = path.join(fake.root, "summary.md");
@@ -119,7 +146,7 @@ try {
       results[name] = await new Promise((resolve) => child.on("close", resolve)) === 0 ? "success" : "failure";
       if (existsSync(output)) for (const line of readFileSync(output, "utf8").split("\n").filter(Boolean)) outputs[line.split("=")[0]] = line.split("=")[1];
     };
-    const database = { RELEASE_DB_HOST: dbContainer, RELEASE_DB_NAME: TARGET, RELEASE_DB_USER: "postgres", RELEASE_DB_PASSWORD: "postgres", RELEASE_PREVIOUS_MIGRATION: lastReal };
+    const database = { RELEASE_DB_HOST: dbContainer, RELEASE_DB_NAME: TARGET, RELEASE_DB_USER: "postgres", RELEASE_DB_PASSWORD: "postgres", RELEASE_PREVIOUS_MIGRATION: previous, RELEASE_DATABASE_RESTORED: String(restored) };
     await job("backup", "scripts/backup/create.mjs", [], {
       BACKUP_DB_HOST: dbContainer, BACKUP_DB_NAME: TARGET, BACKUP_DB_USER: "faylo_backup", BACKUP_DB_PASSWORD: backupPassword,
       BACKUP_RECIPIENT_FILE: recipientFile, BACKUP_OUTPUT_DIR: path.join(fake.root, "backup"), AGE_BIN: path.join(temp, "bin/age"),
@@ -158,6 +185,7 @@ try {
       assert.match(run.text, /Pending: 2\./);
       assert.match(run.text, /Trial run passed and rolled back/);
       assert.match(run.text, /Tables unchanged: \d+\. Changed as declared: 1\. New: 1\./);
+      assert.match(run.text, /May change: public\.accounts \(values\)\./);
       assert.match(tags.at(-1).ref, /^refs\/tags\/release-\d{8}-1$/);
     },
     async "2. a failed backup stops everything"() {
@@ -166,8 +194,12 @@ try {
       assert.deepEqual([run.last, run.live, run.tagged, run.calls.length], [lastReal, PREVIOUS, 0, 0]);
       assert.match(run.text, /Nothing was changed/);
     },
-    async "3. the trial run finds an undeclared change, a lost row, an open table and a writing check, and leaves nothing behind"() {
-      for (const [name, message] of [["undeclared", /without a declaration: public\.accounts\./], ["lost", /was refused|without a declaration/], ["open", /These checks failed: .*row level security/], ["writing", /refused|tried to write/]]) {
+    async "3. the trial run finds what a migration must not do, and leaves nothing behind"() {
+      for (const [name, message] of [
+        ["undeclared", /without a declaration: public\.accounts\./], ["lost", /without a declaration: public\.user_preferences\./],
+        ["open", /These checks failed: .*row level security/], ["writing", /A release check tried to write/],
+        ["hidden", /starts or ends a transaction itself/], ["concurrent", /cannot run inside a transaction/], ["deferred", /refused a release step \(code 23503\)/],
+      ]) {
         const run = await release({ check: name });
         assert.equal(run.stages["pre-checks"], "failure", name);
         assert.match(run.text, message, name);
@@ -183,7 +215,7 @@ try {
       const real = await release({ check: "good", apply: "broken" });
       assert.deepEqual([real.stages.database, real.stages.app], ["failure", "skipped"]);
       assert.deepEqual([real.last, real.column, real.live, real.tagged], [lastReal, "0", PREVIOUS, 0]);
-      assert.match(real.text, /the database refused the release and is as before/);
+      assert.match(real.text, /Nothing was changed: the release stopped at the database, which is as before/);
       assert.doesNotMatch(real.text, /needs the owner/);
     },
     async "5. a failed post-check stops before the app and asks for the owner"() {
@@ -219,18 +251,42 @@ try {
       assert.deepEqual([run.last, run.live, run.tagged], [lastReal, NEXT, 1]);
       assert.match(run.text, /Pending: 0\./);
     },
+    async "9b. after a restore the missing migrations are applied only when the owner says so"() {
+      const refused = await release({ previous: SECOND });
+      assert.equal(refused.stages["pre-checks"], "failure");
+      assert.match(refused.text, /behind the last release/);
+      const allowed = await release({ previous: SECOND, restored: true });
+      assert.equal(allowed.result, "success", allowed.text);
+      assert.deepEqual([allowed.last, allowed.live], [SECOND, NEXT]);
+    },
   };
   for (const [name, scenario] of Object.entries(scenarios)) {
     await scenario();
     process.stdout.write(`ok ${name}\n`);
   }
 
-  // The same questions as on the hosted project, asked to the test stack's real data API.
+  // The same questions as on the hosted project, asked to the test stack's real servers. Its data API exposes only `public`.
   const target = { url: apiUrl, key: publishableKey };
-  // supabase/config.toml exposes three schemas locally, so the check must refuse this stack, and for that reason.
-  await assert.rejects(checkExposedSchemas(target), /more than the public schema/);
+  await checkExposedSchemas(target);
   await checkStrangerRefused(target);
-  process.stdout.write("ok 10. the real data API's own words are understood, and it refuses a stranger\n");
+  // The local Auth server allows sign-ups, so the check must refuse it, and for that reason.
+  await assert.rejects(checkSignUps(target), /Sign-ups are open/);
+
+  // Wrong settings, on a data API of the test's own.
+  await withDataApi("public", async (ask, own) => {
+    await checkExposedSchemas(own, ask);
+    await checkStrangerRefused(own, ask);
+    sql(TARGET, "GRANT SELECT ON public.accounts TO anon;");
+    await assert.rejects(checkStrangerRefused(own, ask), /did not refuse a stranger/);
+    sql(TARGET, "REVOKE SELECT ON public.accounts FROM anon;");
+    await checkStrangerRefused(own, ask);
+  });
+  for (const schemas of ["public,auth", "public,private"]) {
+    await withDataApi(schemas, async (ask, own) => {
+      await assert.rejects(checkExposedSchemas(own, ask), /more than the public schema/, schemas);
+    });
+  }
+  process.stdout.write("ok 10. the real data API and Auth server are understood; an extra schema, a readable table and open sign-ups are found\n");
 
   // The catalogue checks can fail: one opened object at a time, each inside a rolled-back transaction.
   const security = readFileSync(path.join(root, "scripts/release/security.sql"), "utf8");
@@ -252,6 +308,7 @@ try {
   for (const [change, name] of Object.entries(probes)) assert.ok(failing(change).includes(name), `${name}: not found by its check`);
   process.stdout.write(`ok 11. each of ${Object.keys(probes).length} opened doors is found\n`);
 } finally {
+  removeRest();
   github.close();
   rmSync(temp, { recursive: true, force: true });
   dropScratch();

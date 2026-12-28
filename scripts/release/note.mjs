@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { BackupError } from "../backup/lib.mjs";
-import { runStage, say, setOutput } from "./lib.mjs";
+import { refuseRerun, runStage, say, setOutput } from "./lib.mjs";
 
 export const REQUIRED_CHECKS = [
   "Test, lint, typecheck, and build", "Database tests (pgTAP and FX upgrade)", "PostgreSQL and RLS integration",
@@ -76,6 +76,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       say("Dry run: nothing was changed. To release, start the workflow again and untick the dry run.");
       return;
     }
+    // A dry run may be repeated; a release may not start again from an old run.
+    refuseRerun();
     if (problem) throw new BackupError(problem);
     if (env.RELEASE_ENABLED !== "true") throw new BackupError("Releases are switched off. Finish the setup guide, then set the repository variable RELEASE_ENABLED to true.");
     setOutput("first", note.last ? "false" : "true");

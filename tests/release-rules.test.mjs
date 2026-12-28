@@ -29,10 +29,13 @@ test("an unexpected migration history stops the release (#248)", () => {
 });
 
 test("a migration may not control the transaction or the client (#248)", () => {
-  for (const text of ["BEGIN;\nSELECT 1;", "SELECT 1;\n  commit ;", "ROLLBACK TRANSACTION;", "START TRANSACTION READ ONLY;"]) {
-    assert.throws(() => checkMigrationText("x.sql", text), /x\.sql.*transaction/);
+  for (const text of ["BEGIN;\nSELECT 1;", "SELECT 1;\n  commit ;", "ROLLBACK TRANSACTION;", "START TRANSACTION READ ONLY;", "SELECT 1; COMMIT;", "/* x */ COMMIT;", "SELECT 1;\nEND;",
+    "-- it's\nEND TRANSACTION;", "COMMIT AND CHAIN;", "PREPARE TRANSACTION 'x';"]) {
+    assert.throws(() => checkMigrationText("x.sql", text), /x\.sql.*transaction/, text);
   }
+  assert.throws(() => checkMigrationText("x.sql", "SELECT 1 \\gexec"), /x\.sql.*backslash/);
   assert.throws(() => checkMigrationText("x.sql", "SELECT 1;\n\\! ls"), /x\.sql.*backslash/);
+  for (const text of ["SELECT '; COMMIT; ';", "SELECT E'\\'; COMMIT;';", "DO $x$ BEGIN PERFORM 1; END; $x$;", "SELECT '\\d';"]) assert.doesNotThrow(() => checkMigrationText("x.sql", text), text);
   assert.doesNotThrow(() => checkMigrationText("x.sql", "CREATE FUNCTION f() RETURNS void LANGUAGE plpgsql AS $$\nBEGIN\n  PERFORM 1;\nEND;\n$$;"));
 });
 
@@ -98,6 +101,10 @@ test("the trial and the real run are the same script but for its last word (#248
   const trial = releaseSql({ ...input, end: "ROLLBACK" });
   const real = releaseSql({ ...input, end: "COMMIT" });
   assert.equal(trial.replace("\nROLLBACK;\n", "\nCOMMIT;\n"), real);
+  assert.equal(trial.match(/^SET CONSTRAINTS ALL IMMEDIATE;$/gm).length, input.pending.length);
+  assert.ok(trial.lastIndexOf("SET CONSTRAINTS ALL IMMEDIATE;") < trial.indexOf("SET TRANSACTION READ ONLY;"));
+  assert.match(real, /SET LOCAL idle_in_transaction_session_timeout = '1min';/);
+  assert.ok(real.includes("RESET ROLE;\nRESET ALL;"));
   assert.equal(real.match(/^(BEGIN|COMMIT|ROLLBACK)\b.*;$/gm).join(" "), "BEGIN ISOLATION LEVEL REPEATABLE READ; COMMIT;");
   assert.ok(real.indexOf("SET TRANSACTION READ ONLY;") > real.lastIndexOf("INSERT INTO supabase_migrations.schema_migrations"));
   assert.ok(real.indexOf("it''s true") > real.indexOf("SET TRANSACTION READ ONLY;"));

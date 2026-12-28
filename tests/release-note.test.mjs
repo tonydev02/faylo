@@ -103,4 +103,9 @@ test("the result says what was changed and who has to act (#248)", () => {
     if (restore) assert.match(text, restore);
     else assert.doesNotMatch(text, owner);
   }
+  const again = conclude({ ...good, app: "failure", state: "", rerun: true });
+  assert.equal(again.ok, false);
+  assert.match(again.lines.join(" "), /old run.*Nothing was done.*first attempt/);
+  // Only the tag was missing: that may be tried again.
+  assert.equal(conclude({ ...good, rerun: true }).ok, true);
 });

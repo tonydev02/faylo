@@ -2,7 +2,8 @@
 // node scripts/release/database.mjs check   lists the pending migrations and tries them in a transaction that is rolled back
 // node scripts/release/database.mjs apply   runs the same script and commits it, then checks the result
 // Settings: RELEASE_DB_HOST, RELEASE_DB_USER, RELEASE_DB_PASSWORD, RELEASE_DB_CA_CERT; optional RELEASE_DB_PORT, RELEASE_DB_NAME,
-// RELEASE_PREVIOUS_MIGRATION, BACKUP_DOCKER_NETWORK. --root <folder> is for the tests.
+// RELEASE_PREVIOUS_MIGRATION, RELEASE_DATABASE_RESTORED ("true" only after a restore), BACKUP_DOCKER_NETWORK.
+// --root <folder> is for the tests.
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -10,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { BackupError, connectionFromEnv, parseEntries, runClient } from "../backup/lib.mjs";
 import {
-  checkMigrationText, compareTables, explainReleaseError, listMigrations, mergeDeclarations, planMigrations, readDeclaration, releaseSql,
+  checkMigrationText, compareTables, explainReleaseError, listMigrations, mergeDeclarations, planMigrations, readDeclaration, refuseRerun, releaseSql,
   runStage, say, setOutput,
 } from "./lib.mjs";
 
@@ -69,18 +70,20 @@ const apply = positionals[0] === "apply";
 
 await runStage(apply ? "Database" : "Database pre-checks", async () => {
   if (!apply && positionals[0] !== "check") throw new BackupError("Usage: node scripts/release/database.mjs check|apply");
+  refuseRerun();
   const root = path.resolve(values.root ?? path.join(here, "../.."));
   let changed = "no";
   try {
     const connection = connectionFromEnv("RELEASE_DB", process.env);
     const applied = readApplied(connection);
-    const { pending, last, ahead } = planMigrations({ files: listMigrations(root), applied, previous: process.env.RELEASE_PREVIOUS_MIGRATION?.trim() ?? "" });
+    const { pending, last, ahead } = planMigrations({ files: listMigrations(root), applied, previous: process.env.RELEASE_DATABASE_RESTORED === "true" ? "" : process.env.RELEASE_PREVIOUS_MIGRATION?.trim() ?? "" });
     for (const migration of pending) checkMigrationText(migration.file, readFileSync(path.join(root, "supabase/migrations", migration.file), "utf8"));
     const declaration = mergeDeclarations(pending.map((migration) => readDeclaration(root, migration)));
     const versions = [...applied, ...pending.map((migration) => migration.version)];
     say(`Last applied migration: ${last}. Pending: ${pending.length}.`);
     for (const migration of pending) say(migration.file);
-    if (ahead) say("An earlier release changed the database but did not finish.");
+    for (const [name, change] of Object.entries(declaration.tables)) say(`May change: ${name} (${change === "rows" ? "rows can go, or the whole table" : "values"}).`);
+    if (ahead) say("The database is newer than the last marked release: an earlier release did not finish or was not marked.");
 
     if (!apply || pending.length === 0) {
       // Nothing is kept: this transaction is rolled back.

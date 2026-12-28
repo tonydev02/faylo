@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { BackupError, showDetails } from "../backup/lib.mjs";
-import { pause, runStage, say, setOutput } from "./lib.mjs";
+import { pause, refuseRerun, runStage, say, setOutput } from "./lib.mjs";
 import { smokeTest } from "./smoke.mjs";
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { root: { type: "string" } } });
@@ -16,13 +16,16 @@ const root = path.resolve(values.root ?? path.join(path.dirname(fileURLToPath(im
 const env = process.env;
 
 function vercel(...args) {
+  const given = { ...env, NO_COLOR: "1", VERCEL_TELEMETRY_DISABLED: "1" };
+  // `build` runs the app's npm packages. It needs only what `pull` has written, so they see no token and cannot write GitHub's files.
+  if (args[0] === "build") for (const name of ["VERCEL_TOKEN", "VERCEL_ORG_ID", "VERCEL_PROJECT_ID", "GITHUB_ENV", "GITHUB_OUTPUT", "GITHUB_PATH", "GITHUB_STEP_SUMMARY"]) delete given[name];
   const result = spawnSync(env.VERCEL_BIN, args, {
-    cwd: root, encoding: "utf8", timeout: 10 * 60 * 1000, maxBuffer: 64 * 1024 * 1024, env: { ...env, NO_COLOR: "1", VERCEL_TELEMETRY_DISABLED: "1" },
+    cwd: root, encoding: "utf8", timeout: 10 * 60 * 1000, maxBuffer: 64 * 1024 * 1024, env: given,
   });
   if (result.error?.code === "ENOENT") throw new BackupError("The Vercel tool is not installed.");
   if (result.error || result.status !== 0) {
     showDetails(result.stderr ?? "");
-    if (/token (?:provided )?is not valid|invalid token|not authorized|expired/i.test(result.stderr ?? "")) throw new BackupError("Vercel refused the token. It may have expired: make a new one (docs/release.md).");
+    if (/token (?:provided )?is not valid|invalid token|not authorized|token[^\n]*expired/i.test(result.stderr ?? "")) throw new BackupError("Vercel refused the token. It may have expired: make a new one (docs/release.md).");
     return null;
   }
   return result.stdout ?? "";
@@ -95,6 +98,7 @@ async function putBack(previous) {
 
 await runStage(positionals[0] === "deploy" ? "App" : "App pre-checks", async () => {
   if (!["check", "deploy"].includes(positionals[0])) throw new BackupError("Usage: node scripts/release/app.mjs check|deploy");
+  refuseRerun();
   const missing = ["VERCEL_BIN", "VERCEL_TOKEN", "VERCEL_ORG_ID", "VERCEL_PROJECT_ID", "RELEASE_APP_URL", "RELEASE_SUPABASE_URL"].filter((name) => !env[name]?.trim());
   if (missing.length > 0) throw new BackupError(`Missing settings: ${missing.join(", ")}.`);
   if (!/^(https:\/\/[^/]+|http:\/\/127\.0\.0\.1:\d+)$/.test(env.RELEASE_APP_URL)) throw new BackupError("RELEASE_APP_URL must be the app's address without a path.");
@@ -108,6 +112,7 @@ await runStage(positionals[0] === "deploy" ? "App" : "App pre-checks", async () 
   let state = "previous";
   try {
     const previous = readPrevious();
+    if (!previous) state = "none";
     build();
     state = "unknown";
     try {

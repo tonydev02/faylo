@@ -71,3 +71,13 @@ test("the Vercel tool is pinned, and the release scripts use no package (#248)",
     for (const [, name] of read(`scripts/release/${file}`).matchAll(/from "([^"]+)"/g)) assert.match(name, /^(node:|\.\/|\.\.\/backup\/)/, file);
   }
 });
+
+test("a step that never started has changed nothing (#248)", () => {
+  assert.ok(jobs.database.includes("      changed: ${{ steps.apply.outcome == 'skipped' && 'no' || steps.apply.outputs.changed }}\n"));
+  assert.ok(jobs.app.includes("      state: ${{ steps.deploy.outcome == 'skipped' && (needs.note.outputs.first == 'true' && 'none' || 'previous') || steps.deploy.outputs.state }}\n"));
+});
+
+test("after a restore the owner can allow an older database (#248)", () => {
+  assert.match(workflow, /database_restored:\n {8}description: .+\n {8}type: boolean\n {8}default: false\n/);
+  for (const name of ["pre-checks", "database"]) assert.match(jobs[name], /^ {10}RELEASE_DATABASE_RESTORED: \$\{\{ inputs\.database_restored \}\}$/m, name);
+});
