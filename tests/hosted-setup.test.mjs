@@ -237,7 +237,7 @@ if (reads) {
 };
 globalThis.fetch = async (address) => { const [status, json] = body(String(address)); return { status, json: async () => json }; };
 `);
-  const line = `stty echo; "${process.execPath}" --import "${path.join(home, "web.mjs")}" "${path.join(code, "scripts/setup/setup.mjs")}" ${command}; echo "ended $?"; stty -a; echo FINISHED`;
+  const line = `stty echo; "${process.execPath}" --import "${path.join(home, "web.mjs")}" "${path.join(code, "scripts/setup/setup.mjs")}" ${command}; echo "ended $?"; if stty -a | tr -s ' ;\\r\\n' '\\n' | grep -qx echo; then echo ECHO_IS_ON; else echo ECHO_IS_OFF; fi; echo FINISHED`;
   const child = spawn("script", ["-qec", line, "/dev/null"], {
     stdio: ["pipe", "pipe", "inherit"], env: { ...process.env, HOME: home, PATH: `${path.join(home, "bin")}:${process.env.PATH}`, SHELL: "/bin/sh" },
   });
@@ -256,7 +256,8 @@ globalThis.fetch = async (address) => { const [status, json] = body(String(addre
   });
   await once(child, "close");
   assert.equal(steps.length, 0, "every question was asked");
-  assert.match(text, /[ ;]echo[ ;]/, "the terminal shows typed text again");
+  assert.match(text, /ECHO_IS_ON/, "the terminal shows typed text again");
+  assert.doesNotMatch(text, /ECHO_IS_OFF/);
   const log = existsSync(path.join(home, "gh.log")) ? readFileSync(path.join(home, "gh.log"), "utf8").trim().split("\n").map((item) => JSON.parse(item)) : [];
   return { text, log, code, recipient: readFileSync(recipient, "utf8") };
 }
