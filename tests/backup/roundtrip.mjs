@@ -1,0 +1,158 @@
+// `npm run test:backup`: dump, encrypt, decrypt, restore, compare, on synthetic data (#247).
+// It makes two scratch databases inside the disposable test stack and drops them again. The stack's own database is only
+// read, for the definition of Supabase's auth schema. The scripts under test are the ones the nightly job runs.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { requireDisposableTarget, resolveWorkdir } from "../target-guard.mjs";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const SOURCE = "faylo_backup_source";
+const TARGET = "faylo_backup_target";
+const { dbContainer } = await requireDisposableTarget({ workdir: resolveWorkdir() });
+
+function run(command, args, options = {}) {
+  const result = spawnSync(command, args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, ...options });
+  if (result.error) throw result.error;
+  return result;
+}
+function must(result, what) {
+  if (result.status !== 0) throw new Error(`${what} failed:\n${result.stderr}`);
+  return result.stdout;
+}
+// Local superuser password of every Supabase development stack, not a secret.
+const inContainer = (args, input) => run("docker", ["exec", "-i", "-e", "PGPASSWORD=postgres", dbContainer, ...args], { input });
+const sql = (database, input, user = "postgres") => must(
+  inContainer(["psql", "-X", "-q", "-A", "-t", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1", "-U", user, "-d", database], input), "SQL",
+).trim();
+
+function dropScratch() {
+  sql("postgres", `DROP DATABASE IF EXISTS ${SOURCE} WITH (FORCE);\nDROP DATABASE IF EXISTS ${TARGET} WITH (FORCE);\nDROP ROLE IF EXISTS faylo_backup;`, "supabase_admin");
+}
+
+// What a new Supabase project looks like: the auth tables without rows, and default grants to the API roles.
+function createEmptyProject(database) {
+  sql("postgres", `CREATE DATABASE ${database} OWNER postgres TEMPLATE template0;`, "supabase_admin");
+  const auth = must(inContainer(["pg_dump", "-h", "127.0.0.1", "-U", "supabase_admin", "-d", "postgres", "--schema-only", "--schema=auth"]), "Reading the auth schema");
+  sql(database, auth, "supabase_admin");
+  sql(database, `GRANT USAGE ON SCHEMA public TO postgres, anon, authenticated, service_role;
+    ${["TABLES", "SEQUENCES", "FUNCTIONS"].map((kind) => `ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON ${kind} TO postgres, anon, authenticated, service_role;`).join("\n")}`, "supabase_admin");
+}
+
+const temp = mkdtempSync(path.join(tmpdir(), "faylo-roundtrip-"));
+try {
+  dropScratch();
+  createEmptyProject(SOURCE);
+  createEmptyProject(TARGET);
+
+  const migrationsDir = path.join(root, "supabase/migrations");
+  const migrations = readdirSync(migrationsDir).filter((name) => name.endsWith(".sql")).sort();
+  for (const name of migrations) sql(SOURCE, readFileSync(path.join(migrationsDir, name), "utf8"));
+  sql(SOURCE, `CREATE SCHEMA supabase_migrations;
+    CREATE TABLE supabase_migrations.schema_migrations (version text PRIMARY KEY, statements text[], name text);
+    INSERT INTO supabase_migrations.schema_migrations (version, name) VALUES
+    ${migrations.map((name) => `('${name.split("_")[0]}', '${name.slice(name.indexOf("_") + 1, -4)}')`).join(",\n")};`);
+  sql(SOURCE, readFileSync(path.join(root, "tests/backup/seed.sql"), "utf8"));
+
+  const password = randomBytes(24).toString("hex");
+  sql(SOURCE, readFileSync(path.join(root, "scripts/backup/backup-role.sql"), "utf8"));
+  sql(SOURCE, `ALTER ROLE faylo_backup PASSWORD '${password}';`);
+
+  must(run("scripts/backup/install-age.sh", [path.join(temp, "bin")]), "Installing age");
+  const key = (name) => {
+    must(run(path.join(temp, "bin/age-keygen"), ["-o", path.join(temp, name)]), "Making a test key");
+    return must(run(path.join(temp, "bin/age-keygen"), ["-y", path.join(temp, name)]), "Reading the test key").trim();
+  };
+  const recipient = key("owner.txt");
+  key("stranger.txt");
+
+  const network = must(run("docker", ["inspect", "-f", "{{range $name, $value := .NetworkSettings.Networks}}{{$name}} {{end}}", dbContainer]), "Reading the network").trim().split(" ")[0];
+  const base = { PATH: process.env.PATH, HOME: process.env.HOME, AGE_BIN: path.join(temp, "bin/age"), BACKUP_DOCKER_NETWORK: network };
+  if (process.env.DOCKER_HOST) base.DOCKER_HOST = process.env.DOCKER_HOST;
+  if (process.env.FAYLO_SHOW_DETAILS) base.FAYLO_SHOW_DETAILS = process.env.FAYLO_SHOW_DETAILS;
+  const create = (output, changes = {}) => run(process.execPath, ["scripts/backup/create.mjs"], { env: {
+    ...base, BACKUP_DB_HOST: dbContainer, BACKUP_DB_NAME: SOURCE, BACKUP_DB_USER: "faylo_backup", BACKUP_DB_PASSWORD: password,
+    BACKUP_AGE_RECIPIENT: recipient, BACKUP_OUTPUT_DIR: path.join(temp, output), ...changes,
+  } });
+  const restore = (file, identity) => run(process.execPath, ["scripts/backup/restore.mjs", "--backup", file, "--identity", path.join(temp, identity)], { env: {
+    ...base, RESTORE_DB_HOST: dbContainer, RESTORE_DB_NAME: TARGET, RESTORE_DB_USER: "postgres", RESTORE_DB_PASSWORD: "postgres",
+  } });
+  const refused = (result, message) => {
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, message);
+    if (!process.env.FAYLO_SHOW_DETAILS) assert.equal((result.stdout + result.stderr).includes(dbContainer), false, "the message names the host");
+  };
+
+  // The backup role reads and never writes, even when it turns its read-only setting off.
+  const write = inContainer(["psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1", "-U", "faylo_backup", "-d", SOURCE],
+    "SET default_transaction_read_only = off; DELETE FROM public.accounts;");
+  assert.notEqual(write.status, 0);
+  assert.match(write.stderr, /permission denied/);
+
+  // Refusals: wrong password, a database without Faylo's tables, a key of the old kind. None leaves a file.
+  refused(create("wrong-password", { BACKUP_DB_PASSWORD: "wrong" }), /password was refused/);
+  refused(create("empty-database", { BACKUP_DB_NAME: TARGET }), /unknown reason|missing or empty/);
+  refused(create("old-key", { BACKUP_AGE_RECIPIENT: "age1lvyvwawkr0mcnnnncaghunadrqkmuf9e6507x9y920xxpp866cnql7dp2z" }), /post-quantum/);
+  for (const name of ["wrong-password", "empty-database"]) assert.deepEqual(readdirSync(path.join(temp, name)), []);
+
+  // The backup itself: one encrypted file, and a log without names, addresses or the password.
+  const created = create("backup");
+  must(created, "The backup");
+  assert.match(created.stdout, /^Dump checked: \d+ tables, all main tables hold rows\. Encrypted: \d+ KB\.\n$/);
+  assert.equal(created.stderr, "");
+  const files = readdirSync(path.join(temp, "backup"));
+  assert.equal(files.length, 1);
+  assert.match(files[0], /^faylo-\d{8}T\d{6}Z\.tar\.age$/);
+  const backup = path.join(temp, "backup", files[0]);
+  const bytes = readFileSync(backup);
+  for (const secret of ["backup-owner@local.test", "Backup dollars", "owner_allowlist", password]) assert.equal(bytes.includes(secret), false);
+
+  // Another key and a damaged file are refused, and the target stays empty.
+  refused(restore(backup, "stranger.txt"), /could not be decrypted/);
+  const damaged = path.join(temp, "damaged.tar.age");
+  const changed = Buffer.from(bytes);
+  changed[changed.length - 100] ^= 1;
+  writeFileSync(damaged, changed);
+  refused(restore(damaged, "owner.txt"), /could not be decrypted/);
+  assert.equal(sql(TARGET, "SELECT count(*) FROM auth.users;"), "0");
+
+  // The restore, then checks that do not use the script's own comparison.
+  const restored = restore(backup, "owner.txt");
+  must(restored, "The restore");
+  assert.match(restored.stdout, /All row counts and fingerprints are equal\.\n$/);
+  const facts = `SELECT json_build_object(
+    'user', (SELECT id FROM auth.users), 'google', (SELECT provider_id FROM auth.identities),
+    'owner', (SELECT owner_user_id FROM private.owner_allowlist),
+    'migrations', (SELECT count(*) FROM supabase_migrations.schema_migrations),
+    'entries', (SELECT json_agg(e ORDER BY e.id) FROM public.account_entries AS e),
+    'transactions', (SELECT json_agg(t ORDER BY t.id) FROM public.transactions AS t),
+    'anon', (SELECT count(*) FROM pg_class AS c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r'
+             AND has_table_privilege('anon', c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE')),
+    'openTables', (SELECT count(*) FROM pg_class AS c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND NOT c.relrowsecurity))`;
+  const after = JSON.parse(sql(TARGET, facts));
+  assert.deepEqual(after, JSON.parse(sql(SOURCE, facts)));
+  assert.equal(after.user, "b2470000-0000-4000-8000-000000000001");
+  assert.equal(after.google, "synthetic-google-subject");
+  assert.equal(after.migrations, migrations.length);
+  assert.equal(after.transactions.length, 4);
+
+  // The restored Faylo works: the owner sees and adds entries, a stranger sees nothing.
+  const as = (user, statement) => sql(TARGET, `BEGIN; SET LOCAL request.jwt.claim.sub = '${user}';
+    SET LOCAL request.jwt.claims = '{"sub":"${user}","role":"authenticated"}'; SET LOCAL ROLE authenticated; ${statement} ROLLBACK;`);
+  assert.equal(as(after.user, "SELECT count(*) FROM public.accounts;"), "4");
+  assert.equal(as("b2470000-0000-4000-8000-000000000099", "SELECT count(*) FROM public.accounts;"), "0");
+  assert.match(as(after.user, `SELECT public.post_transaction('b2472000-0000-4000-8000-000000000004', 'income', '2026-01-05', '1.00', 'USD',
+    (SELECT id FROM public.categories WHERE name = 'Backup income'), (SELECT id FROM public.payment_methods WHERE name = 'Backup cash'),
+    '[{"account_id":"b2471000-0000-4000-8000-000000000001","amount":"1.00","currency_code":"USD"}]'::jsonb, 'manual', 'After the restore');`), /^[0-9a-f-]{36}$/);
+
+  // A second restore into the now filled database is refused.
+  refused(restore(backup, "owner.txt"), /not empty/);
+  process.stdout.write(`Backup round trip passed: ${migrations.length} migrations, ${created.stdout}`);
+} finally {
+  rmSync(temp, { recursive: true, force: true });
+  dropScratch();
+}
