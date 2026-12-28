@@ -45,6 +45,8 @@ The run's page has one line under **Result** and one under the step that failed.
 | Not known whether the database was changed | Enter nothing in Faylo. Start a dry run, then a release: its pre-checks read the real state |
 | This is an old run started again | Nothing was done. Start a new release with Run workflow |
 | The database is behind the last release | After a restore: tick the box "Only after restoring a backup". Otherwise ask for help |
+| The migration ... starts or ends a transaction itself, has a comment inside a comment, or uses a backslash command | Nothing was changed. Correct the migration file in a new pull request |
+| The database is newer than the last marked release | For information. An earlier release did not finish or was not marked |
 
 GitHub can show a run as cancelled when it was stopped by hand. Do not stop a run after the step "Migrations and post-checks" has started.
 
@@ -90,7 +92,7 @@ A finished release is marked `release-<Tokyo date>-<number>`. The next release n
 
 ## Change a secret
 
-All in the GitHub environment `production`. Afterwards start a dry run; the next release shows whether it works before it changes anything.
+All in the GitHub environment `production`. A dry run does not use the secrets. The next release tries them before it changes anything.
 
 - `VERCEL_TOKEN` has an end date. Vercel, Account Settings, Tokens: scope the one project, a new end date, delete the old token. Who has this token can replace the app and read its settings, but not the data.
 - `RELEASE_DB_PASSWORD` is the password of the database's main user: it can read, change and delete everything. If someone else may have it: Supabase, Database Settings, reset the password at once, then enter the new one here.
