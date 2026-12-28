@@ -108,6 +108,9 @@ async function logged(server, text) {
 test("without settings the login page shows only the neutral message; the log names the settings", async () => {
   await assertNeutralLogin(bare);
   await logged(bare, "Missing or not valid: NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, APP_URL, SUPABASE_OWNER_USER_ID.");
+  const callback = await fetch(`${bare.origin}/auth/callback`, { redirect: "manual" });
+  assert.equal(callback.status, 503);
+  assert.deepEqual(await callback.json(), { error: "auth_unavailable" });
 });
 
 test("with only the owner id wrong, the page and the log keep it to themselves", async () => {
