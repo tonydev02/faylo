@@ -73,6 +73,8 @@ jobs:
         run: npm run test:db
       - name: Back up and restore synthetic data
         run: npm run test:backup
+      - name: Release synthetic data, with a forced failure at each step
+        run: npm run test:release
       # The production browser run (#253) is in this job because it has Supabase and ends minutes before the shards do.
       - name: Read Playwright version
         id: playwright

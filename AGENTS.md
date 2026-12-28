@@ -7,6 +7,7 @@
 - Clearly label unavailable or placeholder product states. Do not present sample financial values as real user data.
 - Keep the architecture modular and lean. Add dependencies only when the issue requires them.
 - Run the documented lint, typecheck, and build checks before opening a pull request.
+- Migrations follow "Rules for a migration" in docs/release.md: no BEGIN or COMMIT, add first and remove in a later release, declare changed rows.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

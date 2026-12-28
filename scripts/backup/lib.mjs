@@ -102,14 +102,14 @@ export function connectionFromEnv(prefix, env) {
   };
 }
 
-function showDetails(text) {
+export function showDetails(text) {
   // For local work on synthetic data. Never in GitHub Actions: that log is public.
   if (process.env.FAYLO_SHOW_DETAILS === "1" && process.env.GITHUB_ACTIONS !== "true") process.stderr.write(`${text}\n`);
 }
 
 // Runs a Postgres client tool in the pinned container. `--env NAME` without a value keeps the password out of the
 // process list. Without a connection the container has no network at all.
-export function runClient(workDir, command, connection) {
+export function runClient(workDir, command, connection, explain = classifyDatabaseError) {
   const variables = connection?.variables ?? {};
   if (connection?.tls) writeFileSync(path.join(workDir, "ca.crt"), `${connection.caCert}\n`);
   const args = [
@@ -128,7 +128,7 @@ export function runClient(workDir, command, connection) {
   }
   if (result.status !== 0) {
     showDetails(result.stderr);
-    throw new BackupError(classifyDatabaseError(result.stderr, connection?.purpose));
+    throw new BackupError(explain(result.stderr, connection?.purpose));
   }
   return result.stdout;
 }

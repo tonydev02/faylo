@@ -14,6 +14,7 @@
     "test:db": "node tests/run-db-tests.mjs",
     "test:db:upgrade": "node tests/migration-upgrade.mjs",
     "test:backup": "node tests/backup/roundtrip.mjs",
+    "test:release": "node tests/release/run.mjs",
     "test:target": "node tests/target-guard.mjs",
     "test:stack:start": "node tests/isolated-stack.mjs start",
     "test:stack:reset": "node tests/isolated-stack.mjs reset",
