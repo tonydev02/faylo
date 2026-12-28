@@ -12,8 +12,11 @@ function raisedIn(functionNames) {
   const bodies = sql.split(/^CREATE (?:OR REPLACE )?FUNCTION /m).slice(1)
     .filter((body) => functionNames.includes(/^(?:public|private)\.(\w+)/.exec(body)?.[1]));
   assert.ok(bodies.length >= functionNames.length, "every named function is found");
-  return [...new Set(bodies.flatMap((body) =>
-    [...body.matchAll(/RAISE EXCEPTION '([^']+)' USING ERRCODE = '22023'/g)].map((match) => match[1])))].sort();
+  const pattern = /RAISE EXCEPTION '([^'%]+)' USING ERRCODE = '22023'/g;
+  for (const body of bodies) {
+    assert.equal([...body.matchAll(pattern)].length, body.split("'22023'").length - 1, `every 22023 in ${body.slice(0, 60)} is read`);
+  }
+  return [...new Set(bodies.flatMap((body) => [...body.matchAll(pattern)].map((match) => match[1])))].sort();
 }
 
 test("an unknown database message is not shown (#255)", () => {
