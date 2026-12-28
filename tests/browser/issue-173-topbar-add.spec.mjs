@@ -141,6 +141,9 @@ test.describe("top bar Add and the page's own add action", () => {
 
   test("the top bar's Add transaction is quiet: surface fill, 0.48 mint edge (3.24:1), ink label, 44px, 10px radius", async ({ page }) => {
     await page.goto("/categories");
+    // The loading screen has the same controls; measure the page's own (#219).
+    await expect(page.getByRole("heading", { name: "Categories", exact: true })).toBeVisible();
+    await expect(page.locator("[data-loading-shape]")).toHaveCount(0);
     const add = topBarAdd(page);
     await expect(add).toBeVisible();
     const style = await styleOf(add);
@@ -159,6 +162,9 @@ test.describe("top bar Add and the page's own add action", () => {
 
   test("hover uses the raised fill and a stronger mint edge; pressed moves the control down 1px and keeps the surface fill", async ({ page }) => {
     await page.goto("/categories");
+    // The loading screen has the same controls; measure the page's own (#219).
+    await expect(page.getByRole("heading", { name: "Categories", exact: true })).toBeVisible();
+    await expect(page.locator("[data-loading-shape]")).toHaveCount(0);
     const add = topBarAdd(page);
     await add.hover();
     await expect(add).toHaveCSS("background-color", RAISED);
@@ -191,6 +197,9 @@ test.describe("top bar Add and the page's own add action", () => {
 
   test("the avatar is neutral and 44px: surface fill, stone edge (3.93:1), muted icon that turns ink on hover", async ({ page }) => {
     await page.goto("/categories");
+    // The loading screen has the same controls; measure the page's own (#219).
+    await expect(page.getByRole("heading", { name: "Categories", exact: true })).toBeVisible();
+    await expect(page.locator("[data-loading-shape]")).toHaveCount(0);
     const button = avatar(page);
     const style = await styleOf(button);
     assert.equal(style.background, SURFACE);
@@ -385,6 +394,9 @@ test.describe("phone top bar", () => {
 
   test("Add stays in the same style on phone, 44px, with the label Add; the avatar is 44px", async ({ page }) => {
     await page.goto("/categories");
+    // The loading screen has the same controls; measure the page's own (#219).
+    await expect(page.getByRole("heading", { name: "Categories", exact: true })).toBeVisible();
+    await expect(page.locator("[data-loading-shape]")).toHaveCount(0);
     const add = topBarAdd(page);
     await expect(add).toBeVisible();
     await expect(add).toContainText("Add");

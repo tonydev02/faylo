@@ -6435,7 +6435,7 @@ button:disabled {
   overflow: hidden;
 }
 
-.settings-card > * + * {
+.settings-card:where(:not(.settings-empty)) > * + * {
   border-top: 1px solid var(--color-border);
 }
 
@@ -7615,9 +7615,9 @@ button:disabled {
   min-height: 44px;
   border: 1px solid var(--color-stone);
   border-radius: 10px;
-  background: var(--color-canvas);
-  padding: 0 12px;
-  font-size: 14px;
+  background-color: var(--color-canvas);
+  padding: 0 14px;
+  font-size: 15px;
 }
 
 .cat-form-scope .app-drawer .account-field-control:hover {
@@ -7628,13 +7628,9 @@ button:disabled {
   border-color: #c26d6d;
 }
 
+/* The chevron is the shared one (#195, P-008; #219). Only its right padding is repeated, because the rule above sets all four. */
 .cat-form-scope .app-drawer select.account-field-control {
-  appearance: none;
-  padding-right: 36px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a3aaa6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  background-position: right 12px center;
-  background-repeat: no-repeat;
-  background-size: 16px 16px;
+  padding-right: 40px;
 }
 
 @media (max-width: 700px) {
@@ -7726,6 +7722,13 @@ button:disabled {
   .cat-form-scope input[type="search"] {
     font-size: 16px;
   }
+}
+
+/* The phone search opened by the browser before the page is interactive (#215): under the 64px header, across the screen. */
+#header-search:popover-open {
+  display: flex;
+  position: fixed;
+  inset: 64px 0 auto 0;
 }
 
 /* One select chevron for every native select in the app (#195, P-008). The select keeps its options and keyboard; the arrow is
@@ -8539,7 +8542,7 @@ select.reporting-period-select,
   }
 
   .cat-default-overall {
-    column-gap: 12px;
+    column-gap: 8px;
     padding: 12px 16px;
   }
 

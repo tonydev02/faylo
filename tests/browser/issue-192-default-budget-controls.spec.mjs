@@ -978,10 +978,13 @@ test.describe("Default budgets on the Categories page (#192)", () => {
           await setCustom(null, 70000);
           await openCategories(page, `?month=${thisMonth()}&selected=monthly`);
           const monthly = drawerOf(page, "Monthly budget");
+          await expect(monthly).toBeVisible();
+          await settled(page); // the sheet's slide-in is over: a moving box measures 43.9999px (#219)
           expect((await boxOf(budgetButton(monthly, "Reset to default: Monthly budget"))).height).toBeGreaterThanOrEqual(44);
           await openFormAny(monthly);
           const options = monthly.locator(".cat-apply-option");
           await expect(options).toHaveCount(2);
+          await settled(page);
           for (let index = 0; index < 2; index += 1) expect((await boxOf(options.nth(index))).height).toBeGreaterThanOrEqual(44);
           assertNoProblems();
         });

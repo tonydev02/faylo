@@ -590,9 +590,10 @@ test.describe("Category picker, Transactions and Dashboard in two layers", () =>
         await expect(spending).toBeVisible();
         const foodRow = spending.locator("li", { has: page.getByRole("link", drawerName("Food & Drinks")) });
         await expect(foodRow).toContainText("Rate missing");
-        // The row shows the known part only: the JPY "Picker lunch" rows that test 1 saved in the previous month (one per run and
-        // size, so the sum is read at test time), and the USD lunch with no rate adds nothing. With no such row, it shows "—".
-        const knownJpy = Number(psql(`SELECT COALESCE(sum(amount), 0)::bigint FROM public.transactions WHERE user_id = '${ownerId}' AND merchant = 'Picker lunch' AND currency_code = 'JPY' AND occurred_on::text LIKE '${previousMonthKey()}-%'`));
+        // The row shows the known part only: every posted JPY row under Food & Drinks in the previous month (the parent and its
+        // subcategories, as the row adds them up), so the sum is read at test time. The USD lunch with no rate adds nothing.
+        // With no such row, it shows "—".
+        const knownJpy = Number(psql(`SELECT COALESCE(sum(amount), 0)::bigint FROM public.transactions WHERE user_id = '${ownerId}' AND status = 'posted' AND category_id IN (SELECT id FROM public.categories WHERE id = '${ids.food}' OR parent_id = '${ids.food}') AND currency_code = 'JPY' AND occurred_on::text LIKE '${previousMonthKey()}-%'`));
         await expect(foodRow).toContainText(knownJpy > 0 ? yen(knownJpy) : "—");
         for (const text of await spending.locator("li").allTextContents()) {
           assert.ok(!text.includes("%"), `no share while a rate is missing: ${text}`);
@@ -760,6 +761,34 @@ test.describe("Category picker, Transactions and Dashboard in two layers", () =>
       await page.locator("#correction-reason").fill("Synthetic correction for the test");
       await page.getByRole("button", drawerName("Save correction")).click();
       await expect(page.locator(".transaction-inspector-facts dd").first()).toHaveText("Food & Drinks › Lunch");
+      assertNoProblems();
+    });
+  });
+
+  test.describe("phone", () => {
+    test.use({ viewport: PHONE });
+
+    test("9b before the setup the flat legend never breaks inside a word (390, #219)", async ({ page }) => {
+      const assertNoProblems = guardConsole(page);
+      setSetUp(ownerId, false);
+      try {
+        await page.goto("/");
+        const labels = region(page, "Spending by category").locator("li span.break-words");
+        await expect(labels.first()).toBeVisible();
+        const words = await labels.evaluateAll((nodes) => nodes.flatMap((node) => {
+          const textNode = node.firstChild;
+          return [...textNode.data.matchAll(/\S+/g)].map((match) => {
+            const range = document.createRange();
+            range.setStart(textNode, match.index);
+            range.setEnd(textNode, match.index + match[0].length);
+            return { word: match[0], lines: new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size };
+          });
+        }));
+        assert.ok(words.some(({ word }) => word.length >= 12), "the list has a long word to check");
+        assert.deepEqual(words.filter(({ lines }) => lines > 1), []);
+      } finally {
+        setSetUp(ownerId, true);
+      }
       assertNoProblems();
     });
   });

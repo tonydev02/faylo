@@ -643,6 +643,131 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
       await expect(field).toHaveValue("700");
       await expectBackAsks(page, field, "700", /[?&]create=expense/);
     });
+
+    // Forward and Back over several entries (#219): a declined move returns to the entry it left, not one step forward.
+    async function expectMoveAsks(page, field, typed, dirtyUrl, move) {
+      const prompts = [];
+      page.on("dialog", (dialog) => prompts.push(dialog));
+      const index = () => page.evaluate(() => window.navigation.currentEntry.index);
+      const before = await index();
+      const entries = await page.evaluate(() => window.navigation.entries().length);
+      await page.evaluate((delta) => window.history.go(delta), move);
+      await expect.poll(() => prompts.length, { timeout: 10_000 }).toBe(1);
+      assert.match(prompts[0].message(), /unsaved changes/);
+      await prompts[0].dismiss();
+      await expect.poll(index).toBe(before);
+      assert.equal(await page.evaluate(() => window.navigation.entries().length), entries, "no history entry is added or lost");
+      await expect(page).toHaveURL(dirtyUrl);
+      await expect(field).toHaveValue(typed);
+      assert.equal(prompts.length, 1, "one prompt for a declined move");
+      await page.evaluate((delta) => window.history.go(delta), move);
+      await expect.poll(() => prompts.length, { timeout: 10_000 }).toBe(2);
+      await prompts[1].accept();
+      await expect.poll(index).toBe(before + move);
+      assert.equal(prompts.length, 2, "one prompt for the accepted move");
+    }
+
+    async function openBank(page) {
+      await page.locator(`[data-master-item-id="${state.bankId}"]`).click();
+      await expect(page).toHaveURL(/[?&]selected=/);
+      await expect(drawerOf(page)).toBeVisible();
+    }
+
+    async function closeWithEscape(page) {
+      await page.keyboard.press("Escape");
+      await expect(page).not.toHaveURL(/[?&]selected=/);
+      await expect(drawerOf(page)).toBeHidden();
+    }
+
+    async function editBankName(page) {
+      const drawer = drawerOf(page);
+      await drawer.getByRole("button", { name: /^Account settings/ }).click();
+      const field = drawer.getByLabel("Account name", { exact: true });
+      await field.fill("Everyday renamed");
+      return field;
+    }
+
+    test("32. Accounts: Forward with an unsaved name asks first and stays on the same entry", async ({ page }) => {
+      await visit(page, "/accounts");
+      await openBank(page);
+      await closeWithEscape(page);
+      await page.evaluate(() => window.history.back());
+      await expect(page).toHaveURL(/[?&]selected=/);
+      await expect(drawerOf(page)).toBeVisible();
+      await expectMoveAsks(page, await editBankName(page), "Everyday renamed", /[?&]selected=/, 1);
+      await expect(drawerOf(page)).toBeHidden();
+    });
+
+    test("33. Accounts: Back over two entries with an unsaved name asks first and stays on the same entry", async ({ page }) => {
+      await visit(page, "/accounts");
+      await openBank(page);
+      await closeWithEscape(page);
+      await openBank(page);
+      await expectMoveAsks(page, await editBankName(page), "Everyday renamed", /[?&]selected=/, -2);
+    });
+
+    test("34. Categories: Forward with an unsaved budget asks first and stays on the same entry", async ({ page }) => {
+      await visit(page, "/categories");
+      await page.locator(".cat-row-open").filter({ hasText: "Gym" }).click();
+      await expect(drawerOf(page)).toBeVisible();
+      await closeWithEscape(page);
+      await page.evaluate(() => window.history.back());
+      const drawer = drawerOf(page);
+      await expect(drawer).toBeVisible();
+      await drawer.getByRole("button", { name: "Edit budget", exact: true }).click();
+      const field = drawer.getByLabel("Monthly limit · JPY");
+      await field.fill("7000");
+      await expect(field).toHaveValue("7,000");
+      await expectMoveAsks(page, field, "7,000", /[?&]selected=/, 1);
+      await expect(drawerOf(page)).toBeHidden();
+    });
+
+    test("35. Accounts: Escape right after a save closes the drawer", async ({ page, request }) => {
+      // The race made certain: frames run 600 ms late, and the answer to the close is held for 1500 ms.
+      await page.addInitScript(() => {
+        const timers = new Map();
+        let last = 0;
+        window.requestAnimationFrame = (callback) => {
+          last += 1;
+          const id = last;
+          timers.set(id, window.setTimeout(() => { timers.delete(id); callback(performance.now()); }, 600));
+          return id;
+        };
+        window.cancelAnimationFrame = (id) => { window.clearTimeout(timers.get(id)); timers.delete(id); };
+      });
+      await visit(page, `/accounts?selected=${state.bankId}&edit=1`);
+      await page.route((url) => url.pathname === "/accounts" && !url.searchParams.has("selected"), async (route) => {
+        if (route.request().headers().rsc) await new Promise((resolve) => setTimeout(resolve, 1500));
+        await route.continue();
+      });
+      try {
+        await page.locator("#rename-account").fill("Everyday plus");
+        await drawerOf(page).getByRole("button", { name: "Save account changes", exact: true }).click();
+        await expect(page).toHaveURL(/notice=saved/);
+        await page.keyboard.press("Escape");
+        await expect(drawerOf(page)).toBeHidden({ timeout: 10_000 });
+        await expect(page).not.toHaveURL(/[?&](selected|listScroll)=/);
+      } finally {
+        await page.unrouteAll({ behavior: "ignoreErrors" });
+        await api(request, "PATCH", `/rest/v1/accounts?id=eq.${state.bankId}`, state.token, { name: "Everyday" });
+      }
+    });
+
+    test("36. Categories: Back over two entries to Settings with an unsaved budget asks first and stays", async ({ page }) => {
+      await visit(page, "/settings");
+      await page.getByRole("link", { name: "Manage categories" }).click();
+      await expect(page).toHaveURL(/\/categories/);
+      await expectMoveAsks(page, await editGymBudget(page), "7,000", /\/categories\?.*selected=/, -2);
+      await expect(page).toHaveURL(/\/settings$/);
+      await expect(page.getByRole("heading", { name: "Settings", exact: true }).first()).toBeVisible();
+    });
+
+    test("37. A browser without the Navigation API: one step Back with an unsaved budget still asks and stays", async ({ page }) => {
+      await page.addInitScript(() => Object.defineProperty(window, "navigation", { value: undefined, configurable: true }));
+      await visit(page, "/categories");
+      expect(await page.evaluate(() => typeof window.navigation)).toBe("undefined");
+      await expectBackAsks(page, await editGymBudget(page), "7,000", /[?&]selected=/);
+    });
   });
 }
 
@@ -748,4 +873,69 @@ test("shots: the states of #228 at 1440 and 390, saved to FAYLO_228_SHOTS", asyn
   // Last: the defaults change what the Categories pages show.
   seedDefaults();
   await shotBoth(page, "defaults-set", "/categories/defaults");
+});
+
+test("shots of #219 at 1440 and 390, saved to FAYLO_219_SHOTS", async ({ page, request }) => {
+  const dir = process.env.FAYLO_219_SHOTS ?? "";
+  test.skip(!dir, "the shots are taken on request (FAYLO_219_SHOTS)");
+  test.setTimeout(480_000);
+  await control(request);
+  const shoot = async (name) => {
+    await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
+    const { width, height } = page.viewportSize();
+    await page.screenshot({ path: path.join(dir, `${name}-${width}x${height}.png`) });
+  };
+  const both = async (name, url, steps) => {
+    for (const viewport of [DESKTOP, PHONE]) {
+      await page.setViewportSize(viewport);
+      await visit(page, url);
+      if (steps) await steps(viewport);
+      await settled(page);
+      await page.waitForTimeout(400);
+      await shoot(name);
+    }
+  };
+  // The database's rules: a category with postings never takes a child, and once the setup row exists nothing is posted
+  // directly under a top-level category (#227). So the posted categories stay flat, and the parent with a child has no postings.
+  const make = (name, parent) => psql(`INSERT INTO public.categories (user_id, kind, name, parent_id) VALUES ('${OWNER_ID}', 'expense', '${name}', ${parent ? `'${parent}'` : "NULL"}) RETURNING id`);
+  const events = make("Events");
+  const child = make("Tickets", events);
+  const entertainment = make("Entertainment");
+  const subscriptions = make("Subscriptions");
+  const card = page.getByRole("region", { name: "Spending by category", exact: true });
+  setSetUp(false);
+  try {
+    await postExpense(request, state.token, { categoryId: entertainment, amount: "17200", occurredOn: tokyoToday(), merchant: "Synthetic event" });
+    await postExpense(request, state.token, { categoryId: subscriptions, amount: "15800", occurredOn: tokyoToday(), merchant: "Synthetic plan" });
+    await both("dashboard-flat", "/", () => card.scrollIntoViewIfNeeded());
+  } finally {
+    // Accepted only while the owner has no category default, so seedDefaults() stays at the very end.
+    setSetUp(true);
+  }
+  await both("category-add", "/categories?create=category");
+  await both("category-move", `/categories?selected=${child}&open=${events}`, async () => {
+    await drawerOf(page).getByRole("button", { name: "Category settings" }).click();
+    await page.locator(`#category-move-${child}`).scrollIntoViewIfNeeded();
+  });
+  await both("settings-empty", "/settings", () => page.locator(".settings-empty").scrollIntoViewIfNeeded());
+  await both("header-search-closed", "/transactions");
+  await both("header-search-open", "/transactions", async (viewport) => {
+    if (viewport === PHONE) await page.getByRole("button", { name: "Search transactions" }).click();
+    else await page.locator("#header-search-input").focus();
+  });
+  await both("accounts-loaded", "/accounts");
+  await control(request, { delay: 4000 });
+  try {
+    for (const viewport of [DESKTOP, PHONE]) {
+      await page.setViewportSize(viewport);
+      await page.goto("/accounts", { waitUntil: "commit" });
+      await expect(page.locator('[data-loading-shape="list"]')).toBeVisible();
+      await shoot("accounts-loading");
+    }
+  } finally {
+    await control(request);
+  }
+  // Last: the defaults change what the Categories pages show.
+  seedDefaults();
+  await both("defaults-overall", "/categories/defaults");
 });

@@ -208,9 +208,11 @@ function defineSuite(name, viewport) {
         await expect(head).toContainText("Spent");
         await expect(head).toContainText("Budget");
         await expect(head).toContainText("Usage");
+        const groceries = rowFor(page, "Groceries");
+        // The bar is measured below: wait until it is drawn, not while the row is still on its way (#219).
+        await expect(groceries.locator(".cat-bar").first()).toBeVisible();
         const columns = await Promise.all(["Spent", "Budget", "Usage"].map((label) => head.getByText(label, { exact: true }).boundingBox()));
         assert.ok(columns[0].x < columns[1].x && columns[1].x < columns[2].x, "Spent, Budget and Usage sit left to right");
-        const groceries = rowFor(page, "Groceries");
         const amount = await groceries.locator(".cat-row-amount").boundingBox();
         const budget = await groceries.locator(".cat-row-budget").boundingBox();
         // Spent and Budget are right-aligned under right-aligned headers (#200), so their right edges are compared.
@@ -241,6 +243,9 @@ function defineSuite(name, viewport) {
       const groceries = rowFor(page, "Groceries");
       await expect(groceries.locator(".cat-row-context")).toHaveCount(0);
       await expect(groceries.locator(".cat-row-chevron")).toHaveCount(0);
+      // The bar and the percentage are measured below: wait until both are drawn (#219).
+      await expect(groceries.locator(".cat-bar").first()).toBeVisible();
+      await expect(groceries.locator(".cat-percent")).toBeVisible();
       const bar = await groceries.locator(".cat-bar").first().boundingBox();
       const percent = await groceries.locator(".cat-percent").boundingBox();
       assert.ok(bar && percent, "the bar and the percentage have boxes");

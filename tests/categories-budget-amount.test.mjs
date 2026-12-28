@@ -77,3 +77,12 @@ test("caretAfterDigits puts the caret after the same digits in the regrouped tex
   assert.equal(caretAfterDigits("12,000", 4), 5);
   assert.equal(caretAfterDigits("12,000", 9), 6);
 });
+
+// #219: one digit typed over a selection of several digits. The text alone cannot tell it from a paste, so the form says so.
+test("typing one digit over selected digits regroups; a paste or a typed comma keeps the strict rule", () => {
+  assert.equal(nextBudgetInput("12,500", "12,7", true), "127");
+  assert.equal(nextBudgetInput("1,234,567", "1,23967", true), "123,967");
+  assert.equal(nextBudgetInput("12,500", "7", true), "7");
+  assert.equal(nextBudgetInput("1,200", "1,7"), "1,7");
+  assert.equal(nextBudgetInput("1,200", "1.7", true), "1.7");
+});

@@ -25,7 +25,7 @@ SELECT extensions.ok(
   'categories has a nullable text icon column'
 );
 SELECT extensions.is(
-  (SELECT count(*)::text FROM public.categories WHERE icon IS NOT NULL),
+  (SELECT count(*)::text FROM public.categories WHERE user_id = 'f1290000-0000-4000-8000-000000000001' AND icon IS NOT NULL),
   '0',
   'no existing category has a saved icon after the migration'
 );
@@ -96,7 +96,7 @@ SELECT extensions.is(
 );
 RESET ROLE;
 SELECT extensions.is(
-  (SELECT icon FROM public.categories WHERE name = 'Coffee'),
+  (SELECT icon FROM public.categories WHERE user_id = 'f1290000-0000-4000-8000-000000000001' AND name = 'Coffee'),
   'cup',
   'another owner''s update leaves the owner''s icon unchanged'
 );

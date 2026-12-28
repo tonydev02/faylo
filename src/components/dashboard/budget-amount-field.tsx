@@ -41,7 +41,9 @@ export function BudgetAmountField({ budgetName, disabled, inputId, limitJpy, mes
         <input aria-describedby={refusedBy ? messageId : undefined} aria-invalid={refusedBy ? true : undefined} aria-labelledby={`${labelId} ${titleId}`} autoComplete="off" disabled={disabled} id={inputId} inputMode="numeric" onChange={(event) => {
           const target = event.target;
           const digitsBeforeCaret = target.value.slice(0, target.selectionStart ?? target.value.length).replace(/\D/g, "").length;
-          const text = nextBudgetInput(limit, target.value);
+          const native = event.nativeEvent;
+          const digitTyped = native instanceof InputEvent && native.inputType === "insertText" && /^\d$/.test(native.data ?? "");
+          const text = nextBudgetInput(limit, target.value, digitTyped);
           caretRef.current = caretAfterDigits(text, digitsBeforeCaret);
           setDraft({ base: limitJpy, text });
         }} ref={inputRef} type="text" value={limit} />

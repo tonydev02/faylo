@@ -236,6 +236,10 @@ test.describe("Payment methods section and drawers (#165)", () => {
     await expect(section(page).getByRole("heading", { name: "No payment methods yet", exact: true })).toBeVisible();
     await expect(section(page).getByText("Create a cash or debit method for tracked balance movements, or a credit card for expense-only purchases.")).toBeVisible();
     await expect(section(page).getByRole("button", { name: "Add payment method", exact: true })).toHaveCount(2);
+    // #219: the card's row divider is for rows; the empty state is one block, so no line crosses it.
+    await expect(section(page).locator(".settings-empty > p")).toHaveCSS("border-top-width", "0px");
+    const divided = await page.locator(".settings-card:not(.settings-empty) > * + *").evaluateAll((nodes) => nodes.filter((node) => getComputedStyle(node).borderTopWidth === "1px").length);
+    assert.ok(divided > 0, "the other Settings cards keep their dividers");
 
     await expectScopeChecks(section(page), "empty list at 1440");
     await expectTextContrast(section(page), "empty list at 1440");
@@ -667,6 +671,52 @@ test.describe("Payment methods section and drawers (#165)", () => {
     await acceptDialog.accept();
     await backGo;
     await expect(page).not.toHaveURL(/historyProbe=1/);
+  });
+
+  test("Forward with a dirty drawer asks, and a declined Forward keeps the same history entry (#219)", async ({ page }) => {
+    await page.goto("/settings");
+    await waitForHydration(page);
+    await page.evaluate(() => {
+      window.history.pushState(null, "", "/settings?historyProbe=1");
+      window.history.pushState(null, "", "/settings?historyProbe=2");
+    });
+    await page.evaluate(() => window.history.back());
+    await expect(page).toHaveURL(/historyProbe=1/);
+    await openAddDrawer(page);
+    await addDrawer(page).getByLabel("Method name").fill("Forward draft");
+    const prompts = [];
+    page.on("dialog", (dialog) => prompts.push(dialog));
+    await page.evaluate(() => window.history.forward());
+    await expect.poll(() => prompts.length).toBe(1);
+    await prompts[0].dismiss();
+    await expect(page).toHaveURL(/historyProbe=1/);
+    await expect(addDrawer(page).getByLabel("Method name")).toHaveValue("Forward draft");
+    await page.evaluate(() => window.history.forward());
+    await expect.poll(() => prompts.length).toBe(2);
+    await prompts[1].accept();
+    await expect(page).toHaveURL(/historyProbe=2/);
+  });
+
+  test("Back over two entries with a dirty drawer asks, and declining keeps the same history entry (#219)", async ({ page }) => {
+    await page.goto("/settings");
+    await waitForHydration(page);
+    await page.evaluate(() => {
+      window.history.pushState(null, "", "/settings?historyProbe=1");
+      window.history.pushState(null, "", "/settings?historyProbe=2");
+    });
+    await openAddDrawer(page);
+    await addDrawer(page).getByLabel("Method name").fill("Jump draft");
+    const prompts = [];
+    page.on("dialog", (dialog) => prompts.push(dialog));
+    await page.evaluate(() => window.history.go(-2));
+    await expect.poll(() => prompts.length).toBe(1);
+    await prompts[0].dismiss();
+    await expect(page).toHaveURL(/historyProbe=2/);
+    await expect(addDrawer(page).getByLabel("Method name")).toHaveValue("Jump draft");
+    await page.evaluate(() => window.history.go(-2));
+    await expect.poll(() => prompts.length).toBe(2);
+    await prompts[1].accept();
+    await expect(page).toHaveURL(/\/settings$/);
   });
 
   test("unavailable: the alert replaces the list and the add action, and Manage categories stays (F26)", async ({ page, request }) => {

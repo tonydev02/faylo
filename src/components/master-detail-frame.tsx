@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 import { registerBackGuard } from "@/components/back-guard";
 import { DISCARD_MESSAGE } from "@/lib/forms/draft-rules";
 import { formDiffersFromServerValues } from "@/lib/forms/draft-snapshot";
@@ -33,7 +33,7 @@ export function MasterDetailFrame({
   const preserveDraftRef = useRef(false);
   const wasInspectorOpenRef = useRef(false);
   const previousSelectionRef = useRef<string | null>(null);
-  const restorePopStateRef = useRef(false);
+  const scrollFrameRef = useRef(0);
   const clearDraftForms = useCallback(() => {
     for (const form of dirtyFormsRef.current) delete form.dataset.draftDirty;
     dirtyFormsRef.current.clear();
@@ -87,19 +87,11 @@ export function MasterDetailFrame({
       clearDraftForms();
     }
 
-    function guardBackNavigation(event: globalThis.PopStateEvent) {
-      if (restorePopStateRef.current) {
-        restorePopStateRef.current = false;
-        return;
-      }
-      if (!hasDraftEdits()) return;
-      if (window.confirm(DISCARD_MESSAGE)) {
-        clearDraftForms();
-        return;
-      }
-      event.stopImmediatePropagation();
-      restorePopStateRef.current = true;
-      window.history.forward();
+    function guardBackNavigation(): boolean {
+      if (!hasDraftEdits()) return false;
+      if (!window.confirm(DISCARD_MESSAGE)) return true;
+      clearDraftForms();
+      return false;
     }
 
     function guardUnload(event: globalThis.BeforeUnloadEvent) {
@@ -162,18 +154,21 @@ export function MasterDetailFrame({
     }
     clearDraftForms();
   }, [clearDraftForms, queryKey]);
-  useEffect(() => {
+  // After a save the page returns to its scroll position (listScroll), and the parameter leaves the URL. The replace is sent in the
+  // same commit as the new URL: sent a frame later, it would discard a close the owner pressed in between (#219). Only the scroll
+  // waits for the frame; removing the parameter runs this effect again and must not cancel it.
+  useLayoutEffect(() => {
     if (!restoreScroll || !/^\d{1,7}$/.test(restoreScroll)) return;
     const scrollTop = Number(restoreScroll);
     if (!Number.isSafeInteger(scrollTop) || scrollTop > 1_000_000) return;
-    const frame = window.requestAnimationFrame(() => {
-      window.scrollTo({ top: scrollTop, behavior: "instant" });
-      const url = new URL(window.location.href);
-      url.searchParams.delete("listScroll");
-      router.replace(`${url.pathname}${url.search}${url.hash}`, { scroll: false });
-    });
-    return () => window.cancelAnimationFrame(frame);
+    window.cancelAnimationFrame(scrollFrameRef.current);
+    scrollFrameRef.current = window.requestAnimationFrame(() => window.scrollTo({ top: scrollTop, behavior: "instant" }));
+    const url = new URL(window.location.href);
+    url.searchParams.delete("listScroll");
+    router.replace(`${url.pathname}${url.search}${url.hash}`, { scroll: false });
   }, [restoreScroll, router]);
+
+  useEffect(() => () => window.cancelAnimationFrame(scrollFrameRef.current), []);
 
   useEffect(() => {
     const frame = frameRef.current;

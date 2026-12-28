@@ -58,7 +58,7 @@ async function createJpyAccount(request, token, name) {
 
 // The real page's first block per shape, and the loading shape it must line up with (#195 review 2, B6).
 const LOADED = {
-  "/accounts": { title: "h1:visible", figure: ".account-networth" },
+  "/accounts": { title: "h1:visible", figure: ".account-networth", list: ".account-workspace-group" },
   "/transactions": { title: "h1.tx-title", period: '[role="group"][aria-label="Reporting period"]', toolbar: "button:has-text('Filters')", row: ".tx-list-card" },
   "/categories": { title: ".cat-header h1", period: '[role="group"][aria-label="Reporting period"]', add: ".cat-header .page-add-button", figure: ".cat-summary", toolbar: ".cat-toolbar", row: ".cat-list-card" },
   "/categories/defaults": { title: ".cat-header h1", figure: ".cat-list-card:has(.cat-default-overall)", row: '[aria-labelledby="default-categories"] .cat-list-card' },
@@ -245,7 +245,7 @@ for (const target of ["/accounts", "/transactions", "/categories", "/categories/
     test.describe(`B6: loading shapes line up with ${target} (${label})`, () => {
       test.use({ viewport });
 
-      test(`the ${target} loading shapes are within 4px of the loaded page's blocks (the Accounts title within 2px)`, async ({ page, request }) => {
+      test(`the ${target} loading shapes are within 4px of the loaded page's blocks (Accounts within 2px)`, async ({ page, request }) => {
         assert.ok(proxy(), "the transaction failure proxy must be running for this file");
         const token = await authToken();
         if (target.startsWith("/categories")) await seedCategories(request, token);
@@ -270,7 +270,7 @@ for (const target of ["/accounts", "/transactions", "/categories", "/categories/
           loaded[kind] = await topsOf(selector);
         }
         for (const kind of Object.keys(loaded)) {
-          const tolerance = target === "/accounts" && kind === "title" && viewport === PHONE ? 2 : 4;
+          const tolerance = target === "/accounts" && (kind !== "title" || viewport === PHONE) ? 2 : 4;
           assert.ok(
             Math.abs(loading[kind] - loaded[kind]) <= tolerance,
             `${kind}: the loading shape top ${loading[kind]}px and the loaded block top ${loaded[kind]}px differ by more than ${tolerance}px`,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, type MouseEvent, type PointerEvent, type ReactNode, type SyntheticEvent } from "react";
+import { Fragment, useEffect, useId, useRef, type MouseEvent, type PointerEvent, type ReactNode, type SyntheticEvent } from "react";
 import { pickFocusReturnTarget } from "@/lib/ui/focus-return";
 import { createScrollLock, type ScrollLock } from "@/lib/ui/scroll-lock";
 import { isPointOutsideRect, nextTrappedFocusIndex } from "@/lib/ui/focus-trap";
@@ -171,7 +171,7 @@ export function Drawer({
       role="dialog"
     >
       <div className="app-drawer-head">
-        {leading}
+        <Fragment>{leading}</Fragment>
         <div className="app-drawer-title">
           <h2 id={titleId} ref={headingRef} tabIndex={-1}>{title}</h2>
           {subtitle ? <p className="app-drawer-sub">{subtitle}</p> : null}
