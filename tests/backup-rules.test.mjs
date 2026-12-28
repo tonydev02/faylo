@@ -1,0 +1,108 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  backupStamp, checkPlausible, classifyDatabaseError, classifyGitError, compareEntries, connectionFromEnv,
+  expiredBackups, fileNameFor, filterRestoreList, parseEntries, REQUIRED_TABLES, stampDate, usesTls,
+} from "../scripts/backup/lib.mjs";
+
+const day = 24 * 60 * 60 * 1000;
+const now = new Date("2027-03-31T18:17:00Z");
+const stampsBack = (days) => days.map((count) => backupStamp(new Date(now.getTime() - count * day)));
+
+test("a backup is named by its UTC time and the name reads back (#247)", () => {
+  assert.equal(backupStamp(now), "20270331T181700Z");
+  assert.equal(stampDate("20270331T181700Z").toISOString(), "2027-03-31T18:17:00.000Z");
+  assert.equal(stampDate("20270331T181700Z; rm"), null);
+  assert.equal(stampDate("20271331T181700Z"), null);
+  assert.equal(fileNameFor("20270331T181700Z"), "faylo-20270331T181700Z.tar.age");
+});
+
+test("backups older than 30 days expire (#247)", () => {
+  const nightly = stampsBack(Array.from({ length: 40 }, (_, index) => index));
+  const expired = expiredBackups(nightly, now);
+  assert.equal(expired.length, 9);
+  assert.ok(expired.every((stamp) => now - stampDate(stamp) > 30 * day));
+});
+
+test("the newest seven backups never expire, whatever their age (#247)", () => {
+  const old = stampsBack([60, 61, 62, 63, 64, 65, 66, 67]);
+  assert.deepEqual(expiredBackups([backupStamp(now), ...old], now), stampsBack([67, 66]));
+  assert.deepEqual(expiredBackups(["not-a-backup"], now), []);
+});
+
+test("database errors become messages without connection details (#247)", () => {
+  const host = "aws-9-example.pooler.supabase.invalid";
+  const cases = [
+    [`connection to server at "${host}", port 5432 failed: FATAL:  password authentication failed for user "x"`, /password was refused/],
+    [`connection to server at "${host}" failed: FATAL:  Tenant or user not found`, /may be paused/],
+    [`could not translate host name "${host}" to address`, /may be paused/],
+    [`connection to server at "${host}" failed: timeout expired`, /may be paused/],
+    ["pg_dump: error: aborting because of server version mismatch", /newer Postgres version/],
+    [`connection to server at "${host}" failed: SSL error: certificate verify failed`, /certificate/],
+    ["ERROR:  42501", /not allowed to read/],
+    ["ERROR:  XX001", /unknown reason \(code XX001\)/],
+    ["something else about secret-value", /unknown reason/],
+  ];
+  for (const [stderr, expected] of cases) {
+    const message = classifyDatabaseError(stderr);
+    assert.match(message, expected);
+    assert.doesNotMatch(message, /aws-9|supabase\.invalid|secret-value/);
+  }
+});
+
+test("storage errors become messages without details (#247)", () => {
+  assert.match(classifyGitError("ERROR: The key you are authenticating with has been marked as read only."), /refused the key/);
+  assert.match(classifyGitError("git@github.com: Permission denied (publickey)."), /refused the key/);
+  assert.match(classifyGitError("ERROR: Repository not found."), /refused the key/);
+  assert.match(classifyGitError("remote: error: GH001: Large files detected"), /full or the file is too large/);
+  assert.match(classifyGitError("ssh: Could not resolve hostname github.com\nPlease make sure you have the correct access rights"), /could not be reached/);
+});
+
+test("connections need every setting and always check the server's certificate (#247)", () => {
+  assert.throws(() => connectionFromEnv("BACKUP_DB", { BACKUP_DB_HOST: "db.example.invalid" }), /BACKUP_DB_USER, BACKUP_DB_PASSWORD, BACKUP_DB_CA_CERT/);
+  assert.equal(usesTls("db.example.invalid"), true);
+  assert.equal(usesTls("127.0.0.1"), true);
+  assert.equal(usesTls("supabase_db_faylo-test"), false);
+  assert.equal(usesTls("supabase_db_x.example.invalid"), true);
+});
+
+const entry = (name, count = 1, sha256 = "a".repeat(64), kind = "table") => ({ kind, name, count, sha256 });
+
+test("a backup without its main tables or rows is refused (#247)", () => {
+  const good = REQUIRED_TABLES.map((name) => entry(name));
+  assert.doesNotThrow(() => checkPlausible(good, 60_000));
+  assert.throws(() => checkPlausible(good.slice(1), 60_000), /tables are missing or empty/);
+  assert.throws(() => checkPlausible([...good.slice(1), entry(REQUIRED_TABLES[0], 0)], 60_000), /tables are missing or empty/);
+  assert.throws(() => checkPlausible(good, 49_999), /too small/);
+});
+
+test("fingerprints are compared both ways (#247)", () => {
+  const before = [entry("public.a"), entry("public.b"), entry("(all)", 3, "b".repeat(64), "grant")];
+  assert.deepEqual(compareEntries(before, structuredClone(before)), []);
+  assert.deepEqual(compareEntries(before, before.slice(1)), ["table public.a"]);
+  assert.deepEqual(compareEntries(before.slice(1), before), ["table public.a"]);
+  assert.deepEqual(compareEntries(before, [before[0], before[1], { ...before[2], sha256: "c".repeat(64) }]), ["grant (all)"]);
+  assert.deepEqual(compareEntries(before, [{ ...before[0], count: 2 }, before[1], before[2]]), ["table public.a"]);
+});
+
+test("damaged fingerprint lines are refused (#247)", () => {
+  assert.equal(parseEntries(`${JSON.stringify(entry("public.a"))}\n\n`).length, 1);
+  assert.throws(() => parseEntries("{}"), /fingerprints/);
+  assert.throws(() => parseEntries(""), /fingerprints/);
+});
+
+test("the restore leaves the platform's own objects alone (#247)", () => {
+  const list = [
+    "; Archive created", "",
+    "6; 2615 2200 SCHEMA - public pg_database_owner",
+    "7; 2615 16999 SCHEMA - private postgres",
+    "4100; 0 0 COMMENT - SCHEMA public pg_database_owner",
+    "4101; 0 0 ACL - SCHEMA public pg_database_owner",
+    "4102; 0 0 ACL - SCHEMA private postgres",
+    "300; 1259 17000 TABLE public accounts postgres",
+    "2500; 826 16500 DEFAULT ACL public DEFAULT PRIVILEGES FOR TABLES postgres",
+    "2501; 826 16501 DEFAULT ACL public DEFAULT PRIVILEGES FOR TABLES supabase_admin",
+  ].join("\n");
+  const kept = filterRestoreList(list).split("\n").filter((line) => /^\d/.test(line)).map((line) => line.split(";")[0]);
+  assert.deepEqual(kept, ["7", "4102", "300", "2500"]);
+});
