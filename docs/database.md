@@ -232,6 +232,7 @@ npm run test:db:upgrade                 # local-only upgrade test with synthetic
 npm run test:backup                          # backup and restore round trip in two scratch databases
 npx playwright install chromium             # once per local browser environment
 npm run test:browser                         # browser suite with synthetic local data
+npm run test:browser:production               # short browser run against a production build
 SAVE_BROWSER_SCREENSHOTS=1 npm run test:browser -- --grep "Issue 8" # Issue 8 resolved/pending/incomplete desktop and mobile screenshots
 npx --yes supabase@2.122.1 stop --no-backup
 ```
@@ -243,6 +244,8 @@ npx --yes supabase@2.122.1 stop --no-backup
 The browser setup accepts loopback Supabase URLs only. Each invocation creates a unique synthetic Auth user, updates the local owner allowlist, and writes its session to ignored test artifacts; it does not reset or delete local database state. The service-role key is confined to that local test fixture, while app routes and financial changes use the user's authenticated session. Existing transaction browser flows exercise the UI; the Issue 8 FX regression seeds synthetic rows through authenticated local RPCs, applies manual revisions in the UI, and captures desktop/mobile reporting states. Do not run it against hosted Faylo.
 
 Stopping a browser run (`npm run test:browser`, or `node tests/browser/run.mjs <spec>`): a stop signal (SIGINT, SIGTERM or SIGHUP, for example from `timeout` or Ctrl-C) is passed to Playwright as SIGINT, which stops its dev server on port 3115 and exits 130. The runner starts no further spec file after a stop. Use plain `timeout <seconds>` (SIGTERM) or Ctrl-C. Never use `timeout -s KILL` or `timeout -k <delay>`: SIGKILL cannot be caught, so the runner cannot stop Playwright, which carries on unattended with its dev server on port 3115. If Playwright has not finished its teardown 60 seconds after a stop, the runner kills it together with its dev server and browser; the next run then restores the owner allowlist from its snapshot. A stop during the Supabase target check, before Playwright starts, ends the runner with no server to stop. `tests/browser-runner-interrupt.test.mjs` checks the stop path with a stub Playwright, and it runs under `npm test`.
+
+`npm run test:browser:production` builds the app once and runs three spec files (`PRODUCTION_SPECS` in `tests/browser/constants.mjs`) against `next start`. It exists because the Content Security Policy, cookies and error handling of a production build differ from the dev server's. A production build refuses plain http, so the runner puts HTTPS with a throwaway certificate in front of the app (port 3116) and the local Supabase (port 3119); this is test code only. Each page must load without a policy violation, a console error, a page error or a failed request. Add a new main page to the list in `tests/production/smoke.spec.mjs`. The rest of the suite stays on the dev server: a full production run was measured in #115 and saved only 2 to 4%.
 
 ### Test target guard and isolated test stack
 
