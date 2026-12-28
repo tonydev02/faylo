@@ -1,0 +1,51 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const ENTRIES = ["tests/run-db-tests.mjs", "tests/migration-upgrade.mjs", "tests/backup/roundtrip.mjs", "tests/release/run.mjs", "tests/browser/run.mjs", "tests/target-guard.mjs"];
+
+// The stand-ins are the only programs the command can find, so not even a broken guard reaches a real stack.
+function start(t, entry, prepare = () => ({})) {
+  const folder = mkdtempSync(path.join(tmpdir(), "faylo-target-entry-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const log = path.join(folder, "calls.log");
+  for (const tool of ["npx", "npm", "docker", "supabase"]) {
+    writeFileSync(path.join(folder, tool), `#!/bin/sh\necho "${tool} $*" >> "${log}"\nexit 1\n`);
+    chmodSync(path.join(folder, tool), 0o700);
+  }
+  const result = spawnSync(process.execPath, [entry], { cwd: root, encoding: "utf8", env: { PATH: folder, HOME: folder, ...prepare(folder) } });
+  return { result, calls: existsSync(log) ? readFileSync(log, "utf8") : "" };
+}
+
+// The workdir is a subfolder: the stand-in named `supabase` already sits in the PATH folder.
+function workdirWith(config) {
+  return (folder) => {
+    const workdir = path.join(folder, "project");
+    mkdirSync(path.join(workdir, "supabase"), { recursive: true });
+    writeFileSync(path.join(workdir, "supabase/config.toml"), config);
+    return { FAYLO_SUPABASE_WORKDIR: workdir };
+  };
+}
+
+for (const entry of ENTRIES) {
+  test(`${entry} starts no program without a named test stack`, (t) => {
+    // CI=true alone is no permission.
+    const { result, calls } = start(t, entry, () => ({ CI: "true" }));
+    assert.equal(calls, "");
+    assert.notEqual(result.status, 0);
+    assert.match(result.stdout + result.stderr, /FAYLO_SUPABASE_WORKDIR is not set, so no Supabase stack was contacted/);
+  });
+
+  test(`${entry} refuses a folder of the default project or with its ports`, (t) => {
+    for (const config of ['project_id = "faylo"\n[api]\nport = 56321\n[db]\nport = 56322\n', 'project_id = "faylo-test"\n[api]\nport = 54321\n[db]\nport = 54322\n', 'project_id = "faylo-test"\n']) {
+      const { result, calls } = start(t, entry, workdirWith(config));
+      assert.equal(calls, "", config);
+      assert.notEqual(result.status, 0);
+    }
+  });
+}
