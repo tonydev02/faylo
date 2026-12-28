@@ -307,10 +307,13 @@ These stay as they are: the storage repository, both GitHub environments, the ba
 4. Step 6: in the same Google client, replace the redirect address by the one with the new project reference. If the client secret is not at hand: Google, Add secret; delete the old one after the first sign-in.
 5. Step 7, all of it. A new project starts with Supabase's own settings.
 6. Step 8: the two values that start with `NEXT_PUBLIC_SUPABASE_`. The next release builds them in.
-7. In ~/faylo-setup run git pull (or make the copy again, step 0). Then steps 10, 11 and 12. They overwrite every old value. Step 11 needs a new Vercel token; delete the old one.
+7. In `~/faylo-setup` run `git pull` (or make the copy again, step 0). Then steps 10, 11 and 12. They overwrite every old value. Step 11 needs a new Vercel token; delete the old one.
 8. **Check:** in GitHub, Settings, Environments, all four `..._DB_...` secrets and variables of `backup`, and all ten entries of `production`, show today's date.
 
-Load the data next. Only then set `BACKUP_ENABLED` again and run the backup by hand: this time it must be green. Set `RELEASE_ENABLED` before the first release.
+What comes next:
+
+- **After the rehearsal:** load the real data (#251). Only then set `BACKUP_ENABLED` to `true` and run the backup by hand: this time it must be green. Set `RELEASE_ENABLED` to `true` before the first release.
+- **After an emergency restore:** the data is in. Go back to "Restore" in [backup and restore](backup-and-restore.md), step 6: first the release, then the backup.
 
 About 50 minutes.
 

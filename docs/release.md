@@ -65,8 +65,8 @@ Restore only when entries are wrong or lost because of the release. A restore re
 1. Enter nothing more in Faylo.
 2. Note the time of the failed release. Its backup is the newest one before the step "Migrations and post-checks".
 3. Decide: the owner says "restore the backup of <time>". Nobody else starts a restore.
-4. Follow "Restore" in [backup and restore](backup-and-restore.md). Then change the addresses, keys and passwords in the GitHub environments `production` and `backup` and in Vercel to the new project.
-5. Start a release with **Only after restoring a backup** ticked. It brings the database up to the present code and builds the app with the new addresses. If a migration of that release was the problem, first merge the correction.
+4. If a migration of that release was the problem, first merge the correction. Otherwise the next release runs it again.
+5. Follow "Restore" in [backup and restore](backup-and-restore.md) to its end. Its step 6 moves all addresses, keys and passwords to the new project and starts a release with **Only after restoring a backup** ticked. That release brings the database up to the present code and builds the app with the new addresses.
 
 ## Rules for a migration
 
