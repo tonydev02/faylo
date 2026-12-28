@@ -66,6 +66,7 @@ export function AccountForm({ currencies, defaultDate, cancelHref = "/accounts" 
           autoComplete="off"
           className="account-field-control"
           id="account-name"
+          maxLength={120}
           name="name"
           onChange={(event) => setName(event.currentTarget.value)}
           placeholder="For example, Everyday"

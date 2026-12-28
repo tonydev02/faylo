@@ -2,6 +2,7 @@ import { removeGroupingSeparators } from "../amount-input.ts";
 import { currencyFractionDigits } from "../accounts/money.ts";
 import { parseCategoryIconField, type CategoryIconKey } from "../categories/icons.ts";
 import { parseCategoryTintField, type CategoryTint } from "../categories/tints.ts";
+import { MAX_AMOUNT_WHOLE_DIGITS, MAX_MERCHANT_LENGTH, MAX_NAME_LENGTH, MAX_NOTE_LENGTH, MAX_REASON_LENGTH, NAME_TOO_LONG, longerThan } from "../validation-limits.ts";
 
 export type TransactionKind = "income" | "expense";
 export type TransactionEventKind = TransactionKind | "card_settlement" | "transfer" | "balance_adjustment";
@@ -20,7 +21,6 @@ export type AccountMovementFormState = { message?: string; errors?: Partial<Reco
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const AMOUNT_PATTERN = /^(0|[1-9][0-9]*)(?:\.([0-9]+))?$/;
-const MAX_NUMERIC_INTEGER_DIGITS = 131_072;
 const PAYMENT_METHOD_KINDS: readonly PaymentMethodKind[] = ["cash", "debit_card", "credit_card", "bank_transfer", "other"];
 
 function isValidDateOnly(value: string): boolean {
@@ -106,7 +106,7 @@ export function validateTransactionInput(fields: Record<string, unknown>): Trans
   } else {
     const whole = amount.split(".", 1)[0] ?? "0";
     const fraction = amountMatch[2] ?? "";
-    if (whole.length > MAX_NUMERIC_INTEGER_DIGITS) {
+    if (whole.length > MAX_AMOUNT_WHOLE_DIGITS) {
       errors.amount = "This amount is too large. Enter a smaller amount.";
     } else if (fractionDigits === null) {
       errors.currencyCode = "Choose a supported ISO currency.";
@@ -137,6 +137,8 @@ export function validateTransactionInput(fields: Record<string, unknown>): Trans
 
   const merchant = typeof fields.merchant === "string" ? fields.merchant.trim() || null : null;
   const note = typeof fields.note === "string" ? fields.note.trim() || null : null;
+  if (merchant !== null && longerThan(merchant, MAX_MERCHANT_LENGTH)) errors.merchant = "Keep the merchant or source to 200 characters or fewer.";
+  if (note !== null && longerThan(note, MAX_NOTE_LENGTH)) errors.note = "Keep the note to 4,000 characters or fewer.";
 
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return {
@@ -167,7 +169,7 @@ export function validateCardSettlementInput(fields: Record<string, unknown>): Ca
   } else {
     const whole = amount.split(".", 1)[0] ?? "0";
     const fraction = amountMatch[2] ?? "";
-    if (whole.length > MAX_NUMERIC_INTEGER_DIGITS) {
+    if (whole.length > MAX_AMOUNT_WHOLE_DIGITS) {
       errors.amount = "This amount is too large. Enter a smaller amount.";
     } else if (fractionDigits === null) {
       errors.currencyCode = "Choose a supported ISO currency.";
@@ -193,7 +195,7 @@ export function validateCardSettlementInput(fields: Record<string, unknown>): Ca
 
   const rawNote = fields.note;
   const note = typeof rawNote === "string" ? rawNote.trim() || null : null;
-  if (typeof rawNote === "string" && rawNote.length > 4000) errors.note = "Keep the note to 4,000 characters or fewer.";
+  if (typeof rawNote === "string" && longerThan(rawNote, MAX_NOTE_LENGTH)) errors.note = "Keep the note to 4,000 characters or fewer.";
 
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return {
@@ -208,7 +210,7 @@ function movementAmountError(value: string, signed: boolean): string | null {
     ? "Enter a non-zero amount with digits, such as 1,200 or -1,200."
     : "Enter a positive amount with digits, such as 1,200 or 1,200.50.";
   const whole = value.replace(/^-/, "").split(".", 1)[0] ?? "0";
-  if (whole.length > MAX_NUMERIC_INTEGER_DIGITS) return "This amount is too large. Enter a smaller amount.";
+  if (whole.length > MAX_AMOUNT_WHOLE_DIGITS) return "This amount is too large. Enter a smaller amount.";
   return null;
 }
 
@@ -231,7 +233,7 @@ export function validateAccountTransferInput(fields: Record<string, unknown>): A
   if (!isValidDateOnly(occurredOn)) errors.occurredOn = "Enter a real economic date.";
   const rawNote = fields.note;
   const note = typeof rawNote === "string" ? rawNote.trim() || null : null;
-  if (typeof rawNote === "string" && rawNote.length > 4000) errors.note = "Keep the note to 4,000 characters or fewer.";
+  if (typeof rawNote === "string" && longerThan(rawNote, MAX_NOTE_LENGTH)) errors.note = "Keep the note to 4,000 characters or fewer.";
   const idempotencyKey = typeof fields.idempotencyKey === "string" ? fields.idempotencyKey : "";
   const message = UUID_PATTERN.test(idempotencyKey) ? undefined : "Refresh the page before submitting this transfer.";
 
@@ -256,7 +258,7 @@ export function validateBalanceAdjustmentInput(fields: Record<string, unknown>):
   const rawReason = fields.reason;
   const reason = typeof rawReason === "string" ? rawReason.trim() : "";
   if (!reason) errors.reason = "Explain why this balance is being adjusted.";
-  else if (reason.length > 500) errors.reason = "Keep the explanation to 500 characters or fewer.";
+  else if (longerThan(reason, MAX_REASON_LENGTH)) errors.reason = "Keep the explanation to 500 characters or fewer.";
 
   const idempotencyKey = typeof fields.idempotencyKey === "string" ? fields.idempotencyKey : "";
   const message = UUID_PATTERN.test(idempotencyKey) ? undefined : "Refresh the page before submitting this adjustment.";
@@ -271,6 +273,7 @@ export function validateTransactionId(value: unknown): value is string {
 
 export function validateVoidReason(value: unknown): string | null {
   if (typeof value !== "string" || value.trim().length === 0) return "Enter a reason before voiding this transaction.";
+  if (longerThan(value.trim(), MAX_REASON_LENGTH)) return "Keep the reason to 500 characters or fewer.";
   return null;
 }
 
@@ -286,6 +289,7 @@ export function validateCategoryInput(fields: { kind: unknown; name: unknown; pa
   if (kind !== "income" && kind !== "expense") errors.kind = "Choose income or expense.";
   const name = typeof fields.name === "string" ? fields.name.trim() : "";
   if (!name) errors.name = "Enter a category name.";
+  else if (longerThan(name, MAX_NAME_LENGTH)) errors.name = NAME_TOO_LONG;
   const parentValue = fields.parentId;
   const parentId = parentValue === "" || parentValue === null ? null : typeof parentValue === "string" ? parentValue : "invalid";
   if (parentId !== null && !UUID_PATTERN.test(parentId)) errors.parentId = "Choose a category of the same kind.";
@@ -301,6 +305,7 @@ export function validatePaymentMethodInput(fields: { name: unknown; methodKind: 
   const errors: Partial<Record<"name" | "methodKind" | "linkedAccountId", string>> = {};
   const name = typeof fields.name === "string" ? fields.name.trim() : "";
   if (!name) errors.name = "Enter a payment method name.";
+  else if (longerThan(name, MAX_NAME_LENGTH)) errors.name = NAME_TOO_LONG;
   const methodKind = fields.methodKind;
   if (typeof methodKind !== "string" || !PAYMENT_METHOD_KINDS.includes(methodKind as PaymentMethodKind)) {
     errors.methodKind = "Choose a supported payment method.";

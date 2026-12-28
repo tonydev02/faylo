@@ -97,6 +97,9 @@ Faylo's proxy refreshes Supabase cookies, but the private page and API also veri
 - `src/app/auth/callback/route.ts` exchanges the OAuth PKCE code, obtains the verified Supabase user with `auth.getUser()`, enforces the configured UUID, and clears rejected sessions.
 - Google email and browser-provided identity values are not authorization inputs. No Supabase service-role key is used.
 - Missing, expired, invalid, unapproved, and unavailable sessions fail closed. Account onboarding and account balance projections use the verified owner's RLS-protected session; transaction entry and reporting UI remain outside Issue #4.
+- `src/proxy.ts` also sends a Content Security Policy with a new nonce for each request; `next.config.ts` sends the fixed security headers (`src/lib/security/headers.ts`, #246). A new outside address for scripts, images or requests must be added there on purpose.
+- `tests/browser/issue-246-non-owner.spec.mjs` proves that a signed-in non-owner and a visitor without a session are refused on every page. Add each new page to its list.
+- `npm run test:production` checks the output of `npm run build`: headers, script nonces, and no access without configuration.
 
 ## Owner setup still required
 

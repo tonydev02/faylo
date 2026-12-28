@@ -79,6 +79,7 @@ export function AccountSettingsForm({
           autoComplete="off"
           className="account-field-control"
           id="rename-account"
+          maxLength={120}
           name="name"
           onChange={(event) => setNameDraft(event.currentTarget.value)}
           required

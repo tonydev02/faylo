@@ -1,6 +1,7 @@
 // Form validation for investment valuations (#107). The database is the authority on dates, currency scale and
 // ownership; this layer gives the owner a field-level message before the request is sent.
 import { removeGroupingSeparators } from "../amount-input.ts";
+import { AMOUNT_TOO_LARGE, amountTooLarge } from "../validation-limits.ts";
 
 export type InvestmentValueField = "valuedOn" | "value" | "investedSoFar" | "investedSoFarOn";
 export type InvestmentValueErrors = Partial<Record<InvestmentValueField, string>>;
@@ -51,13 +52,16 @@ export function validateInvestmentValueInput(
     errors.value = "Enter the account value.";
   } else if (!AMOUNT_PATTERN.test(value)) {
     errors.value = "Use digits only, for example 1182400.";
+  } else if (amountTooLarge(value)) {
+    errors.value = AMOUNT_TOO_LARGE;
   }
 
   const rawInvested = typeof fields.investedSoFar === "string" ? normalizeAmountInput(fields.investedSoFar) : "";
   let investedSoFar: string | null = null;
   if (rawInvested.length > 0) {
-    if (AMOUNT_PATTERN.test(rawInvested)) investedSoFar = rawInvested;
-    else errors.investedSoFar = "Use digits only, for example 1000000, or leave it blank.";
+    if (!AMOUNT_PATTERN.test(rawInvested)) errors.investedSoFar = "Use digits only, for example 1000000, or leave it blank.";
+    else if (amountTooLarge(rawInvested)) errors.investedSoFar = AMOUNT_TOO_LARGE;
+    else investedSoFar = rawInvested;
   }
 
   if (Object.keys(errors).length > 0) return { ok: false, errors };
@@ -81,6 +85,8 @@ export function validateInvestedSoFarInput(
     errors.investedSoFar = "Enter the amount invested so far.";
   } else if (!AMOUNT_PATTERN.test(rawAmount)) {
     errors.investedSoFar = "Use digits only, for example 1000000.";
+  } else if (amountTooLarge(rawAmount)) {
+    errors.investedSoFar = AMOUNT_TOO_LARGE;
   }
 
   const investedSoFarOn = typeof fields.investedSoFarOn === "string" ? fields.investedSoFarOn : "";

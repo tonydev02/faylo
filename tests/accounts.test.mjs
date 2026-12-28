@@ -70,10 +70,9 @@ test("blank, malformed, exponent, and invalid-currency amounts are rejected", ()
   assert.equal(validateAccountInput(validAccount({ currencyCode: "ZZZ" })).ok, false);
 });
 
-test("very large exact amounts remain valid up to PostgreSQL numeric limits", () => {
-  const large = `1${"0".repeat(130_000)}.99`;
-  assert.equal(validateOpeningBalance(large, "USD"), null);
-  assert.match(validateOpeningBalance(`${"9".repeat(131_073)}`, "JPY") ?? "", /too large/);
+test("amounts have 18 whole digits at most, and large values are formatted exactly (#246)", () => {
+  assert.equal(validateOpeningBalance(`1${"0".repeat(17)}.99`, "USD"), null);
+  assert.match(validateOpeningBalance(`1${"0".repeat(18)}.99`, "USD") ?? "", /too large/);
   assert.equal(formatMoney("9007199254740993.45", "USD"), "$9,007,199,254,740,993.45");
   assert.equal(formatMoney("9007199254740993", "JPY"), "¥9,007,199,254,740,993");
   assert.equal(formatMoney("9007199254740993", "VND"), "₫9,007,199,254,740,993");

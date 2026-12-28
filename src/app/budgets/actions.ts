@@ -6,7 +6,8 @@ import { budgetRefusalText, monthlyBudgetHref, type BudgetRefusal, type BudgetRe
 import { getCategoryWithParent, isCategorySetUp } from "@/lib/categories/structure-repository";
 import { listReportingPeriods, removeCategoryBudget, removeMonthlyBudget, saveBudgetThisAndLater, saveCategoryBudget, saveMonthlyBudget } from "@/lib/dashboard/repository";
 import type { BudgetActionState } from "@/lib/dashboard/validation";
-import { isBudgetablePeriodKey, parseApplyTo, parseBudgetFormInput, parseBudgetRemovalInput } from "@/lib/dashboard/validation";
+import { isBudgetablePeriodKey, isWholeYenTooLarge, parseApplyTo, parseBudgetFormInput, parseBudgetRemovalInput } from "@/lib/dashboard/validation";
+import { AMOUNT_TOO_LARGE } from "@/lib/validation-limits";
 
 function failure(message: string, field?: "limitJpy"): BudgetActionState {
   return field ? { kind: "error", message, field } : { kind: "error", message };
@@ -91,6 +92,7 @@ export async function saveCategoryBudgetAction(
   }
 
   if (intent !== "save") return failure("Choose a budget action.");
+  if (isWholeYenTooLarge(formData.get("limitJpy"))) return failure(AMOUNT_TOO_LARGE, "limitJpy");
   const parsed = parseBudgetFormInput({
     categoryId: formData.get("categoryId"),
     monthStart,
@@ -162,6 +164,7 @@ export async function saveMonthlyBudgetAction(
   if (intent !== "save") return failure("Choose a budget action.");
   const limitJpy = formData.get("limitJpy");
   if (typeof limitJpy !== "string" || !/^(0|[1-9][0-9]*)$/.test(limitJpy)) return failure("Enter a non-negative whole-yen monthly budget.", "limitJpy");
+  if (isWholeYenTooLarge(limitJpy)) return failure(AMOUNT_TOO_LARGE, "limitJpy");
   const applyTo = parseApplyTo(formData.get("applyTo"));
   if (applyTo === null) return failure("Choose what the budget applies to.");
   if (applyTo === "later") {

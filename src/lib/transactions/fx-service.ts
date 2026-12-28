@@ -17,6 +17,7 @@ import {
 import { LookupMemo, lookupWithMemo } from "./fx-lookup-memo";
 import { parseReportingFxSnapshot, tokyoDateToday } from "./fx-types";
 import type { ReportingFxSnapshot } from "./fx-types";
+import { MAX_REASON_LENGTH, longerThan } from "../validation-limits";
 import { createSupabaseServerClient } from "@/lib/auth/server";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -304,7 +305,7 @@ export async function overrideTransactionReportingFx(input: {
 }): Promise<ReportingFxResolutionResult> {
   if (!UUID_PATTERN.test(input.ownerId) || !UUID_PATTERN.test(input.transactionId)
     || !UUID_PATTERN.test(input.idempotencyKey) || !isPositiveDecimal(input.rate)
-    || !isDateOnly(input.effectiveOn) || input.note.trim().length === 0 || input.note.trim().length > 500) {
+    || !isDateOnly(input.effectiveOn) || input.note.trim().length === 0 || longerThan(input.note.trim(), MAX_REASON_LENGTH)) {
     return { ok: false, message: "Enter a positive reporting rate, its effective date, and an explanation." };
   }
   try {

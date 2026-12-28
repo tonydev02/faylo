@@ -11,6 +11,7 @@ import { getCategoryWithParent, hasSubcategories, isCategorySetUp, moveSubcatego
 import { topLevelCreateMode } from "@/lib/categories/structure";
 import { parseCategoryTintField } from "@/lib/categories/tints";
 import { transactionActionHref } from "@/lib/transactions/workspace-url";
+import { MAX_NAME_LENGTH, MAX_REASON_LENGTH, NAME_TOO_LONG, longerThan } from "@/lib/validation-limits";
 import {
   archiveCategory,
   archivePaymentMethod,
@@ -177,6 +178,7 @@ export async function correctTransactionAction(_previous: TransactionFormState, 
   if (!validateTransactionId(transactionId)) return { message: "This transaction could not be found." };
   const reason = stringField(formData, "correctionReason")?.trim() ?? "";
   if (!reason) return { message: "Explain why this transaction is being corrected." };
+  if (longerThan(reason, MAX_REASON_LENGTH)) return { message: "Keep the explanation to 500 characters or fewer." };
   const validation = validateTransactionInput(transactionFields(formData));
   if (!validation.ok) return { message: "Review the highlighted replacement details.", errors: validation.errors };
 
@@ -348,6 +350,7 @@ export async function renameCategoryAction(_previous: CategoryFormState, formDat
   const name = stringField(formData, "name")?.trim() ?? "";
   if (!validateTransactionId(categoryId)) return { message: "This category could not be found." };
   if (!name) return { message: "Enter a category name." };
+  if (longerThan(name, MAX_NAME_LENGTH)) return { message: "Review the category details.", errors: { name: NAME_TOO_LONG } };
   // The settings form always submits the icon field: empty clears the saved icon back to the name default (#129).
   const icon = parseCategoryIconField(stringField(formData, "icon"));
   if (!icon.ok) return { message: "Choose an icon from the list." };
@@ -425,6 +428,7 @@ export async function renamePaymentMethodAction(_previous: PaymentMethodFormStat
   const name = stringField(formData, "name")?.trim() ?? "";
   if (!validateTransactionId(methodId)) return { message: "This payment method could not be found." };
   if (!name) return { errors: { name: "Enter a payment method name." } };
+  if (longerThan(name, MAX_NAME_LENGTH)) return { errors: { name: NAME_TOO_LONG } };
   const result = await renamePaymentMethod(owner.id, methodId, name);
   if (!result.ok) return { message: result.kind === "not-found" ? "This payment method is archived or unavailable." : "The payment method name could not be saved." };
   revalidatePath("/transactions");
