@@ -23,10 +23,13 @@ GitHub sends a failure email. The message in the log says what to do and never h
 | The database answered, but it holds no Faylo data yet | The project is new and empty. Load data first (restore below) |
 | Newer Postgres version | Update the pinned image in `scripts/backup/lib.mjs` |
 | Main tables are missing or empty, too small, or less than half the size | Do not ignore it. Look at the data in Faylo first. After a planned large deletion, run the workflow by hand with "accept a smaller backup" |
+| A main table that held rows in the last backup is empty now | The most serious line here: entries may be gone. Do not run the backup again. Open Faylo and look. The earlier backups are untouched. Only if you emptied the table yourself, run the workflow by hand with "accept a smaller backup" |
 | age download does not match its checksum | Do not change the checksum. Check the age project's release page |
 | The storage repository refused the key | Make a new deploy key (below) |
 | The storage repository is full or the file is too large | Look at the size of the storage repository in its settings |
 | recipient.txt holds no public key yet / must hold exactly one post-quantum key | Correct the file through a pull request |
+
+Before your first entries the log says "still empty: 4 of 4 entry tables". That is right for a new Faylo. The number only goes down.
 
 No email also needs attention: GitHub switches scheduled workflows off after 60 days without activity in a public repository. The copy script below reports when no backup is newer than two days. To switch the workflow on again: Actions, Nightly backup, Enable workflow.
 
