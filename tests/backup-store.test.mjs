@@ -25,7 +25,7 @@ function setup(t, { main = true } = {}) {
   const store = (date, size, options = {}) => {
     const file = path.join(folder, fileNameFor(backupStamp(date)));
     writeFileSync(file, Buffer.concat([Buffer.from("age-encryption.org/v1\n"), Buffer.alloc(size, 7)]));
-    return storeBackup({ file, remote, now: date, ...options });
+    return storeBackup({ file, remote, now: date, emptyTables: [], ...options });
   };
   return { folder, remote, store };
 }
@@ -64,7 +64,7 @@ test("a repository without a main branch or out of reach fails without details (
   const { folder, store } = setup(t, { main: false });
   assert.throws(() => store(now, 1000), /no main branch/);
   const file = path.join(folder, fileNameFor(backupStamp(now)));
-  assert.throws(() => storeBackup({ file, remote: path.join(folder, "missing.git"), now }), (error) => {
+  assert.throws(() => storeBackup({ file, remote: path.join(folder, "missing.git"), now, emptyTables: [] }), (error) => {
     assert.match(error.message, /storage repository/);
     assert.equal(error.message.includes(folder), false);
     return true;
@@ -137,4 +137,28 @@ test("the store step reads one backup and the list of empty tables (#270)", (t) 
   assert.deepEqual(readBackupFolder(output), { file, emptyTables: [ACCOUNTS, TRANSACTIONS] });
   rmSync(path.join(output, "empty-tables.txt"));
   assert.deepEqual(readBackupFolder(output), { file, emptyTables: [] });
+});
+
+test("a store step without the list of empty tables stores nothing (#270)", (t) => {
+  const { folder, remote } = setup(t);
+  const file = path.join(folder, fileNameFor(backupStamp(now)));
+  writeFileSync(file, "age-encryption.org/v1\nx");
+  assert.throws(() => storeBackup({ file, remote, now }), /list of empty tables is missing/);
+  assert.deepEqual(branches(remote), ["main"]);
+});
+
+test("a list with other names excuses no table (#270)", (t) => {
+  const { remote, store } = setup(t);
+  store(new Date(now - day), 1000, { emptyTables: ["public.accounts_old", "private.owner_allowlist", ""] });
+  assert.throws(() => store(now, 1000, { emptyTables: [ACCOUNTS] }), /held rows in the last backup/);
+  assert.equal(branches(remote).length, 2);
+});
+
+test("an accepted empty table is the new normal for the next night (#270)", (t) => {
+  const { remote, store } = setup(t);
+  store(new Date(now - 2 * day), 1000);
+  store(new Date(now - day), 1000, { emptyTables: [TRANSACTIONS], acceptSmaller: true });
+  store(now, 1000, { emptyTables: [TRANSACTIONS] });
+  assert.throws(() => store(new Date(now.getTime() + day), 1000, { emptyTables: [ACCOUNTS, TRANSACTIONS] }), /held rows in the last backup/);
+  assert.equal(branches(remote).length, 4);
 });
