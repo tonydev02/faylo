@@ -356,6 +356,7 @@ test.describe("Categories setup, seeded owner", () => {
       assert.equal(posts.length, 0);
       assert.equal(setupCount(ownerId), setUpBefore);
       // The server checks the tick too: without the browser's own check, the post is refused.
+      await waitForHydration(confirm);
       await confirm.evaluate((node) => node.removeAttribute("required"));
       await page.getByRole("button", { name: "Set up categories", exact: true }).click();
       await expect(page.locator("[data-refusal-message]")).toContainText("Tick the box to confirm, then set up. Nothing was changed.");

@@ -480,7 +480,10 @@ test.describe("Future months (#231)", () => {
           psql(`DELETE FROM public.category_budget_defaults WHERE user_id = '${ownerId}' AND category_id = '${ids.Gym}'`);
           setBudgetRow(ownerId, ids.Gym, month(1), 6000);
           await page.goto(`/categories?month=${month(1)}&selected=${ids.Gym}`, { waitUntil: "networkidle" });
-          await page.getByRole("dialog").getByRole("button", { name: "Edit budget", exact: true }).click();
+          // An assertion stops after 5 s; a click alone would wait for the whole test timeout (#268).
+          const editGym = page.getByRole("dialog").getByRole("button", { name: "Edit budget", exact: true });
+          await expect(editGym).toBeVisible();
+          await editGym.click();
           await page.getByRole("button", { name: /^Remove budget/ }).click();
           await expect.poll(() => psql(`SELECT count(*) FROM public.category_budgets WHERE user_id = '${ownerId}' AND category_id = '${ids.Gym}' AND month_start = '${month(1)}-01'`)).toBe("0");
         } finally {
