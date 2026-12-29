@@ -1,7 +1,8 @@
 import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
+import { claimsGitHub, DEFAULT_CONTAINER, isThrowawayMachine } from "../scripts/backup/machine.mjs";
 
 // Decides whether the Supabase target behind the test entries is disposable.
 // A target must be named, be the project faylo-test on its own ports, and hold only synthetic Auth users (@local.test).
@@ -10,13 +11,11 @@ export const SYNTHETIC_EMAIL_SUFFIX = "@local.test";
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 export const ISOLATED_PROJECT_ID = "faylo-test";
 // The default local stack holds the owner's real data. Its container and ports are refused whatever else looks right.
-const DEFAULT_CONTAINER = "supabase_db_faylo";
 const isDefaultPort = (port) => port >= 54320 && port <= 54329;
-// A machine that GitHub makes for one job and throws away. Only there may the default stack be used.
-// The place of the checkout counts too: variables can be copied to a PC, this folder cannot.
-const CHECKOUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const claimsGitHub = (env) => env.GITHUB_ACTIONS === "true" && env.RUNNER_ENVIRONMENT === "github-hosted";
-const isThrowawayMachine = (env, checkout) => claimsGitHub(env) && !env.ACT && checkout.startsWith("/home/runner/work/");
+
+// The scripts under test decide for themselves whether this is a throwaway GitHub machine, so they need these variables (#264).
+export const machineVariables = (env = process.env) => Object.fromEntries(
+  ["GITHUB_ACTIONS", "RUNNER_ENVIRONMENT", "ACT"].filter((name) => env[name] !== undefined).map((name) => [name, env[name]]));
 
 function configPort(config, section) {
   const body = config.split(/^(?=\[)/m).find((part) => part.startsWith(`[${section}]`)) ?? "";
@@ -32,7 +31,7 @@ export function overrideProblem(env = process.env) {
 }
 
 // First barrier, before any program starts and any address is asked. Null means: go on.
-export function targetProblem({ workdir, env = process.env, checkout = CHECKOUT }) {
+export function targetProblem({ workdir, env = process.env, checkout }) {
   if (!workdir) {
     if (isThrowawayMachine(env, checkout)) return null;
     return `FAYLO_SUPABASE_WORKDIR is not set, so no Supabase stack was contacted.${claimsGitHub(env) ? " GITHUB_ACTIONS and RUNNER_ENVIRONMENT do not help: this is not a GitHub machine." : ""}`;

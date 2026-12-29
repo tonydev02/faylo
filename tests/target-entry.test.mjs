@@ -79,6 +79,8 @@ test("test:stack:reset leaves redirecting files out of the copy and refuses them
   chmodSync(path.join(folder, "bin/npx"), 0o700);
   mkdirSync(path.join(folder, "tests"));
   for (const name of ["isolated-stack.mjs", "target-guard.mjs"]) copyFileSync(path.join(root, "tests", name), path.join(folder, "tests", name));
+  mkdirSync(path.join(folder, "scripts/backup"), { recursive: true });
+  copyFileSync(path.join(root, "scripts/backup/machine.mjs"), path.join(folder, "scripts/backup/machine.mjs"));
   mkdirSync(path.join(folder, "supabase"));
   writeFileSync(path.join(folder, "supabase/config.toml"), 'project_id = "faylo"\n');
   writeFileSync(path.join(folder, "supabase/.env"), "SUPABASE_PROJECT_ID=faylo\n");

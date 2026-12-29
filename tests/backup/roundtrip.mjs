@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { requireDisposableTarget, resolveWorkdir } from "../target-guard.mjs";
+import { machineVariables, requireDisposableTarget, resolveWorkdir } from "../target-guard.mjs";
 import { compareEntries, connectionFromEnv, parseEntries } from "../../scripts/backup/lib.mjs";
 import { loginAsBackupRole, makeKeyPair, setUpBackupRole } from "../../scripts/setup/lib.mjs";
 import { makeSyntheticBackup } from "./rehearsal.mjs";
@@ -92,7 +92,7 @@ try {
     BACKUP_RECIPIENT_FILE: recipientFile("recipient.txt", recipient), BACKUP_OUTPUT_DIR: path.join(temp, output), ...changes,
   } });
   const restore = (file, identity, target = dbContainer, extra = []) => run(process.execPath, ["scripts/backup/restore.mjs", "--backup", file, "--identity", path.join(temp, identity), "--target", target, ...extra], { env: {
-    ...base, RESTORE_DB_HOST: dbContainer, RESTORE_DB_NAME: TARGET, RESTORE_DB_USER: "postgres", RESTORE_DB_PASSWORD: "postgres",
+    ...base, ...machineVariables(), RESTORE_DB_HOST: dbContainer, RESTORE_DB_NAME: TARGET, RESTORE_DB_USER: "postgres", RESTORE_DB_PASSWORD: "postgres",
   } });
   const refused = (result, message) => {
     assert.equal(result.status, 1);
@@ -270,7 +270,7 @@ try {
       'readable', num_nulls(u.confirmation_token, u.recovery_token, u.email_change_token_new, u.email_change) = 0)
     FROM auth.users AS u JOIN auth.identities AS i ON i.user_id = u.id`)), { ...owner, allowed: owner.id, found: true, readable: true });
   const trial = must(run(process.execPath, ["scripts/release/database.mjs", "check"], { env: {
-    ...base, RELEASE_DB_HOST: dbContainer, RELEASE_DB_NAME: TARGET, RELEASE_DB_USER: "postgres", RELEASE_DB_PASSWORD: "postgres",
+    ...base, ...machineVariables(), RELEASE_DB_HOST: dbContainer, RELEASE_DB_NAME: TARGET, RELEASE_DB_USER: "postgres", RELEASE_DB_PASSWORD: "postgres",
   } }), "The trial of the first release");
   assert.match(trial, /Pending: 1\.\n/);
   assert.ok(trial.includes(rehearsal.left));

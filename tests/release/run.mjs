@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkExposedSchemas, checkSignUps, checkStrangerRefused } from "../../scripts/release/hosted.mjs";
-import { requireDisposableTarget, resolveWorkdir } from "../target-guard.mjs";
+import { machineVariables, requireDisposableTarget, resolveWorkdir } from "../target-guard.mjs";
 import { NEXT, PREVIOUS, startFakeApp, TOKEN } from "./fake-app.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -146,7 +146,7 @@ try {
       results[name] = await new Promise((resolve) => child.on("close", resolve)) === 0 ? "success" : "failure";
       if (existsSync(output)) for (const line of readFileSync(output, "utf8").split("\n").filter(Boolean)) outputs[line.split("=")[0]] = line.split("=")[1];
     };
-    const database = { RELEASE_DB_HOST: dbContainer, RELEASE_DB_NAME: TARGET, RELEASE_DB_USER: "postgres", RELEASE_DB_PASSWORD: "postgres", RELEASE_PREVIOUS_MIGRATION: previous, RELEASE_DATABASE_RESTORED: String(restored) };
+    const database = { ...machineVariables(), RELEASE_DB_HOST: dbContainer, RELEASE_DB_NAME: TARGET, RELEASE_DB_USER: "postgres", RELEASE_DB_PASSWORD: "postgres", RELEASE_PREVIOUS_MIGRATION: previous, RELEASE_DATABASE_RESTORED: String(restored) };
     await job("backup", "scripts/backup/create.mjs", [], {
       BACKUP_DB_HOST: dbContainer, BACKUP_DB_NAME: TARGET, BACKUP_DB_USER: "faylo_backup", BACKUP_DB_PASSWORD: backupPassword,
       BACKUP_RECIPIENT_FILE: recipientFile, BACKUP_OUTPUT_DIR: path.join(fake.root, "backup"), AGE_BIN: path.join(temp, "bin/age"),
