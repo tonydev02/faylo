@@ -1,6 +1,6 @@
 # Hosted setup
 
-For the owner. You do this once, by hand. It creates the accounts, projects, keys and settings that Faylo needs to run online. It loads no data and does not put Faylo online: that is the rehearsal, which comes next.
+For the owner. You do this once, by hand. It creates the accounts, projects, keys and settings that Faylo needs to run online. It loads no data and does not put Faylo online: that is the [rehearsal](rehearsal.md).
 
 Time: about two hours, plus two waits of about 16 minutes for GitHub's checks, during which you can go on. You can stop after any step and go on later.
 
@@ -291,7 +291,7 @@ It prints one line for each point: `ok` or `MISSING`, with names only, never a v
 
 Stop here. Leave `RELEASE_ENABLED` unset.
 
-**Next: the rehearsal (#250).** It loads synthetic data. After that the same backup run turns green and the same copy command fetches a file. Then come the restore test, the first real release, and signing in. Only after the rehearsal does real data move (#251).
+**Next: the [rehearsal](rehearsal.md) (#250).** It uses the steps above in another order; if you have not begun, start there. It loads synthetic data. After that the same backup run turns green and the same copy command fetches a file. Then come the restore test, the first real release, and signing in. Only after the rehearsal does real data move (#251).
 
 ## The same steps for another Supabase project
 

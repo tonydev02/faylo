@@ -29,7 +29,7 @@ Faylo has one owner and holds private financial data. This page lists what prote
 
 ## Still to do before real data goes online
 
-- Hosted settings: follow [hosted setup](hosted-setup.md), then the rehearsal (#250).
+- Hosted settings: follow [hosted setup](hosted-setup.md), then the [rehearsal](rehearsal.md) (#250).
 
 ## Reporting a problem
 
