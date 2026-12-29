@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
@@ -38,7 +38,7 @@ test("no guide sends the owner to delete the real project or its backups (#270)"
   assert.match(rehearsal.split("\n").slice(0, 5).join("\n"), /\*\*Do not follow this page\.\*\*/);
   for (const text of [rehearsal, read("docs/hosted-setup.md"), read("docs/go-live.md")]) {
     assert.doesNotMatch(text, /delete every branch that starts with|deleted afterwards|delete projects \*\*A|\| delete A\.|\| delete the project, then/);
-    assert.doesNotMatch(text, /\brm\b.*faylo-(rehearsal-)?backups/);
+    assert.doesNotMatch(text, /\brm\b.*faylo-((rehearsal|online)-)?backups/);
   }
 });
 
@@ -46,10 +46,23 @@ test("every copy command names its folder, so the old real backup is never clean
   for (const file of ["docs/go-live.md", "docs/hosted-setup.md", "docs/backup-and-restore.md"]) {
     const copies = read(file).split("\n").filter((line) => line.includes("FAYLO_BACKUP_REMOTE="));
     assert.ok(copies.length > 0, file);
-    for (const line of copies) assert.ok(line.includes("FAYLO_BACKUP_FOLDER=~/faylo-rehearsal-backups "), `${file}: ${line}`);
+    for (const line of copies) assert.ok(line.includes("FAYLO_BACKUP_FOLDER=~/faylo-online-backups "), `${file}: ${line}`);
   }
   // The rule that protects the folder may name it; no command may use a file in it.
   assert.doesNotMatch(read("docs/go-live.md"), /~\/faylo-backups\//);
+});
+
+test("the guides name one folder for the online copies, and never the folder of the old backup (#276)", () => {
+  for (const name of readdirSync(new URL("../docs/", import.meta.url)).filter((file) => file.endsWith(".md"))) {
+    for (const line of read(`docs/${name}`).split("\n")) {
+      assert.doesNotMatch(line, /FAYLO_BACKUP_FOLDER=\S*\/faylo-backups/, name);
+      assert.doesNotMatch(line, /faylo-backups\.log/, name);
+      // The old name stays on the retired page. Elsewhere it appears only where the folder gets its new name.
+      if (name !== "rehearsal.md" && line.includes("faylo-rehearsal-backups")) {
+        assert.ok(line.includes("`mv -T ~/faylo-rehearsal-backups ~/faylo-online-backups`"), `${name}: ${line}`);
+      }
+    }
+  }
 });
 
 test("the only project the go-live runbook deletes is the restore test (#270)", () => {

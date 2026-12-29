@@ -109,9 +109,11 @@ If a message tells you to run again with `FAYLO_SHOW_DETAILS=1`: do not. That ou
 4. Copy it to the PC:
 
        cd ~/faylo-setup
-       FAYLO_BACKUP_FOLDER=~/faylo-rehearsal-backups FAYLO_BACKUP_REMOTE=https://github.com/<storage repository>.git node scripts/backup/pull.mjs
+       FAYLO_BACKUP_FOLDER=~/faylo-online-backups FAYLO_BACKUP_REMOTE=https://github.com/<storage repository>.git node scripts/backup/pull.mjs
 
-   Never leave out the first part. Without it the copy goes into the folder of your old real backup, and the command removes files older than 30 days there.
+   The first part names the folder for these copies. Without it the command stops and copies nothing.
+
+   Only if you already have a folder `~/faylo-rehearsal-backups` from an earlier try: it is the same folder under its old name. Rename it before you copy, with `mv -T ~/faylo-rehearsal-backups ~/faylo-online-backups`. Delete nothing. If the command says "Directory not empty", nothing was changed: leave both folders as they are.
 
 **Good:** green, with "still empty: 4 of 4 entry tables" and "Backup stored. Kept: 1." The log shows no address, user, project reference or repository name (`***` is fine). The copy says "Copied 1".
 
@@ -219,8 +221,8 @@ The most important test. You load the backup into a second, empty Supabase proje
 
 8. Find the newest backup, which is the last line, and load it:
 
-       ls ~/faylo-rehearsal-backups
-       node scripts/backup/restore.mjs --backup ~/faylo-rehearsal-backups/<newest file> --identity ~/faylo-key.txt --target <reference of restore test>
+       ls ~/faylo-online-backups
+       node scripts/backup/restore.mjs --backup ~/faylo-online-backups/<newest file> --identity ~/faylo-key.txt --target <reference of restore test>
 
 9. `shred -u ~/faylo-key.txt`, then close the terminal. Do this also when the load failed.
 
@@ -263,7 +265,7 @@ Then `rm -r ~/faylo-start`.
 |---|---|
 | Next morning | the run of 03:17 is green. GitHub can start it hours late |
 | First day | sign in on the iPhone, save one real entry, add it to the home screen |
-| First week | the daily copy to the PC ([how](backup-and-restore.md)), always with `FAYLO_BACKUP_FOLDER=~/faylo-rehearsal-backups`; Supabase, Advisors, Security: no entry of the level Error |
+| First week | the daily copy to the PC ([how](backup-and-restore.md)), always with `FAYLO_BACKUP_FOLDER=~/faylo-online-backups`; Supabase, Advisors, Security: no entry of the level Error |
 | First two weeks | an email from Supabase about pausing: open the project in the dashboard |
 | Within two months | practise the emergency: move everything to a new project |
 | Every 80 days | renew the Vercel token |
