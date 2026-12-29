@@ -76,6 +76,16 @@ test("a file the command did not copy is never removed, whatever its name (#276)
   for (const [name, text] of Object.entries(foreign)) assert.equal(readFileSync(path.join(folder, name), "utf8"), text, name);
 });
 
+test("the newest seven are counted among the command's own copies only (#276)", (t) => {
+  const { folder, remote, store } = setup(t);
+  for (const age of [8, 7, 6, 5, 4, 3, 2, 1]) store(age);
+  pullBackups({ remote, folder, now });
+  // Newer than every copy: it must not take one of the seven places.
+  writeFileSync(path.join(folder, "faylo-20270401T090000Z.tar.age"), "made by hand");
+  assert.equal(pullBackups({ remote, folder, now: later }).removed, 1);
+  assert.equal(files(folder).length, 7 + 1);
+});
+
 test("a copied file that was replaced by another one is not removed (#276)", (t) => {
   const { folder, remote, store } = setup(t);
   for (const age of [8, 7, 6, 5, 4, 3, 2, 1]) store(age);

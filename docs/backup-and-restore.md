@@ -88,14 +88,14 @@ Check the key every three months and after every change of the key. Save the key
 
 - It is one line that starts with `AGE-SECRET-KEY-PQ-1`. Keep it in the password manager and on paper or a USB stick in another place. Never in GitHub, a chat or an email.
 - **If it is lost, every backup made for it is unreadable, forever.** Nobody can recover it. While the live database still works, nothing else is lost: make a new key at once and run a backup.
-- If someone else has it, they can read every backup they can reach. Make a new key, then delete the old branches in the storage repository and the old files on the PC. Copies that someone already took stay readable.
+- If someone else has it, they can read every backup they can reach. Make a new key and check that a new backup opens with it. Then delete the old branches in the storage repository and the old files in `~/faylo-online-backups`. Leave `~/faylo-backups` alone. Copies that someone already took stay readable.
 
 ### Change the key
 
 1. `~/faylo-tools/age-keygen -o ~/faylo-key-new.txt`. Store the private line in both places.
 2. Replace the line in `scripts/backup/recipient.txt` through a pull request, with the public key (`~/faylo-tools/age-keygen -y ~/faylo-key-new.txt`).
 3. Run the workflow by hand, copy the backup to the PC, and check that the new key opens it: `~/faylo-tools/age -d -i ~/faylo-key-new.txt <file> | tar -t` lists four files.
-4. Keep the old key for 30 days: the older backups need it. Then delete it and the key files.
+4. Delete the key files. Keep the old key in the password manager and on paper as long as any backup made for it exists, also on the PC. Backups you made by hand, and copies that are not on the list of the copy command, never go away by themselves.
 
 ### Change the deploy key
 
