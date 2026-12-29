@@ -224,11 +224,12 @@ Account pages and Server Actions use the user's authenticated server-side Supaba
 
 > If parts of Faylo say "could not be loaded" or "unavailable" after an update and a reload does not help, check that every migration in `supabase/migrations/` has been applied to the project.
 
-Install the Supabase CLI and Docker using the official Supabase local-development instructions. From the repository root:
+Install the Supabase CLI and Docker using the official Supabase local-development instructions. Never run "supabase db reset", "supabase stop --no-backup" or "supabase db push" by hand in this folder: they act on the default stack, which can hold real data. The app's own local database starts with "npx --yes supabase@2.122.1 start" and stops with "npx --yes supabase@2.122.1 stop", which keeps its data. Always run both in the folder whose `supabase/config.toml` holds your own sign-in settings. Another copy of this repository has the same project name, so it would open the same data without those settings. For tests, use the separate test stack. From the repository root:
 
 ```bash
-npx --yes supabase@2.122.1 start
-npx --yes supabase@2.122.1 db reset --local  # destructive to the local Supabase database only
+npm run test:stack:start
+npm run test:stack:reset  # rebuilds the test database only
+export FAYLO_SUPABASE_WORKDIR=.supabase-isolated
 npm run test:db                              # pgTAP integration tests
 npm run test:db:upgrade                 # local-only upgrade test with synthetic pre-Issue #8 transactions
 npm run test:backup                          # backup and restore round trip in two scratch databases
@@ -237,12 +238,12 @@ npx playwright install chromium             # once per local browser environment
 npm run test:browser                         # browser suite with synthetic local data
 npm run test:browser:production               # short browser run against a production build
 SAVE_BROWSER_SCREENSHOTS=1 npm run test:browser -- --grep "Issue 8" # Issue 8 resolved/pending/incomplete desktop and mobile screenshots
-npx --yes supabase@2.122.1 stop --no-backup
+npm run test:stack:stop
 ```
 
 A new migration follows the rules in [release](release.md#rules-for-a-migration): add first, remove in a later release.
 
-`supabase db reset --local` rebuilds the database from versioned migrations and is the clean-database migration check. Never add `--linked` to a local reset command. `npm test`, `npm run lint`, `npm run typecheck`, and `npm run build` cover application checks. GitHub Actions also runs local Supabase/PostgreSQL integration and the browser suite on pull requests. The database tests and the upgrade test share one job; the browser suite runs in six shards (`FAYLO_BROWSER_SHARD=1` to `6`), each with its own local Supabase. `tests/browser/shards.mjs` assigns each spec file to a shard automatically from the committed durations in `tests/browser/shard-durations.json`. CI starts Supabase without the Studio, analytics (logflare), vector, realtime, storage, imgproxy, and edge-runtime containers, which no test or app code calls. CI does not run `supabase db reset` before the tests: a fresh `supabase start` applies every migration, and the upgrade test resets the database itself.
+`"npm run test:stack:reset"` rebuilds the test database from the versioned migrations and is the clean-database migration check. Never run "supabase db reset" by hand, and never add "--linked". `npm test`, `npm run lint`, `npm run typecheck`, and `npm run build` cover application checks. GitHub Actions also runs local Supabase/PostgreSQL integration and the browser suite on pull requests. The database tests and the upgrade test share one job; the browser suite runs in six shards (`FAYLO_BROWSER_SHARD=1` to `6`), each with its own local Supabase. `tests/browser/shards.mjs` assigns each spec file to a shard automatically from the committed durations in `tests/browser/shard-durations.json`. CI starts Supabase without the Studio, analytics (logflare), vector, realtime, storage, imgproxy, and edge-runtime containers, which no test or app code calls. CI does not run `supabase db reset` before the tests: a fresh `supabase start` applies every migration, and the upgrade test resets the database itself.
 
 `npm run test:db:upgrade` deliberately rebuilds only the local database to the last pre-Issue #8 migration, inserts synthetic historical/current/future transactions, applies the FX migration, and runs pgTAP assertions against the pre-existing rows. It then restores a clean current local schema; it never targets a linked or hosted project.
 
@@ -254,7 +255,7 @@ Stopping a browser run (`npm run test:browser`, or `node tests/browser/run.mjs <
 
 ### Test target guard and isolated test stack
 
-Before any write, `npm run test:db`, `npm run test:db:upgrade`, and `npm run test:browser` ask the Supabase target whether it is disposable: the API must be loopback and every Auth user must have an `@local.test` email. The default local project `faylo` holds the owner's real account, so these commands refuse it and print the detected project and the expected target. Nothing is written when the guard refuses. `npm run test:target` runs the same check read-only and exits non-zero when the target is refused. Fresh CI stacks pass, so the CI commands are unchanged. The browser setup also saves `private.owner_allowlist` before the run and restores it afterwards, including when the run fails. The snapshot lives in the ignored `.faylo-test-state/` folder keyed by project id; if a run is killed, the next run on the same project restores it first. A refused target writes nothing.
+Every command that tests against a database (test:db, test:db:upgrade, test:backup, test:release, test:browser, test:browser:production, test:target) first needs a named test stack: FAYLO_SUPABASE_WORKDIR must point to a folder whose config.toml says faylo-test and has its own ports. Otherwise it stops before it starts any program. Then the addresses that answer are compared with that folder, and every Auth user must have an @local.test email. The default stack is accepted only on a GitHub-hosted CI machine. `npm run test:target` runs the same check read-only and exits non-zero when the target is refused. The browser setup also saves `private.owner_allowlist` before the run and restores it afterwards, including when the run fails. The snapshot lives in the ignored `.faylo-test-state/` folder keyed by project id; if a run is killed, the next run on the same project restores it first. A refused target writes nothing.
 
 To run the destructive tests safely, use the isolated stack. It is a separate project (`faylo-test`) with its own containers and ports 56320–56329, so the default local stack and its data are untouched:
 

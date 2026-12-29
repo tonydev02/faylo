@@ -5,9 +5,9 @@ import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { parseProjectId, SUPABASE_CLI } from "./target-guard.mjs";
+import { folderProblem, ISOLATED_PROJECT_ID, overrideProblem, parseProjectId, SUPABASE_CLI } from "./target-guard.mjs";
 
-export const ISOLATED_PROJECT_ID = "faylo-test";
+export { ISOLATED_PROJECT_ID };
 export const ISOLATED_WORKDIR_NAME = ".supabase-isolated";
 export const ISOLATED_PORTS = {
   shadow: 56320,
@@ -67,7 +67,7 @@ function prepare() {
   rmSync(targetDir, { recursive: true, force: true });
   cpSync(sourceDir, targetDir, {
     recursive: true,
-    filter: (source) => !source.split(path.sep).includes(".temp"),
+    filter: (source) => !source.split(path.sep).includes(".temp") && !path.basename(source).startsWith(".env") && path.basename(source) !== "config.json",
   });
   writeFileSync(path.join(targetDir, "config.toml"), renderIsolatedConfig(readFileSync(path.join(sourceDir, "config.toml"), "utf8")));
 }
@@ -81,6 +81,8 @@ function assertIsolatedWorkdir() {
 }
 
 function runCli(args) {
+  const problem = overrideProblem() ?? folderProblem(workdir);
+  if (problem) throw new Error(problem);
   const result = spawnSync("npx", [...SUPABASE_CLI, ...args, "--workdir", workdir], { cwd: repoRoot, stdio: "inherit" });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`Supabase CLI exited with status ${result.status}: ${args.join(" ")}`);
