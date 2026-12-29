@@ -84,7 +84,7 @@ Do: guide, step 5, points 1 to 3, but do **not** use the empty page yet. Write d
 
 Pass: the address is listed, or you could add it. If neither: go on, checkpoint 4 puts the empty page online and answers it.
 
-Fail: the name belongs to somebody else: delete the project, take another name.
+Fail: the name belongs to somebody else: stop and report. Never delete the Vercel project: it is the real one now.
 
 ### 4. The Vercel key for one project can do everything a release needs. Blocks. 25 min
 
@@ -162,7 +162,7 @@ Proves: only Google, no sign-up, no other door.
 
 Pass: line 1 says `"signUpOff":true` and `"on":["google"]`; passkeys and saml are `false` or missing. Line 2 ends with a number from 400 to 499. Line 3 shows no data and a number from 400 to 499; as long as A is empty it may be 404. Supabase, Authentication, Users is empty.
 
-Fail: correct the setting (guide, step 7) and ask again. If a user appeared: delete it, or checkpoint 8 refuses.
+Fail: correct the setting (guide, step 7) and ask again. If a user appeared: stop and report. Delete no user: in the real project that user is you.
 
 ### 8. Load the invented data. Blocks. 30 min
 
@@ -447,7 +447,7 @@ Do: in the storage repository make a branch `backup/20260101T000000Z` from `main
 
 Pass: green, "Expired and removed: 1." The pretended branch is gone.
 
-Fail: not green blocks. Green, but the branch stays: count the branches that start with `backup/`. With fewer than seven real ones it is right to stay; delete it by hand. Otherwise report; this part alone can be accepted for 30 days.
+Fail: not green blocks. Green, but the branch stays: count the branches that start with `backup/`. With fewer than seven real ones it is right to stay; delete only the pretended branch, never another one. Otherwise report; this part alone can be accepted for 30 days.
 
 ### 32. A paused project. Can be accepted. 15 min
 

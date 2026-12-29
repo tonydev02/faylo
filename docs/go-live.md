@@ -54,7 +54,7 @@ Before you begin: `main` has nine green checks. Then, in a terminal:
 This brings all tables and rules and your sign-in. No account, no entry.
 
 1. Docker runs, and `free -m` shows 1000 or more under "available".
-2. Your sign-in data: open the Studio of your PC version (http://127.0.0.1:54323), SQL Editor, and run this. It only reads: your PC version must be running for this:
+2. Your sign-in data. Your PC version of Faylo must be running. Open its Studio (http://127.0.0.1:54323), SQL Editor, and run this. It only reads:
 
        select u.id, u.email, i.provider_id from auth.users u join auth.identities i on i.user_id = u.id where i.provider = 'google';
 
@@ -70,7 +70,7 @@ This brings all tables and rules and your sign-in. No account, no entry.
        (umask 077 && cat > ~/faylo-key.txt)
 
    Paste the line, press Enter, then Ctrl-D. The key is visible now: nobody else may see the screen, and nothing may record it. Then type `clear`, and empty the clipboard history (Windows key + V, Clear all).
-5. Enter the connection. Host and user are in Supabase, Connect, Session pooler. The third line waits for the database password, which is not shown:
+5. Enter the connection. Host and user are in Supabase, FAYLO REAL, Connect, Session pooler. The third line waits for the database password, which is not shown:
 
        export AGE_BIN=~/faylo-tools/age RESTORE_DB_HOST=<host> RESTORE_DB_USER=postgres.<project reference>
        export RESTORE_DB_CA_CERT="$(cat ~/prod-ca-2021.crt)"
@@ -93,7 +93,7 @@ If anything else happens: if you have already saved the key, first do point 7, s
 | The generator could not start its own database, or the Postgres tools container could not run | start Docker and repeat the command |
 | could not be decrypted | the password manager holds the wrong key. Stop: no backup would ever open |
 | The database password was refused | repeat from point 4, once. After two wrong passwords wait 30 minutes |
-| certificate could not be checked | download the certificate again: setup guide, step 4, point 5 |
+| certificate could not be checked | download the certificate again from FAYLO REAL (setup guide, step 4, point 5), copy it with `cp "/mnt/c/Users/<your Windows name>/Downloads/<certificate file>" ~/prod-ca-2021.crt`, and repeat from point 4 |
 | already has functions, older Postgres version, newer Postgres version | nothing was changed. Stop and report the line. Add no option by yourself |
 | not allowed to create something | nothing was changed. Stop and report the line. Do not open sign-ups |
 | did not answer, or unknown reason | if Users is empty, nothing was loaded: repeat once from point 4. If Users shows you, the data is in but was not compared: stop and report |
@@ -263,7 +263,7 @@ Then `rm -r ~/faylo-start`.
 |---|---|
 | Next morning | the run of 03:17 is green. GitHub can start it hours late |
 | First day | sign in on the iPhone, save one real entry, add it to the home screen |
-| First week | the daily copy to the PC ([how](backup-and-restore.md)); Supabase, Advisors, Security: no entry of the level Error |
+| First week | the daily copy to the PC ([how](backup-and-restore.md)), always with `FAYLO_BACKUP_FOLDER=~/faylo-rehearsal-backups`; Supabase, Advisors, Security: no entry of the level Error |
 | First two weeks | an email from Supabase about pausing: open the project in the dashboard |
 | Within two months | practise the emergency: move everything to a new project |
 | Every 80 days | renew the Vercel token |

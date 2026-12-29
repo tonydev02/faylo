@@ -367,7 +367,7 @@ To renew only the Vercel token: make it as in step 11, then `gh secret set VERCE
 6. Supabase: Settings, General, Delete project.
 7. Google: delete the client "Faylo hosted".
 8. Delete the storage repository, only if you want no backup any more.
-9. Take the public key out of `recipient.txt` by a pull request. Keep the private key as long as any backup file exists, also on the PC in `~/faylo-backups`.
+9. Take the public key out of `recipient.txt` by a pull request. Keep the private key as long as any backup file exists, also on the PC in `~/faylo-backups` and `~/faylo-rehearsal-backups`.
 10. Delete `~/faylo-setup` and `~/faylo-tools`.
 
 Your Faylo on the PC is not touched by any of this.
