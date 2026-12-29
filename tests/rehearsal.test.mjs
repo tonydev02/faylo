@@ -32,6 +32,24 @@ test("a typed value cannot carry SQL (#250)", () => {
   assert.throws(() => personalSeed("SELECT 1;", owner), /has changed/);
 });
 
+test("the empty start holds the owner's sign-in and no entry (#270)", () => {
+  const text = personalSeed(read("tests/backup/seed.sql"), owner, { emptyStart: true });
+  assert.deepEqual([...text.matchAll(/^\s*INSERT INTO (\S+)/gm)].map((match) => match[1]), ["auth.users", "auth.identities", "private.owner_allowlist"]);
+  assert.doesNotMatch(text, /public\.|b2470000-0000-4000-8000-000000000001|backup-owner|synthetic-google-subject/);
+  for (const value of Object.values(owner)) assert.ok(text.includes(value), value);
+  assert.match(text, /UPDATE auth\.users SET instance_id = '00000000-0000-0000-0000-000000000000'/);
+  assert.throws(() => personalSeed("SELECT 1;", owner, { emptyStart: true }), /has changed/);
+});
+
+test("the generator wants to be told which backup to make (#270)", (t) => {
+  for (const words of [[], ["--empty"], ["--empty-start", "--invented"]]) {
+    const { result, calls } = withStubs(t, ["tests/backup/rehearsal.mjs", ...words]);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Usage: node tests\/backup\/rehearsal\.mjs --empty-start \(your own Faylo\) or --invented/);
+    assert.deepEqual(calls, []);
+  }
+});
+
 test("the newest migration can be the first release's migration (#250)", () => {
   const newest = listMigrations(root).at(-1);
   assert.doesNotThrow(() => checkMigrationText(newest.file, read(`supabase/migrations/${newest.file}`)));
@@ -67,7 +85,7 @@ const generate = `import(${JSON.stringify(new URL("./backup/rehearsal.mjs", impo
   .catch((error) => { process.stderr.write(error.message); process.exitCode = 1; });`;
 
 test("without a terminal the generator starts no program at all (#250)", (t) => {
-  const { result, calls } = withStubs(t, ["tests/backup/rehearsal.mjs"]);
+  const { result, calls } = withStubs(t, ["tests/backup/rehearsal.mjs", "--empty-start"]);
   assert.equal(result.status, 1);
   assert.match(result.stderr, /in your own terminal/);
   assert.equal(result.stdout, "");

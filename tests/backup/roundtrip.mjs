@@ -269,13 +269,36 @@ try {
       'found', u.instance_id = '00000000-0000-0000-0000-000000000000',
       'readable', num_nulls(u.confirmation_token, u.recovery_token, u.email_change_token_new, u.email_change) = 0)
     FROM auth.users AS u JOIN auth.identities AS i ON i.user_id = u.id`)), { ...owner, allowed: owner.id, found: true, readable: true });
-  const trial = must(run(process.execPath, ["scripts/release/database.mjs", "check"], { env: {
+  const releaseStep = (step) => must(run(process.execPath, ["scripts/release/database.mjs", step], { env: {
     ...base, ...machineVariables(), RELEASE_DB_HOST: dbContainer, RELEASE_DB_NAME: TARGET, RELEASE_DB_USER: "postgres", RELEASE_DB_PASSWORD: "postgres",
-  } }), "The trial of the first release");
+  } }), `The first release, ${step}`);
+  const trial = releaseStep("check");
   assert.match(trial, /Pending: 1\.\n/);
   assert.ok(trial.includes(rehearsal.left));
   assert.match(trial, /Changed as declared: 1\. New: 0\./);
   assert.match(trial, /Trial run passed and rolled back/);
+  // The empty start of the owner's own Faylo (#270): schema, history and sign-in, no entry. Then the first release, a backup by
+  // the role that was made before these tables existed, and the owner's first step in the app.
+  const start = makeSyntheticBackup({
+    owner, emptyStart: true, output: path.join(temp, "start"), env: { ...base, BACKUP_RECIPIENT_FILE: recipientFile("recipient.txt", recipient) },
+  });
+  assert.match(start.message, /^Dump checked: \d+ tables, still empty: 4 of 4 entry tables\. Encrypted: \d+ KB\.$/);
+  const startFile = readdirSync(path.join(temp, "start")).find((name) => name.endsWith(".tar.age"));
+  emptyTarget();
+  assert.match(must(restore(path.join(temp, "start", startFile), "owner.txt"), "The restore of the empty start"), /All row counts and fingerprints are equal\.\n$/);
+  const filled = sql(TARGET, "SELECT schemaname || '.' || tablename FROM pg_tables WHERE schemaname IN ('public', 'private') ORDER BY 1;").split("\n")
+    .filter((name) => sql(TARGET, `SELECT EXISTS (SELECT 1 FROM ${name});`) === "t");
+  assert.deepEqual(filled, ["private.owner_allowlist", "public.japanese_national_holidays"]);
+  assert.equal(sql(TARGET, "SELECT u.id || ' ' || i.provider_id || ' ' || o.owner_user_id FROM auth.users u JOIN auth.identities i ON i.user_id = u.id CROSS JOIN private.owner_allowlist o;"),
+    `${owner.id} ${owner.google} ${owner.id}`);
+
+  assert.match(releaseStep("check"), /Pending: 1\.\n[\s\S]*Changed as declared: 0\. New: 0\.\nTrial run passed and rolled back/);
+  assert.match(releaseStep("apply"), /Migrations applied: 1\.\n/);
+  assert.match(must(create("start-night", { BACKUP_DB_NAME: TARGET }), "The first backup"), /still empty: 4 of 4 entry tables\./);
+  sql(TARGET, `BEGIN; SET LOCAL request.jwt.claim.sub = '${owner.id}'; SET LOCAL request.jwt.claims = '{"sub":"${owner.id}","role":"authenticated"}';
+    SET LOCAL ROLE authenticated; SELECT public.set_up_categories('[]'::jsonb); COMMIT;`);
+  assert.match(must(create("second-night", { BACKUP_DB_NAME: TARGET }), "The second backup"), /still empty: 3 of 4 entry tables\./);
+
   process.stdout.write(`Backup round trip passed: ${migrations.length} migrations, ${created.stdout}`);
 } finally {
   rmSync(temp, { recursive: true, force: true });
