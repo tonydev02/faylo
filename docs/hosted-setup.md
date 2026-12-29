@@ -291,7 +291,7 @@ It prints one line for each point: `ok` or `MISSING`, with names only, never a v
 
 Stop here. Leave `RELEASE_ENABLED` unset.
 
-**Next: the [rehearsal](rehearsal.md) (#250).** It uses the steps above in another order; if you have not begun, start there. It loads synthetic data. After that the same backup run turns green and the same copy command fetches a file. Then come the restore test, the first real release, and signing in. Only after the rehearsal does real data move (#251).
+**Next: the [rehearsal](rehearsal.md) (#250).** It uses the steps above in another order; if you have not begun, start there. It loads synthetic data. After that the same backup run turns green, and the copy command fetches a file, into a folder of the rehearsal's own. Then come the restore test, the first real release, and signing in. Only after the rehearsal does real data move (#251).
 
 ## The same steps for another Supabase project
 
@@ -302,7 +302,7 @@ These stay as they are: the storage repository, both GitHub environments, the ba
 **After an emergency restore** the new project exists and already holds your data: leave out points 2 and 3 and do not load data again. You still need the certificate and "Enforce SSL" from step 4, point 5.
 
 1. Delete the repository variables `BACKUP_ENABLED` and `RELEASE_ENABLED`, so that nothing runs with half of the new settings.
-2. **Only after a rehearsal, never after an emergency:** in the storage repository delete every branch that starts with `backup/`, and on the PC only the rehearsal's files: `rm ~/faylo-backups/faylo-2*.tar.age`. They hold synthetic data. Leave every other file there, above all names that start with `faylo-live`: those are backups of your real Faylo. The branch `main` stays.
+2. **Only once: after the rehearsal and before any real data is online. Never after an emergency, and never once Faylo holds real data, because then these are your real backups:** in the storage repository delete every branch that starts with `backup/`. The branch `main` stays. On the PC: `rm -r ~/faylo-rehearsal ~/faylo-rehearsal-backups`.
 3. Step 4: the new project, with a new database password. The free plan allows two active projects: delete the rehearsal's projects first.
 4. Step 6: in the same Google client, replace the redirect address by the one with the new project reference. If the client secret is not at hand: Google, Add secret; delete the old one after the first sign-in.
 5. Step 7, all of it. A new project starts with Supabase's own settings.

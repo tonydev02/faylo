@@ -14,6 +14,8 @@ Two throwaway Supabase projects are used, called **A** and **B** here. Both are 
 - If the result is not the one written under **Pass**, stop at that checkpoint and follow "When something fails".
 - The steps of the [setup guide](hosted-setup.md) are done here in another order. During the rehearsal this page decides the order.
 - No pull request with a new migration is merged until the rehearsal is over.
+- This page is for one time, **before** real data goes online. Never use it afterwards: it uses the same GitHub settings, the same Vercel project and the same storage repository as the real Faylo.
+- Copies of the rehearsal's backups go into a folder of their own, `~/faylo-rehearsal-backups`. Do not set up the daily copy (cron) from [backup and restore](backup-and-restore.md) before the real start.
 
 ## Sessions
 
@@ -175,7 +177,7 @@ Proves: a backup can be loaded into a **new hosted** project with all its protec
        node tests/backup/rehearsal.mjs
 
    It starts a small database of its own, which nothing else can reach, and removes it at the end. The first time it downloads the database program, which can take a few minutes. Your real Faylo is not touched. It prints "Dump checked", the name of one migration that was left out on purpose, and the file in `~/faylo-rehearsal`. It is locked with your public key.
-4. Load it into A: [backup and restore](backup-and-restore.md), "Restore", steps 3 to 5, with the file from `~/faylo-rehearsal` and the reference of A. Take the private key from the **password manager**.
+4. Load it into A: [backup and restore](backup-and-restore.md), "Restore", steps 3 to 5, with `--backup ~/faylo-rehearsal/<file>.tar.age` and the reference of A. Take the private key from the **password manager**.
 5. Delete the key file (`shred -u ~/faylo-key.txt`) and close the terminal.
 
 Pass: "All row counts and fingerprints are equal." In Supabase, Authentication, Users, there is one user: you.
@@ -199,13 +201,18 @@ Fail: "too small": stop, do not lower the limit. "refused the key": guide, step 
 
 ### 10. The copy on the PC, and what the public log shows. Blocks. 10 min
 
-Do: guide, step 13, point 5. Then open the run of checkpoint 9 while signed in to GitHub, open every step and read it. Anybody with a GitHub account can read this log. You and the assistant both read it.
+Do: copy the backup to the PC, into the rehearsal's own folder:
+
+    cd ~/faylo-setup
+    FAYLO_BACKUP_FOLDER=~/faylo-rehearsal-backups FAYLO_BACKUP_REMOTE=https://github.com/<storage repository>.git node scripts/backup/pull.mjs
+
+Then open the run of checkpoint 9 while signed in to GitHub, open every step and read it. Anybody with a GitHub account can read this log. You and the assistant both read it.
 
 Pass: "Copied 1, removed 0 expired." and no warning. The log shows no address, user, project reference or repository name; stars (`***`) are fine.
 
 Fail: if something is visible: delete that run on GitHub at once, replace the value if it was a secret (guide, "Every setting"), report.
 
-### 11. Nothing runs from another branch.
+### 11. Nothing runs from another branch. Blocks. 5 min
 
 Do: on GitHub make a branch `rehearsal-branch` from `main`. Run **Nightly backup** and **Release** (dry run) with that branch chosen.
 
@@ -221,7 +228,7 @@ Fail: stop and report.
 
 ### 12. A green night run. Blocks. 3 min
 
-Pass: the run of 03:17 is green, with "Kept: 2" or more. Run the copy command again: "Copied 1" (more if several nights have passed).
+Pass: the run of 03:17 is green, with "Kept: 2" or more. Run the copy command of checkpoint 10 again: "Copied 1" (more if several nights have passed).
 
 Fail: stop; a nightly backup that works only by hand is not a backup.
 
@@ -396,7 +403,7 @@ Fail: if something is visible: as in checkpoint 10.
 Proves: a backup that GitHub made from a hosted project comes back complete in another one, and the **offline copy** of your key opens it.
 
 Do: delete the variables `BACKUP_ENABLED` and `RELEASE_ENABLED`. Guide, step 4: project **B**, with its own password. Then [backup and restore](backup-and-restore.md), "Restore", steps 3 to 5:
-- the oldest file in `~/faylo-backups` whose name starts with `faylo-2` and ends in `.tar.age`: it has the time in the branch name you wrote down in checkpoint 9;
+- `--backup ~/faylo-rehearsal-backups/<file>.tar.age`: the oldest file there. It has the time in the branch name you wrote down in checkpoint 9;
 - the private key from the **paper or USB stick**, not from the password manager;
 - the reference of B.
 
@@ -434,7 +441,7 @@ Fail: "Sign-in did not finish": the redirect address at Google still names A, or
 
 ### 31. Backup of B, and old backups are removed. Blocks. 15 min
 
-Do: in the storage repository make a branch `backup/20260101T000000Z` from `main` (a pretended old backup; the newest seven real ones always stay, and there are more than seven by now). `BACKUP_ENABLED` = `true`, run **Nightly backup**, then copy to the PC.
+Do: in the storage repository make a branch `backup/20260101T000000Z` from `main` (a pretended old backup; the newest seven real ones always stay, and there are more than seven by now). `BACKUP_ENABLED` = `true`, run **Nightly backup**, then run the copy command of checkpoint 10.
 
 Pass: green, "Expired and removed: 1." The pretended branch is gone.
 
@@ -461,7 +468,9 @@ Then, in this order:
 2. Vercel: the rule "Rehearsal" is gone; delete the token "Faylo release".
 3. Supabase: delete projects **A and B**.
 4. Storage repository: delete every branch that starts with `backup/`. `main` stays.
-5. PC: `rm ~/faylo-backups/faylo-2*.tar.age` and `rm -r ~/faylo-rehearsal`. **Never delete the folder `~/faylo-backups` itself: it can hold older backups of your real Faylo** (names that start with `faylo-live`). They stay. `~/faylo-key.txt` does not exist; `docker ps -a --filter name=faylo_rehearsal_` and `docker network ls --filter name=faylo_rehearsal_` list nothing. If a network is left: `docker network rm <its name>`.
+5. PC: `rm -r ~/faylo-rehearsal ~/faylo-rehearsal-backups`. Both hold only invented data.
+   Leave the folder `~/faylo-backups` alone: it can hold backups of your real Faylo.
+   `~/faylo-key.txt` does not exist. `docker ps -a --filter name=faylo_rehearsal_` and `docker network ls --filter name=faylo_rehearsal_` list nothing. If a network is left: `docker network rm <its name>`.
 6. Password manager: delete the two database passwords. **Keep** the private backup key.
 
 These stay: the storage repository and its deploy key, both GitHub environments, the backup key, the Vercel project and its address, the Google client, and the marks `release-...`. The marks cannot be deleted, and need not be: the next release lists what came after them.

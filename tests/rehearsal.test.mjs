@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -142,13 +142,18 @@ test("the runbook quotes the messages that the scripts really print (#250)", () 
   }
 });
 
-test("no guide deletes the folder that can hold real backups (#250)", () => {
-  for (const file of ["docs/rehearsal.md", "docs/hosted-setup.md"]) {
-    const text = read(file);
-    assert.doesNotMatch(text, /rm -\w*r\w* [^\n`]*faylo-backups/, file);
-    assert.match(text, /rm ~\/faylo-backups\/faylo-2\*\.tar\.age/, file);
-    assert.match(text, /faylo-live/, file);
+test("no guide has a delete command near the real backups, and the rehearsal copies elsewhere (#250)", () => {
+  for (const name of readdirSync(new URL("../docs/", import.meta.url)).filter((file) => file.endsWith(".md"))) {
+    for (const line of read(`docs/${name}`).split("\n")) {
+      assert.equal(/\brm\b/.test(line) && line.includes("faylo-backups"), false, `${name}: ${line}`);
+    }
   }
+  const runbook = read("docs/rehearsal.md");
+  const copies = runbook.split("\n").filter((line) => line.includes("pull.mjs"));
+  assert.ok(copies.length > 0);
+  for (const line of copies) assert.ok(line.includes("FAYLO_BACKUP_FOLDER=~/faylo-rehearsal-backups "), line);
+  assert.ok(runbook.includes("rm -r ~/faylo-rehearsal ~/faylo-rehearsal-backups"));
+  assert.doesNotMatch(runbook, /guide, step 13, point 5/);
 });
 
 test("the public log is read while signed in to GitHub (#250)", () => {
@@ -158,4 +163,6 @@ test("the public log is read while signed in to GitHub (#250)", () => {
 test("the runbook has all 33 checkpoints in order (#250)", () => {
   const found = [...read("docs/rehearsal.md").matchAll(/^### (\d+)\. /gm)].map((match) => Number(match[1]));
   assert.deepEqual(found, Array.from({ length: 33 }, (_, index) => index + 1));
+  const tagged = read("docs/rehearsal.md").match(/^### \d+\. .+\. (?:Blocks|Can be accepted)\. \d+ min$/gm) ?? [];
+  assert.equal(tagged.length, 33);
 });
