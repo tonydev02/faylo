@@ -4,7 +4,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE_PATH } from "./constants.mjs";
-import { waitForHydration } from "./hydration.mjs";
+import { holdAppJavaScript, isHydrated, waitForHydration } from "./hydration.mjs";
 
 // #131: the count line reads "N transactions", or "Showing N of M transactions" while a filter or search narrows the list.
 const transactionCount = (count) => new RegExp(`^(Showing ${count} of \\d+|${count}) transactions?$`);
@@ -178,6 +178,8 @@ function searchParams(page) {
 
 // Applied URL values that the chip tests start from: type, status, date range and Missing JPY.
 const COMBINED = `kind=expense&status=posted&from=${MONTH_B}&to=${MONTH_A_END}&missingJpy=1`;
+// The chosen period (#196) is kept in every URL the toolbar builds.
+const PERIOD = MONTH_A.slice(0, 7);
 
 test("Issue 92 Missing JPY conversion is a 44px switch row below the date fields", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -324,6 +326,36 @@ test("Issue 92 removing a chip after unapplied popover edits applies only the ch
   await chipGroup(page).getByRole("button", { name: "Remove Missing JPY conversion filter" }).click();
   await expect(page).toHaveURL((url) => !url.searchParams.has("missingJpy"));
   assert.deepEqual(searchParams(page), { from: MONTH_B, to: MONTH_A_END });
+});
+
+// #268: the app's JS is held, so the chip and Clear all are pressed before React attaches to them. Pressed then, each must
+// still keep every other applied value, the period and the search text (the native GET form carries them).
+test("Issue 92 a chip pressed before the page is interactive keeps every other filter, the period and the search (#268)", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const release = holdAppJavaScript(page);
+  await page.goto(`/transactions?q=cafe&${COMBINED}&period=${PERIOD}`, { waitUntil: "commit" });
+  const chip = chipGroup(page).getByRole("button", { name: "Remove Type: Expenses filter" });
+  await expect(chip).toBeVisible();
+  assert.equal(await isHydrated(chip), false, "the chip is pressed before React attaches to it");
+  await chip.click();
+  release();
+  await expect(page).toHaveURL((url) => !url.searchParams.has("kind"));
+  // With a period in the URL, the page drops the custom From and Through once it is interactive as well (checked on the hydrated
+  // page); the URL the chip leads to before hydration is the same one.
+  assert.deepEqual(searchParams(page), { q: "cafe", status: "posted", missingJpy: "1", period: PERIOD });
+});
+
+test("Issue 92 Clear all pressed before the page is interactive keeps the search and the period (#268)", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const release = holdAppJavaScript(page);
+  await page.goto(`/transactions?q=cafe&${COMBINED}&period=${PERIOD}`, { waitUntil: "commit" });
+  const clearAll = chipGroup(page).getByRole("button", { name: "Clear all" });
+  await expect(clearAll).toBeVisible();
+  assert.equal(await isHydrated(clearAll), false, "Clear all is pressed before React attaches to it");
+  await clearAll.click();
+  release();
+  await expect(page).toHaveURL((url) => url.searchParams.get("q") === "cafe");
+  assert.deepEqual(searchParams(page), { q: "cafe", period: PERIOD });
 });
 
 test("Issue 92 switch, chips and Clear all are keyboard reachable and operable, and focus returns to Filters", async ({ page }) => {

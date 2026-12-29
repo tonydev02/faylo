@@ -22,3 +22,17 @@ export function isHydrated(locator) {
 export async function waitForHydration(locator) {
   await expect.poll(() => isHydrated(locator), { timeout: 90_000 }).toBe(true);
 }
+
+// Holds only the app's JavaScript chunks. Stylesheets stay open: a held stylesheet blocks the inline scripts that the
+// server uses to swap streamed content in, so the server-rendered controls would never appear (observed for #268).
+export function holdAppJavaScript(page) {
+  let release;
+  const released = new Promise((resolve) => {
+    release = resolve;
+  });
+  void page.route("**/_next/static/**/*.js", async (route) => {
+    await released;
+    await route.continue();
+  });
+  return release;
+}
