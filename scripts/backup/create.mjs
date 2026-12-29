@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  ARCHIVE_FILES, BackupError, backupStamp, checkPlausible, CLIENT_MAJOR, connectionFromEnv, fileNameFor, hasAgeHeader,
+  ARCHIVE_FILES, BackupError, backupStamp, checkPlausible, CLIENT_MAJOR, connectionFromEnv, EMPTY_TABLES_FILE, ENTRY_TABLES, fileNameFor, hasAgeHeader,
   parseEntries, readRecipient, runClient, runMain, runTool, sha256File,
 } from "./lib.mjs";
 
@@ -39,7 +39,7 @@ await runMain(async () => {
   try {
     const serverMajor = dump(workDir, connection);
     const entries = parseEntries(readFileSync(path.join(workDir, "entries.jsonl"), "utf8"));
-    checkPlausible(entries, statSync(path.join(workDir, "app.dump")).size);
+    const emptyTables = checkPlausible(entries, statSync(path.join(workDir, "app.dump")).size);
     const files = Object.fromEntries(["app.dump", "auth.dump", "fingerprint.sql"].map((name) => [name, sha256File(path.join(workDir, name))]));
     writeFileSync(path.join(workDir, "manifest.json"), JSON.stringify({ format: 1, createdAt: createdAt.toISOString(), serverMajor, files, entries }));
 
@@ -52,7 +52,10 @@ await runMain(async () => {
       throw new BackupError("The encrypted file is not complete.");
     }
     const tables = entries.filter((entry) => entry.kind === "table").length;
-    process.stdout.write(`Dump checked: ${tables} tables, all main tables hold rows. Encrypted: ${Math.ceil(statSync(output).size / 1024)} KB.\n`);
+    // Names of tables only. store.mjs compares the list with the one of the last backup.
+    if (emptyTables.length > 0) writeFileSync(path.join(outputDir, EMPTY_TABLES_FILE), `${emptyTables.join("\n")}\n`);
+    const rows = emptyTables.length === 0 ? "all main tables hold rows" : `still empty: ${emptyTables.length} of ${ENTRY_TABLES.length} entry tables`;
+    process.stdout.write(`Dump checked: ${tables} tables, ${rows}. Encrypted: ${Math.ceil(statSync(output).size / 1024)} KB.\n`);
   } finally {
     rmSync(workDir, { recursive: true, force: true });
   }

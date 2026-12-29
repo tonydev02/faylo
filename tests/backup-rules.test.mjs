@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import {
-  backupStamp, checkPlausible, classifyDatabaseError, classifyGitError, compareEntries, connectionFromEnv,
+  backupStamp, checkPlausible, classifyDatabaseError, classifyGitError, compareEntries, connectionFromEnv, ENTRY_TABLES,
   expiredBackups, fileNameFor, filterRestoreList, parseEntries, readRecipient, REQUIRED_TABLES, seriousDifferences, stampDate, usesTls,
 } from "../scripts/backup/lib.mjs";
 
@@ -81,6 +81,20 @@ test("a backup without its main tables or rows is refused (#247)", () => {
   assert.throws(() => checkPlausible(good.slice(1), 250_000), /tables are missing or empty/);
   assert.throws(() => checkPlausible([...good.slice(1), entry(REQUIRED_TABLES[0], 0)], 250_000), /tables are missing or empty/);
   assert.throws(() => checkPlausible(good, 199_999), /too small/);
+});
+
+test("Faylo before its first entries can be backed up, a damaged one cannot (#270)", () => {
+  const start = REQUIRED_TABLES.map((name) => entry(name, ENTRY_TABLES.includes(name) ? 0 : 1));
+  assert.deepEqual(ENTRY_TABLES, ["public.accounts", "public.categories", "public.transactions", "public.account_entries"]);
+  assert.deepEqual(checkPlausible(start, 250_000), ENTRY_TABLES);
+  assert.deepEqual(checkPlausible(REQUIRED_TABLES.map((name) => entry(name)), 250_000), []);
+  assert.throws(() => checkPlausible(start, 199_999), /too small/);
+  // A table that is not there is never "still empty".
+  for (const name of REQUIRED_TABLES) assert.throws(() => checkPlausible(start.filter((item) => item.name !== name), 250_000), /missing or empty/, name);
+  // The sign-in, the approved owner and the migration history always hold rows.
+  for (const name of REQUIRED_TABLES.filter((item) => !ENTRY_TABLES.includes(item))) {
+    assert.throws(() => checkPlausible(start.map((item) => (item.name === name ? { ...item, count: 0 } : item)), 250_000), /missing or empty/, name);
+  }
 });
 
 test("fingerprints are compared both ways (#247)", () => {

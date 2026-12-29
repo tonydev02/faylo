@@ -2,11 +2,11 @@
 // One branch with one root commit per backup: removing a branch removes that backup, and no history is ever rewritten.
 // Settings: BACKUP_OUTPUT_DIR, BACKUP_STORAGE_REPOSITORY (owner/name), BACKUP_STORAGE_DEPLOY_KEY; optional BACKUP_ACCEPT_SMALLER=true.
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { BackupError, BRANCH_PREFIX, classifyGitError, expiredBackups, fileNameFor, hasAgeHeader, runMain, stampDate } from "./lib.mjs";
+import { BackupError, BRANCH_PREFIX, classifyGitError, EMPTY_TABLES_FILE, expiredBackups, fileNameFor, hasAgeHeader, runMain, stampDate } from "./lib.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const MAX_BYTES = 90 * 1024 * 1024; // GitHub refuses files over 100 MB.
@@ -26,7 +26,7 @@ export async function assertPrivate(repository, fetchImpl = fetch) {
   if (status !== 404) throw new BackupError("It could not be confirmed that the storage repository is private. Nothing was stored.");
 }
 
-export function storeBackup({ file, remote, now = new Date(), acceptSmaller = false, sshCommand }) {
+export function storeBackup({ file, remote, now = new Date(), acceptSmaller = false, emptyTables = [], sshCommand }) {
   const stamp = /^faylo-(.+)\.tar\.age$/.exec(path.basename(file))?.[1] ?? "";
   if (!stampDate(stamp)) throw new BackupError("The backup file has an unexpected name.");
   if (!hasAgeHeader(file)) throw new BackupError("The file is not encrypted. Nothing was stored.");
@@ -57,6 +57,12 @@ export function storeBackup({ file, remote, now = new Date(), acceptSmaller = fa
     const last = stampsOf(before).at(-1);
     if (last && !acceptSmaller) {
       git("fetch", "--quiet", "--depth=1", "origin", `refs/heads/${BRANCH_PREFIX}${last}`);
+      // No list means that every main table held rows. Size alone would not show lost rows: most of a dump is schema.
+      const listed = git("ls-tree", "--name-only", "FETCH_HEAD").split("\n").includes(EMPTY_TABLES_FILE);
+      const emptyBefore = listed ? git("show", `FETCH_HEAD:${EMPTY_TABLES_FILE}`).split("\n") : [];
+      if (emptyTables.some((name) => !emptyBefore.includes(name))) {
+        throw new BackupError("A main table that held rows in the last backup is empty now. Nothing was stored. Look at Faylo first. Only if you emptied it yourself, run the workflow by hand with \"accept a smaller backup\".");
+      }
       if (size < Number(git("cat-file", "-s", `FETCH_HEAD:${fileNameFor(last)}`)) / 2) {
         throw new BackupError("The backup is less than half the size of the last one. Nothing was stored. If this is expected, run the workflow by hand with \"accept a smaller backup\".");
       }
@@ -64,6 +70,10 @@ export function storeBackup({ file, remote, now = new Date(), acceptSmaller = fa
 
     copyFileSync(file, path.join(clone, path.basename(file)));
     git("add", "--", path.basename(file));
+    if (emptyTables.length > 0) {
+      writeFileSync(path.join(clone, EMPTY_TABLES_FILE), `${emptyTables.join("\n")}\n`);
+      git("add", "--", EMPTY_TABLES_FILE);
+    }
     git("-c", "user.name=Faylo backup", "-c", "user.email=backup@local.test", "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", `Backup ${stamp}`);
     git("push", "--quiet", "origin", `HEAD:refs/heads/${BRANCH_PREFIX}${stamp}`);
     const after = heads();
@@ -83,13 +93,21 @@ export function storeBackup({ file, remote, now = new Date(), acceptSmaller = fa
   }
 }
 
+// The output folder holds one backup file, and the empty-table list next to it when some entry table is empty.
+export function readBackupFolder(folder) {
+  const names = readdirSync(folder);
+  const files = names.filter((name) => name !== EMPTY_TABLES_FILE);
+  if (files.length !== 1) throw new BackupError("There is no backup file to store.");
+  const emptyTables = names.includes(EMPTY_TABLES_FILE) ? readFileSync(path.join(folder, EMPTY_TABLES_FILE), "utf8").split("\n").filter(Boolean) : [];
+  return { file: path.join(folder, files[0]), emptyTables };
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   await runMain(async () => {
     const env = process.env;
     const missing = ["BACKUP_OUTPUT_DIR", "BACKUP_STORAGE_REPOSITORY", "BACKUP_STORAGE_DEPLOY_KEY"].filter((name) => !env[name]?.trim());
     if (missing.length > 0) throw new BackupError(`Missing settings: ${missing.join(", ")}.`);
-    const files = readdirSync(env.BACKUP_OUTPUT_DIR);
-    if (files.length !== 1) throw new BackupError("There is no backup file to store.");
+    const { file, emptyTables } = readBackupFolder(env.BACKUP_OUTPUT_DIR);
     const repository = env.BACKUP_STORAGE_REPOSITORY.trim();
     await assertPrivate(repository);
     const keyDir = mkdtempSync(path.join(tmpdir(), "faylo-key-"));
@@ -98,7 +116,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       writeFileSync(key, `${env.BACKUP_STORAGE_DEPLOY_KEY.trim()}\n`, { mode: 0o600 });
       const sshCommand = `ssh -i "${key}" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=30 -o StrictHostKeyChecking=yes -o UserKnownHostsFile="${path.join(here, "github-known-hosts")}"`;
       const { kept, removed } = storeBackup({
-        file: path.join(env.BACKUP_OUTPUT_DIR, files[0]), remote: `git@github.com:${repository}.git`,
+        file, emptyTables, remote: `git@github.com:${repository}.git`,
         acceptSmaller: env.BACKUP_ACCEPT_SMALLER === "true", sshCommand,
       });
       process.stdout.write(`Backup stored. Kept: ${kept}. Expired and removed: ${removed}.\n`);
