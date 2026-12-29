@@ -340,9 +340,21 @@ test("Issue 92 a chip pressed before the page is interactive keeps every other f
   await chip.click();
   release();
   await expect(page).toHaveURL((url) => !url.searchParams.has("kind"));
-  // With a period in the URL, the page drops the custom From and Through once it is interactive as well (checked on the hydrated
-  // page); the URL the chip leads to before hydration is the same one.
+  // A chosen period replaces custom From/Through dates (#196, decision 14), so they were never applied here and are not kept.
   assert.deepEqual(searchParams(page), { q: "cafe", status: "posted", missingJpy: "1", period: PERIOD });
+});
+
+test("Issue 92 a chip pressed before the page is interactive keeps custom dates (#268)", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const release = holdAppJavaScript(page);
+  await page.goto(`/transactions?q=cafe&${COMBINED}`, { waitUntil: "commit" });
+  const chip = chipGroup(page).getByRole("button", { name: "Remove Status: Posted filter" });
+  await expect(chip).toBeVisible();
+  assert.equal(await isHydrated(chip), false, "the chip is pressed before React attaches to it");
+  await chip.click();
+  release();
+  await expect(page).toHaveURL((url) => !url.searchParams.has("status"));
+  assert.deepEqual(searchParams(page), { q: "cafe", kind: "expense", from: MONTH_B, to: MONTH_A_END, missingJpy: "1" });
 });
 
 test("Issue 92 Clear all pressed before the page is interactive keeps the search and the period (#268)", async ({ page }) => {
@@ -354,7 +366,7 @@ test("Issue 92 Clear all pressed before the page is interactive keeps the search
   assert.equal(await isHydrated(clearAll), false, "Clear all is pressed before React attaches to it");
   await clearAll.click();
   release();
-  await expect(page).toHaveURL((url) => url.searchParams.get("q") === "cafe");
+  await expect(page).toHaveURL((url) => !url.searchParams.has("kind") && !url.searchParams.has("missingJpy"));
   assert.deepEqual(searchParams(page), { q: "cafe", period: PERIOD });
 });
 
