@@ -124,7 +124,10 @@ test("the runbook quotes the messages that the scripts really print (#250)", () 
     "scripts/backup/restore.mjs": ["All row counts and fingerprints are equal."],
     "scripts/release/note.mjs": ["A release starts from main only.", "All nine required checks passed on this commit.", "Dry run: nothing was changed.", "No new migration since the last release."],
     "scripts/release/hosted.mjs": ["Sign-ups are off, Email and Phone are off, only the public schema is exposed, a stranger is refused.", "Other ways to sign in than Google are on, for example Email."],
-    "scripts/release/database.mjs": ["Trial run passed and rolled back. The database is unchanged."],
+    "scripts/backup/create.mjs": ["Dump checked: "],
+    "scripts/backup/store.mjs": ["Backup stored. Kept: "],
+    "scripts/release/database.mjs": ["Trial run passed and rolled back. The database is unchanged.", "Migrations applied: ", "Changed as declared: "],
+    "src/lib/auth/login-message.ts": ["Sign-in did not finish", "This account is not approved"],
     "scripts/release/app.mjs": ["There is a live version to go back to.", "The settings are complete and the app builds.", "The new version is live and passed the smoke test.", "These Vercel settings are missing or wrong", "The previous version of the app is live."],
     "scripts/release/smoke.mjs": ["the session address does not refuse a stranger"],
     "scripts/release/lib.mjs": ["The database is behind the last release.", "This is an old run started again."],
@@ -137,4 +140,22 @@ test("the runbook quotes the messages that the scripts really print (#250)", () 
       assert.ok(runbook.includes(message), `the runbook quotes: ${message}`);
     }
   }
+});
+
+test("no guide deletes the folder that can hold real backups (#250)", () => {
+  for (const file of ["docs/rehearsal.md", "docs/hosted-setup.md"]) {
+    const text = read(file);
+    assert.doesNotMatch(text, /rm -\w*r\w* [^\n`]*faylo-backups/, file);
+    assert.match(text, /rm ~\/faylo-backups\/faylo-2\*\.tar\.age/, file);
+    assert.match(text, /faylo-live/, file);
+  }
+});
+
+test("the public log is read while signed in to GitHub (#250)", () => {
+  assert.doesNotMatch(read("docs/rehearsal.md"), /(run of checkpoint 9|The log) in a private window/);
+});
+
+test("the runbook has all 33 checkpoints in order (#250)", () => {
+  const found = [...read("docs/rehearsal.md").matchAll(/^### (\d+)\. /gm)].map((match) => Number(match[1]));
+  assert.deepEqual(found, Array.from({ length: 33 }, (_, index) => index + 1));
 });

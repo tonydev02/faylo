@@ -13,6 +13,7 @@ Two throwaway Supabase projects are used, called **A** and **B** here. Both are 
 - Merge nothing into `main` during a session. After each merge GitHub needs about 16 minutes for its checks, and a release waits for them.
 - If the result is not the one written under **Pass**, stop at that checkpoint and follow "When something fails".
 - The steps of the [setup guide](hosted-setup.md) are done here in another order. During the rehearsal this page decides the order.
+- No pull request with a new migration is merged until the rehearsal is over.
 
 ## Sessions
 
@@ -184,7 +185,7 @@ Pass: "All row counts and fingerprints are equal." In Supabase, Authentication, 
 | the command could not start its own database | is Docker running? Otherwise report the line |
 | holds no public key yet | the pull request of session 0 is not merged, or `git pull` is missing |
 | could not be decrypted | the password manager holds the wrong key. Stop: no backup would ever open |
-| not empty, or already has functions | delete A, make it again (checkpoint 1), without automatic row level security |
+| not empty, or already has functions | delete A. Then the guide's list "The same steps for another Supabase project", all points except 2; leave automatic row level security off. Then checkpoint 7, then this one with the same file. Before checkpoint 9 set `BACKUP_ENABLED` to `true` again |
 | differs from the backup: ... | Stop and report the names in that line. They are safe to paste |
 | not allowed to create something, unknown reason | Stop and report the line |
 
@@ -196,19 +197,21 @@ Pass: green. "Dump checked: ... all main tables hold rows. Encrypted: N KB." wit
 
 Fail: "too small": stop, do not lower the limit. "refused the key": guide, step 9, again.
 
-### 10. The copy on the PC, and the log seen by a stranger. Blocks. 10 min
+### 10. The copy on the PC, and what the public log shows. Blocks. 10 min
 
-Do: guide, step 13, point 5. Then open the run of checkpoint 9 in a private window. You and the assistant both read it.
+Do: guide, step 13, point 5. Then open the run of checkpoint 9 while signed in to GitHub, open every step and read it. Anybody with a GitHub account can read this log. You and the assistant both read it.
 
 Pass: "Copied 1, removed 0 expired." and no warning. The log shows no address, user, project reference or repository name; stars (`***`) are fine.
 
 Fail: if something is visible: delete that run on GitHub at once, replace the value if it was a secret (guide, "Every setting"), report.
 
-### 11. Only `main` can use the secrets. Blocks. 5 min
+### 11. Nothing runs from another branch.
 
 Do: on GitHub make a branch `rehearsal-branch` from `main`. Run **Nightly backup** and **Release** (dry run) with that branch chosen.
 
 Pass: the backup job is skipped (grey). The release is red with "A release starts from main only." Delete the branch.
+
+That only main can open the secrets is checked in step 12 of the guide.
 
 Fail: stop and report.
 
@@ -218,7 +221,7 @@ Fail: stop and report.
 
 ### 12. A green night run. Blocks. 3 min
 
-Pass: the run of 03:17 is green, with "Kept: 2" or more. Run the copy command again: "Copied 1".
+Pass: the run of 03:17 is green, with "Kept: 2" or more. Run the copy command again: "Copied 1" (more if several nights have passed).
 
 Fail: stop; a nightly backup that works only by hand is not a backup.
 
@@ -322,7 +325,7 @@ Fail: an Error nobody can explain stops go-live.
 
 Do: in Vercel change `APP_URL` to `https://wrong.example`. In Supabase switch the provider **Email** on. Start a release (**Dry run** unticked).
 
-Pass: two red jobs. "Other ways to sign in than Google are on, for example Email." and "These Vercel settings are missing or wrong: APP_URL." Result: "Nothing was changed: the release stopped before the database and the app." Faylo still opens.
+Pass: three red jobs. "Pre-checks (database and settings)" says "Other ways to sign in than Google are on, for example Email." "Pre-checks (app)" says "These Vercel settings are missing or wrong: APP_URL." "Result" says "Nothing was changed: the release stopped before the database and the app." The two jobs after the pre-checks are grey. Faylo still opens.
 
 **Afterwards:** `APP_URL` back to the right address (type Config, Production), Email off. Reload both pages and read them again.
 
@@ -333,12 +336,12 @@ Fail: if the release went on: stop and report.
 Proves: the automatic return, on the real Vercel. The new version is the same code; a temporary rule makes the smoke test see an error.
 
 1. Vercel, the project, Deployments: write down for yourself which version is "Current".
-2. Vercel, Firewall, new custom rule: name "Rehearsal", if **Request Path** equals `/api/auth/session`, then **Deny**. Publish. In a private window `/api/auth/session` now shows a 403 page.
+2. Vercel, the project, **Firewall**, the three dots at the top right, **Configure**, **Add New...**, **Rule**. Name "Rehearsal". If **Request Path**, **Equals**, `/api/auth/session`. Then **Deny**. **Save Rule**, **Review Changes**, **Publish**. In a private window `/api/auth/session` now shows a 403 page.
 3. Start a release (**Dry run** unticked).
 
 Pass: all jobs are green up to "Deploy and smoke test". That one is red with "The previous version of the app is live." and "The smoke test failed: the session address does not refuse a stranger." Result: "The new version failed. The previous version of the app is live. The database was not changed." In Vercel the version of point 1 is current again. There is no new mark.
 
-**Afterwards: delete the rule and publish.** `/api/auth/session` in a private window shows the short refusal of Faylo again (401).
+**Afterwards:** delete the rule the same way, then **Review Changes** and **Publish**. `/api/auth/session` in a private window shows the short refusal of Faylo again (401).
 
 | Fail | Do |
 |---|---|
@@ -382,7 +385,7 @@ Imagine that project A is lost.
 
 Do: `gh secret set BACKUP_DB_PASSWORD --env backup --repo tonydev02/faylo` and type an invented word at the hidden prompt. Run **Nightly backup**.
 
-Pass: red with "The database password was refused." The log in a private window shows no address, user or project reference.
+Pass: red with "The database password was refused." The log shows no address, user or project reference (read it while signed in, as in checkpoint 10).
 
 Checkpoint 28 replaces the wrong value. If you stop before it, delete `BACKUP_ENABLED`.
 
@@ -393,7 +396,7 @@ Fail: if something is visible: as in checkpoint 10.
 Proves: a backup that GitHub made from a hosted project comes back complete in another one, and the **offline copy** of your key opens it.
 
 Do: delete the variables `BACKUP_ENABLED` and `RELEASE_ENABLED`. Guide, step 4: project **B**, with its own password. Then [backup and restore](backup-and-restore.md), "Restore", steps 3 to 5:
-- the file of checkpoint 9 in `~/faylo-backups` (the first one, not the newest);
+- the oldest file in `~/faylo-backups` whose name starts with `faylo-2` and ends in `.tar.age`: it has the time in the branch name you wrote down in checkpoint 9;
 - the private key from the **paper or USB stick**, not from the password manager;
 - the reference of B.
 
@@ -406,6 +409,7 @@ Fail: as in checkpoint 8. "could not be decrypted" here means that the offline c
 Proves: the list "The same steps for another Supabase project" is complete. Look at the clock at the beginning and at the end; this is also how long an emergency takes.
 
 1. Guide, that list, for the case "After an emergency restore": without points 2 and 3.
+   At Google change only the client "Faylo hosted". Never touch the client of your PC version, and do not change Audience or Data Access: both clients share them.
 2. `RELEASE_ENABLED` = `true`. Start a release (**Dry run** unticked) and leave **Only after restoring a backup** empty, on purpose.
 
 Pass: the helper says the same good lines as in checkpoints 1 and 6, and all dates in both environments are of today. The release is red with "The database is behind the last release." and "Nothing was changed: the release stopped before the database and the app."
@@ -434,11 +438,11 @@ Do: in the storage repository make a branch `backup/20260101T000000Z` from `main
 
 Pass: green, "Expired and removed: 1." The pretended branch is gone.
 
-Fail: not green blocks. Green, but the branch stays: count the branches that start with `backup/`. With fewer than eight real ones it is right to stay; delete it by hand. Otherwise report; this part alone can be accepted for 30 days.
+Fail: not green blocks. Green, but the branch stays: count the branches that start with `backup/`. With fewer than seven real ones it is right to stay; delete it by hand. Otherwise report; this part alone can be accepted for 30 days.
 
 ### 32. A paused project. Can be accepted. 15 min
 
-Do: Supabase, project B, Settings, General, **Pause project**. When it is paused, run **Nightly backup** and open Faylo.
+Do: Supabase, project B, Settings, General, Project availability, **Pause Project**. When it is paused, run **Nightly backup** and open Faylo.
 
 Pass: the backup is red with "The database did not answer." and the email comes. Faylo shows a sign-in page or an error and no amounts. Write down what you see: Faylo writes nothing into Vercel's log in this case, which is known.
 
@@ -457,7 +461,7 @@ Then, in this order:
 2. Vercel: the rule "Rehearsal" is gone; delete the token "Faylo release".
 3. Supabase: delete projects **A and B**.
 4. Storage repository: delete every branch that starts with `backup/`. `main` stays.
-5. PC: `rm -r ~/faylo-backups ~/faylo-rehearsal`; `~/faylo-key.txt` does not exist; `docker ps -a --filter name=faylo_rehearsal_` lists nothing.
+5. PC: `rm ~/faylo-backups/faylo-2*.tar.age` and `rm -r ~/faylo-rehearsal`. **Never delete the folder `~/faylo-backups` itself: it can hold older backups of your real Faylo** (names that start with `faylo-live`). They stay. `~/faylo-key.txt` does not exist; `docker ps -a --filter name=faylo_rehearsal_` and `docker network ls --filter name=faylo_rehearsal_` list nothing. If a network is left: `docker network rm <its name>`.
 6. Password manager: delete the two database passwords. **Keep** the private backup key.
 
 These stay: the storage repository and its deploy key, both GitHub environments, the backup key, the Vercel project and its address, the Google client, and the marks `release-...`. The marks cannot be deleted, and need not be: the next release lists what came after them.
@@ -478,10 +482,10 @@ Pass: Supabase shows no project of the rehearsal. The address still opens a sign
 |---|---|
 | a setting at a console only | the failed checkpoint |
 | `scripts/setup` or the guide | that step, and checkpoint 6 (the check) |
-| `scripts/backup` | 9, 10, 27, 30 |
+| `scripts/backup` | 9, 10, 27, 30 (for 27 first delete B and make it again) |
 | `scripts/release` or `release.yml` | 24, 22, and 21 or 29 if they use the changed part |
 | the app (`src`) | 24, 14, 15, 16, 17, 18 |
-| a migration or the invented data | delete the project, then from 8 on. In the next release tick **Only after restoring a backup**, because a mark exists |
+| a migration or the invented data | delete the project, then the guide's list "The same steps for another Supabase project" without point 2, then from 7 on. Set `BACKUP_ENABLED` (and, after checkpoint 12, `RELEASE_ENABLED`) to `true` again. If a release was already marked, tick **Only after restoring a backup** in the next one |
 
 The assistant may: read public logs and run pages, read the code, run tests on its own test database, prepare pull requests. It may not: open a console, start a workflow, merge, ask for or handle a secret, run the setup helper, or connect to a hosted project.
 
@@ -518,3 +522,5 @@ One no: no real data goes online.
 - Marking a release while `main` has moved on; repeating only the marking.
 - An error page of the server.
 - Vercel's exact words for an expired key; how long GitHub keeps deleted files; what happens to secrets when an environment is deleted.
+- The backup of your real Faylo itself: its full sign-in tables, its real size, and the way it leaves the PC. The plan of the real start (#251) tests this first, with a restore into an empty project.
+- The first real release cannot return to a useful app: the version before it points to a deleted project.
