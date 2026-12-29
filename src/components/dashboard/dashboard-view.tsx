@@ -27,8 +27,10 @@ import type { TransactionRecord } from "@/lib/transactions/repository";
 import type { TrackedAssetsView } from "@/lib/tracked-assets/conversion.ts";
 import type { TrackedAssetLine } from "@/lib/tracked-assets/balance-line.ts";
 import { buildAccountTableGroups, formatRateDecimal, type AccountTableGroup, type AccountTableRow } from "@/lib/tracked-assets/account-table.ts";
+import type { MarketStripView } from "@/lib/market/strip-view.ts";
 import { BudgetProgressCard } from "@/components/dashboard/budget-progress-card";
 import { CARD, EMPTY_BOX, LINK_ACTION, TITLE } from "@/components/dashboard/card-chrome";
+import { MarketStripSlot } from "@/components/dashboard/market-strip";
 import { RecentActivityCard } from "@/components/dashboard/recent-activity-card";
 import { SpendingByCategoryCard } from "@/components/dashboard/spending-by-category-card";
 
@@ -47,6 +49,8 @@ export type DashboardViewProps = {
   currentPeriodKey: string | null;
   today: string;
   timezone: string;
+  // The market strip (#272), or its promise while the prices are still on their way.
+  marketStrip: MarketStripView | Promise<MarketStripView>;
   monthlyTotals: MonthlyDashboardTotal[] | null;
   dailyCashFlow: DailyCashFlowRow[] | null;
   // Currencies with an unresolved conversion this month: [] when none (or not needed), null when unavailable.
@@ -633,6 +637,7 @@ export function DashboardView(props: DashboardViewProps) {
     currentPeriodKey,
     today,
     timezone,
+    marketStrip,
     monthlyTotals,
     dailyCashFlow,
     unresolvedCurrencies,
@@ -657,6 +662,8 @@ export function DashboardView(props: DashboardViewProps) {
         <h1 className="sr-only">Dashboard</h1>
         <div className="grid gap-4 lg:grid-cols-12">
           <GridCell wide><TrackedAssetsCard lines={trackedLines} view={trackedAssets} /></GridCell>
+          {/* Below net worth on phone and tablet, above the cards from 1024px. It holds nothing focusable, so the order is visual only. */}
+          <div className="min-w-0 lg:order-first lg:col-span-12"><MarketStripSlot strip={marketStrip} /></div>
           <GridCell>
             <MonthlySummaryCard
               currentPeriodKey={currentPeriodKey}

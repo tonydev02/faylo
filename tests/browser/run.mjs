@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
-import { cpSync, existsSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { requireDisposableTarget, resolveWorkdir } from "../target-guard.mjs";
 import { APP_ORIGIN, PRODUCTION, PRODUCTION_SPECS } from "./constants.mjs";
@@ -136,6 +137,12 @@ for (const testArguments of testRuns) {
     env.FAYLO_BROWSER_MISSING_FILTER_ERROR = "1";
   } else {
     delete env.FAYLO_BROWSER_MISSING_FILTER_ERROR;
+  }
+  // The market strip spec (#272) answers the four price services itself (tests/browser/market-feeds.mjs).
+  if (testArguments.some((argument) => argument.endsWith("issue-272-market-strip.spec.mjs"))) {
+    env.FAYLO_BROWSER_MARKET_FILE = path.join(mkdtempSync(path.join(tmpdir(), "faylo-market-")), "scenario.json");
+  } else {
+    delete env.FAYLO_BROWSER_MARKET_FILE;
   }
   const result = await runPlaywright(testArguments, env);
   // Playwright clears test-results/ when the next file starts, so CI keeps a failed file's traces and screenshots
