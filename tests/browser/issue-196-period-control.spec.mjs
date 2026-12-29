@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { APP_ORIGIN, AUTH_STATE_PATH } from "./constants.mjs";
+import { waitForHydration } from "./hydration.mjs";
 
 // Issue #196: the period control (year and month grid, arrows, bounds) on Dashboard, Categories and Transactions, and the
 // Monthly summary card rework. Every figure is seeded synthetic JPY, so the expected values below are written out here.
@@ -329,6 +330,7 @@ test.describe("Dashboard period control and Monthly summary (#196)", () => {
     const currentKey = fixture.currentMonth;
     await page.goto(`/?month=${currentKey.slice(0, 7)}`);
     const card = page.getByRole("region", { name: "Monthly summary" });
+    await waitForHydration(nameButton(card));
     await nameButton(card).focus();
     await page.keyboard.press("Enter");
     await expect(periodPanel(page)).toBeVisible();
@@ -609,6 +611,7 @@ test.describe("Dashboard period control and Monthly summary (#196)", () => {
       // Clear all removes a filter and keeps the period the control shows.
       await page.goto(`/transactions?period=${current}&kind=expense`);
       await expect(page.locator(".tx-filter-count")).toHaveText("1");
+      await waitForHydration(page.locator(".tx-chip-clear"));
       await page.locator(".tx-chip-clear").click();
       await expect(page).toHaveURL(new RegExp(`period=${current}`));
       await expect(page).not.toHaveURL(/kind=/);

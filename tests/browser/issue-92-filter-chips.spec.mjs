@@ -4,6 +4,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE_PATH } from "./constants.mjs";
+import { waitForHydration } from "./hydration.mjs";
 
 // #131: the count line reads "N transactions", or "Showing N of M transactions" while a filter or search narrows the list.
 const transactionCount = (count) => new RegExp(`^(Showing ${count} of \\d+|${count}) transactions?$`);
@@ -181,6 +182,7 @@ const COMBINED = `kind=expense&status=posted&from=${MONTH_B}&to=${MONTH_A_END}&m
 test("Issue 92 Missing JPY conversion is a 44px switch row below the date fields", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/transactions?from=${MONTH_A}&to=${MONTH_A_END}`);
+  await waitForHydration(page.getByRole("button", { name: /Filters/ }));
   await page.getByRole("button", { name: /Filters/ }).click();
   const dialog = page.getByRole("dialog", { name: "Filter transactions" });
   const toggle = dialog.getByRole("switch", { name: "Missing JPY conversion" });
@@ -230,7 +232,9 @@ test("Issue 92 each chip removes only its own filter and the list and badge foll
   await expect(listCount(page)).toHaveText(transactionCount(3));
   await capture(page, "desktop-02-chips");
 
-  await chipGroup(page).getByRole("button", { name: "Remove Type: Expenses filter" }).click();
+  const expensesChip = chipGroup(page).getByRole("button", { name: "Remove Type: Expenses filter" });
+  await waitForHydration(expensesChip);
+  await expensesChip.click();
   await expect(page).toHaveURL((url) => !url.searchParams.has("kind"));
   assert.deepEqual(searchParams(page), { status: "posted", from: MONTH_B, to: MONTH_A_END, missingJpy: "1" });
   await expect(listCount(page)).toHaveText(transactionCount(4));
@@ -264,6 +268,7 @@ test("Issue 92 Clear all removes every chip filter and keeps the search text", a
   await expect(chipButtons(page)).toHaveCount(4);
   await expect(page.locator("#header-search-input")).toHaveValue("cafe");
 
+  await waitForHydration(chipGroup(page).getByRole("button", { name: "Clear all" }));
   await chipGroup(page).getByRole("button", { name: "Clear all" }).click();
   await expect(page).toHaveURL((url) => url.searchParams.get("q") === "cafe" && url.searchParams.size === 1);
   assert.deepEqual(searchParams(page), { q: "cafe" });
@@ -300,6 +305,7 @@ test("Issue 92 badge count equals the chip count in every combination tested", a
 test("Issue 92 removing a chip after unapplied popover edits applies only the chip removal", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/transactions?kind=expense&from=${MONTH_B}&to=${MONTH_A_END}&missingJpy=1`);
+  await waitForHydration(page.getByRole("button", { name: /Filters/ }));
   await page.getByRole("button", { name: /Filters/ }).click();
   const dialog = page.getByRole("dialog", { name: "Filter transactions" });
   await dialog.getByLabel("Type").selectOption("income");
@@ -326,6 +332,7 @@ test("Issue 92 switch, chips and Clear all are keyboard reachable and operable, 
 
   // Open Filters from the keyboard, then reach the switch and operate it with Space.
   const filtersButton = page.getByRole("button", { name: /Filters/ });
+  await waitForHydration(filtersButton);
   await filtersButton.focus();
   await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog", { name: "Filter transactions" });

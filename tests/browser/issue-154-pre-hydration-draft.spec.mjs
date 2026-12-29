@@ -1,29 +1,9 @@
 import { expect, test } from "@playwright/test";
+import { holdAppScripts, isHydrated, waitForHydration } from "./hydration.mjs";
 
 // #154: a draft that the draft guards never recorded through a change event must still be protected. Two ways a guard
 // misses an edit: the edit is typed into server-rendered HTML before React hydrates (the owner is asked to act before
 // the guards attach), or the value reaches the DOM with no change event (simulated below with a direct value write).
-
-// The app's JS waits at a gate until the test releases it, so hydration cannot start before the draft is typed.
-function holdAppScripts(page) {
-  let release;
-  const released = new Promise((resolve) => {
-    release = resolve;
-  });
-  void page.route("**/_next/static/**", async (route) => {
-    await released;
-    await route.continue();
-  });
-  return release;
-}
-
-function isHydrated(locator) {
-  return locator.evaluate((element) => Object.keys(element).some((key) => key.startsWith("__reactProps")));
-}
-
-async function waitForHydration(locator) {
-  await expect.poll(() => isHydrated(locator), { timeout: 90_000 }).toBe(true);
-}
 
 // Records the prompts and dismisses each one, so a refused prompt keeps the page where it is.
 function recordDialogs(page) {

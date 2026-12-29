@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { APP_ORIGIN, AUTH_STATE_PATH } from "./constants.mjs";
+import { waitForHydration } from "./hydration.mjs";
 
 // #134: the Transactions list filters by category and by account, both in the URL. The Filters popover (desktop) and
 // bottom sheet (phone) hold six controls and must lay out cleanly. Fixture: synthetic rows created through the API in
@@ -155,6 +156,7 @@ async function openTransactions(page, query = "") {
 }
 
 async function openFilters(page) {
+  await waitForHydration(page.locator("#filter-btn"));
   await page.locator("#filter-btn").click();
   await expect(page.locator("#transaction-filter-pop")).toBeVisible();
 }
