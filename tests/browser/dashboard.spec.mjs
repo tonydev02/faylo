@@ -459,13 +459,13 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   ];
   for (const surface of reviewSurfaces) {
     await page.goto(surface.path);
-    await expect(page.locator("h1")).toHaveText(surface.heading);
+    await expect(page.locator("h1:visible")).toHaveText(surface.heading);
     if (surface.name === "transactions") await expect(page.locator(".tx-row").first()).toBeVisible();
     if (surface.name === "accounts") await expect(page.locator(".account-workspace-row").first()).toBeVisible();
     if (surface.name === "categories") await expect(categoryRow(page, longCategoryName)).toBeVisible();
     await captureReview(page, `${surface.name}-populated-desktop`);
     await mobile.goto(surface.path);
-    await expect(mobile.locator("h1")).toHaveText(surface.heading);
+    await expect(mobile.locator("h1:visible")).toHaveText(surface.heading);
     if (surface.name === "transactions") {
       await expect(mobile.locator(".tx-row").first()).toBeVisible();
       const longTransaction = mobile.locator(".tx-row").filter({ hasText: "Large appliance and apartment maintenance payment" });
@@ -543,7 +543,8 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
     for (const surface of responsiveSurfaces) {
       await page.goto(surface.path);
-      await expect(page.locator("h1")).toHaveText(surface.heading);
+      // The streamed page is in the document, hidden, before it replaces the loading screen; only its visible heading means it is on screen (#268).
+      await expect(page.locator("h1:visible")).toHaveText(surface.heading);
       if (surface.path === "/transactions") await expect(page.locator(".tx-row").first()).toBeVisible();
       const dimensionsAtWidth = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, viewportWidth: window.innerWidth }));
       assert.ok(dimensionsAtWidth.scrollWidth <= dimensionsAtWidth.viewportWidth, `${surface.path} overflows at ${width}px by ${dimensionsAtWidth.scrollWidth - dimensionsAtWidth.viewportWidth}px`);
@@ -553,21 +554,22 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
         if (surface.path.startsWith("/categories") || surface.path === "/transactions") {
           // The categories (#128) and Transactions (#131) pages are normal flow: the page is taller than the viewport. At the bottom of the scroll, the page's last element must clear the fixed navigation.
           const lastElement = page.locator(surface.path === "/transactions" ? ".tx-page > :last-child" : ".cat-page > :last-child");
+          await expect(lastElement).toBeVisible();
+          await expect(mobileNav).toBeVisible();
           await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
-          if (await lastElement.isVisible() && await mobileNav.isVisible()) {
-            const [lastBox, navBox] = await Promise.all([lastElement.boundingBox(), mobileNav.boundingBox()]);
-            assert.ok(lastBox && navBox, `${surface.path} last element and navigation must have measurable bounds`);
-            assert.ok(
-              lastBox.y + lastBox.height <= navBox.y + 1,
-              `${surface.path} last element bottom ${lastBox.y + lastBox.height} overlaps mobile navigation starting at ${navBox.y}`,
-            );
-          }
+          const [lastBox, navBox] = await Promise.all([lastElement.boundingBox(), mobileNav.boundingBox()]);
+          assert.ok(lastBox && navBox, `${surface.path} last element and navigation must have measurable bounds`);
+          assert.ok(
+            lastBox.y + lastBox.height <= navBox.y + 1,
+            `${surface.path} last element bottom ${lastBox.y + lastBox.height} overlaps mobile navigation starting at ${navBox.y}`,
+          );
         } else {
           // Accounts with no account open scrolls with the page since #135: at the bottom of the scroll its last
           // content element must clear the fixed navigation, like the other normal-flow pages above.
           const measured = page.locator(surface.path === "/accounts" ? ".account-workspace-scroll > :last-child" : ".master-detail-frame");
           if (surface.path === "/accounts") {
             await expect(measured).toBeVisible();
+            await expect(mobileNav).toBeVisible();
             await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
           }
           if (await measured.isVisible() && await mobileNav.isVisible()) {

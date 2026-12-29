@@ -301,7 +301,7 @@ test("Settings supports direct access, context dialog, protected drafts, and pay
 
   await page.goto("/transactions/categories?month=2026-10");
   await expect(page).toHaveURL(/\/categories\?month=2026-10$/);
-  await expect(page.locator("h1")).toHaveText("Categories");
+  await expect(page.locator("h1:visible")).toHaveText("Categories");
   await expect(page.getByLabel("Method type")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Payment methods", exact: true })).toHaveAttribute("href", "/settings#transactions");
   await page.goto("/transactions/categories?categoryCreated=1");
