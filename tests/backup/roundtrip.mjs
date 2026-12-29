@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { requireDisposableTarget, resolveWorkdir } from "../target-guard.mjs";
 import { compareEntries, connectionFromEnv, parseEntries } from "../../scripts/backup/lib.mjs";
 import { loginAsBackupRole, makeKeyPair, setUpBackupRole } from "../../scripts/setup/lib.mjs";
+import { makeSyntheticBackup } from "./rehearsal.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const SOURCE = "faylo_backup_source";
@@ -252,6 +253,29 @@ try {
   refused(lostRight, /differs from the backup: policy \(all\)\. Do not use it/);
   assert.equal(lostRight.stdout, "");
 
+  // The backup that fills the throwaway project of the rehearsal (#250): one migration behind, with a sign-in that Supabase Auth
+  // can use. It comes from a plain Postgres container of its own, so this also proves that such a backup equals one of Supabase's.
+  // After the restore, a release finds that migration, tries it and accepts its declaration.
+  const owner = { id: "b2500000-0000-4000-8000-000000000001", email: "rehearsal-owner@local.test", google: "100000000000000000001" };
+  const rehearsal = makeSyntheticBackup({
+    owner, output: path.join(temp, "rehearsal"), env: { ...base, BACKUP_RECIPIENT_FILE: recipientFile("recipient.txt", recipient) },
+  });
+  assert.equal(rehearsal.left, migrations.at(-1));
+  const [rehearsalFile] = readdirSync(path.join(temp, "rehearsal"));
+  emptyTarget();
+  must(restore(path.join(temp, "rehearsal", rehearsalFile), "owner.txt"), "The restore of the rehearsal's backup");
+  assert.deepEqual(JSON.parse(sql(TARGET, `SELECT json_build_object('id', u.id, 'email', u.email, 'google', i.provider_id,
+      'allowed', (SELECT owner_user_id FROM private.owner_allowlist),
+      'found', u.instance_id = '00000000-0000-0000-0000-000000000000',
+      'readable', num_nulls(u.confirmation_token, u.recovery_token, u.email_change_token_new, u.email_change) = 0)
+    FROM auth.users AS u JOIN auth.identities AS i ON i.user_id = u.id`)), { ...owner, allowed: owner.id, found: true, readable: true });
+  const trial = must(run(process.execPath, ["scripts/release/database.mjs", "check"], { env: {
+    ...base, RELEASE_DB_HOST: dbContainer, RELEASE_DB_NAME: TARGET, RELEASE_DB_USER: "postgres", RELEASE_DB_PASSWORD: "postgres",
+  } }), "The trial of the first release");
+  assert.match(trial, /Pending: 1\.\n/);
+  assert.ok(trial.includes(rehearsal.left));
+  assert.match(trial, /Changed as declared: 1\. New: 0\./);
+  assert.match(trial, /Trial run passed and rolled back/);
   process.stdout.write(`Backup round trip passed: ${migrations.length} migrations, ${created.stdout}`);
 } finally {
   rmSync(temp, { recursive: true, force: true });
