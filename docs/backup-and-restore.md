@@ -42,7 +42,7 @@ Cron writes the warning to the log file, where nobody sees it. Add `tail -n 1 ~/
 
 ## Restore
 
-A restore needs an **empty** database, a backup file, and the private key. It never changes a database that holds data.
+A restore needs an **empty** database, a backup file, and the private key. It never changes a database that holds data. It also refuses the app's own local database on a PC, even an empty one.
 
 You need this repository, Docker running, Node.js, a backup file, and the private key. If the PC is lost: clone this public repository, sign in to GitHub, and run the copy script above; it fetches every stored backup. Use a file you copied before the trouble began. Encryption does not prove who made a file.
 
