@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { DEFAULT_CONTAINER, isThrowawayMachine } from "./machine.mjs";
 
 // Postgres 17 client tools, pinned by digest. The major version must not be lower than the server's.
 export const POSTGRES_IMAGE = "postgres:17.12-alpine3.25@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325";
@@ -80,8 +81,18 @@ export function usesTls(host) {
   return !/^supabase_db_[a-z0-9-]+$/.test(host);
 }
 
+// The default local stack can hold the owner's real data: a backup may read it, and nothing else may connect to it.
+// The machine is a fact of this process, so it is not taken from the settings of the connection.
+export function localDatabaseProblem(prefix, host, env = process.env, checkout) {
+  if (host !== DEFAULT_CONTAINER || prefix === "BACKUP_DB" || isThrowawayMachine(env, checkout)) return null;
+  return "This is the app's own local database, which can hold real data. Only a backup may use it. Nothing was changed. "
+    + "For a test, use the test stack (docs/database.md). For the hosted database, follow docs/release.md or docs/backup-and-restore.md.";
+}
+
 export function connectionFromEnv(prefix, env) {
   const value = (name) => env[`${prefix}_${name}`]?.trim() ?? "";
+  const problem = localDatabaseProblem(prefix, value("HOST"));
+  if (problem) throw new BackupError(problem);
   const tls = usesTls(value("HOST"));
   const missing = ["HOST", "USER", "PASSWORD", ...(tls ? ["CA_CERT"] : [])].filter((name) => !value(name));
   if (missing.length > 0) throw new BackupError(`Missing settings: ${missing.map((name) => `${prefix}_${name}`).join(", ")}.`);

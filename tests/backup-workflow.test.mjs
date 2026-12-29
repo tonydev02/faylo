@@ -31,7 +31,7 @@ test("the backup job keeps secrets away from other code and publishes nothing (#
   assert.match(read("scripts/backup/store.mjs"), /StrictHostKeyChecking=yes/);
   for (const line of workflow.split("\n").filter((text) => /^\s+(- )?run:/.test(text))) assert.doesNotMatch(line, /\$\{\{/);
   for (const line of workflow.split("\n").filter((text) => text.includes("secrets."))) assert.match(line, /^ {10}BACKUP_[A-Z_]+: \$\{\{ secrets\.BACKUP_[A-Z_]+ \}\}$/);
-  for (const file of ["lib", "create", "store", "restore", "pull"]) {
+  for (const file of ["lib", "machine", "create", "store", "restore", "pull"]) {
     for (const [, name] of read(`scripts/backup/${file}.mjs`).matchAll(/from "([^"]+)"/g)) assert.match(name, /^(node:|\.\/)/);
   }
 });
