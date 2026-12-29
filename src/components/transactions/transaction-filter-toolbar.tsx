@@ -152,6 +152,7 @@ export function TransactionFilterToolbar({
 
   // Once React is attached, a chip or Clear all moves to its target without a full page load, as before.
   function submitChipForm(event: FormEvent<HTMLFormElement>, target: string) {
+    if (event.defaultPrevented) return;
     event.preventDefault();
     // Chips and Clear all act on the applied values only; unapplied popover edits are ignored.
     restoreFiltersFocusRef.current = true;
