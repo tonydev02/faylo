@@ -284,7 +284,7 @@ It prints one line for each point: `ok` or `MISSING`, with names only, never a v
 4. Read the log as a stranger would: it must show no address, no project reference and no repository name.
 5. **Copy to the PC.**
 
-       FAYLO_BACKUP_REMOTE=https://github.com/<storage repository>.git node scripts/backup/pull.mjs
+       FAYLO_BACKUP_FOLDER=~/faylo-rehearsal-backups FAYLO_BACKUP_REMOTE=https://github.com/<storage repository>.git node scripts/backup/pull.mjs
 
    **Check:** "Copied 0, removed 0 expired. Newest backup: none." The warning after it, "no backup from the last two days", is right: there is none yet.
 6. **Switch the backup off** until step 3 of [go live](go-live.md): delete the variable `BACKUP_ENABLED`. Otherwise you get a failure email every night.
@@ -357,7 +357,7 @@ To renew only the Vercel token: make it as in step 11, then `gh secret set VERCE
 
 ## Undo everything
 
-In this order. Points 2 to 9 cannot be taken back.
+**Only if you want to give up Faylo online for good.** This deletes the real project. In this order. Points 2 to 9 cannot be taken back.
 
 1. If the project holds real data: run the backup by hand, copy it to the PC (step 13, point 5) and open it with the private key ([how](backup-and-restore.md)). Go on only when it lists four files.
 2. GitHub, repository variables: delete `RELEASE_ENABLED` and `BACKUP_ENABLED`.

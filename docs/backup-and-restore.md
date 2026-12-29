@@ -35,11 +35,11 @@ No email also needs attention: GitHub switches scheduled workflows off after 60 
 
 ## Copy the backups to the PC
 
-    FAYLO_BACKUP_REMOTE=<address of the storage repository> node scripts/backup/pull.mjs
+    FAYLO_BACKUP_FOLDER=~/faylo-rehearsal-backups FAYLO_BACKUP_REMOTE=<address of the storage repository> node scripts/backup/pull.mjs
 
-The files go to `~/faylo-backups` (or `FAYLO_BACKUP_FOLDER`). Nothing is decrypted. Running it again copies only new files. To run it every day at 12:30 while WSL is running, add this line with `crontab -e`; the full path of `node` comes from `which node`:
+The files go to the folder named in `FAYLO_BACKUP_FOLDER`. Always name it: without it the command uses `~/faylo-backups`, where the old backup of the PC lies. **The command removes copies older than 30 days from its folder, except the newest seven.** Nothing is decrypted. Running it again copies only new files. To run it every day at 12:30 while WSL is running, add this line with `crontab -e`; the full path of `node` comes from `which node`:
 
-    30 12 * * * cd <folder of the code> && FAYLO_BACKUP_REMOTE=<address> <path of node> scripts/backup/pull.mjs >> ~/faylo-backups.log 2>&1
+    30 12 * * * cd <folder of the code> && FAYLO_BACKUP_FOLDER=~/faylo-rehearsal-backups FAYLO_BACKUP_REMOTE=<address> <path of node> scripts/backup/pull.mjs >> ~/faylo-backups.log 2>&1
 
 Cron writes the warning to the log file, where nobody sees it. Add `tail -n 1 ~/faylo-backups.log` to `~/.zshrc`, so each new terminal shows the last result.
 
@@ -60,19 +60,19 @@ You need this repository, Docker running, Node.js, a backup file, and the privat
 
 5. Restore, naming the same project reference in `--target`:
 
-       node scripts/backup/restore.mjs --backup ~/faylo-backups/<file>.tar.age --identity ~/faylo-key.txt --target <project reference>
+       node scripts/backup/restore.mjs --backup ~/faylo-rehearsal-backups/<file>.tar.age --identity ~/faylo-key.txt --target <project reference>
 
    Good endings:
 
    - "All row counts and fingerprints are equal."
    - Only if the new project runs a newer Postgres version: the script first refuses and names `--allow-newer-postgres`. Run it again with that option added. "Rows and rights are equal", followed by a list to check by hand, is then a good ending. Keep the list and have it checked before you rely on the project.
 
-   Any other ending: do not use the new project. After "differs", or when a new try says "not empty", delete the project and start again with step 1. If it stops with an unknown reason, run it again with `FAYLO_SHOW_DETAILS=1` in front. That output can show your data: do not paste it anywhere.
+   Any other ending: do not use the new project. After "differs", or when a new try says "not empty", delete the new project you made in step 1, never the one that holds your Faylo, and start again with step 1. During [go live](go-live.md), step 2, delete nothing and report. If it stops with an unknown reason, run it again with `FAYLO_SHOW_DETAILS=1` in front. That output can show your data: do not paste it anywhere.
 6. Set up the new project with the list "The same steps for another Supabase project" in the [setup guide](hosted-setup.md). Read its paragraph "After an emergency restore" first: the project exists and holds your data, so make no other project and load nothing again. Come back here after the last point of that list. The helper commands `database` and `release` named there make the backup user and replace all GitHub settings; do not do that by hand as well. Change the two `NEXT_PUBLIC_SUPABASE_` settings in Vercel yourself. The owner id stays the same. Then set the repository variable `RELEASE_ENABLED` to `true` and start a release with **Only after restoring a backup** ticked: only a release gives the app the new address. Then set `BACKUP_ENABLED` to `true` and run the backup workflow by hand.
 7. Sign in to Faylo and compare the balances with what you know.
 8. Delete the key file (`shred -u ~/faylo-key.txt`) and close the terminal.
 
-Check the key every three months and after every change of the key. Save the key as in step 3, run `~/faylo-tools/age -d -i ~/faylo-key.txt ~/faylo-backups/<newest file> | tar -t`, which must list four files, and delete the key file as in step 8. Do a full restore into a throwaway project before going live and once a year. GitHub cannot notice a wrong key; only this check can.
+Check the key every three months and after every change of the key. Save the key as in step 3, run `~/faylo-tools/age -d -i ~/faylo-key.txt ~/faylo-rehearsal-backups/<newest file> | tar -t`, which must list four files, and delete the key file as in step 8. Do a full restore into a throwaway project before going live and once a year. GitHub cannot notice a wrong key; only this check can.
 
 ## The private key
 
