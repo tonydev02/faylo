@@ -470,7 +470,7 @@ Then, in this order:
 2. Vercel: the rule "Rehearsal" is gone; keep the token "Faylo release".
 3. Void since 2026-12-29. Project A is the real one: never delete it.
 4. Void since 2026-12-29. The branches that start with `backup/` are the real backups: never delete them.
-5. Void since 2026-12-29. `~/faylo-rehearsal-backups` holds copies of the real backups: never delete it.
+5. Void since 2026-12-29. `~/faylo-rehearsal-backups`, now called `~/faylo-online-backups`, holds copies of the real backups: never delete it under either name.
    Leave the folder `~/faylo-backups` alone: it can hold backups of your real Faylo.
    `~/faylo-key.txt` does not exist. `docker ps -a --filter name=faylo_rehearsal_` and `docker network ls --filter name=faylo_rehearsal_` list nothing. If a network is left: `docker network rm <its name>`.
 6. Void since 2026-12-29. Keep the database password of the real project and the private backup key.

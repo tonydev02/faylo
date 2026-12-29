@@ -284,7 +284,7 @@ It prints one line for each point: `ok` or `MISSING`, with names only, never a v
 4. Read the log as a stranger would: it must show no address, no project reference and no repository name.
 5. **Copy to the PC.**
 
-       FAYLO_BACKUP_FOLDER=~/faylo-rehearsal-backups FAYLO_BACKUP_REMOTE=https://github.com/<storage repository>.git node scripts/backup/pull.mjs
+       FAYLO_BACKUP_FOLDER=~/faylo-online-backups FAYLO_BACKUP_REMOTE=https://github.com/<storage repository>.git node scripts/backup/pull.mjs
 
    **Check:** "Copied 0, removed 0 expired. Newest backup: none." The warning after it, "no backup from the last two days", is right: there is none yet.
 6. **Switch the backup off** until step 3 of [go live](go-live.md): delete the variable `BACKUP_ENABLED`. Otherwise you get a failure email every night.
@@ -367,7 +367,7 @@ To renew only the Vercel token: make it as in step 11, then `gh secret set VERCE
 6. Supabase: Settings, General, Delete project.
 7. Google: delete the client "Faylo hosted".
 8. Delete the storage repository, only if you want no backup any more.
-9. Take the public key out of `recipient.txt` by a pull request. Keep the private key as long as any backup file exists, also on the PC in `~/faylo-backups` and `~/faylo-rehearsal-backups`.
+9. Take the public key out of `recipient.txt` by a pull request. Keep the private key as long as any backup file exists, also on the PC in `~/faylo-backups` and `~/faylo-online-backups`.
 10. Delete `~/faylo-setup` and `~/faylo-tools`.
 
 Your Faylo on the PC is not touched by any of this.

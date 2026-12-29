@@ -39,13 +39,19 @@ No email also needs attention: GitHub switches scheduled workflows off after 60 
 
 ## Copy the backups to the PC
 
-    FAYLO_BACKUP_FOLDER=~/faylo-rehearsal-backups FAYLO_BACKUP_REMOTE=<address of the storage repository> node scripts/backup/pull.mjs
+    FAYLO_BACKUP_FOLDER=~/faylo-online-backups FAYLO_BACKUP_REMOTE=<address of the storage repository> node scripts/backup/pull.mjs
 
-The files go to the folder named in `FAYLO_BACKUP_FOLDER`. Always name it: without it the command uses `~/faylo-backups`, where the old backup of the PC lies. **The command removes copies older than 30 days from its folder, except the newest seven.** Nothing is decrypted. Running it again copies only new files. To run it every day at 12:30 while WSL is running, add this line with `crontab -e`; the full path of `node` comes from `which node`:
+The files go to the folder named in `FAYLO_BACKUP_FOLDER`. Without it the command stops and copies nothing. Nothing is decrypted. Running it again copies only new files.
 
-    30 12 * * * cd <folder of the code> && FAYLO_BACKUP_FOLDER=~/faylo-rehearsal-backups FAYLO_BACKUP_REMOTE=<address> <path of node> scripts/backup/pull.mjs >> ~/faylo-backups.log 2>&1
+**The command removes its own copies when they are older than 30 days, except the newest seven.** It keeps a list of what it copied in the hidden file `.copied-by-faylo` in the same folder. A file that is not on that list always stays, for example a backup you made by hand. Do not change the list. Without it nothing is lost; the old copies only stay for ever.
 
-Cron writes the warning to the log file, where nobody sees it. Add `tail -n 1 ~/faylo-backups.log` to `~/.zshrc`, so each new terminal shows the last result.
+The folder used to be called `~/faylo-rehearsal-backups`. If you have one, rename it: `mv -T ~/faylo-rehearsal-backups ~/faylo-online-backups`. Delete nothing. If the command says "Directory not empty", nothing was changed: leave both folders as they are.
+
+To copy every day at 12:30 while WSL is running, first run `git pull` in the folder of the code: an older version of the command could remove other backups. Then add this line with `crontab -e`; the full path of `node` comes from `which node`:
+
+    30 12 * * * cd <folder of the code> && FAYLO_BACKUP_FOLDER=~/faylo-online-backups FAYLO_BACKUP_REMOTE=<address> <path of node> scripts/backup/pull.mjs >> ~/faylo-copy.log 2>&1
+
+Cron writes the warning to the log file, where nobody sees it. Add `tail -n 1 ~/faylo-copy.log` to `~/.zshrc`, so each new terminal shows the last result.
 
 ## Restore
 
@@ -64,7 +70,7 @@ You need this repository, Docker running, Node.js, a backup file, and the privat
 
 5. Restore, naming the same project reference in `--target`:
 
-       node scripts/backup/restore.mjs --backup ~/faylo-rehearsal-backups/<file>.tar.age --identity ~/faylo-key.txt --target <project reference>
+       node scripts/backup/restore.mjs --backup ~/faylo-online-backups/<file>.tar.age --identity ~/faylo-key.txt --target <project reference>
 
    Good endings:
 
@@ -76,20 +82,20 @@ You need this repository, Docker running, Node.js, a backup file, and the privat
 7. Sign in to Faylo and compare the balances with what you know.
 8. Delete the key file (`shred -u ~/faylo-key.txt`) and close the terminal.
 
-Check the key every three months and after every change of the key. Save the key as in step 3, run `~/faylo-tools/age -d -i ~/faylo-key.txt ~/faylo-rehearsal-backups/<newest file> | tar -t`, which must list four files, and delete the key file as in step 8. Do a full restore into a throwaway project before going live and once a year. GitHub cannot notice a wrong key; only this check can.
+Check the key every three months and after every change of the key. Save the key as in step 3, run `~/faylo-tools/age -d -i ~/faylo-key.txt ~/faylo-online-backups/<newest file> | tar -t`, which must list four files, and delete the key file as in step 8. Do a full restore into a throwaway project before going live and once a year. GitHub cannot notice a wrong key; only this check can.
 
 ## The private key
 
 - It is one line that starts with `AGE-SECRET-KEY-PQ-1`. Keep it in the password manager and on paper or a USB stick in another place. Never in GitHub, a chat or an email.
 - **If it is lost, every backup made for it is unreadable, forever.** Nobody can recover it. While the live database still works, nothing else is lost: make a new key at once and run a backup.
-- If someone else has it, they can read every backup they can reach. Make a new key, then delete the old branches in the storage repository and the old files on the PC. Copies that someone already took stay readable.
+- If someone else has it, they can read every backup they can reach. Make a new key and check that a new backup opens with it. Then delete the old branches in the storage repository and the old files in `~/faylo-online-backups`. Leave `~/faylo-backups` alone. Copies that someone already took stay readable.
 
 ### Change the key
 
 1. `~/faylo-tools/age-keygen -o ~/faylo-key-new.txt`. Store the private line in both places.
 2. Replace the line in `scripts/backup/recipient.txt` through a pull request, with the public key (`~/faylo-tools/age-keygen -y ~/faylo-key-new.txt`).
 3. Run the workflow by hand, copy the backup to the PC, and check that the new key opens it: `~/faylo-tools/age -d -i ~/faylo-key-new.txt <file> | tar -t` lists four files.
-4. Keep the old key for 30 days: the older backups need it. Then delete it and the key files.
+4. Delete the key files. Keep the old key in the password manager and on paper as long as any backup made for it exists, also on the PC. Backups you made by hand, and copies that are not on the list of the copy command, never go away by themselves.
 
 ### Change the deploy key
 
