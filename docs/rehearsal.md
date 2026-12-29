@@ -1,8 +1,10 @@
 # Rehearsal
 
+**Do not follow this page.** The owner decided on 2026-12-29 to go live on a shorter way: [go live](go-live.md). The project made in checkpoint 1 is now the real one. Nothing below may be done with it: checkpoint 8 would load invented entries that can never be deleted, 21, 22, 26 and 28 would break its settings, and 33 would have deleted it with its backups. This page stays only as a description of the single tests.
+
 For the owner. You put Faylo online once with invented data, break it on purpose, restore it, and take it down again. Real data goes online only after this (#251).
 
-Two throwaway Supabase projects are used, called **A** and **B** here. Both are deleted at the end. The Vercel project, the GitHub settings, the backup key and the storage repository stay for the real start.
+Two throwaway Supabase projects are used, called **A** and **B** here. Both were meant to be deleted at the end. That is void: A is the real project now. The Vercel project, the GitHub settings, the backup key and the storage repository stay for the real start.
 
 ## Rules
 
@@ -82,7 +84,7 @@ Do: guide, step 5, points 1 to 3, but do **not** use the empty page yet. Write d
 
 Pass: the address is listed, or you could add it. If neither: go on, checkpoint 4 puts the empty page online and answers it.
 
-Fail: the name belongs to somebody else: delete the project, take another name.
+Fail: the name belongs to somebody else: stop and report. Never delete the Vercel project: it is the real one now.
 
 ### 4. The Vercel key for one project can do everything a release needs. Blocks. 25 min
 
@@ -160,7 +162,7 @@ Proves: only Google, no sign-up, no other door.
 
 Pass: line 1 says `"signUpOff":true` and `"on":["google"]`; passkeys and saml are `false` or missing. Line 2 ends with a number from 400 to 499. Line 3 shows no data and a number from 400 to 499; as long as A is empty it may be 404. Supabase, Authentication, Users is empty.
 
-Fail: correct the setting (guide, step 7) and ask again. If a user appeared: delete it, or checkpoint 8 refuses.
+Fail: correct the setting (guide, step 7) and ask again. If a user appeared: stop and report. Delete no user: in the real project that user is you.
 
 ### 8. Load the invented data. Blocks. 30 min
 
@@ -187,7 +189,7 @@ Pass: "All row counts and fingerprints are equal." In Supabase, Authentication, 
 | the command could not start its own database | is Docker running? Otherwise report the line |
 | holds no public key yet | the pull request of session 0 is not merged, or `git pull` is missing |
 | could not be decrypted | the password manager holds the wrong key. Stop: no backup would ever open |
-| not empty, or already has functions | delete A. Then the guide's list "The same steps for another Supabase project", all points except 2; leave automatic row level security off. Then checkpoint 7, then this one with the same file. Before checkpoint 9 set `BACKUP_ENABLED` to `true` again |
+| not empty, or already has functions | stop and report. Never delete A: it is the real project now. For a throwaway project only: the guide's list "The same steps for another Supabase project", all points except 2; leave automatic row level security off. Then checkpoint 7, then this one with the same file. Before checkpoint 9 set `BACKUP_ENABLED` to `true` again |
 | differs from the backup: ... | Stop and report the names in that line. They are safe to paste |
 | not allowed to create something, unknown reason | Stop and report the line |
 
@@ -445,7 +447,7 @@ Do: in the storage repository make a branch `backup/20260101T000000Z` from `main
 
 Pass: green, "Expired and removed: 1." The pretended branch is gone.
 
-Fail: not green blocks. Green, but the branch stays: count the branches that start with `backup/`. With fewer than seven real ones it is right to stay; delete it by hand. Otherwise report; this part alone can be accepted for 30 days.
+Fail: not green blocks. Green, but the branch stays: count the branches that start with `backup/`. With fewer than seven real ones it is right to stay; delete only the pretended branch, never another one. Otherwise report; this part alone can be accepted for 30 days.
 
 ### 32. A paused project. Can be accepted. 15 min
 
@@ -465,13 +467,13 @@ First fill in the table "Go or no go" below. Delete nothing before that: a repea
 
 Then, in this order:
 1. GitHub: `BACKUP_ENABLED` and `RELEASE_ENABLED` do not exist.
-2. Vercel: the rule "Rehearsal" is gone; delete the token "Faylo release".
-3. Supabase: delete projects **A and B**.
-4. Storage repository: delete every branch that starts with `backup/`. `main` stays.
-5. PC: `rm -r ~/faylo-rehearsal ~/faylo-rehearsal-backups`. Both hold only invented data.
+2. Vercel: the rule "Rehearsal" is gone; keep the token "Faylo release".
+3. Void since 2026-12-29. Project A is the real one: never delete it.
+4. Void since 2026-12-29. The branches that start with `backup/` are the real backups: never delete them.
+5. Void since 2026-12-29. `~/faylo-rehearsal-backups` holds copies of the real backups: never delete it.
    Leave the folder `~/faylo-backups` alone: it can hold backups of your real Faylo.
    `~/faylo-key.txt` does not exist. `docker ps -a --filter name=faylo_rehearsal_` and `docker network ls --filter name=faylo_rehearsal_` list nothing. If a network is left: `docker network rm <its name>`.
-6. Password manager: delete the two database passwords. **Keep** the private backup key.
+6. Void since 2026-12-29. Keep the database password of the real project and the private backup key.
 
 These stay: the storage repository and its deploy key, both GitHub environments, the backup key, the Vercel project and its address, the Google client, and the marks `release-...`. The marks cannot be deleted, and need not be: the next release lists what came after them.
 
@@ -494,7 +496,7 @@ Pass: Supabase shows no project of the rehearsal. The address still opens a sign
 | `scripts/backup` | 9, 10, 27, 30 (for 27 first delete B and make it again) |
 | `scripts/release` or `release.yml` | 24, 22, and 21 or 29 if they use the changed part |
 | the app (`src`) | 24, 14, 15, 16, 17, 18 |
-| a migration or the invented data | delete the project, then the guide's list "The same steps for another Supabase project" without point 2, then from 7 on. Set `BACKUP_ENABLED` (and, after checkpoint 12, `RELEASE_ENABLED`) to `true` again. If a release was already marked, tick **Only after restoring a backup** in the next one |
+| a migration or the invented data | stop and report. Never delete the real project. For a throwaway project only: the guide's list "The same steps for another Supabase project" without point 2, then from 7 on. Set `BACKUP_ENABLED` (and, after checkpoint 12, `RELEASE_ENABLED`) to `true` again. If a release was already marked, tick **Only after restoring a backup** in the next one |
 
 The assistant may: read public logs and run pages, read the code, run tests on its own test database, prepare pull requests. It may not: open a console, start a workflow, merge, ask for or handle a secret, run the setup helper, or connect to a hosted project.
 
