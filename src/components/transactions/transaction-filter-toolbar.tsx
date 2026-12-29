@@ -6,7 +6,6 @@ import {
   activeTransactionFilterChips,
   clearTransactionFilterChips,
   removeTransactionFilterChip,
-  type TransactionFilterChipKey,
 } from "@/lib/transactions/filter-chips";
 import { transactionFilterHref } from "@/lib/transactions/workspace-url";
 import { nextTrappedFocusIndex } from "@/lib/ui/focus-trap";
@@ -40,8 +39,6 @@ export type TransactionToolbarFilters = {
 
 export type TransactionFilterOption = { id: string; label: string };
 
-const CHIP_KEYS: readonly TransactionFilterChipKey[] = ["occurredRange", "kind", "status", "category", "account", "missingJpyConversion"];
-
 // A native select restyled for the popover: its chevron is drawn by the shared select rule, and the control has the same 44px height as the fields.
 // wide spans the popover's two columns; help is the line under the select (#201).
 function FilterSelect({ id, label, name, defaultValue, children, wide = false, help }: { id: string; label: string; name: string; defaultValue: string; children: ReactNode; wide?: boolean; help?: string }) {
@@ -56,8 +53,22 @@ function FilterSelect({ id, label, name, defaultValue, children, wide = false, h
   );
 }
 
-function isChipKey(value: unknown): value is TransactionFilterChipKey {
-  return typeof value === "string" && (CHIP_KEYS as readonly string[]).includes(value);
+// A plain GET form for one chip or for Clear all. Its hidden fields are the query of the target URL, so the browser can send it
+// before React is attached. The chip or Clear all button submits it through its form attribute, and it is hidden so it adds no
+// space to the page. Its draft-guard attributes match the main filter form, which the guards already ignore.
+function ChipForm({ id, target, draft, onSubmit }: {
+  id: string;
+  target: string;
+  draft: string | undefined;
+  onSubmit: (event: FormEvent<HTMLFormElement>, target: string) => void;
+}) {
+  return (
+    <form action="/transactions" data-draft-guard="true" data-draft-ignore="true" data-preserve-draft={draft} hidden id={id} method="get" onSubmit={(event) => onSubmit(event, target)}>
+      {Array.from(new URL(target, "http://localhost").searchParams, ([name, value]) => (
+        <input key={name} name={name} type="hidden" value={value} />
+      ))}
+    </form>
+  );
 }
 
 export function TransactionFilterToolbar({
@@ -134,8 +145,19 @@ export function TransactionFilterToolbar({
     return `${url.pathname}${url.search}`;
   }
 
-  function navigateWithFilters(next: TransactionToolbarFilters) {
-    router.push(withPeriod(transactionFilterHref(next, { create: createMode ?? undefined })), { scroll: false });
+  // The URL one chip or Clear all leads to. The chip forms below carry the same query as hidden fields.
+  function chipTarget(next: TransactionToolbarFilters): string {
+    return withPeriod(transactionFilterHref(next, { create: createMode ?? undefined }));
+  }
+
+  // Once React is attached, a chip or Clear all moves to its target without a full page load, as before.
+  function submitChipForm(event: FormEvent<HTMLFormElement>, target: string) {
+    if (event.defaultPrevented) return;
+    event.preventDefault();
+    // Chips and Clear all act on the applied values only; unapplied popover edits are ignored.
+    restoreFiltersFocusRef.current = true;
+    router.push(target, { scroll: false });
+    setOpen(false);
   }
 
   function submitFilters(event: FormEvent<HTMLFormElement>) {
@@ -143,16 +165,6 @@ export function TransactionFilterToolbar({
     event.preventDefault();
     const submitter = (event.nativeEvent as SubmitEvent).submitter;
     const values = submitter ? new FormData(event.currentTarget, submitter) : new FormData(event.currentTarget);
-    const removedChip = values.get("removeFilter");
-    if (isChipKey(removedChip) || values.get("clearFilters") === "1") {
-      // Chips and Clear all act on the applied values only; unapplied popover edits are ignored.
-      restoreFiltersFocusRef.current = true;
-      navigateWithFilters(
-        isChipKey(removedChip) ? removeTransactionFilterChip(filters, removedChip) : clearTransactionFilterChips(filters),
-      );
-      setOpen(false);
-      return;
-    }
     const next = new URLSearchParams();
     const clear = values.get("clear") === "1";
     // The applied search text is kept: it is changed only from the top-bar search.
@@ -280,10 +292,9 @@ export function TransactionFilterToolbar({
               <button
                 aria-label={`Remove ${chip.label} filter`}
                 className="tx-chip"
+                form={`tx-chip-form-${chip.key}`}
                 key={chip.key}
-                name="removeFilter"
                 type="submit"
-                value={chip.key}
               >
                 <span className="tx-chip-visual">
                   {chip.label}
@@ -293,10 +304,16 @@ export function TransactionFilterToolbar({
                 </span>
               </button>
             ))}
-            <button className="tx-chip-clear" name="clearFilters" type="submit" value="1">Clear all</button>
+            <button className="tx-chip-clear" form="tx-chip-form-clear" type="submit">Clear all</button>
           </div>
         )}
       </form>
+      {chips.map((chip) => (
+        <ChipForm draft={createMode ? "true" : undefined} id={`tx-chip-form-${chip.key}`} key={chip.key} onSubmit={submitChipForm} target={chipTarget(removeTransactionFilterChip(filters, chip.key))} />
+      ))}
+      {chips.length > 0 && (
+        <ChipForm draft={createMode ? "true" : undefined} id="tx-chip-form-clear" onSubmit={submitChipForm} target={chipTarget(clearTransactionFilterChips(filters))} />
+      )}
       <div aria-hidden="true" className="tx-filter-scrim" hidden={!open} onClick={closePanel} />
     </>
   );

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { expect, test } from "@playwright/test";
 import { openAddPaymentMethod } from "./payment-method-drawer.mjs";
 import { chooseAccount } from "./account-chooser.mjs";
+import { waitForHydration } from "./hydration.mjs";
 
 // #144: the Categories page matches the approved mockup. Expenses and Income are tabs (the selected tab is in the URL),
 // search sits beside the tabs, the list has a header row, and the drawer header, amount and tile tints follow the
@@ -150,6 +151,7 @@ function defineSuite(name, viewport) {
       await page.goto("/categories");
       const expenses = page.getByRole("tab", { name: /^Expenses \(/ });
       const income = page.getByRole("tab", { name: /^Income \(/ });
+      await waitForHydration(expenses);
       await expenses.focus();
       await page.keyboard.press("ArrowRight");
       await expect(page).toHaveURL(/[?&]tab=income(&|$)/);
@@ -188,6 +190,7 @@ function defineSuite(name, viewport) {
 
     test("the search field sits beside the tabs on desktop and below them on phone", async ({ page }) => {
       await page.goto("/categories");
+      await expect(page.getByRole("tab", { name: /^Income \(/ })).toBeVisible();
       const tab = await page.getByRole("tab", { name: /^Income \(/ }).boundingBox();
       const search = await page.getByRole("searchbox", { name: "Search categories", exact: true }).boundingBox();
       assert.ok(tab && search, "the tab and the search field have boxes");

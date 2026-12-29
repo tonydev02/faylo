@@ -4,6 +4,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE_PATH } from "./constants.mjs";
+import { waitForHydration } from "./hydration.mjs";
 
 // #131: the count line reads "N transactions", or "Showing N of M transactions" while a filter or search narrows the list.
 const transactionCount = (count) => new RegExp(`^(Showing ${count} of \\d+|${count}) transactions?$`);
@@ -277,12 +278,13 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
   await expect(page.locator(".tx-count")).toHaveText(transactionCount(3));
   const removeFilterButton = page.getByRole("button", { name: "Remove Missing JPY conversion filter" });
   await expect(removeFilterButton).toBeVisible();
+  await waitForHydration(removeFilterButton);
   await removeFilterButton.focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL((url) => url.pathname === "/transactions" && !url.searchParams.has("missingJpy"));
-  await expect(page.getByRole("button", { name: /Filters/ })).toBeFocused();
   assert.equal(new URL(page.url()).searchParams.get("from"), reportMonth);
   assert.equal(new URL(page.url()).searchParams.get("to"), reportEnd);
+  await expect(page.getByRole("button", { name: /Filters/ })).toBeFocused();
   await expect(page.locator(".tx-row").filter({ hasText: "Issue 88 resolved control" })).toBeVisible();
 
   await page.getByRole("button", { name: /Filters/ }).click();
