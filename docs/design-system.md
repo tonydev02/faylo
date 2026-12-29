@@ -48,6 +48,8 @@ The approved Faylo-Polished mockup is the visual target (a local review artifact
 
 Numbers: every Dashboard percentage uses the one shared formatter, two decimals truncated toward zero (owner decision, 2026-12-18; see [Requirements](requirements.md)). Amounts use the existing JPY and currency formats.
 
+**Market strip (#272).** The approved market-strip mockup is the visual target (local review artifact, not committed). One card, three cells, no title and no action: label (13px fog) over source and date (12px muted), price (17px semibold) with its change (13px) over a second line (13px muted). A rise is mint with "+", a fall is clay with "−", no change is muted without a sign. A missing price reads "Rate unavailable" or "Price unavailable" in the price's place; with all missing the strip is one line. While loading it keeps its size, with raised blocks for the prices. The layout follows the strip's own width: rows on phone, three columns with the price under its label from 700px, one 70px row from 1080px. A credit line that a source asks for is set in src/lib/market/sources.ts.
+
 ## Net worth, investments and gold (#11)
 
 The approved Net-Worth mockup is the visual target (local review artifact, not committed; its values are labelled sample data). Requirements for what is shown are in [Requirements](requirements.md).
