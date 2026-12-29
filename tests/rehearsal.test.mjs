@@ -26,7 +26,8 @@ test("the rehearsal's data gets the owner's sign-in in every place (#250)", () =
 
 test("a typed value cannot carry SQL (#250)", () => {
   const seed = read("tests/backup/seed.sql");
-  for (const wrong of [{ id: "not-an-id" }, { email: "a'b@local.test" }, { email: "no-address" }, { google: "12 34567" }, { google: "" }]) {
+  for (const wrong of [{ id: "not-an-id" }, { email: "a'b@local.test" }, { email: "no-address" }, { google: "12 34567" }, { google: "" },
+    { email: `${"a".repeat(250)}@local.test` }, { email: "a\u200bb@local.test" }]) {
     assert.throws(() => personalSeed(seed, { ...owner, ...wrong }), /unexpected form/, JSON.stringify(wrong));
   }
   assert.throws(() => personalSeed("SELECT 1;", owner), /has changed/);
@@ -35,7 +36,8 @@ test("a typed value cannot carry SQL (#250)", () => {
 test("the empty start holds the owner's sign-in and no entry (#270)", () => {
   const text = personalSeed(read("tests/backup/seed.sql"), owner, { emptyStart: true });
   assert.deepEqual([...text.matchAll(/^\s*INSERT INTO (\S+)/gm)].map((match) => match[1]), ["auth.users", "auth.identities", "private.owner_allowlist"]);
-  assert.doesNotMatch(text, /public\.|b2470000-0000-4000-8000-000000000001|backup-owner|synthetic-google-subject/);
+  assert.doesNotMatch(text, /public\.|b2470000|backup-owner|synthetic-google-subject|"Synthetic owner"/);
+  assert.match(text, /'\{"provider":"google","providers":\["google"\]\}', '\{\}', now\(\), now\(\)\)/);
   for (const value of Object.values(owner)) assert.ok(text.includes(value), value);
   assert.match(text, /UPDATE auth\.users SET instance_id = '00000000-0000-0000-0000-000000000000'/);
   assert.throws(() => personalSeed("SELECT 1;", owner, { emptyStart: true }), /has changed/);
@@ -48,6 +50,16 @@ test("the generator wants to be told which backup to make (#270)", (t) => {
     assert.match(result.stderr, /Usage: node tests\/backup\/rehearsal\.mjs --empty-start \(your own Faylo\) or --invented/);
     assert.deepEqual(calls, []);
   }
+});
+
+test("an over-long email is refused before any program starts (#270)", (t) => {
+  const long = `${"a".repeat(250)}@local.test`;
+  const run = `import(${JSON.stringify(new URL("./backup/rehearsal.mjs", import.meta.url).href)}).then((all) => all.makeSyntheticBackup({ owner: ${JSON.stringify({ ...owner, email: long })}, output: "unused" }))
+    .catch((error) => { process.stderr.write(error.message); process.exitCode = 1; });`;
+  const { result, calls } = withStubs(t, ["-e", run]);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Your Google email address: this has an unexpected form\./);
+  assert.deepEqual(calls, []);
 });
 
 test("the newest migration can be the first release's migration (#250)", () => {
@@ -110,6 +122,7 @@ test("the generator talks only to the container it started, and removes it (#250
   }
   assert.ok(calls.some(([, action]) => action === "exec"));
   assert.equal(calls.flat().some((word) => /supabase_db_faylo|5432[0-9]/.test(word)), false, "nothing names the default stack");
+  for (const value of Object.values(owner)) assert.equal(JSON.stringify(calls).includes(value), false, "a typed value is in a process argument");
   assert.deepEqual(calls.slice(-2).map((call) => call.slice(1)), [["rm", "--force", "--volumes", name], ["network", "rm", name]]);
 });
 

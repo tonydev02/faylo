@@ -5,7 +5,7 @@
 // own, and removes both. No stack on this PC can be reached from there. The newest migration is left out, so that the first
 // release has one to apply. Only the sign-in is the owner's, because sign-ups are off.
 import { spawnSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -19,7 +19,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const PREFIX = "faylo_rehearsal_";
 const OWNER = {
   id: { seed: "b2470000-0000-4000-8000-000000000001", question: "Your user id", valid: /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/ },
-  email: { seed: "backup-owner@local.test", question: "Your Google email address", valid: /^[^\s'"\\$]+@[^\s'"\\$]+$/ },
+  email: { seed: "backup-owner@local.test", question: "Your Google email address", valid: /^(?=[\x21-\x7e]{3,254}$)[^\s'"\\$]+@[^\s'"\\$]+$/ },
   google: { seed: "synthetic-google-subject", question: "Your Google number (provider_id)", valid: /^\d{6,255}$/ },
 };
 
@@ -51,6 +51,8 @@ const LIKE_AUTH = "UPDATE auth.users SET instance_id = '00000000-0000-0000-0000-
 const FACTS = '{"name":{{json .Name}},"ports":{{json .NetworkSettings.Ports}},"networks":{{json .NetworkSettings.Networks}}}';
 
 const FIRST_ENTRY = "INSERT INTO public.accounts ";
+// Invented parts of the sign-in rows that nobody types. Google's own name arrives with the first sign-in.
+const INVENTED = { "b2470000-0000-4000-8000-000000000002": () => randomUUID(), '{"name":"Synthetic owner"}': () => "{}" };
 
 export function personalSeed(seed, owner, { emptyStart = false } = {}) {
   // The seed writes the sign-in and the approved owner first; everything from the first account on is invented.
@@ -60,6 +62,10 @@ export function personalSeed(seed, owner, { emptyStart = false } = {}) {
     if (!valid.test(owner[name] ?? "")) throw new BackupError(`${question}: this has an unexpected form.`);
     if (!text.includes(placeholder)) throw new BackupError("tests/backup/seed.sql has changed. The rehearsal's data cannot be made from it.");
     text = text.replaceAll(placeholder, () => owner[name]);
+  }
+  for (const [invented, value] of emptyStart ? Object.entries(INVENTED) : []) {
+    if (!text.includes(invented)) throw new BackupError("tests/backup/seed.sql has changed. The rehearsal's data cannot be made from it.");
+    text = text.replaceAll(invented, value);
   }
   return `${text.trimEnd()}\n${LIKE_AUTH}\n`;
 }
