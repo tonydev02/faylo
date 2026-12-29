@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { expect, test } from "@playwright/test";
 import { expectWorkspaceAction, seedFlowOwner } from "./transactions-flow.mjs";
 import { chooseAccount } from "./account-chooser.mjs";
+import { waitForHydration } from "./hydration.mjs";
 
 // Fresh owner, part 4 of 4 (#187): a seeded history pages, keeps its scroll position, and asks before a drawer with edits is
 // closed. Its own owner (run.mjs), seeded through the API with the cash account, Pocket cash and Transit.
@@ -22,6 +23,7 @@ test("fresh-owner pagination: a seeded history pages, keeps its scroll position 
   await page.goto("/transactions");
   // The page scrolls as in the mockup (#131): the list card grows with its rows and the window carries the position.
   await expect(page.locator(".tx-list-card")).toBeVisible();
+  await waitForHydration(page.getByRole("link", { name: "Add transaction" }));
   const scrollDiagnostics = await page.evaluate(() => {
     window.scrollTo({ top: 160, behavior: "instant" });
     return {

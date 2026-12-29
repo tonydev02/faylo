@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { waitForHydration } from "./hydration.mjs";
 
 // Investment values in Estimated net worth (#108) at 1440×900 and 390×844: the total counts a valued investment, the
 // Investments group in the Accounts card, the notes box for a stale value and an account with no value, the excluded
@@ -121,6 +122,7 @@ for (const viewport of VIEWPORTS) {
       await expect(accountRow(investmentsGroup(page), noValueName)).toContainText("No value yet");
 
       // The notes box lists the stale value and the account with no value, after the existing caveat.
+      await waitForHydration(card.getByRole("button", { name: "Net worth notes" }));
       await card.getByRole("button", { name: "Net worth notes" }).click();
       const boxId = await card.getByRole("button", { name: "Net worth notes" }).getAttribute("aria-controls");
       const box = page.locator(`[id="${boxId}"]`);

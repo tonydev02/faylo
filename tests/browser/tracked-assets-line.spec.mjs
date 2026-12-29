@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { expect, test } from "@playwright/test";
+import { waitForHydration } from "./hydration.mjs";
 
 // The Tracked assets line (R1.2, #70): 7D/30D/90D views at today's rates, the "Account added" marker on the day an
 // account joins, keyboard day inspection with a live readout, a text alternative table, and the eye toggle hiding
@@ -16,6 +17,7 @@ test("the Tracked assets line shows its windows, marks an account added inside t
   await page.getByLabel("Opening balance").fill("12345");
   await page.getByLabel("Opening effective date").fill(isoDaysAgo(5));
   await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page).toHaveURL(/\/accounts\?selected=[0-9a-f-]+&notice=created/);
 
   await page.goto("/");
   const card = page.getByRole("region", { name: "Estimated net worth", exact: true });
@@ -33,6 +35,7 @@ test("the Tracked assets line shows its windows, marks an account added inside t
   await expect(table.getByRole("cell", { name: "¥12,345" }).last()).toBeAttached();
 
   // The 7D window still marks the account because it joined after the window's starting day.
+  await waitForHydration(periods.getByRole("button", { name: "7D", exact: true }));
   await periods.getByRole("button", { name: "7D", exact: true }).click();
   await expect(periods.getByRole("button", { name: "7D", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(card.getByText("Past 7 days")).toBeVisible();

@@ -214,6 +214,7 @@ test("Issue 92 applying the switch filters the list and the badge counts the app
   await page.goto(`/transactions?from=${MONTH_A}&to=${MONTH_A_END}`);
   await expect(listCount(page)).toHaveText(transactionCount(4));
 
+  await waitForHydration(page.getByRole("button", { name: /Filters/ }));
   await page.getByRole("button", { name: /Filters/ }).click();
   const dialog = page.getByRole("dialog", { name: "Filter transactions" });
   await dialog.getByRole("switch", { name: "Missing JPY conversion" }).check();
@@ -440,6 +441,7 @@ test("Issue 92 on a 390px phone Filters opens as a full-width bottom sheet with 
   assert.ok(chipsBox.y >= filtersBox.y + filtersBox.height, "chips must sit below the Filters button");
   await capture(page, "phone-02-chips");
 
+  await waitForHydration(page.getByRole("button", { name: /Filters/ }));
   await page.getByRole("button", { name: /Filters/ }).click();
   const dialog = page.getByRole("dialog", { name: "Filter transactions" });
   await expect(dialog).toBeVisible();

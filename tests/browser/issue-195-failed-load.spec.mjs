@@ -3,6 +3,7 @@
 // runs with the proxy (tests/browser/run.mjs). It is the only test in the file.
 import assert from "node:assert/strict";
 import { expect, test } from "@playwright/test";
+import { waitForHydration } from "./hydration.mjs";
 
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
@@ -34,6 +35,7 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
         await expect(alert).toHaveCSS("border-top-color", "rgb(99, 63, 63)");
         await expect(page.getByText("Transaction history is unavailable", { exact: false })).toHaveCount(0);
 
+        await waitForHydration(retry);
         // While the failure continues, Try again really asks again: its request reaches the server and the alert comes back.
         const isRetry = (req) => req.url().includes("/transactions") && req.headers()["rsc"] === "1";
         const retryRequest = page.waitForRequest(isRetry);

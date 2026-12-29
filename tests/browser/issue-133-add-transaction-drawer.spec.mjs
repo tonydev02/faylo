@@ -9,6 +9,7 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE_PATH } from "./constants.mjs";
 import { chooseAccount, expectChosen } from "./account-chooser.mjs";
+import { waitForHydration } from "./hydration.mjs";
 
 const SUPABASE_URL = process.env.LOCAL_SUPABASE_URL ?? "";
 const PUBLISHABLE_KEY = process.env.LOCAL_SUPABASE_PUBLISHABLE_KEY ?? "";
@@ -414,6 +415,7 @@ test.describe("Add transaction drawer layout (1440x900)", () => {
     await expect(drawer(page).getByRole("heading", { name: "Add expense", exact: true })).toBeVisible();
     await page.goto("/categories");
     await expect(page.locator("header.app-header")).toHaveCount(1);
+    await waitForHydration(page.locator("header.app-header").getByRole("link", { name: "Add transaction", exact: true }));
     await page.locator("body").click({ position: { x: 5, y: 5 } });
     await page.keyboard.press("Alt+n");
     await expect(page).toHaveURL(/\/transactions\?create=expense$/);

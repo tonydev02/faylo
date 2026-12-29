@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, request as playwrightRequest, test } from "@playwright/test";
 import { AUTH_STATE_PATH } from "./constants.mjs";
+import { waitForHydration } from "./hydration.mjs";
 
 // Issue #231: the next 12 reporting periods open on Transactions and Categories. Synthetic yen and dollars only. Each run has
 // its own owner (run.mjs), so the seed runs once per run. Transactions are immutable: an entry added by a test is voided in
@@ -284,6 +285,7 @@ test.describe("Future months (#231)", () => {
         const assertNoProblems = guardConsole(page);
         for (const pathName of [`/transactions?period=${month(0)}`, `/categories?month=${month(0)}`]) {
           await page.goto(pathName);
+          await waitForHydration(nameButton(page));
           await nameButton(page).click();
           await expect(periodPanel(page)).toBeVisible();
           await showYear(page, month(1));
@@ -368,6 +370,7 @@ test.describe("Future months (#231)", () => {
           const merchant = `Added ahead ${viewport.width}`;
           await form.locator("#transaction-merchant").fill(merchant);
           await form.getByRole("button", { name: "Save transaction", exact: true }).click();
+          await expect(page).toHaveURL((url) => url.searchParams.get("notice") === "created");
           await expect(page.getByText("Saving transaction…")).toHaveCount(0);
           await page.goto(`/categories?month=${month(4)}`, { waitUntil: "networkidle" });
           await expect(page.locator(".cat-row-open").filter({ hasText: "Food & Drinks" }).first()).toContainText("¥2,100");
@@ -469,12 +472,15 @@ test.describe("Future months (#231)", () => {
           await rpcWithSession(token, "set_default_budget", { p_category_id: ids.Gym, p_limit_jpy: 4000 });
           await page.goto(`/categories?month=${month(1)}&selected=${ids.Gym}`, { waitUntil: "networkidle" });
           await page.getByRole("button", { name: "Reset to default: Gym", exact: true }).click();
-          await expect(page.getByText("4,000").first()).toBeVisible();
+          // "4,000" is on the page before the reset too ("Default ¥4,000"), so wait for the reset itself (#268).
+          const gym = page.getByRole("dialog");
+          await expect(gym.locator(".cat-budget-message")).toHaveText("This month now uses the default.");
+          await expect(gym.locator(".cat-drawer-row-value").first()).toHaveText("¥4,000");
           // Without a default the custom value is removed, not reset: the default row goes first.
           psql(`DELETE FROM public.category_budget_defaults WHERE user_id = '${ownerId}' AND category_id = '${ids.Gym}'`);
           setBudgetRow(ownerId, ids.Gym, month(1), 6000);
           await page.goto(`/categories?month=${month(1)}&selected=${ids.Gym}`, { waitUntil: "networkidle" });
-          await page.getByRole("dialog").getByRole("button", { name: /^(Set|Edit) budget$/ }).click();
+          await page.getByRole("dialog").getByRole("button", { name: "Edit budget", exact: true }).click();
           await page.getByRole("button", { name: /^Remove budget/ }).click();
           await expect.poll(() => psql(`SELECT count(*) FROM public.category_budgets WHERE user_id = '${ownerId}' AND category_id = '${ids.Gym}' AND month_start = '${month(1)}-01'`)).toBe("0");
         } finally {
@@ -585,6 +591,7 @@ test.describe("Future months (#231)", () => {
           await page.screenshot({ path: path.join(SHOTS, `${name}-${viewport.width}.png`) });
         };
         const openPanel = async () => {
+          await waitForHydration(nameButton(page));
           await nameButton(page).click();
           await expect(periodPanel(page)).toBeVisible();
           const nextYear = periodPanel(page).getByRole("button", { name: "Next year", exact: true });
