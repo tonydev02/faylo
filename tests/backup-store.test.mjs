@@ -146,3 +146,19 @@ test("a store step without the list of empty tables stores nothing (#270)", (t) 
   assert.throws(() => storeBackup({ file, remote, now }), /list of empty tables is missing/);
   assert.deepEqual(branches(remote), ["main"]);
 });
+
+test("a list with other names excuses no table (#270)", (t) => {
+  const { remote, store } = setup(t);
+  store(new Date(now - day), 1000, { emptyTables: ["public.accounts_old", "private.owner_allowlist", ""] });
+  assert.throws(() => store(now, 1000, { emptyTables: [ACCOUNTS] }), /held rows in the last backup/);
+  assert.equal(branches(remote).length, 2);
+});
+
+test("an accepted empty table is the new normal for the next night (#270)", (t) => {
+  const { remote, store } = setup(t);
+  store(new Date(now - 2 * day), 1000);
+  store(new Date(now - day), 1000, { emptyTables: [TRANSACTIONS], acceptSmaller: true });
+  store(now, 1000, { emptyTables: [TRANSACTIONS] });
+  assert.throws(() => store(new Date(now.getTime() + day), 1000, { emptyTables: [ACCOUNTS, TRANSACTIONS] }), /held rows in the last backup/);
+  assert.equal(branches(remote).length, 4);
+});
