@@ -18,6 +18,9 @@ export const REQUIRED_TABLES = [
   "auth.users", "auth.identities", "private.owner_allowlist", "public.accounts", "public.categories",
   "public.transactions", "public.account_entries", "supabase_migrations.schema_migrations",
 ];
+// These may be empty until the owner's first entries (#270). store.mjs refuses one that held rows in the last backup.
+export const ENTRY_TABLES = ["public.accounts", "public.categories", "public.transactions", "public.account_entries"];
+export const EMPTY_TABLES_FILE = "empty-tables.txt";
 const DAY = 24 * 60 * 60 * 1000;
 
 // Its message is safe to print in a public log.
@@ -171,10 +174,14 @@ export function parseEntries(text) {
   return entries;
 }
 
+// Returns the entry tables that hold no row yet. A missing table is never one of them.
 export function checkPlausible(entries, dumpBytes) {
   const counts = new Map(entries.filter((entry) => entry.kind === "table").map((entry) => [entry.name, entry.count]));
-  if (REQUIRED_TABLES.some((name) => !(counts.get(name) > 0))) throw new BackupError("Main tables are missing or empty. Nothing was stored.");
+  if (REQUIRED_TABLES.some((name) => !(counts.get(name) > 0) && !(ENTRY_TABLES.includes(name) && counts.get(name) === 0))) {
+    throw new BackupError("Main tables are missing or empty. Nothing was stored.");
+  }
   if (dumpBytes < MIN_DUMP_BYTES) throw new BackupError("The dump is too small to be complete. Nothing was stored.");
+  return ENTRY_TABLES.filter((name) => counts.get(name) === 0);
 }
 
 // Names every entry that is missing, extra or different. An empty list means equal.

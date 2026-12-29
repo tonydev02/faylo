@@ -24,7 +24,7 @@ function setup(t) {
     const date = new Date(now - age * day);
     const file = path.join(root, fileNameFor(backupStamp(date)));
     writeFileSync(file, Buffer.concat([Buffer.from("age-encryption.org/v1\n"), Buffer.from([0, 13, 10, 255]), Buffer.alloc(1000, age)]));
-    storeBackup({ file, remote, now: date });
+    storeBackup({ file, remote, now: date, emptyTables: [] });
   };
   return { folder: path.join(root, "copies"), remote, store };
 }
@@ -64,7 +64,7 @@ test("the copy script fails loudly when no backup is newer than two days (#247)"
   const add = (date) => {
     const file = path.join(path.dirname(folder), fileNameFor(backupStamp(date)));
     writeFileSync(file, Buffer.concat([Buffer.from("age-encryption.org/v1\n"), Buffer.alloc(1000, 1)]));
-    storeBackup({ file, remote, now: date });
+    storeBackup({ file, remote, now: date, emptyTables: [] });
   };
   const pull = () => spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/backup/pull.mjs", import.meta.url))], {
     encoding: "utf8", env: { PATH: process.env.PATH, HOME: path.dirname(folder), FAYLO_BACKUP_REMOTE: remote, FAYLO_BACKUP_FOLDER: folder },
