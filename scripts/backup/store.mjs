@@ -26,10 +26,12 @@ export async function assertPrivate(repository, fetchImpl = fetch) {
   if (status !== 404) throw new BackupError("It could not be confirmed that the storage repository is private. Nothing was stored.");
 }
 
-export function storeBackup({ file, remote, now = new Date(), acceptSmaller = false, emptyTables = [], sshCommand }) {
+export function storeBackup({ file, remote, now = new Date(), acceptSmaller = false, emptyTables, sshCommand }) {
   const stamp = /^faylo-(.+)\.tar\.age$/.exec(path.basename(file))?.[1] ?? "";
   if (!stampDate(stamp)) throw new BackupError("The backup file has an unexpected name.");
   if (!hasAgeHeader(file)) throw new BackupError("The file is not encrypted. Nothing was stored.");
+  // No default: a forgotten list would read as "every table holds rows" and switch the check off.
+  if (!Array.isArray(emptyTables)) throw new BackupError("The list of empty tables is missing. Nothing was stored.");
   const size = statSync(file).size;
   if (size > MAX_BYTES) throw new BackupError("The backup is too large for the storage repository.");
 

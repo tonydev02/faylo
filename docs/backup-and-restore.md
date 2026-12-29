@@ -7,6 +7,7 @@ Every night a GitHub workflow (`.github/workflows/backup.yml`) copies the hosted
 - Everything Faylo stores: the `public` and `private` schemas with their rules and grants, and the migration history.
 - The owner's sign-in: the rows of `auth.users` and `auth.identities`. The user id and the Google sign-in keep working after a restore.
 - A list of row counts and fingerprints, and the SQL that made them, used to check a restore. It is inside the encrypted file.
+- While some main tables are still empty: `empty-tables.txt`, the names of those tables, next to the encrypted file and not encrypted. It holds no entry and no count.
 
 Not in a backup: active sessions (sign in again), Supabase's own schemas, project settings (Google sign-in, allowed addresses, sign-up off, exposed schemas), API keys, and the backup role.
 
@@ -22,12 +23,15 @@ GitHub sends a failure email. The message in the log says what to do and never h
 | The database password was refused | Run `node scripts/setup/setup.mjs database` ([hosted setup](hosted-setup.md), step 10). It sets and stores a new one |
 | The database answered, but it holds no Faylo data yet | The project is new and empty. Load data first (restore below) |
 | Newer Postgres version | Update the pinned image in `scripts/backup/lib.mjs` |
-| Main tables are missing or empty, too small, or less than half the size | Do not ignore it. Look at the data in Faylo first. After a planned large deletion, run the workflow by hand with "accept a smaller backup" |
-| A main table that held rows in the last backup is empty now | The most serious line here: entries may be gone. Do not run the backup again. Open Faylo and look. The earlier backups are untouched. Only if you emptied the table yourself, run the workflow by hand with "accept a smaller backup" |
+| Main tables are missing or empty, or the dump is too small | A table is missing, or your sign-in, the approved owner or the migration history is gone. "Accept a smaller backup" does not help here. Do not enter anything. Check that the project is the right one, then ask for help |
+| The backup is less than half the size of the last one | Do not ignore it. Look at the data in Faylo first. After a planned large deletion, run the workflow by hand with "accept a smaller backup" |
+| A main table that held rows in the last backup is empty now | The most serious line here: entries may be gone. Do not run the backup again, and do not enter anything: one new row would silence this alarm. Open Faylo and look. The earlier backups are untouched. Only if you emptied the table yourself, run the workflow by hand with "accept a smaller backup" |
 | age download does not match its checksum | Do not change the checksum. Check the age project's release page |
 | The storage repository refused the key | Make a new deploy key (below) |
 | The storage repository is full or the file is too large | Look at the size of the storage repository in its settings |
 | recipient.txt holds no public key yet / must hold exactly one post-quantum key | Correct the file through a pull request |
+
+"Accept a smaller backup" is the box "Accept a backup smaller than half of the last one" in the Run workflow window. It allows a smaller backup and also an emptied main table, for that one run. The backup it stores is what the next one is compared with. Good backups from before are removed after 30 days, so use it only when you know why.
 
 Before your first entries the log says "still empty: 4 of 4 entry tables". That is right for a new Faylo. The number only goes down.
 
