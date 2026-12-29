@@ -1,5 +1,7 @@
 # Rehearsal
 
+**Do not follow this page.** The owner decided on 2026-12-29 to go live on a shorter way: [go live](go-live.md). The project made in checkpoint 1 is now the real one. Checkpoint 33 would delete it and its backups. This page stays only as a description of the single tests, for a throwaway project.
+
 For the owner. You put Faylo online once with invented data, break it on purpose, restore it, and take it down again. Real data goes online only after this (#251).
 
 Two throwaway Supabase projects are used, called **A** and **B** here. Both are deleted at the end. The Vercel project, the GitHub settings, the backup key and the storage repository stay for the real start.
