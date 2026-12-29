@@ -25,7 +25,7 @@ function setup(t, { main = true } = {}) {
   const store = (date, size, options = {}) => {
     const file = path.join(folder, fileNameFor(backupStamp(date)));
     writeFileSync(file, Buffer.concat([Buffer.from("age-encryption.org/v1\n"), Buffer.alloc(size, 7)]));
-    return storeBackup({ file, remote, now: date, ...options });
+    return storeBackup({ file, remote, now: date, emptyTables: [], ...options });
   };
   return { folder, remote, store };
 }
@@ -64,7 +64,7 @@ test("a repository without a main branch or out of reach fails without details (
   const { folder, store } = setup(t, { main: false });
   assert.throws(() => store(now, 1000), /no main branch/);
   const file = path.join(folder, fileNameFor(backupStamp(now)));
-  assert.throws(() => storeBackup({ file, remote: path.join(folder, "missing.git"), now }), (error) => {
+  assert.throws(() => storeBackup({ file, remote: path.join(folder, "missing.git"), now, emptyTables: [] }), (error) => {
     assert.match(error.message, /storage repository/);
     assert.equal(error.message.includes(folder), false);
     return true;
@@ -137,4 +137,12 @@ test("the store step reads one backup and the list of empty tables (#270)", (t) 
   assert.deepEqual(readBackupFolder(output), { file, emptyTables: [ACCOUNTS, TRANSACTIONS] });
   rmSync(path.join(output, "empty-tables.txt"));
   assert.deepEqual(readBackupFolder(output), { file, emptyTables: [] });
+});
+
+test("a store step without the list of empty tables stores nothing (#270)", (t) => {
+  const { folder, remote } = setup(t);
+  const file = path.join(folder, fileNameFor(backupStamp(now)));
+  writeFileSync(file, "age-encryption.org/v1\nx");
+  assert.throws(() => storeBackup({ file, remote, now }), /list of empty tables is missing/);
+  assert.deepEqual(branches(remote), ["main"]);
 });
