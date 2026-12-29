@@ -40,9 +40,12 @@ const WRITING = [
 
 for (const [name, prefix, first, command] of WRITING) {
   test(`${name} refuses the app's own local database and starts no program (#264)`, (t) => {
-    const run = start(t, command(LIVE), () => connection(prefix, LIVE));
-    assert.equal(run.calls, "");
-    assert.deepEqual([run.status, run.stdout, run.stderr], [1, "", `${MESSAGE}\n`]);
+    // The host is trimmed before it is used, so spaces around it must not help.
+    for (const host of [LIVE, ` ${LIVE}\n`]) {
+      const run = start(t, command(LIVE), () => connection(prefix, host));
+      assert.equal(run.calls, "");
+      assert.deepEqual([run.status, run.stdout, run.stderr], [1, "", `${MESSAGE}\n`]);
+    }
   });
 
   // Also the lasting proof that the stand-ins record: an empty log is what a stand-in that cannot run leaves too.
@@ -84,4 +87,15 @@ test("the test commands hand the scripts only the variables that name the machin
   assert.deepEqual(guard.machineVariables({ GITHUB_ACTIONS: "true", RUNNER_ENVIRONMENT: "github-hosted", ACT: "true", GITHUB_RUN_ATTEMPT: "2", HOME: "/x" }),
     { GITHUB_ACTIONS: "true", RUNNER_ENVIRONMENT: "github-hosted", ACT: "true" });
   assert.deepEqual(guard.machineVariables({}), {});
+});
+
+test("every other spelling of the local database needs a checked certificate, which it does not have (#264)", () => {
+  for (const host of ["Supabase_db_faylo", `${LIVE}.`, `${LIVE},${LIVE}-test`, `${LIVE}:5432`, `postgresql://postgres@${LIVE}/postgres`, "localhost", "127.0.0.1", "host.docker.internal", "db"]) {
+    assert.equal(lib.usesTls(host), true, host);
+  }
+});
+
+test("the refused name is the database of this repository's default stack (#264)", () => {
+  const project = guard.parseProjectId(readFileSync(path.join(root, "supabase/config.toml"), "utf8"));
+  assert.equal(`supabase_db_${project}`, LIVE);
 });
