@@ -11,7 +11,8 @@ test("the go-live runbook quotes the messages that the scripts really print (#27
     "scripts/backup/store.mjs": ["Backup stored. Kept: "],
     "scripts/backup/restore.mjs": ["All row counts and fingerprints are equal."],
     "scripts/release/note.mjs": ["All nine required checks passed on this commit.", "Dry run: nothing was changed."],
-    "scripts/release/hosted.mjs": ["Sign-ups are off, Email and Phone are off, only the public schema is exposed, a stranger is refused."],
+    "scripts/release/hosted.mjs": ["Sign-ups are off, Email and Phone are off, only the public schema is exposed, a stranger is refused.", "The data API did not refuse a stranger"],
+    "scripts/backup/lib.mjs": ["The database answered, but it holds no Faylo data yet."],
     "scripts/release/database.mjs": ["Trial run passed and rolled back. The database is unchanged.", "Migrations applied: "],
     "scripts/release/app.mjs": ["There is a live version to go back to.", "The new version is live and passed the smoke test."],
     "src/lib/auth/login-message.ts": ["Sign-in did not finish", "This account is not approved"],
@@ -33,6 +34,37 @@ test("the go-live runbook loads no invented entry and has its ten steps (#270)",
 });
 
 test("no guide sends the owner to delete the real project or its backups (#270)", () => {
-  assert.match(read("docs/rehearsal.md").split("\n").slice(0, 5).join("\n"), /\*\*Do not follow this page\.\*\*/);
-  assert.doesNotMatch(read("docs/hosted-setup.md"), /delete every branch that starts with|deleted afterwards/);
+  const rehearsal = read("docs/rehearsal.md");
+  assert.match(rehearsal.split("\n").slice(0, 5).join("\n"), /\*\*Do not follow this page\.\*\*/);
+  for (const text of [rehearsal, read("docs/hosted-setup.md"), read("docs/go-live.md")]) {
+    assert.doesNotMatch(text, /delete every branch that starts with|deleted afterwards|delete projects \*\*A|\| delete A\.|\| delete the project, then/);
+    assert.doesNotMatch(text, /\brm\b.*faylo-(rehearsal-)?backups/);
+  }
+});
+
+test("every copy command names its folder, so the old real backup is never cleaned up (#270)", () => {
+  for (const file of ["docs/go-live.md", "docs/hosted-setup.md", "docs/backup-and-restore.md"]) {
+    const copies = read(file).split("\n").filter((line) => line.includes("FAYLO_BACKUP_REMOTE="));
+    assert.ok(copies.length > 0, file);
+    for (const line of copies) assert.ok(line.includes("FAYLO_BACKUP_FOLDER=~/faylo-rehearsal-backups "), `${file}: ${line}`);
+  }
+  // The rule that protects the folder may name it; no command may use a file in it.
+  assert.doesNotMatch(read("docs/go-live.md"), /~\/faylo-backups\//);
+});
+
+test("the only project the go-live runbook deletes is the restore test (#270)", () => {
+  const runbook = read("docs/go-live.md");
+  const lines = runbook.split("\n").filter((line) => /delete project|delete "?restore test|delete the project/i.test(line));
+  assert.ok(lines.length > 0);
+  const step = runbook.slice(runbook.indexOf("\n## 9. "), runbook.indexOf("\n## 10. "));
+  for (const line of lines) assert.ok(step.includes(line), `outside step 9: ${line}`);
+  assert.match(runbook, /FAYLO REAL/);
+  assert.match(step, /Pause Project/);
+});
+
+test("the go-live runbook counts the users and sign-ins after the first sign-in (#270)", () => {
+  const runbook = read("docs/go-live.md");
+  const step = runbook.slice(runbook.indexOf("\n## 5. "), runbook.indexOf("\n## 6. "));
+  assert.ok(step.includes("from auth.identities") && step.includes("from auth.users"));
+  assert.match(step, /users 2 \| stop/);
 });

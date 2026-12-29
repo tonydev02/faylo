@@ -170,7 +170,7 @@ test("no guide has a delete command near the real backups, and the rehearsal cop
   const copies = runbook.split("\n").filter((line) => line.includes("pull.mjs"));
   assert.ok(copies.length > 0);
   for (const line of copies) assert.ok(line.includes("FAYLO_BACKUP_FOLDER=~/faylo-rehearsal-backups "), line);
-  assert.ok(runbook.includes("rm -r ~/faylo-rehearsal ~/faylo-rehearsal-backups"));
+  assert.doesNotMatch(runbook, /\brm\b.*faylo-rehearsal-backups/);
   assert.doesNotMatch(runbook, /guide, step 13, point 5/);
 });
 
