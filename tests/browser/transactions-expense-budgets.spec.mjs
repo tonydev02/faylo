@@ -17,7 +17,7 @@ test("fresh-owner expense: the Lunch entry, the dashboard budget preview and the
   };
   const transitDrawer = categoryDrawer(page, "Transit");
 
-  await page.goto("/transactions?create=expense&q=Lunch&kind=expense&status=posted&page=2");
+  await page.goto("/transactions?create=expense&q=Lunch&kind=expense&status=all&page=2");
   await page.getByLabel("Amount", { exact: true }).fill("1200");
   const economicDate = await page.getByLabel("Transaction date").inputValue();
   await page.getByLabel("Category").selectOption({ label: "Food" });
@@ -25,7 +25,7 @@ test("fresh-owner expense: the Lunch entry, the dashboard budget preview and the
   await page.getByLabel(/Merchant or source/).fill("Lunch");
   await page.getByLabel(/^Note/).fill("Synthetic browser smoke entry");
   await page.getByRole("button", { name: "Save transaction" }).click();
-  await expectWorkspaceAction(page, "notice", "created", { q: "Lunch", kind: "expense", status: "posted", page: null });
+  await expectWorkspaceAction(page, "notice", "created", { q: "Lunch", kind: "expense", status: "all", page: null });
   await expect(page.getByRole("status")).toContainText("Transaction posted.");
   await expect(page.getByRole("heading", { name: "Lunch" })).toBeVisible();
   await expect(page.getByText("Original currency amount", { exact: true })).toBeVisible();

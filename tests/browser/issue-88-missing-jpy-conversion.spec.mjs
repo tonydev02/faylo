@@ -568,8 +568,8 @@ test("Issue 88 removing the Missing JPY chip applies only that removal and ignor
     merchant: "Issue 88 chip filter unrelated income",
   });
 
-  // Applied filters: Type expense, Status posted, the chip month, Missing JPY, and page two.
-  await page.goto(`/transactions?kind=expense&status=posted&from=${chipMonth}&to=${chipEnd}&missingJpy=1&page=2`);
+  // Applied filters: Type expense, Status all, the chip month, Missing JPY, and page two.
+  await page.goto(`/transactions?kind=expense&status=all&from=${chipMonth}&to=${chipEnd}&missingJpy=1&page=2`);
   await expect(page.locator(".tx-count")).toHaveText(pagedCount(11, 20, 51));
   await expect(page.getByRole("navigation", { name: "Transaction history pages" }).getByRole("link", { name: "Previous" })).toBeVisible();
 
@@ -591,7 +591,7 @@ test("Issue 88 removing the Missing JPY chip applies only that removal and ignor
   const url = new URL(page.url());
   assert.deepEqual(Object.fromEntries(url.searchParams), {
     kind: "expense",
-    status: "posted",
+    status: "all",
     from: chipMonth,
     to: chipEnd,
   });

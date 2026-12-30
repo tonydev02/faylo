@@ -20,7 +20,7 @@ test("fresh-owner categories, corrections, voids, filters, transfers and adjustm
     categoryId: ids.categories.Food, paymentMethodId: ids.pocketCash, accountId: ids.accounts.cash, occurredOn: economicDate, amount: "1200", merchant: "Lunch",
   });
   await seedBudget(request, token, { categoryId: ids.categories.Food, monthStart: `${categoryMonth}-01`, limitJpy: "2000" });
-  const originalUrl = `${APP_ORIGIN}/transactions?selected=${lunchId}&q=Lunch&kind=expense&status=posted`;
+  const originalUrl = `${APP_ORIGIN}/transactions?selected=${lunchId}&q=Lunch&kind=expense&status=all`;
 
   const categoryRow = (target, name) => target.locator(".cat-row").filter({ has: target.locator(".cat-row-name", { hasText: name }) });
   const categoryDrawer = (target, name) => target.getByRole("dialog", { name, exact: true });
@@ -111,7 +111,7 @@ test("fresh-owner categories, corrections, voids, filters, transfers and adjustm
   await page.getByLabel("Category").selectOption({ label: "Transit" });
   await page.getByLabel("Why is this being corrected?").fill("Corrected amount and category");
   await page.getByRole("button", { name: "Save correction" }).click();
-  const replacementUrl = await expectWorkspaceAction(page, "notice", "corrected", { q: "Lunch", kind: "expense", status: "posted", from: economicDate, to: economicDate, page: null });
+  const replacementUrl = await expectWorkspaceAction(page, "notice", "corrected", { q: "Lunch", kind: "expense", status: "all", from: economicDate, to: economicDate, page: null });
   await expect(page.getByRole("status")).toContainText("Correction saved.");
   await expect(page.getByRole("dialog").getByText("−¥1,500", { exact: true })).toBeVisible();
 
@@ -129,7 +129,7 @@ test("fresh-owner categories, corrections, voids, filters, transfers and adjustm
   await page.getByLabel("Reason for voiding").fill("Synthetic standalone void smoke test");
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Void transaction" }).click();
-  await expectWorkspaceAction(page, "notice", "voided", { q: "Lunch", kind: "expense", status: "posted", from: economicDate, to: economicDate, page: null });
+  await expectWorkspaceAction(page, "notice", "voided", { q: "Lunch", kind: "expense", status: "all", from: economicDate, to: economicDate, page: null });
   await expect(page.getByRole("status")).toContainText("Transaction voided.");
 
   await page.goto("/");
@@ -139,13 +139,13 @@ test("fresh-owner categories, corrections, voids, filters, transfers and adjustm
   await expect(page.getByRole("region", { name: "Monthly summary" }).getByText("No posted income or spending this period.", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Estimated net worth" }).getByTestId("tracked-assets-total")).toHaveText("¥100,000");
 
-  await page.goto("/transactions?create=income&q=Salary&kind=income&status=posted&page=2");
+  await page.goto("/transactions?create=income&q=Salary&kind=income&status=all&page=2");
   await page.getByLabel("Amount", { exact: true }).fill("5000");
   await page.getByLabel("Category").selectOption({ label: "Salary" });
   await chooseAccount(page, "Payment method and account", { name: "Browser cash account", detail: "Pocket cash · Cash" });
   await page.getByLabel(/Merchant or source/).fill("Salary");
   await page.getByRole("button", { name: "Save transaction" }).click();
-  await expectWorkspaceAction(page, "notice", "created", { q: "Salary", kind: "income", status: "posted", page: null });
+  await expectWorkspaceAction(page, "notice", "created", { q: "Salary", kind: "income", status: "all", page: null });
 
   await page.goto("/");
   const income = page.getByRole("region", { name: "Monthly summary" });
@@ -239,7 +239,7 @@ test("fresh-owner categories, corrections, voids, filters, transfers and adjustm
   await expect(page).toHaveURL(/\/settings\?methodCreated=1(?:&|$)/);
   await expect(page.getByText("Travel card", { exact: true })).toBeVisible();
 
-  await page.goto("/transactions?create=expense&q=Card&kind=expense&status=posted&page=2");
+  await page.goto("/transactions?create=expense&q=Card&kind=expense&status=all&page=2");
   await page.getByLabel("Amount", { exact: true }).fill("10000");
   const cardDate = await page.getByLabel("Transaction date").inputValue();
   const futureSettlementDate = new Date(`${cardDate}T00:00:00.000Z`);
@@ -249,7 +249,7 @@ test("fresh-owner categories, corrections, voids, filters, transfers and adjustm
   await chooseAccount(page, "Payment method and account", { name: "Travel card", detail: "Credit card" });
   await page.getByLabel(/Merchant or source/).fill("Card purchase");
   await page.getByRole("button", { name: "Save transaction" }).click();
-  await expectWorkspaceAction(page, "notice", "created", { q: "Card", kind: "expense", status: "posted", page: null });
+  await expectWorkspaceAction(page, "notice", "created", { q: "Card", kind: "expense", status: "all", page: null });
   await expect(page.getByRole("dialog").getByText("−¥10,000", { exact: true })).toBeVisible();
   await expect(page.getByText("Credit-card expense · no account movement", { exact: true })).toBeVisible();
 
@@ -258,7 +258,7 @@ test("fresh-owner categories, corrections, voids, filters, transfers and adjustm
   await expect(cardSpending.getByText("¥10,000", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Estimated net worth" }).getByTestId("tracked-assets-total")).toHaveText("¥105,000");
 
-  await page.goto(`/transactions/settlement?q=Travel&kind=card_settlement&status=posted&from=${futurePaymentDate}&to=${futurePaymentDate}&page=2`);
+  await page.goto(`/transactions/settlement?q=Travel&kind=card_settlement&status=all&from=${futurePaymentDate}&to=${futurePaymentDate}&page=2`);
   await expect(page.getByRole("heading", { name: "Settle a credit card" })).toBeVisible();
   await page.getByLabel("Settlement amount").fill("10000");
   // #132: the settlement form is in the drawer, whose accessible name also contains "Credit card"; the exact label is the select.
@@ -269,7 +269,7 @@ test("fresh-owner categories, corrections, voids, filters, transfers and adjustm
   await expect(page.getByText(/Faylo does not track outstanding card balances/)).toBeVisible();
   await capture(page, "issue-6-card-settlement-desktop.png");
   await page.getByRole("button", { name: "Record card settlement" }).click();
-  await expectWorkspaceAction(page, "notice", "settled", { q: "Travel", kind: "card_settlement", status: "posted", from: futurePaymentDate, to: futurePaymentDate, page: null });
+  await expectWorkspaceAction(page, "notice", "settled", { q: "Travel", kind: "card_settlement", status: "all", from: futurePaymentDate, to: futurePaymentDate, page: null });
   await expect(page.getByRole("status")).toHaveText("Card settlement recorded. The selected account balance reflects it from the payment date; spending totals are unchanged.");
   await expect(page.getByText("Paid from Browser cash account · one debit in JPY", { exact: true })).toBeVisible();
 
@@ -287,7 +287,7 @@ test("fresh-owner categories, corrections, voids, filters, transfers and adjustm
   await page.getByRole("button", { name: "Apply filters" }).click();
   await expect(page.getByRole("link", { name: /Card settlement/ })).toHaveCount(1);
 
-  await page.goto("/transactions/transfer?q=Browser&kind=transfer&status=posted&page=2");
+  await page.goto("/transactions/transfer?q=Browser&kind=transfer&status=all&page=2");
   await chooseAccount(page, "From account", { name: "Browser cash account" });
   await chooseAccount(page, "To account", { name: "Browser investment account" });
   await page.getByLabel("Amount sent").fill("3000");
@@ -301,7 +301,7 @@ test("fresh-owner categories, corrections, voids, filters, transfers and adjustm
   await expect(page.getByText("To · Browser investment account", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Confirm and post transfer" })).toBeVisible();
   await page.getByRole("button", { name: "Confirm and post transfer" }).click();
-  const sameCurrencyTransferUrl = await expectWorkspaceAction(page, "notice", "transferred", { q: "Browser", kind: "transfer", status: "posted", page: null });
+  const sameCurrencyTransferUrl = await expectWorkspaceAction(page, "notice", "transferred", { q: "Browser", kind: "transfer", status: "all", page: null });
   await expect(page.getByRole("heading", { name: "Browser cash account → Browser investment account" })).toBeVisible();
   await expect(page.getByText("Amounts sent and received", { exact: true })).toBeVisible();
   await expect(page.getByText("−¥3,000", { exact: true }).first()).toBeVisible();
@@ -311,7 +311,7 @@ test("fresh-owner categories, corrections, voids, filters, transfers and adjustm
   await page.getByLabel("Reason for voiding").fill("Synthetic transfer reversal");
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Void transaction" }).click();
-  await expectWorkspaceAction(page, "notice", "voided", { q: "Browser", kind: "transfer", status: "posted", page: null });
+  await expectWorkspaceAction(page, "notice", "voided", { q: "Browser", kind: "transfer", status: "all", page: null });
   await expect(page.getByRole("heading", { name: "Voiding audit" })).toBeVisible();
   await expect(page.getByText("Synthetic transfer reversal", { exact: true })).toBeVisible();
   await page.goto(sameCurrencyTransferUrl);
@@ -331,7 +331,7 @@ test("fresh-owner categories, corrections, voids, filters, transfers and adjustm
   await expect(page.getByText("−¥1,000", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("+₫180,000", { exact: true }).first()).toBeVisible();
 
-  await page.goto(`/transactions/adjustment?q=Synthetic&kind=balance_adjustment&status=posted&from=${cardDate}&to=${cardDate}&page=2`);
+  await page.goto(`/transactions/adjustment?q=Synthetic&kind=balance_adjustment&status=all&from=${cardDate}&to=${cardDate}&page=2`);
   await chooseAccount(page, "Account", { name: "Browser VND account" });
   await page.getByLabel("Signed amount").fill("100");
   await page.getByLabel("Why is the balance changing?").fill("Synthetic VND reconciliation");
@@ -339,7 +339,7 @@ test("fresh-owner categories, corrections, voids, filters, transfers and adjustm
   await expect(page.getByRole("heading", { name: "Review balance adjustment" })).toBeVisible();
   await expect(page.getByText("+₫100", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Confirm and post adjustment" }).click();
-  await expectWorkspaceAction(page, "notice", "adjusted", { q: "Synthetic", kind: "balance_adjustment", status: "posted", from: cardDate, to: cardDate, page: null });
+  await expectWorkspaceAction(page, "notice", "adjusted", { q: "Synthetic", kind: "balance_adjustment", status: "all", from: cardDate, to: cardDate, page: null });
   await expect(page.getByRole("heading", { name: "Adjustment explanation" })).toBeVisible();
   await expect(page.getByText("Synthetic VND reconciliation", { exact: true })).toBeVisible();
 
@@ -421,7 +421,7 @@ test("fresh-owner categories, corrections, voids, filters, transfers and adjustm
   await mobile.getByLabel("Through").fill(economicDate);
   await mobile.getByRole("button", { name: "Apply filters" }).click();
   // "Apply filters" replaces the search form when the new URL arrives: wait for it, so the next tap is not lost (#215).
-  await expect(mobile).toHaveURL(/[?&]status=posted/);
+  await expect(mobile).toHaveURL(/[?&]kind=income/);
   await expect(mobile.getByRole("link", { name: /Salary/ })).toHaveCount(1);
   const dimensions = await mobile.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, viewportWidth: window.innerWidth }));
   assert.ok(dimensions.scrollWidth <= dimensions.viewportWidth, `mobile layout overflows by ${dimensions.scrollWidth - dimensions.viewportWidth}px`);
