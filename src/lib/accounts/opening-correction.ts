@@ -79,7 +79,7 @@ export function validateOpeningCorrection(
 
 // The latest typed value of an investment: the one the account's value comes from.
 export type LatestTypedValue = { id: string; valuedOn: string; valueAmount: string };
-// The note under the form for an investment (#285). Only the amount is a separate part, so it can be hidden.
+// The note at the top of the form for an investment (#285). Only the amount is a separate part, so it can be hidden.
 export type OpeningCorrectionNote = { before: string; amount: string | null; after: string; link: { label: string; valuationId: string } | null };
 
 // The result line in parts, so each amount can be hidden on its own, and the quiet sentence under it.
