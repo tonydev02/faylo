@@ -464,5 +464,6 @@ export async function deletePaymentMethodAction(_previous: PaymentMethodFormStat
   revalidatePath("/transactions/new");
   revalidatePath("/transactions/settlement");
   revalidatePath("/settings");
-  redirect(`/settings?methodDeleted=1&methodId=${encodeURIComponent(methodId)}&draftReset=${randomUUID()}`, "replace");
+  // The hash keeps the section, and with it the success line, in view; without it the page returns to its top (#289).
+  redirect(`/settings?methodDeleted=1&methodId=${encodeURIComponent(methodId)}&draftReset=${randomUUID()}#transactions`, "replace");
 }

@@ -249,8 +249,9 @@ function PaymentMethodDeleteForm({ method }: { method: TransactionPaymentMethod 
   return (
     <form action={formAction} className="settings-archive-form">
       <input name="methodId" type="hidden" value={method.id} />
-      <p className="settings-drawer-note">Delete {method.name}? It has no transactions.</p>
-      {state.message && <p className="account-form-message" role="alert">{state.message}</p>}
+      {state.message
+        ? <p className="account-form-message" role="alert">{state.message}</p>
+        : <p className="settings-drawer-note">Delete {method.name}? It has no transactions.</p>}
       <div className="settings-drawer-actions">
         <button className="cat-secondary-button" disabled={pending} onClick={close} type="button">Cancel</button>
         <button className="settings-danger-button settings-primary" disabled={pending} type="submit">

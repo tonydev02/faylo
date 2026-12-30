@@ -109,6 +109,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await expect(page.locator("dialog[open]")).toHaveCount(0);
       await expect(methodRow(page, name)).toHaveCount(0);
       await expect(page.locator(".settings-method-toolbar").getByRole("button", { name: "Add payment method", exact: true })).toBeFocused();
+      await expect(deletedNotice(page)).toBeInViewport();
       await shot(page, "3-after-delete");
 
       await page.goto("/accounts");
@@ -137,6 +138,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await expect(page.locator(".settings-dialog[open]")).toBeVisible();
       await expect(drawer).toBeHidden();
       await expect(methodRow(page, name)).toHaveCount(0);
+      await expect(deletedNotice(page)).toBeInViewport();
       await shot(page, "6-after-delete-dialog");
       assert.equal((await api(request, "GET", `/rest/v1/accounts?select=id&id=eq.${state.account.id}`)).length, 1);
     });
@@ -172,6 +174,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await post(request, method);
       await deleteButton(drawer).click();
       await expect(drawer.getByRole("alert")).toHaveText("This payment method has transactions, so it can’t be deleted.");
+      await expect(drawer.getByText("It has no transactions.")).toHaveCount(0);
       await deleteButton(drawer).scrollIntoViewIfNeeded();
       await shot(page, "10-refused");
       await page.reload();
