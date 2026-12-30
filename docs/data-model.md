@@ -63,6 +63,8 @@
 
 For `credit_card`, `linked_account_id` is not treated as an automatic debit source; purchases don't reduce a bank account. Card payment amounts are reflected only when a separate `card_settlement` is recorded.
 
+A payment method that no transaction refers to can be deleted, active or archived; the linked account is unchanged. `transactions.payment_method_id` restricts the delete, and a voided transaction counts (#289).
+
 ### Categories and financial events
 
 **`categories`**
