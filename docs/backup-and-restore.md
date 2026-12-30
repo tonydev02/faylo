@@ -71,7 +71,7 @@ You need this repository, Docker running, Node.js, a backup file, and the privat
 
        grep -Eqx 'AGE-SECRET-KEY-PQ-1[0-9A-Z]{58}' ~/faylo-key.txt && echo "KEY: yes" || echo "KEY: no"
 
-   You should see `KEY: yes`: the file holds one line that starts with `AGE-SECRET-KEY-PQ-1` and has the right length. `KEY: no`: something else was pasted, or a part is missing. Nothing is harmed. Do this point again; it replaces the file.
+   You should see `KEY: yes`: the file holds one line that starts with `AGE-SECRET-KEY-PQ-1` and has the right length. `KEY: no`: something else was pasted, or a part is missing. Nothing is harmed, also when lines with "command not found" appeared: that was a certificate. Do this point again; it replaces the file. Go on only after `KEY: yes`.
 4. **The certificate file, `~/restore-certificate.crt`.** It takes the certificate of the new project, which is not a secret. Download it from Database Settings, SSL Configuration, and copy the file; there is nothing to paste:
 
        cp "/mnt/c/Users/<your Windows name>/Downloads/<certificate file>" ~/restore-certificate.crt

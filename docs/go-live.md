@@ -75,7 +75,7 @@ This brings all tables and rules and your sign-in. No account, no entry.
 
        grep -Eqx 'AGE-SECRET-KEY-PQ-1[0-9A-Z]{58}' ~/faylo-key.txt && echo "KEY: yes" || echo "KEY: no"
 
-   You should see `KEY: yes`: the file holds one line that starts with `AGE-SECRET-KEY-PQ-1` and has the right length. `KEY: no`: something else was pasted, or a part is missing. Nothing is harmed. Do this point again; it replaces the file.
+   You should see `KEY: yes`: the file holds one line that starts with `AGE-SECRET-KEY-PQ-1` and has the right length. `KEY: no`: something else was pasted, or a part is missing. Nothing is harmed, also when lines with "command not found" appeared: that was a certificate. Do this point again; it replaces the file. Go on only after `KEY: yes`.
 5. **The certificate file, `~/prod-ca-2021.crt`.** It takes the certificate of FAYLO REAL, which is not a secret. You downloaded it in the setup guide, step 4, point 5. Look whether it is in place:
 
        grep -q '^-----BEGIN CERTIFICATE-----' ~/prod-ca-2021.crt && echo "CERTIFICATE: yes" || echo "CERTIFICATE: no"
@@ -186,7 +186,7 @@ Repair after "401: invalid_client":
 1. Google Cloud Console, Google Auth Platform, Clients: open "Faylo hosted", not the client of your PC version. Copy its Client ID. It is not a secret.
 2. Supabase, FAYLO REAL, Authentication, providers, Google: empty the field **Client IDs** and paste.
    **Check:** the field holds one value, without a space. It is the same as in Google and ends in `.apps.googleusercontent.com`.
-3. The field **Client Secret (for OAuth)**: leave it alone if you are sure that the client secret is in it. If not, do not make it visible to look. In Google, at "Faylo hosted", choose Add secret, copy the new secret and paste it straight into this field.
+3. The field **Client Secret (for OAuth)**: leave it alone if you are sure that the client secret is in it. If not, do not make it visible to look. In Google, at "Faylo hosted", choose Add secret, copy the new secret and paste it straight into this field. Then empty the clipboard history (Windows key + V, Clear all).
 4. Save, and begin again with point 1 at the top of this step. If Google now lets you through but Faylo says "Sign-in did not finish", the secret may be the wrong one: do point 3 with a new secret.
 5. Only if you made a new secret, and only after you are in: disable the old one in Google.
 
@@ -242,7 +242,7 @@ The most important test. You load the backup into a second, empty Supabase proje
 
        grep -Eqx 'AGE-SECRET-KEY-PQ-1[0-9A-Z]{58}' ~/faylo-key.txt && echo "KEY: yes" || echo "KEY: no"
 
-   You should see `KEY: yes`: the file holds one line that starts with `AGE-SECRET-KEY-PQ-1` and has the right length. `KEY: no`: something else was pasted, or a letter is missing. Nothing is harmed. Do this point again; it replaces the file. Go on only after `KEY: yes`.
+   You should see `KEY: yes`: the file holds one line that starts with `AGE-SECRET-KEY-PQ-1` and has the right length. `KEY: no`: something else was pasted, or a letter is missing. Nothing is harmed, also when lines with "command not found" appeared: that was a certificate. Do this point again; it replaces the file. Go on only after `KEY: yes`.
 7. **The certificate file, `~/restore-test-certificate.crt`.** It takes the certificate that you downloaded from "restore test", which is not a secret. Copy the file; there is nothing to paste:
 
        cp "/mnt/c/Users/<your Windows name>/Downloads/<certificate file>" ~/restore-test-certificate.crt
