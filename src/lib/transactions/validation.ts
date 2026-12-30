@@ -332,6 +332,12 @@ export function createPaymentMethodFailureMessage(result: { kind: "unavailable" 
   return result.message ?? "Choose an active bank or cash account for this method.";
 }
 
+export function deletePaymentMethodFailureMessage(kind: "unavailable" | "not-found" | "in-use"): string {
+  if (kind === "in-use") return "This payment method has transactions, so it can’t be deleted.";
+  if (kind === "not-found") return "This payment method no longer exists. Reload the page.";
+  return "The payment method could not be deleted. Try again.";
+}
+
 export function isValidTransactionDate(value: string): boolean {
   return isValidDateOnly(value);
 }
