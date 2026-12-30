@@ -303,7 +303,7 @@ test("category and account filters are written to the URL and read back unchange
   const applied = {
     search: "",
     kind: "all",
-    status: "all",
+    status: "posted",
     occurredFrom: "",
     occurredThrough: "",
     missingJpyConversion: false,

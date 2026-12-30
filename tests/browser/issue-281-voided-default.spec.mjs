@@ -205,6 +205,7 @@ for (const width of [390, 320]) {
     assert.ok(show.y + show.height / 2 > filters.y + filters.height, "the line sits under Filters");
     assert.ok(show.y + show.height <= card.y + 1, "the line sits above the list");
     assert.ok(show.x + show.width <= width, "the line stays inside the page");
+    assert.ok(Math.abs(show.x + show.width - (card.x + card.width)) <= 1, "Show ends at the list's right edge");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, "no sideways scroll");
   });
 }
