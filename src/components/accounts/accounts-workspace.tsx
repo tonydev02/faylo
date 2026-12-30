@@ -14,7 +14,9 @@ import type { AccountMovement, AccountMovementResult } from "@/lib/accounts/move
 import type { AccountWithAppearance, TrackedAccount } from "@/lib/accounts/repository";
 import { formatEffectiveBalance, formatOpeningDate } from "@/lib/accounts/presentation";
 import { formatMoney, supportedCurrencies } from "@/lib/accounts/money";
-import { accountDrawerActions, accountDrawerSubtitle, formatDrawerAsOfDate } from "@/lib/accounts/drawer-view";
+import { ACCOUNT_KIND_LABELS, accountDrawerActions, accountDrawerSubtitle, formatDrawerAsOfDate } from "@/lib/accounts/drawer-view";
+import { OpeningCorrectionForm } from "@/components/accounts/opening-correction-form";
+import { canCorrectOpening, type LatestTypedValue, type OpeningCorrection } from "@/lib/accounts/opening-correction";
 import { InspectorGainValue } from "@/components/investments/gain-text";
 import type { AccountGain } from "@/lib/investments/gain";
 import type { InvestmentAccountState, InvestmentValuation } from "@/lib/investments/repository";
@@ -51,12 +53,21 @@ type Props = {
   goldEntries: GoldEntryRecord[] | null;
   // The gold entry whose edit form the add-price link opens (#111); null when the link is not in use.
   openGoldEntryId: string | null;
+  // The typed value whose edit form the correction note's link opens (#285); null when the link is not in use.
+  openValuationId: string | null;
   // Gold summaries (#110 review item 4): grams held and entry count of every gold account; null when the read failed.
   goldSummaries: GoldAccountSummary[] | null;
   // The Accounts list model (#135): the Estimated net worth and every row, from the Dashboard's rules; null when accounts failed.
   listModel: AccountsListModel | null;
   // The per-device amount visibility (the Dashboard's eye setting), read on the server so the first paint is right.
   amountsHidden: boolean;
+  // Opening corrections (#285) of the selected account, newest first; null when they could not be read.
+  openingCorrections: OpeningCorrection[] | null;
+  // The owner's timezone and today's date: the history's dates and the correction form's limit.
+  timezone: string;
+  today: string;
+  // True when the owner is correcting the opening balance from the drawer (?correct=1).
+  correcting: boolean;
 };
 
 // The account's row in the Accounts list model: the same conversion and stale flags the list shows.
@@ -128,18 +139,30 @@ function AccountMovementRow({ movement, accounts, asOf }: { movement: AccountMov
   );
 }
 
+// The typed value the account's value comes from (#285): the one the value read itself used. Null when there is none or it did not load.
+function latestTypedValue(valuations: InvestmentValuation[] | null, valuationId: string | null): LatestTypedValue | null {
+  const latest = valuations?.find((valuation) => valuation.id === valuationId);
+  return latest ? { id: latest.id, valuedOn: latest.valuedOn, valueAmount: latest.valueAmount } : null;
+}
+
 // Value history (#136): the typed values, newest first, editable while the account is active. Transfers are in Actual movements.
-function ValueHistory({ account, valuations, archived }: { account: TrackedAccount; valuations: InvestmentValuation[]; archived: boolean }) {
+function ValueHistory({ account, valuations, archived, openValuationId }: {
+  account: TrackedAccount;
+  valuations: InvestmentValuation[];
+  archived: boolean;
+  openValuationId: string | null;
+}) {
   const sorted = [...valuations].sort((left, right) => right.valuedOn.localeCompare(left.valuedOn));
   return (
-    <LimitedRows showAllLabel="See all valuations" rows={sorted.map((valuation) => ({
-      // The key changes on every save, so an edited row remounts closed.
-      key: valuationRowKey(valuation),
+    <LimitedRows initialShowAll={openValuationId !== null} showAllLabel="See all valuations" rows={sorted.map((valuation) => ({
+      // The key changes on every save, so an edited row remounts closed. The open one remounts open once more (#285).
+      key: `${valuationRowKey(valuation)}:${valuation.id === openValuationId ? "open" : "closed"}`,
       node: (
         <ValuationHistoryRow
           accountId={account.id}
           archived={archived}
           currencyCode={account.currencyCode}
+          startEditing={!archived && valuation.id === openValuationId}
           valuationId={valuation.id}
           valueAmount={valuation.valueAmount}
           valuedOn={valuation.valuedOn}
@@ -282,11 +305,12 @@ function InvestmentBody({ props, account }: { props: Props; account: AccountWith
       )}
       {state.hasValue && (
         <section aria-label="Value history" className="account-drawer-section">
-          <Disclosure count={props.valuations?.length} title="Value history">
+          {/* Keyed on the open value: the disclosure keeps its own state, so a link that opens a value (?value=) must remount it open. */}
+          <Disclosure key={props.openValuationId ?? "list"} count={props.valuations?.length} defaultOpen={props.openValuationId !== null} title="Value history">
             {props.valuations === null ? (
               <p className="tx-notice" role="alert">Value history could not be loaded. Try reloading the page.</p>
             ) : (
-              <ValueHistory account={account} archived={archived} valuations={props.valuations} />
+              <ValueHistory account={account} archived={archived} openValuationId={props.openValuationId} valuations={props.valuations} />
             )}
           </Disclosure>
         </section>
@@ -295,7 +319,9 @@ function InvestmentBody({ props, account }: { props: Props; account: AccountWith
       <ActionList archived={archived} />
       <AccountSettingsSection
         account={account}
+        corrections={props.openingCorrections}
         defaultOpen={props.editing}
+        timezone={props.timezone}
         extraAction={!archived && <Link className="account-drawer-see-all" data-confirm-discard="true" href={investedHref} scroll={false}>{state.investedSoFar === null ? "Add invested so far" : "Change invested so far"}</Link>}
         extraRows={state.investedSoFar !== null && state.investedSoFarOn !== null && (
           <div><dt>Invested so far</dt><dd><Amount>{formatMoney(state.investedSoFar, account.currencyCode)}</Amount> from {formatOpeningDate(state.investedSoFarOn)}</dd></div>
@@ -441,7 +467,7 @@ function BankBody({ props, account }: { props: Props; account: AccountWithAppear
       </section>
       <ActualMovements account={account} accounts={props.accounts ?? []} asOf={account.asOf} movementResult={props.movements} />
       <ActionList archived={archived} />
-      <AccountSettingsSection account={account} defaultOpen={props.editing} />
+      <AccountSettingsSection account={account} corrections={props.openingCorrections} defaultOpen={props.editing} timezone={props.timezone} />
     </>
   );
 }
@@ -493,6 +519,37 @@ function drawerFor(props: Props, account: AccountWithAppearance | null): {
   const archived = account.status === "archived";
   const subtitle = accountDrawerSubtitle({ kind: account.accountKind, currencyCode: account.currencyCode, archived, includeInAssets: account.includeInAssets });
   const leading = <AccountTile account={{ kind: account.accountKind, currencyCode: account.currencyCode, archived, icon: account.icon, tint: account.tint }} />;
+  // Correct opening balance (#285): the drawer's form, from the link under the opening facts. Gold and archived accounts have none.
+  if (props.correcting && canCorrectOpening(account)) {
+    const state = props.investments?.find((candidate) => candidate.accountId === account.id);
+    return {
+      open: true,
+      title: "Correct opening balance",
+      subtitle: `${account.name} · ${ACCOUNT_KIND_LABELS[account.accountKind]} · ${account.currencyCode}`,
+      leading,
+      size: "form",
+      notice: null,
+      body: account.accountKind === "investment" && !state
+        ? <p className="tx-notice" role="alert">Investment values could not be loaded. Try reloading the page.</p>
+        : (
+          <OpeningCorrectionForm
+            account={{
+              accountKind: account.accountKind,
+              currencyCode: account.currencyCode,
+              openingBalance: account.openingBalance,
+              openingAsOf: account.openingAsOf,
+              balance: account.balance,
+              value: account.accountKind === "investment" && state?.hasValue ? state.balance : null,
+            }}
+            accountId={account.id}
+            cancelHref={accountsHref(account.id, "edit")}
+            key={account.id}
+            latestValue={account.accountKind === "investment" ? latestTypedValue(props.valuations, state?.valuationId ?? null) : null}
+            today={props.today}
+          />
+        ),
+    };
+  }
 
   const body = account.accountKind === "investment"
     ? <InvestmentBody account={account} props={props} />

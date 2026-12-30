@@ -179,7 +179,7 @@ In this order:
 
 1. Categories, **Set up categories**, and the button with the same name. This makes the starting set. Do it before you make a category of your own.
 2. Settings: your period start day, if it is not the first of the month.
-3. Accounts: add each account with **Opening effective date 2026-12-25** and the balance it had at the **start** of that day, before anything you will enter for the 25th. An entry before the opening date is refused. Read type and amount twice before you save: they cannot be changed later. Leave gold for later: it has no opening date.
+3. Accounts: add each account with **Opening effective date 2026-12-25** and the balance it had at the **start** of that day, before anything you will enter for the 25th. An entry before the opening date is refused. Read the type and currency twice before you save: they cannot be changed later. A wrong amount or date can be corrected in Account settings. Leave gold for later: it has no opening date.
 4. Settings, Payment methods: at least one, linked to an account.
 5. Transactions: the real entries of 25 December. At least one expense paid from an account.
 6. Reload. Compare one balance with what you expect.

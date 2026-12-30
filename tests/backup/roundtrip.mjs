@@ -9,6 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { machineVariables, requireDisposableTarget, resolveWorkdir } from "../target-guard.mjs";
 import { compareEntries, connectionFromEnv, parseEntries } from "../../scripts/backup/lib.mjs";
+import { readDeclaration } from "../../scripts/release/lib.mjs";
 import { loginAsBackupRole, makeKeyPair, setUpBackupRole } from "../../scripts/setup/lib.mjs";
 import { makeSyntheticBackup } from "./rehearsal.mjs";
 
@@ -272,10 +273,14 @@ try {
   const releaseStep = (step) => must(run(process.execPath, ["scripts/release/database.mjs", step], { env: {
     ...base, ...machineVariables(), RELEASE_DB_HOST: dbContainer, RELEASE_DB_NAME: TARGET, RELEASE_DB_USER: "postgres", RELEASE_DB_PASSWORD: "postgres",
   } }), `The first release, ${step}`);
+  // What the newest migration brings: its new tables, and the tables its declaration says it changes.
+  const countTables = (database) => Number(sql(database, "SELECT count(*) FROM pg_tables WHERE schemaname IN ('public', 'private');"));
+  const newTables = countTables(SOURCE) - countTables(TARGET);
+  const declared = Object.keys(readDeclaration(root, { version: rehearsal.left.split("_")[0] }).tables).length;
   const trial = releaseStep("check");
   assert.match(trial, /Pending: 1\.\n/);
   assert.ok(trial.includes(rehearsal.left));
-  assert.match(trial, /Changed as declared: 1\. New: 0\./);
+  assert.ok(trial.includes(`Changed as declared: ${declared}. New: ${newTables}.`), trial);
   assert.match(trial, /Trial run passed and rolled back/);
   // The empty start of the owner's own Faylo (#270): schema, history and sign-in, no entry. Then the first release, a backup by
   // the role that was made before these tables existed, and the owner's first step in the app.
@@ -292,7 +297,9 @@ try {
   assert.equal(sql(TARGET, "SELECT u.id || ' ' || i.provider_id || ' ' || o.owner_user_id FROM auth.users u JOIN auth.identities i ON i.user_id = u.id CROSS JOIN private.owner_allowlist o;"),
     `${owner.id} ${owner.google} ${owner.id}`);
 
-  assert.match(releaseStep("check"), /Pending: 1\.\n[\s\S]*Changed as declared: 0\. New: 0\.\nTrial run passed and rolled back/);
+  const startTrial = releaseStep("check");
+  assert.match(startTrial, /Pending: 1\.\n/);
+  assert.ok(startTrial.includes(`Changed as declared: 0. New: ${newTables}.\nTrial run passed and rolled back`), startTrial);
   assert.match(releaseStep("apply"), /Migrations applied: 1\.\n/);
   assert.match(must(create("start-night", { BACKUP_DB_NAME: TARGET }), "The first backup"), /still empty: 4 of 4 entry tables\./);
   sql(TARGET, `BEGIN; SET LOCAL request.jwt.claim.sub = '${owner.id}'; SET LOCAL request.jwt.claims = '{"sub":"${owner.id}","role":"authenticated"}';

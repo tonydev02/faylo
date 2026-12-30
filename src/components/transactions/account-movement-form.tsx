@@ -171,7 +171,7 @@ export function AccountMovementForm({ mode, action, accounts, accountDisplays, d
             <div className="grid gap-5 sm:grid-cols-2">
               <div className="sm:col-span-2">
                 <AccountChooser error={errors.accountId} id="adjustment-account" label="Account" name="accountId" onChange={setAccountId} options={chooserOptions} placeholder="Choose account" required value={accountId} />
-                {selectedAccount && <p className="account-field-help">Tracked from {selectedAccount.openingAsOf} · opening balances cannot be changed.</p>}
+                {selectedAccount && <p className="account-field-help">Tracked from {selectedAccount.openingAsOf} · an adjustment leaves the opening balance as it is.</p>}
               </div>
               <div>
                 <label className="account-field-label" htmlFor="adjustment-amount">Signed amount {selectedAccount ? `(${selectedAccount.currencyCode})` : ""}</label>
@@ -240,7 +240,7 @@ export function AccountMovementForm({ mode, action, accounts, accountDisplays, d
                   <div className="flex items-start justify-between gap-4 border-b border-border pb-4"><dt className="text-muted">Economic date</dt><dd className="font-medium text-ink">{occurredOn}</dd></div>
                   <div><dt className="text-muted">Explanation</dt><dd className="mt-1 whitespace-pre-wrap font-medium text-ink">{reason}</dd></div>
                 </dl>
-                <p className="mt-5 text-[13px] leading-5 text-muted">This event changes the derived account balance only. It will not alter the immutable opening balance or income and spending totals.</p>
+                <p className="mt-5 text-[13px] leading-5 text-muted">This event changes the derived account balance only. It will not alter the opening balance or income and spending totals.</p>
               </section>
             </>
           ) : null}

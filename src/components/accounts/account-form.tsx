@@ -186,7 +186,7 @@ export function AccountForm({ currencies, defaultDate, cancelHref = "/accounts" 
           : "This opening balance is a starting snapshot, not income or an expense. Faylo will not create historical transactions."}
       </p>
       <p aria-live="polite" className="transaction-drawer-note">
-        {pending ? "Saving your account securely." : "Your opening amount and account type cannot be edited later."}
+        {pending ? "Saving your account securely." : isGold ? "The account type cannot be changed later." : "The currency and account type cannot be changed later. The opening balance can be corrected in Account settings."}
       </p>
 
       <DrawerActionRow>

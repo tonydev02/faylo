@@ -8,7 +8,7 @@
 - Most cash/debit expenses have one account entry. **Credit-card expenses deliberately have no account entry** because a card is only a payment method in v1.
 - Credit-card payments have a negative bank/cash account entry but are **not** categorized as expense, to avoid duplicate spending.
 - Transfers have two balance movements (often different currencies); investment funding is a transfer.
-- Opening balances and investment valuations are dated snapshots; adjustments record subsequent corrections.
+- Opening balances and investment valuations are dated snapshots; adjustments record subsequent corrections, and an opening snapshot changes only through an audited correction (#285).
 - Money is stored in currency-specific minor units or exact decimal format, not JS floating point. Use a precise decimal rate for FX and keep conversion provenance.
 
 ## 2. Entities and suggested fields
@@ -31,12 +31,18 @@
 - `type`: `bank` | `cash` | `investment` | `gold` (`gold` built, #110; JPY only)
 - `currency_code` (e.g. JPY/VND/USD)
 - `opening_balance_minor` (or exact decimal in native units)
-- `opening_as_of` date (the baseline from which transactions are tracked; no time-of-day)
+- `opening_as_of` date (the baseline from which transactions are tracked; no time-of-day). Corrected only through `public.correct_account_opening` (#285), which keeps the old and new values in `account_opening_corrections`; no direct write changes it.
 - `include_in_assets` boolean default true (the **Include in net worth** setting)
 - `icon` and `tint` nullable (#233): the owner's tile, from the same key lists as categories (`accounts_icon_known`, `accounts_tint_known`). NULL means automatic, from the type, the currency and the archived state (`src/lib/accounts/tile.ts`); each falls back on its own. A save that did not touch them does not write them.
 - Investment accounts only (built, #107): nullable `invested_so_far` (exact decimal) and `invested_so_far_on`; optional, set with the first valuation, or later with **Add invested so far** (the gain link under a value) or **Change invested so far** (account settings), both opening the invested-so-far form in the account drawer (#109). Blank means no gain is shown.
 - `status`: `active` | `archived`
 - `created_at`, `updated_at`
+
+**`account_opening_corrections`** (#285)
+- `id` UUID PK, `user_id` FK, `account_id` FK to `accounts` (same owner and currency)
+- `currency_code`, `old_opening_balance` and `new_opening_balance` (exact decimal), `old_opening_as_of` and `new_opening_as_of` (dates)
+- `reason` optional (at most 500 characters), `corrected_at`, and `written_in` (the database transaction that wrote the row)
+- Append-only: updates and deletes are refused. A signed-in owner can read their own rows and nothing else; no client can write them. A referenced account cannot be deleted.
 
 **`account_entries`** (formerly conceptual `ledger_entries`)
 - `id` UUID PK, `user_id` FK

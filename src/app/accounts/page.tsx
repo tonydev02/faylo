@@ -4,6 +4,7 @@ import { readAccountsListModel } from "@/lib/accounts/list-read";
 import { dateInTokyo } from "@/lib/accounts/validation";
 import { AMOUNT_VISIBILITY_COOKIE, amountsHiddenFromCookie } from "@/lib/dashboard/amount-visibility-cookie";
 import { listAccountMovements } from "@/lib/accounts/movement-history";
+import { listOpeningCorrections } from "@/lib/accounts/opening-corrections-repository";
 import { listAccountAppearances, listAccounts } from "@/lib/accounts/repository";
 import { withAppearance } from "@/lib/accounts/tile";
 import { getUserTimezone } from "@/lib/transactions/repository";
@@ -17,8 +18,8 @@ import { dateInTimezone } from "@/lib/transactions/presentation";
 export const dynamic = "force-dynamic";
 
 type SearchParams = Record<string, string | string[] | undefined>;
-type Notice = "created" | "saved" | "archived" | "deleted" | "value-saved" | "value-deleted" | "invested-saved" | "gold-saved" | "gold-deleted" | "included" | "include-failed" | "excluded" | "exclude-failed";
-const NOTICES: string[] = ["created", "saved", "archived", "deleted", "value-saved", "value-deleted", "invested-saved", "gold-saved", "gold-deleted", "included", "include-failed", "excluded", "exclude-failed"];
+type Notice = "created" | "saved" | "archived" | "deleted" | "value-saved" | "value-deleted" | "invested-saved" | "gold-saved" | "gold-deleted" | "included" | "include-failed" | "excluded" | "exclude-failed" | "opening-corrected";
+const NOTICES: string[] = ["created", "saved", "archived", "deleted", "value-saved", "value-deleted", "invested-saved", "gold-saved", "gold-deleted", "included", "include-failed", "excluded", "exclude-failed", "opening-corrected"];
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function scalar(query: SearchParams, key: string): string {
@@ -53,7 +54,11 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
   const editing = scalar(query, "edit") === "1" && selectedId !== null;
   const account = result.ok ? result.value.find((item) => item.id === selectedId) ?? null : null;
   // Gold accounts show no movements: their inspector lists its entries instead, so no movement read runs for them (#110 review item 11).
-  const movements = account && account.accountKind !== "gold" ? await listAccountMovements(owner.id, account.id) : null;
+  // The movements and the opening corrections (#285) of the selected account are read together.
+  const [movements, openingCorrections] = await Promise.all([
+    account && account.accountKind !== "gold" ? listAccountMovements(owner.id, account.id) : null,
+    account && account.accountKind !== "gold" ? listOpeningCorrections(owner.id, account.id) : [],
+  ]);
   const valuations = account?.accountKind === "investment" ? await listInvestmentValuations(owner.id, account.id) : null;
   // Gold entries (#110) of the selected gold account only.
   const goldEntries = account?.accountKind === "gold" ? await listGoldEntries(owner.id, account.id) : null;
@@ -64,9 +69,13 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
   // The gold gain's link opens one entry's edit form (#111): only a valid entry id of this page is passed on.
   const requestedEntry = scalar(query, "entry");
   const openGoldEntryId = requestedEntry && UUID_PATTERN.test(requestedEntry) ? requestedEntry : null;
+  // The correction note's link opens one typed value's edit form (#285): only a valid valuation id is passed on.
+  const requestedValue = scalar(query, "value");
+  const openValuationId = requestedValue && UUID_PATTERN.test(requestedValue) ? requestedValue : null;
 
   return <AccountsWorkspace
     accounts={accounts}
+    correcting={scalar(query, "correct") === "1" && selectedId !== null}
     creating={creating}
     defaultDate={dateInTokyo()}
     editing={editing}
@@ -76,11 +85,15 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
     investing={scalar(query, "invested") === "1" && selectedId !== null}
     goldEntries={goldEntries?.ok ? goldEntries.value : null}
     openGoldEntryId={openGoldEntryId}
+    openValuationId={openValuationId}
     goldSummaries={goldSummaries.ok ? goldSummaries.value : null}
     amountsHidden={amountsHidden}
     listModel={listModel}
     investments={investmentStates.ok ? investmentStates.value : null}
     notice={NOTICES.includes(scalar(query, "notice")) ? scalar(query, "notice") as Notice : null}
+    openingCorrections={openingCorrections}
+    today={today}
+    timezone={timezone}
     ownerId={owner.id}
     selectedId={selectedId}
     valuations={valuations?.ok ? valuations.value : null}

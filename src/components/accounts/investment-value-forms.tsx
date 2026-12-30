@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useActionState, useEffect, useRef, useState } from "react";
 import {
   deleteInvestmentValueAction,
   saveInvestedSoFarAction,
@@ -131,7 +132,8 @@ export function InvestmentValueForm({
   );
 }
 
-// One valuation row in the history: a value, with Edit (date and value) and Delete (confirmed).
+// One valuation row in the history: a value, with Edit (date and value) and Delete (confirmed). startEditing opens its edit
+// form, as the correction note's link does (#285).
 export function ValuationHistoryRow({
   accountId,
   valuationId,
@@ -139,6 +141,7 @@ export function ValuationHistoryRow({
   valueAmount,
   currencyCode,
   archived,
+  startEditing,
 }: {
   accountId: string;
   valuationId: string;
@@ -146,8 +149,23 @@ export function ValuationHistoryRow({
   valueAmount: string;
   currencyCode: string;
   archived: boolean;
+  startEditing: boolean;
 }) {
-  const [mode, setMode] = useState<"view" | "edit" | "delete">("view");
+  const [mode, setMode] = useState<"view" | "edit" | "delete">(startEditing ? "edit" : "view");
+  const rowRef = useRef<HTMLLIElement>(null);
+  const router = useRouter();
+  useEffect(() => {
+    if (startEditing) rowRef.current?.scrollIntoView({ block: "center" });
+  }, [startEditing]);
+  // Cancel closes the edit form and drops the value from the address, so the correction note's link can open it again (#285).
+  function closeEdit() {
+    setMode("view");
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has("value")) return;
+    params.delete("value");
+    const query = params.toString();
+    router.replace(query ? `${window.location.pathname}?${query}` : window.location.pathname, { scroll: false });
+  }
   const [editState, editAction, editPending] = useActionState(updateInvestmentValueAction, INITIAL_STATE);
   const editFormRef = useRef<HTMLFormElement>(null);
   useRefusalFocus(editFormRef, editState);
@@ -159,7 +177,7 @@ export function ValuationHistoryRow({
 
   if (mode === "edit") {
     return (
-      <li className="investment-history-edit">
+      <li className="investment-history-edit" ref={rowRef}>
         <form
           className="space-y-4"
           data-draft-guard="true"
@@ -204,7 +222,7 @@ export function ValuationHistoryRow({
             </div>
           </div>
           <div className="account-form-actions">
-            <button className="cat-secondary-button" onClick={() => setMode("view")} type="button">Cancel</button>
+            <button className="cat-secondary-button" onClick={closeEdit} type="button">Cancel</button>
             <button className="cat-primary-button" disabled={editPending} type="submit">{editPending ? "Saving value…" : "Save value"}</button>
           </div>
         </form>
