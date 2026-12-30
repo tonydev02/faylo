@@ -234,6 +234,7 @@ test("fresh-owner expense: the Lunch entry, the dashboard budget preview and the
   await expect(transitDrawer).toBeVisible();
   await transitDrawer.getByRole("button", { name: "Edit budget", exact: true }).click();
   await transitDrawer.getByRole("button", { name: "Remove budget", exact: true }).click();
+  await expect(transitDrawer.getByRole("status").filter({ hasText: "Budget removed." })).toBeVisible();
   // The budget panel stays open after a removal, so the add form is shown in place of the editor.
   await expect(transitDrawer.getByRole("button", { name: "Save", exact: true })).toBeVisible();
   await captureIssue36(page, "categories-budget-empty-desktop.png");
@@ -250,6 +251,7 @@ test("fresh-owner expense: the Lunch entry, the dashboard budget preview and the
   await expect(foodDrawer).toBeVisible();
   await foodDrawer.getByRole("button", { name: "Edit budget", exact: true }).click();
   await foodDrawer.getByRole("button", { name: "Remove budget", exact: true }).click();
+  await expect(foodDrawer.getByRole("status").filter({ hasText: "Budget removed." })).toBeVisible();
   await expect(foodDrawer.getByRole("button", { name: "Save", exact: true })).toBeVisible();
   await closeDrawer(page, foodDrawer);
   await visitMonth(categoryMonth);

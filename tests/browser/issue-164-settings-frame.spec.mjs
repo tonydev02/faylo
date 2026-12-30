@@ -125,6 +125,7 @@ test.describe("Settings page frame, General and Owner account (#164)", () => {
   test("the General interactions log no console errors, warnings or hydration messages (#164)", async ({ page }) => {
     const consoleProblems = consoleErrorsOf(page);
     await page.goto("/settings");
+    await waitForDraftGuard(page);
     await page.getByRole("button", { name: "Edit reporting period", exact: true }).click();
     await page.locator("#period-start-day").selectOption("12");
     await page.getByRole("radio", { name: "Move to the previous business day" }).check();
@@ -138,6 +139,7 @@ test.describe("Settings page frame, General and Owner account (#164)", () => {
 
   test("a jump link moves to its section, keeps the hash and marks the section in view (F8)", async ({ page }) => {
     await page.goto("/settings");
+    await waitForDraftGuard(page);
     await page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "Account", exact: true }).click();
     await expect(page).toHaveURL(/\/settings#account$/);
     await expect(page.locator("#account h2")).toBeInViewport();
@@ -174,6 +176,7 @@ test.describe("Settings page frame, General and Owner account (#164)", () => {
 
   test("the form opens under the row: unchanged state has Save and Discard disabled and no warning (F14, F15, F20)", async ({ page }) => {
     await page.goto("/settings");
+    await waitForDraftGuard(page);
     const toggle = page.getByRole("button", { name: "Edit reporting period", exact: true });
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
@@ -199,6 +202,7 @@ test.describe("Settings page frame, General and Owner account (#164)", () => {
 
   test("a change shows the regroup warning and the form preview, and Discard restores the saved values (F17, F18, F20)", async ({ page }) => {
     await page.goto("/settings");
+    await waitForDraftGuard(page);
     await page.getByRole("button", { name: "Edit reporting period", exact: true }).click();
     const startDay = page.locator("#period-start-day");
     const saved = await startDay.inputValue();
@@ -220,6 +224,7 @@ test.describe("Settings page frame, General and Owner account (#164)", () => {
 
   test("refused values show the current alerts above the buttons (F21)", async ({ page }) => {
     await page.goto("/settings");
+    await waitForDraftGuard(page);
     await page.getByRole("button", { name: "Edit reporting period", exact: true }).click();
     // The select and radios cannot hold these values from the UI; the form is submitted with them directly.
     await page.evaluate(() => {
@@ -232,6 +237,7 @@ test.describe("Settings page frame, General and Owner account (#164)", () => {
     // The route announcer is also role=alert, so the form alert is found by its text.
     await expect(page.getByRole("alert").filter({ hasText: "Choose a start day from 1 to 28." })).toBeVisible();
     await page.reload();
+    await waitForDraftGuard(page);
     await page.getByRole("button", { name: "Edit reporting period", exact: true }).click();
     await page.evaluate(() => {
       const radio = document.createElement("input");
@@ -247,6 +253,7 @@ test.describe("Settings page frame, General and Owner account (#164)", () => {
 
   test("leaving with a dirty reporting period asks first; Cancel keeps the change (F22, F47)", async ({ page }) => {
     await page.goto("/settings");
+    await waitForDraftGuard(page);
     await page.getByRole("button", { name: "Edit reporting period", exact: true }).click();
     await page.locator("#period-start-day").selectOption("17");
     const prompt = page.waitForEvent("dialog");
@@ -320,6 +327,7 @@ test.describe("Settings page frame, General and Owner account (#164)", () => {
 
   test("visible controls in the jump links and General are at least 44px tall (targets)", async ({ page }) => {
     await page.goto("/settings");
+    await waitForDraftGuard(page);
     await page.getByRole("button", { name: "Edit reporting period", exact: true }).click();
     const count = await expectVisibleControlsAtLeast44(page.locator("nav.settings-section-nav, #general"));
     assert.ok(count >= 4, "expected the General controls to be checked");
@@ -344,6 +352,7 @@ test.describe("Settings page frame, General and Owner account (#164)", () => {
 
   test("keyboard focus is visible and follows the order of the controls", async ({ page }) => {
     await page.goto("/settings");
+    await waitForDraftGuard(page);
     const toggle = page.getByRole("button", { name: "Edit reporting period", exact: true });
     await toggle.focus();
     await page.keyboard.press("Tab");
@@ -363,6 +372,7 @@ test.describe("Settings page frame, General and Owner account (#164)", () => {
 
   test("text on the frame meets 4.5:1 contrast (text colour against its background)", async ({ page }) => {
     await page.goto("/settings");
+    await waitForDraftGuard(page);
     await page.getByRole("button", { name: "Edit reporting period", exact: true }).click();
     const saved = await page.locator("#period-start-day").inputValue();
     await page.locator("#period-start-day").selectOption(saved === "18" ? "19" : "18");
@@ -429,6 +439,7 @@ test.describe("Settings page frame at phone width (#164)", () => {
 
   test("the General section stacks on phone with Discard before Save and no page overflow", async ({ page }) => {
     await page.goto("/settings");
+    await waitForDraftGuard(page);
     await page.getByRole("button", { name: "Edit reporting period", exact: true }).click();
     await page.locator("#period-start-day").selectOption("20");
     await expect(page.getByRole("button", { name: "Save reporting period" })).toBeEnabled();
@@ -449,6 +460,7 @@ for (const viewport of [DESKTOP, PHONE]) {
 
     test(`captures the General, Account and menu states at ${size}`, async ({ page }) => {
       await page.goto("/settings");
+      await waitForDraftGuard(page);
       await shot(page, `general-rest-${size}`);
       await page.getByRole("button", { name: "Edit reporting period", exact: true }).click();
       await shot(page, `general-editing-unchanged-${size}`);

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { expect, test } from "@playwright/test";
+import { waitForHydration } from "./hydration.mjs";
 
 // The Tracked assets eye toggle (R1.2, #68): the preference is a per-device cookie read by the server, so the first
 // paint hides amounts. This is a privacy screen, not confidentiality. The toggle states its action and hidden values
@@ -12,11 +13,13 @@ test("the Tracked assets eye toggle hides amounts on first paint and from screen
   await page.getByLabel("Account type").selectOption("cash");
   await page.getByLabel("Opening balance").fill("12345");
   await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page).toHaveURL(/\/accounts\?selected=[0-9a-f-]+&notice=created/);
 
   await page.goto("/");
   const card = page.getByRole("region", { name: "Estimated net worth" });
   await expect(card.getByTestId("tracked-assets-total")).toHaveText("¥12,345");
 
+  await waitForHydration(card.getByRole("button", { name: "Hide amounts" }));
   await card.getByRole("button", { name: "Hide amounts" }).click();
 
   // The action is stated in the name, and no amount text remains for screen readers.
@@ -53,6 +56,7 @@ test("the Tracked assets eye toggle hides amounts on first paint and from screen
   await expect(page.getByRole("region", { name: "Estimated net worth" }).getByRole("button", { name: "Show amounts" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Estimated net worth" }).getByTestId("tracked-assets-total")).not.toContainText("¥12,345");
 
+  await waitForHydration(page.getByRole("region", { name: "Estimated net worth" }).getByRole("button", { name: "Show amounts" }));
   await page.getByRole("region", { name: "Estimated net worth" }).getByRole("button", { name: "Show amounts" }).click();
   await expect(page.getByRole("region", { name: "Estimated net worth" }).getByRole("button", { name: "Hide amounts" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Estimated net worth" }).getByTestId("tracked-assets-total")).toHaveText("¥12,345");

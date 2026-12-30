@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { waitForHydration } from "./hydration.mjs";
 
 // Investment gain and loss (#109) at 1440×900 and 390×844: the Accounts inspector rows (Value, Cost, Gain), the link that
 // opens the invested-so-far setting and its save, the Dashboard gain line under each investment value, the Investments
@@ -170,6 +171,7 @@ for (const viewport of VIEWPORTS) {
       const labelColor = await row.locator(".gain-line .gain-label").evaluate((element) => getComputedStyle(element).color);
       expect(visibleGainColor).not.toBe(labelColor);
 
+      await waitForHydration(page.getByRole("button", { name: "Hide amounts" }));
       await page.getByRole("button", { name: "Hide amounts" }).click();
       await expect(row).not.toContainText("+¥200,000");
       await expect(row.locator(".gain-line")).toContainText("••••");

@@ -10,6 +10,7 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE_PATH } from "./constants.mjs";
 import { chooseAccount } from "./account-chooser.mjs";
+import { waitForHydration } from "./hydration.mjs";
 
 const SUPABASE_URL = process.env.LOCAL_SUPABASE_URL ?? "";
 const PUBLISHABLE_KEY = process.env.LOCAL_SUPABASE_PUBLISHABLE_KEY ?? "";
@@ -860,6 +861,7 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
       const name = `I195 card ${randomUUID().slice(0, 6)}`;
       await apiJson(request, "/rest/v1/payment_methods", token, [{ user_id: OWNER_ID, name, method_kind: "credit_card", linked_account_id: null }]);
       await page.goto("/settings");
+      await waitForHydration(page.locator("#transactions .settings-method-row").filter({ hasText: name }));
       await page.locator("#transactions .settings-method-row").filter({ hasText: name }).click();
       const drawer = page.getByRole("dialog", { name, exact: true });
       await expect(drawer).toBeVisible();
@@ -1046,6 +1048,7 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
       await expect(drawer(page)).toBeVisible();
       await checkSelects(drawer(page).locator("select"), "Add account");
       await page.goto("/transactions");
+      await waitForHydration(page.getByRole("button", { name: /^Filters/ }).first());
       await page.getByRole("button", { name: /^Filters/ }).first().click();
       await expect(page.locator(".tx-select select").first()).toBeVisible();
       await checkSelects(page.locator(".tx-select select"), "Transactions filters");
@@ -1085,6 +1088,7 @@ for (const [label, viewport] of [["1440x900", DESKTOP], ["390x844", PHONE]]) {
       const name = `I195 drawer ${randomUUID().slice(0, 6)}`;
       await apiJson(request, "/rest/v1/payment_methods", token, [{ user_id: OWNER_ID, name, method_kind: "credit_card", linked_account_id: null }]);
       await page.goto("/settings");
+      await waitForHydration(page.locator("#transactions .settings-method-row").filter({ hasText: name }));
       await page.locator("#transactions .settings-method-row").filter({ hasText: name }).click();
       const drawer195 = page.getByRole("dialog", { name, exact: true });
       await expect(drawer195).toBeVisible();

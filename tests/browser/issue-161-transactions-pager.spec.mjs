@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE_PATH } from "./constants.mjs";
+import { waitForHydration } from "./hydration.mjs";
 
 // #161: the Transactions list shows 10 rows per page with a centred numbered pager. The owner's synthetic fixture (created
 // through the API, local Supabase only): 117 rows this month (12 pages, the last with 7), 24 of them matching "Bento";
@@ -221,6 +222,7 @@ test.describe("Transactions pager at 1440x900", () => {
 
   test("keyboard: Tab moves between the numbers and Next, the focus ring is mint, and a page change moves focus to the top of the list", async ({ page }) => {
     await page.goto(`/transactions?period=${state.thisMonth}&page=6`);
+    await waitForHydration(pager(page).getByRole("link", { name: "Page 5" }));
     await pager(page).getByRole("link", { name: "Page 5" }).focus();
     await page.keyboard.press("Tab");
     await expect(pager(page).getByRole("link", { name: "Page 7" })).toBeFocused();
@@ -292,6 +294,7 @@ test.describe("Transactions pager at 1440x900", () => {
     const card = page.locator(".tx-list-card");
     await expect(card).not.toHaveAttribute("aria-busy");
     const fourth = pager(page).getByRole("link", { name: "Page 4" });
+    await waitForHydration(fourth);
     await fourth.click();
     await expect(card).toHaveAttribute("aria-busy", "true");
     await expect(fourth.locator(".tx-pager-busy")).toHaveClass(/is-pending/);

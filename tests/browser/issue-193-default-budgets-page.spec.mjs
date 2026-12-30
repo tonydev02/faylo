@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, request as playwrightRequest, test } from "@playwright/test";
 import { AUTH_STATE_PATH } from "./constants.mjs";
+import { waitForHydration } from "./hydration.mjs";
 
 // Issue #193: the Default budgets page. Synthetic yen only. Each run has its own owner (run.mjs), so the seed runs once per
 // run. Transactions are immutable, so the spending is posted once; budgets and defaults are cleared before every test.
@@ -142,11 +143,13 @@ function guardConsole(page) {
 async function openCategories(page, query = "") {
   await page.goto(`/categories${query}`);
   await expect(page.getByRole("heading", { name: "Categories", exact: true })).toBeVisible();
+  await waitForHydration(page.getByRole("heading", { name: "Categories", exact: true }));
 }
 
 async function openDefaults(page, query = "") {
   await page.goto(`/categories/defaults${query}`);
   await expect(page.getByRole("heading", { name: "Default budgets", exact: true })).toBeVisible();
+  await waitForHydration(page.getByRole("heading", { name: "Default budgets", exact: true }));
 }
 
 // Seeds the categories once for this run's owner, with one synthetic cash account and two Gym expenses (this month and last).

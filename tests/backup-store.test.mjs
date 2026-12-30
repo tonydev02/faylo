@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { backupStamp, fileNameFor } from "../scripts/backup/lib.mjs";
-import { assertPrivate, storeBackup } from "../scripts/backup/store.mjs";
+import { assertPrivate, readBackupFolder, storeBackup } from "../scripts/backup/store.mjs";
 
 const day = 24 * 60 * 60 * 1000;
 const now = new Date("2027-03-31T18:17:00Z");
@@ -25,7 +25,7 @@ function setup(t, { main = true } = {}) {
   const store = (date, size, options = {}) => {
     const file = path.join(folder, fileNameFor(backupStamp(date)));
     writeFileSync(file, Buffer.concat([Buffer.from("age-encryption.org/v1\n"), Buffer.alloc(size, 7)]));
-    return storeBackup({ file, remote, now: date, ...options });
+    return storeBackup({ file, remote, now: date, emptyTables: [], ...options });
   };
   return { folder, remote, store };
 }
@@ -64,7 +64,7 @@ test("a repository without a main branch or out of reach fails without details (
   const { folder, store } = setup(t, { main: false });
   assert.throws(() => store(now, 1000), /no main branch/);
   const file = path.join(folder, fileNameFor(backupStamp(now)));
-  assert.throws(() => storeBackup({ file, remote: path.join(folder, "missing.git"), now }), (error) => {
+  assert.throws(() => storeBackup({ file, remote: path.join(folder, "missing.git"), now, emptyTables: [] }), (error) => {
     assert.match(error.message, /storage repository/);
     assert.equal(error.message.includes(folder), false);
     return true;
@@ -92,4 +92,73 @@ test("a clock far in the future cannot remove the newest seven (#247)", (t) => {
   for (let age = 10; age >= 1; age -= 1) store(new Date(now - age * day), 1000);
   store(new Date(now.getTime() + 400 * day), 1000);
   assert.equal(branches(remote).filter((name) => name.startsWith("backup/")).length, 7);
+});
+
+const ACCOUNTS = "public.accounts";
+const TRANSACTIONS = "public.transactions";
+
+test("tables without rows may stay empty or fill up (#270)", (t) => {
+  const { remote, store } = setup(t);
+  store(new Date(now - 3 * day), 1000, { emptyTables: [ACCOUNTS, TRANSACTIONS] });
+  store(new Date(now - 2 * day), 1000, { emptyTables: [ACCOUNTS, TRANSACTIONS] });
+  store(new Date(now - day), 1000, { emptyTables: [TRANSACTIONS] });
+  store(now, 1000);
+  assert.equal(git(remote, "show", "backup/20270330T181700Z:empty-tables.txt"), TRANSACTIONS);
+  assert.equal(git(remote, "ls-tree", "--name-only", "backup/20270331T181700Z"), "faylo-20270331T181700Z.tar.age");
+});
+
+test("a table that held rows in the last backup may not be empty now, unless accepted (#270)", (t) => {
+  const { remote, store } = setup(t);
+  store(new Date(now - 2 * day), 1000, { emptyTables: [ACCOUNTS, TRANSACTIONS] });
+  store(new Date(now - day), 1000, { emptyTables: [TRANSACTIONS] });
+  // An older backup in which it was empty does not count: only the last one does.
+  assert.throws(() => store(now, 1000, { emptyTables: [ACCOUNTS, TRANSACTIONS] }), /held rows in the last backup is empty now\. Nothing was stored/);
+  assert.equal(branches(remote).length, 3);
+  store(now, 1000, { emptyTables: [ACCOUNTS, TRANSACTIONS], acceptSmaller: true });
+  assert.equal(branches(remote).length, 4);
+});
+
+test("after a backup with rows everywhere, no table may be empty (#270)", (t) => {
+  const { remote, store } = setup(t);
+  store(new Date(now - day), 1000);
+  assert.throws(() => store(now, 1000, { emptyTables: [TRANSACTIONS] }), /held rows in the last backup/);
+  assert.equal(branches(remote).length, 2);
+});
+
+test("the store step reads one backup and the list of empty tables (#270)", (t) => {
+  const { folder } = setup(t);
+  const output = path.join(folder, "output");
+  mkdirSync(output);
+  assert.throws(() => readBackupFolder(output), /no backup file/);
+  writeFileSync(path.join(output, "empty-tables.txt"), `${ACCOUNTS}\n${TRANSACTIONS}\n`);
+  assert.throws(() => readBackupFolder(output), /no backup file/);
+  const file = path.join(output, "faylo-20270331T181700Z.tar.age");
+  writeFileSync(file, "x");
+  assert.deepEqual(readBackupFolder(output), { file, emptyTables: [ACCOUNTS, TRANSACTIONS] });
+  rmSync(path.join(output, "empty-tables.txt"));
+  assert.deepEqual(readBackupFolder(output), { file, emptyTables: [] });
+});
+
+test("a store step without the list of empty tables stores nothing (#270)", (t) => {
+  const { folder, remote } = setup(t);
+  const file = path.join(folder, fileNameFor(backupStamp(now)));
+  writeFileSync(file, "age-encryption.org/v1\nx");
+  assert.throws(() => storeBackup({ file, remote, now }), /list of empty tables is missing/);
+  assert.deepEqual(branches(remote), ["main"]);
+});
+
+test("a list with other names excuses no table (#270)", (t) => {
+  const { remote, store } = setup(t);
+  store(new Date(now - day), 1000, { emptyTables: ["public.accounts_old", "private.owner_allowlist", ""] });
+  assert.throws(() => store(now, 1000, { emptyTables: [ACCOUNTS] }), /held rows in the last backup/);
+  assert.equal(branches(remote).length, 2);
+});
+
+test("an accepted empty table is the new normal for the next night (#270)", (t) => {
+  const { remote, store } = setup(t);
+  store(new Date(now - 2 * day), 1000);
+  store(new Date(now - day), 1000, { emptyTables: [TRANSACTIONS], acceptSmaller: true });
+  store(now, 1000, { emptyTables: [TRANSACTIONS] });
+  assert.throws(() => store(new Date(now.getTime() + day), 1000, { emptyTables: [ACCOUNTS, TRANSACTIONS] }), /held rows in the last backup/);
+  assert.equal(branches(remote).length, 4);
 });

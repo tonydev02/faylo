@@ -6,6 +6,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, request as playwrightRequest, test } from "@playwright/test";
 import { AUTH_STATE_PATH } from "./constants.mjs";
+import { waitForHydration } from "./hydration.mjs";
 
 // Issue #200: the two-layer Categories page. Parents are collapsed by default; the far-left expander is the only expander;
 // the rest of a row opens its drawer. The fixture is synthetic yen, seeded through the local database container (psql) and
@@ -315,6 +316,7 @@ function guardConsole(page) {
 async function openCategories(page, query = "") {
   await page.goto(`/categories${query}`);
   await expect(page.getByRole("heading", { name: "Categories", exact: true })).toBeVisible();
+  await waitForHydration(page.getByRole("heading", { name: "Categories", exact: true }));
 }
 
 const escapeRe = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, (match) => `\\${match}`);

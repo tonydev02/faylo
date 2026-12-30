@@ -7,6 +7,7 @@ Every night a GitHub workflow (`.github/workflows/backup.yml`) copies the hosted
 - Everything Faylo stores: the `public` and `private` schemas with their rules and grants, and the migration history.
 - The owner's sign-in: the rows of `auth.users` and `auth.identities`. The user id and the Google sign-in keep working after a restore.
 - A list of row counts and fingerprints, and the SQL that made them, used to check a restore. It is inside the encrypted file.
+- While some main tables are still empty: `empty-tables.txt`, the names of those tables, next to the encrypted file and not encrypted. It holds no entry and no count.
 
 Not in a backup: active sessions (sign in again), Supabase's own schemas, project settings (Google sign-in, allowed addresses, sign-up off, exposed schemas), API keys, and the backup role.
 
@@ -22,23 +23,35 @@ GitHub sends a failure email. The message in the log says what to do and never h
 | The database password was refused | Run `node scripts/setup/setup.mjs database` ([hosted setup](hosted-setup.md), step 10). It sets and stores a new one |
 | The database answered, but it holds no Faylo data yet | The project is new and empty. Load data first (restore below) |
 | Newer Postgres version | Update the pinned image in `scripts/backup/lib.mjs` |
-| Main tables are missing or empty, too small, or less than half the size | Do not ignore it. Look at the data in Faylo first. After a planned large deletion, run the workflow by hand with "accept a smaller backup" |
+| Main tables are missing or empty, or the dump is too small | A table is missing, or your sign-in, the approved owner or the migration history is gone. "Accept a smaller backup" does not help here. Do not enter anything. Check that the project is the right one, then ask for help |
+| The backup is less than half the size of the last one | Do not ignore it. Look at the data in Faylo first. After a planned large deletion, run the workflow by hand with "accept a smaller backup" |
+| A main table that held rows in the last backup is empty now | The most serious line here: entries may be gone. Do not run the backup again, and do not enter anything: one new row would silence this alarm. Open Faylo and look. The earlier backups are untouched. Only if you emptied the table yourself, run the workflow by hand with "accept a smaller backup" |
 | age download does not match its checksum | Do not change the checksum. Check the age project's release page |
 | The storage repository refused the key | Make a new deploy key (below) |
 | The storage repository is full or the file is too large | Look at the size of the storage repository in its settings |
 | recipient.txt holds no public key yet / must hold exactly one post-quantum key | Correct the file through a pull request |
 
+"Accept a smaller backup" is the box "Accept a backup smaller than half of the last one" in the Run workflow window. It allows a smaller backup and also an emptied main table, for that one run. The backup it stores is what the next one is compared with. Good backups from before are removed after 30 days, so use it only when you know why.
+
+Before your first entries the log says "still empty: 4 of 4 entry tables". That is right for a new Faylo. The number only goes down.
+
 No email also needs attention: GitHub switches scheduled workflows off after 60 days without activity in a public repository. The copy script below reports when no backup is newer than two days. To switch the workflow on again: Actions, Nightly backup, Enable workflow.
 
 ## Copy the backups to the PC
 
-    FAYLO_BACKUP_REMOTE=<address of the storage repository> node scripts/backup/pull.mjs
+    FAYLO_BACKUP_FOLDER=~/faylo-online-backups FAYLO_BACKUP_REMOTE=<address of the storage repository> node scripts/backup/pull.mjs
 
-The files go to `~/faylo-backups` (or `FAYLO_BACKUP_FOLDER`). Nothing is decrypted. Running it again copies only new files. To run it every day at 12:30 while WSL is running, add this line with `crontab -e`; the full path of `node` comes from `which node`:
+The files go to the folder named in `FAYLO_BACKUP_FOLDER`. Without it the command stops and copies nothing. Nothing is decrypted. Running it again copies only new files.
 
-    30 12 * * * cd <folder of the code> && FAYLO_BACKUP_REMOTE=<address> <path of node> scripts/backup/pull.mjs >> ~/faylo-backups.log 2>&1
+**The command removes its own copies when they are older than 30 days, except the newest seven.** It keeps a list of what it copied in the hidden file `.copied-by-faylo` in the same folder. A file that is not on that list always stays, for example a backup you made by hand. Do not change the list. Without it nothing is lost; the old copies only stay for ever.
 
-Cron writes the warning to the log file, where nobody sees it. Add `tail -n 1 ~/faylo-backups.log` to `~/.zshrc`, so each new terminal shows the last result.
+The folder used to be called `~/faylo-rehearsal-backups`. If you have one, rename it: `mv -T ~/faylo-rehearsal-backups ~/faylo-online-backups`. Delete nothing. If the command says "Directory not empty", nothing was changed: leave both folders as they are.
+
+To copy every day at 12:30 while WSL is running, first run `git pull` in the folder of the code: an older version of the command could remove other backups. Then add this line with `crontab -e`; the full path of `node` comes from `which node`:
+
+    30 12 * * * cd <folder of the code> && FAYLO_BACKUP_FOLDER=~/faylo-online-backups FAYLO_BACKUP_REMOTE=<address> <path of node> scripts/backup/pull.mjs >> ~/faylo-copy.log 2>&1
+
+Cron writes the warning to the log file, where nobody sees it. Add `tail -n 1 ~/faylo-copy.log` to `~/.zshrc`, so each new terminal shows the last result.
 
 ## Restore
 
@@ -57,32 +70,32 @@ You need this repository, Docker running, Node.js, a backup file, and the privat
 
 5. Restore, naming the same project reference in `--target`:
 
-       node scripts/backup/restore.mjs --backup ~/faylo-backups/<file>.tar.age --identity ~/faylo-key.txt --target <project reference>
+       node scripts/backup/restore.mjs --backup ~/faylo-online-backups/<file>.tar.age --identity ~/faylo-key.txt --target <project reference>
 
    Good endings:
 
    - "All row counts and fingerprints are equal."
    - Only if the new project runs a newer Postgres version: the script first refuses and names `--allow-newer-postgres`. Run it again with that option added. "Rows and rights are equal", followed by a list to check by hand, is then a good ending. Keep the list and have it checked before you rely on the project.
 
-   Any other ending: do not use the new project. After "differs", or when a new try says "not empty", delete the project and start again with step 1. If it stops with an unknown reason, run it again with `FAYLO_SHOW_DETAILS=1` in front. That output can show your data: do not paste it anywhere.
+   Any other ending: do not use the new project. After "differs", or when a new try says "not empty", delete the new project you made in step 1, never the one that holds your Faylo, and start again with step 1. During [go live](go-live.md), step 2, delete nothing and report. If it stops with an unknown reason, run it again with `FAYLO_SHOW_DETAILS=1` in front. That output can show your data: do not paste it anywhere.
 6. Set up the new project with the list "The same steps for another Supabase project" in the [setup guide](hosted-setup.md). Read its paragraph "After an emergency restore" first: the project exists and holds your data, so make no other project and load nothing again. Come back here after the last point of that list. The helper commands `database` and `release` named there make the backup user and replace all GitHub settings; do not do that by hand as well. Change the two `NEXT_PUBLIC_SUPABASE_` settings in Vercel yourself. The owner id stays the same. Then set the repository variable `RELEASE_ENABLED` to `true` and start a release with **Only after restoring a backup** ticked: only a release gives the app the new address. Then set `BACKUP_ENABLED` to `true` and run the backup workflow by hand.
 7. Sign in to Faylo and compare the balances with what you know.
 8. Delete the key file (`shred -u ~/faylo-key.txt`) and close the terminal.
 
-Check the key every three months and after every change of the key. Save the key as in step 3, run `~/faylo-tools/age -d -i ~/faylo-key.txt ~/faylo-backups/<newest file> | tar -t`, which must list four files, and delete the key file as in step 8. Do a full restore into a throwaway project before going live and once a year. GitHub cannot notice a wrong key; only this check can.
+Check the key every three months and after every change of the key. Save the key as in step 3, run `~/faylo-tools/age -d -i ~/faylo-key.txt ~/faylo-online-backups/<newest file> | tar -t`, which must list four files, and delete the key file as in step 8. Do a full restore into a throwaway project before going live and once a year. GitHub cannot notice a wrong key; only this check can.
 
 ## The private key
 
 - It is one line that starts with `AGE-SECRET-KEY-PQ-1`. Keep it in the password manager and on paper or a USB stick in another place. Never in GitHub, a chat or an email.
 - **If it is lost, every backup made for it is unreadable, forever.** Nobody can recover it. While the live database still works, nothing else is lost: make a new key at once and run a backup.
-- If someone else has it, they can read every backup they can reach. Make a new key, then delete the old branches in the storage repository and the old files on the PC. Copies that someone already took stay readable.
+- If someone else has it, they can read every backup they can reach. Make a new key and check that a new backup opens with it. Then delete the old branches in the storage repository and the old files in `~/faylo-online-backups`. Leave `~/faylo-backups` alone. Copies that someone already took stay readable.
 
 ### Change the key
 
 1. `~/faylo-tools/age-keygen -o ~/faylo-key-new.txt`. Store the private line in both places.
 2. Replace the line in `scripts/backup/recipient.txt` through a pull request, with the public key (`~/faylo-tools/age-keygen -y ~/faylo-key-new.txt`).
 3. Run the workflow by hand, copy the backup to the PC, and check that the new key opens it: `~/faylo-tools/age -d -i ~/faylo-key-new.txt <file> | tar -t` lists four files.
-4. Keep the old key for 30 days: the older backups need it. Then delete it and the key files.
+4. Delete the key files. Keep the old key in the password manager and on paper as long as any backup made for it exists, also on the PC. Backups you made by hand, and copies that are not on the list of the copy command, never go away by themselves.
 
 ### Change the deploy key
 

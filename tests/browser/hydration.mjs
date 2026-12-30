@@ -21,6 +21,8 @@ export function isHydrated(locator) {
 
 export async function waitForHydration(locator) {
   await expect.poll(() => isHydrated(locator), { timeout: 90_000 }).toBe(true);
+  // React marks a node before it runs effects; listeners added in an effect (Alt+N, Escape) come after the commit.
+  await locator.page().evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 }
 
 // Holds only the app's JavaScript chunks. Stylesheets stay open: a held stylesheet blocks the inline scripts that the

@@ -1,6 +1,6 @@
 # Hosted setup
 
-For the owner. You do this once, by hand. It creates the accounts, projects, keys and settings that Faylo needs to run online. It loads no data and does not put Faylo online: that is the [rehearsal](rehearsal.md).
+For the owner. You do this once, by hand. It creates the accounts, projects, keys and settings that Faylo needs to run online. It loads no data and does not put Faylo online: that is [go live](go-live.md).
 
 Time: about two hours, plus two waits of about 16 minutes for GitHub's checks, during which you can go on. You can stop after any step and go on later.
 
@@ -215,7 +215,7 @@ The project, Environment Variables. For each of the four: type **Config**, envir
 | `APP_URL` | `https://<name>.vercel.app`, no slash at the end |
 | `SUPABASE_OWNER_USER_ID` | the same id as on your PC: the line with this name in your present `.env.local` |
 
-The owner id stays the same, because your user moves together with the data. The database holds the same id in its own list, and both must agree.
+The owner id stays the same, because the first load brings your user with this id. The database holds the same id in its own list, and both must agree.
 
 **Check:** the list shows exactly these four names, each with "Config" and "Production". Nothing for Preview or Development, no name that starts with `FAYLO_`, no `NODE_ENV`.
 
@@ -280,30 +280,30 @@ It prints one line for each point: `ok` or `MISSING`, with names only, never a v
 1. **Release, dry run.** GitHub, Actions, Release, Run workflow, branch `main`, leave **Dry run** ticked. It needs no secret and changes nothing. **Check:** green, with "All nine required checks passed on this commit" and "Dry run: nothing was changed". If it says "The required checks are not finished on this commit", wait for the checks of your merge and start it again.
 2. **Switch the backup on.** Settings, Secrets and variables, Actions, Variables, **Repository** variables (not an environment): `BACKUP_ENABLED` with the value `true`.
 3. **One test alarm.** The failure email is the only alarm Faylo has, so you set it off once on purpose. Actions, Nightly backup, Run workflow, branch `main`. The project is empty, so the run turns red with exactly this line: "The database answered, but it holds no Faylo data yet. Nothing was stored." **Check:** that line, and the email. Any other line is a real fault: look it up in [backup and restore](backup-and-restore.md). From now on every red run is real.
-   This proves the address, the user, the password and the certificate. The deploy key and the storage repository are tried in the rehearsal.
+   This proves the address, the user, the password and the certificate. The deploy key and the storage repository are tried in step 3 of [go live](go-live.md).
 4. Read the log as a stranger would: it must show no address, no project reference and no repository name.
 5. **Copy to the PC.**
 
-       FAYLO_BACKUP_REMOTE=https://github.com/<storage repository>.git node scripts/backup/pull.mjs
+       FAYLO_BACKUP_FOLDER=~/faylo-online-backups FAYLO_BACKUP_REMOTE=https://github.com/<storage repository>.git node scripts/backup/pull.mjs
 
    **Check:** "Copied 0, removed 0 expired. Newest backup: none." The warning after it, "no backup from the last two days", is right: there is none yet.
-6. **Switch the backup off** until the rehearsal: delete the variable `BACKUP_ENABLED`. Otherwise you get a failure email every night.
+6. **Switch the backup off** until step 3 of [go live](go-live.md): delete the variable `BACKUP_ENABLED`. Otherwise you get a failure email every night.
 
 Stop here. Leave `RELEASE_ENABLED` unset.
 
-**Next: the [rehearsal](rehearsal.md) (#250).** It uses the steps above in another order; if you have not begun, start there. It loads synthetic data. After that the same backup run turns green, and the copy command fetches a file, into a folder of the rehearsal's own. Then come the restore test, the first real release, and signing in. Only after the rehearsal does real data move (#251).
+**Next: [go live](go-live.md).** It loads the empty Faylo with your sign-in, makes the first backup and the first release, and tests a restore.
 
 ## The same steps for another Supabase project
 
-The project of this guide is used for the rehearsal and deleted afterwards. The real one is made the same way, and so is a new one after an emergency.
+The project of this guide is the real one. A new one after an emergency is made the same way.
 
 These stay as they are: the storage repository, both GitHub environments, the backup key, the deploy key, the Vercel project with its address, and the Google client.
 
-**After an emergency restore** the new project exists and already holds your data: leave out points 2 and 3 and do not load data again. You still need the certificate and "Enforce SSL" from step 4, point 5.
+**After an emergency restore** the new project exists and already holds your data: leave out point 3 and do not load data again. You still need the certificate and "Enforce SSL" from step 4, point 5.
 
 1. Delete the repository variables `BACKUP_ENABLED` and `RELEASE_ENABLED`, so that nothing runs with half of the new settings.
-2. **Only once: after the rehearsal and before any real data is online. Never after an emergency, and never once Faylo holds real data, because then these are your real backups:** in the storage repository delete every branch that starts with `backup/`. The branch `main` stays. On the PC: `rm -r ~/faylo-rehearsal ~/faylo-rehearsal-backups`.
-3. Step 4: the new project, with a new database password. The free plan allows two active projects: delete the rehearsal's projects first.
+2. Never delete a branch that starts with `backup/`: these are your backups.
+3. Step 4: the new project, with a new database password. The free plan allows two active projects: pause another one first if needed. Do not delete the old Faylo project before the new one works.
 4. Step 6: in the same Google client, replace the redirect address by the one with the new project reference. If the client secret is not at hand: Google, Add secret; delete the old one after the first sign-in.
 5. Step 7, all of it. A new project starts with Supabase's own settings.
 6. Step 8: the two values that start with `NEXT_PUBLIC_SUPABASE_`. The next release builds them in.
@@ -312,7 +312,6 @@ These stay as they are: the storage repository, both GitHub environments, the ba
 
 What comes next:
 
-- **After the rehearsal:** load the real data (#251). Only then set `BACKUP_ENABLED` to `true` and run the backup by hand: this time it must be green. Set `RELEASE_ENABLED` to `true` before the first release.
 - **After an emergency restore:** the data is in. Go back to "Restore" in [backup and restore](backup-and-restore.md), step 6: first the release, then the backup.
 
 About 50 minutes.
@@ -337,7 +336,7 @@ About 50 minutes.
 | `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` | `production`, secrets | ids of the team and the project | nothing by themselves | step 11 |
 | `VERCEL_TOKEN` | `production`, secret, 90 days | may put versions online in this one project | can replace the app by a false one, which could read and change your data when you next open Faylo | do not open Faylo; delete it in Vercel at once, then step 11, then a release |
 | `BACKUP_ENABLED` | repository variable | `true` switches the nightly backup on | | |
-| `RELEASE_ENABLED` | repository variable | `true` allows a real release. Set in the rehearsal | | |
+| `RELEASE_ENABLED` | repository variable | `true` allows a real release. Set in step 4 of [go live](go-live.md) | | |
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `APP_URL`, `SUPABASE_OWNER_USER_ID` | Vercel, Production, Config | step 8 | nothing by themselves | step 8, then a release |
 | private backup key | password manager and offline copy | opens every backup | can read every backup they can reach | [Change the key](backup-and-restore.md#change-the-key) |
 | Google client secret | Supabase only | proves Supabase to Google | could pretend to be Faylo's sign-in | Google, Add secret; Supabase; then disable the old one |
@@ -358,7 +357,7 @@ To renew only the Vercel token: make it as in step 11, then `gh secret set VERCE
 
 ## Undo everything
 
-In this order. Points 2 to 9 cannot be taken back.
+**Only if you want to give up Faylo online for good.** This deletes the real project. In this order. Points 2 to 9 cannot be taken back.
 
 1. If the project holds real data: run the backup by hand, copy it to the PC (step 13, point 5) and open it with the private key ([how](backup-and-restore.md)). Go on only when it lists four files.
 2. GitHub, repository variables: delete `RELEASE_ENABLED` and `BACKUP_ENABLED`.
@@ -368,7 +367,7 @@ In this order. Points 2 to 9 cannot be taken back.
 6. Supabase: Settings, General, Delete project.
 7. Google: delete the client "Faylo hosted".
 8. Delete the storage repository, only if you want no backup any more.
-9. Take the public key out of `recipient.txt` by a pull request. Keep the private key as long as any backup file exists, also on the PC in `~/faylo-backups`.
+9. Take the public key out of `recipient.txt` by a pull request. Keep the private key as long as any backup file exists, also on the PC in `~/faylo-backups` and `~/faylo-online-backups`.
 10. Delete `~/faylo-setup` and `~/faylo-tools`.
 
 Your Faylo on the PC is not touched by any of this.

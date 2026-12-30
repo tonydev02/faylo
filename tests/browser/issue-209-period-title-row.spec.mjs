@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { APP_ORIGIN } from "./constants.mjs";
+import { waitForHydration } from "./hydration.mjs";
 
 // #209: on Transactions the period control leaves the toolbar and sits on the page title row, right-aligned and vertically
 // centred with "Transactions". Filters leads the toolbar. On a phone the control takes its own full-width row under the title.
@@ -158,6 +159,7 @@ test.describe("Transactions period control on the title row (#209)", () => {
       assert.ok(Math.abs(layout.filters.top - layout.toolbar.top) <= 1, `Filters is not on the toolbar's first row`);
       await shot(page, `tx-${label.replace(/[^a-z0-9]+/gi, "-")}-closed`);
 
+      await waitForHydration(control);
       await control.click();
       await expect(periodPanel(page)).toBeVisible();
       await expectPanelInside(page, viewport, false);
@@ -187,6 +189,7 @@ test.describe("Transactions period control on the title row (#209)", () => {
     assert.ok(Math.abs(layout.filters.top - layout.toolbar.top) <= 1, "Filters is not on the toolbar's first row");
 
     await shot(page, "tx-390-closed");
+    await waitForHydration(control);
     await control.click();
     await expect(periodPanel(page)).toBeVisible();
     await expectPanelInside(page, PHONE, true);

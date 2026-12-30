@@ -1,10 +1,11 @@
-// Makes the encrypted synthetic backup that fills the throwaway project of the rehearsal (#250, docs/rehearsal.md).
-// The owner runs it in his own terminal: node tests/backup/rehearsal.mjs
+// Makes an encrypted backup that fills a new hosted project. The owner runs it in their own terminal:
+//   node tests/backup/rehearsal.mjs --empty-start   the start of the owner's own Faylo: tables, rules and sign-in, no entry (#270, docs/go-live.md)
+//   node tests/backup/rehearsal.mjs --invented      invented accounts and entries, for a throwaway project only (#250, docs/rehearsal.md)
 // It never looks for a database: it starts a Postgres container of its own, without a published port, in a private network of its
 // own, and removes both. No stack on this PC can be reached from there. The newest migration is left out, so that the first
-// release has one to apply. The data is synthetic; only the sign-in is the owner's, because sign-ups are off.
+// release has one to apply. Only the sign-in is the owner's, because sign-ups are off.
 import { spawnSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -18,7 +19,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const PREFIX = "faylo_rehearsal_";
 const OWNER = {
   id: { seed: "b2470000-0000-4000-8000-000000000001", question: "Your user id", valid: /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/ },
-  email: { seed: "backup-owner@local.test", question: "Your Google email address", valid: /^[^\s'"\\$]+@[^\s'"\\$]+$/ },
+  email: { seed: "backup-owner@local.test", question: "Your Google email address", valid: /^(?=[\x21-\x7e]{3,254}$)[^\s'"\\$]+@[^\s'"\\$]+$/ },
   google: { seed: "synthetic-google-subject", question: "Your Google number (provider_id)", valid: /^\d{6,255}$/ },
 };
 
@@ -49,12 +50,22 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON FUNCTIO
 const LIKE_AUTH = "UPDATE auth.users SET instance_id = '00000000-0000-0000-0000-000000000000', confirmation_token = '', recovery_token = '', email_change_token_new = '', email_change = '';";
 const FACTS = '{"name":{{json .Name}},"ports":{{json .NetworkSettings.Ports}},"networks":{{json .NetworkSettings.Networks}}}';
 
-export function personalSeed(seed, owner) {
-  let text = seed;
+const FIRST_ENTRY = "INSERT INTO public.accounts ";
+// Invented parts of the sign-in rows that nobody types. Google's own name arrives with the first sign-in.
+const INVENTED = { "b2470000-0000-4000-8000-000000000002": () => randomUUID(), '{"name":"Synthetic owner"}': () => "{}" };
+
+export function personalSeed(seed, owner, { emptyStart = false } = {}) {
+  // The seed writes the sign-in and the approved owner first; everything from the first account on is invented.
+  const end = emptyStart ? seed.indexOf(FIRST_ENTRY) : seed.length;
+  let text = seed.slice(0, Math.max(end, 0));
   for (const [name, { seed: placeholder, question, valid }] of Object.entries(OWNER)) {
     if (!valid.test(owner[name] ?? "")) throw new BackupError(`${question}: this has an unexpected form.`);
     if (!text.includes(placeholder)) throw new BackupError("tests/backup/seed.sql has changed. The rehearsal's data cannot be made from it.");
     text = text.replaceAll(placeholder, () => owner[name]);
+  }
+  for (const [invented, value] of emptyStart ? Object.entries(INVENTED) : []) {
+    if (!text.includes(invented)) throw new BackupError("tests/backup/seed.sql has changed. The rehearsal's data cannot be made from it.");
+    text = text.replaceAll(invented, value);
   }
   return `${text.trimEnd()}\n${LIKE_AUTH}\n`;
 }
@@ -95,9 +106,9 @@ function withOwnPostgres(action) {
   }
 }
 
-export function makeSyntheticBackup({ owner, output, env = process.env }) {
+export function makeSyntheticBackup({ owner, output, emptyStart = false, env = process.env }) {
   const read = (file) => readFileSync(path.join(root, file), "utf8");
-  const seed = personalSeed(read("tests/backup/seed.sql"), owner);
+  const seed = personalSeed(read("tests/backup/seed.sql"), owner, { emptyStart });
   const migrations = listMigrations(root);
   const newest = migrations.pop();
   checkMigrationText(newest.file, read(`supabase/migrations/${newest.file}`));
@@ -125,12 +136,20 @@ export function makeSyntheticBackup({ owner, output, env = process.env }) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   await runMain(async () => {
+    const words = process.argv.slice(2);
+    // Said on purpose: invented entries in the owner's own Faylo could never be deleted.
+    if (words.length !== 1 || !["--empty-start", "--invented"].includes(words[0])) {
+      throw new BackupError("Usage: node tests/backup/rehearsal.mjs --empty-start (your own Faylo) or --invented (a throwaway project only)");
+    }
     if (!process.stdin.isTTY || !process.stdout.isTTY) throw new BackupError("Run this in your own terminal, not through another program: it asks for your sign-in data.");
-    const output = path.join(homedir(), "faylo-rehearsal");
-    if (existsSync(output) && readdirSync(output).length > 0) throw new BackupError("The folder faylo-rehearsal in your home folder is not empty. Delete it first.");
+    const emptyStart = words[0] === "--empty-start";
+    const folder = emptyStart ? "faylo-start" : "faylo-rehearsal";
+    const output = path.join(homedir(), folder);
+    if (existsSync(output) && readdirSync(output).length > 0) throw new BackupError(`The folder ${folder} in your home folder is not empty. Delete it first.`);
     const owner = {};
     for (const [name, { question, valid }] of Object.entries(OWNER)) owner[name] = await ask(question, { valid: (answer) => valid.test(answer), hint: "This has an unexpected form. Copy it again from the SQL Editor." });
-    const { message, left } = makeSyntheticBackup({ owner, output, env: { ...process.env, AGE_BIN: process.env.AGE_BIN || path.join(homedir(), "faylo-tools/age") } });
-    process.stdout.write(`${message}\nLeft out on purpose, for the first release: ${left}\nThe file is in ~/faylo-rehearsal: ${readdirSync(output)[0]}\n`);
+    const { message, left } = makeSyntheticBackup({ owner, output, emptyStart, env: { ...process.env, AGE_BIN: process.env.AGE_BIN || path.join(homedir(), "faylo-tools/age") } });
+    const file = readdirSync(output).find((name) => name.endsWith(".tar.age"));
+    process.stdout.write(`${message}\nLeft out on purpose, for the first release: ${left}\nThe file is in ~/${folder}: ${file}\n`);
   });
 }

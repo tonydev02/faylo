@@ -6,6 +6,7 @@ import { expect, test } from "@playwright/test";
 import { AUTH_STATE_PATH } from "./constants.mjs";
 import { openAddPaymentMethod } from "./payment-method-drawer.mjs";
 import { chooseAccount } from "./account-chooser.mjs";
+import { waitForHydration } from "./hydration.mjs";
 
 const SUPABASE_URL = process.env.LOCAL_SUPABASE_URL ?? "";
 const PUBLISHABLE_KEY = process.env.LOCAL_SUPABASE_PUBLISHABLE_KEY ?? "";
@@ -175,6 +176,7 @@ async function createBudget(page, { categoryId, month, name, limit }) {
   await drawer.getByRole("button", { name: "Set budget", exact: true }).click();
   await drawer.getByLabel("Monthly limit · JPY").fill(limit);
   await drawer.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(drawer.getByRole("status").filter({ hasText: "Budget saved." })).toBeVisible();
   await expect(drawer.getByLabel("Monthly limit · JPY")).toHaveValue(Number(limit).toLocaleString("en-US"));
 }
 
@@ -215,6 +217,7 @@ async function postUnavailableFxExpense(request, token, { categoryId, occurredOn
 // covered by the period buttons at 320px. Opens the box by click (pinned) so the measurement does not depend on hover.
 async function assertNotesBoxFits(page, card, width, label) {
   const button = card.getByRole("button", { name: "Net worth notes" });
+  await waitForHydration(button);
   if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
   const panel = page.locator(`[id="${await button.getAttribute("aria-controls")}"]`);
   await expect(panel).toBeVisible();
@@ -389,6 +392,7 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   await capture(page, "dashboard-populated-desktop.png");
   await captureReview(page, "dashboard-populated-desktop");
   // Hidden amounts (R1.2, #68): with the eye toggle hidden, the month cards show no amounts or percentages.
+  await waitForHydration(page.getByRole("region", { name: "Estimated net worth" }).getByRole("button", { name: "Hide amounts" }));
   await page.getByRole("region", { name: "Estimated net worth" }).getByRole("button", { name: "Hide amounts" }).click();
   for (const name of ["Spending by category", "Budget progress", "Recent activity", "Cash flow", "Accounts"]) {
     const card = page.getByRole("region", { name, exact: true });
@@ -445,6 +449,7 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   await capture(mobile, "dashboard-populated-mobile.png");
   await captureReview(mobile, "dashboard-populated-mobile");
   // Hidden amounts at 390px: with the eye toggle hidden, the phone Dashboard shows no currency amount in visible text.
+  await waitForHydration(mobileAssets.getByRole("button", { name: "Hide amounts" }));
   await mobileAssets.getByRole("button", { name: "Hide amounts" }).click();
   await expect(mobileAssets.getByRole("button", { name: "Show amounts" })).toBeVisible();
   assert.doesNotMatch(await mobile.locator("main").innerText(), /[¥₫$]\s?\d/, "the 390px Dashboard shows no currency amount while hidden");
@@ -611,6 +616,7 @@ test("the Estimated net worth notes box opens on hover, pins on click, closes wi
   assert.ok(targetBox && targetBox.width >= 44 && targetBox.height >= 44, "the notes button is a 44px target");
 
   // Desktop hover: opens on hover, stays open when the pointer moves onto the box, closes when it leaves.
+  await waitForHydration(notesButton);
   await notesButton.hover();
   await expect(notesButton).toHaveAttribute("aria-expanded", "true");
   await expect(noteText).toBeVisible();
@@ -673,6 +679,7 @@ test("the Estimated net worth notes box opens on hover, pins on click, closes wi
   const phoneButton = phone.getByRole("region", { name: "Estimated net worth", exact: true }).getByRole("button", { name: "Net worth notes" });
   const phoneBox = phone.locator(`[id="${await phoneButton.getAttribute("aria-controls")}"]`);
   await expect(phoneBox).toBeHidden();
+  await waitForHydration(phoneButton);
   await phoneButton.tap();
   await expect(phoneButton).toHaveAttribute("aria-expanded", "true");
   await expect(phoneBox).toBeVisible();
@@ -689,6 +696,7 @@ test("the Estimated net worth notes box opens on hover, pins on click, closes wi
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   const desktopButton = card.getByRole("button", { name: "Net worth notes" });
+  await waitForHydration(desktopButton);
   await desktopButton.click();
   const desktopPanel = page.locator(`[id="${await desktopButton.getAttribute("aria-controls")}"]`);
   await expect(desktopPanel).toBeVisible();

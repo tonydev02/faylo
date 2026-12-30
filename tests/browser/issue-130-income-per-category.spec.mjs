@@ -4,6 +4,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE_PATH } from "./constants.mjs";
+import { waitForHydration } from "./hydration.mjs";
 
 // #130: the Income tab lists each income category with the amount it received this period, converted with the stored
 // rates. A category with an unconverted amount reads Rate missing (with the foreign amount beneath), never zero, and the
@@ -217,6 +218,7 @@ function defineSuite(name, viewport) {
       await page.goto("/categories?tab=income");
       const disclosure = page.locator(".cat-archived");
       await expect(disclosure).toBeVisible();
+      await waitForHydration(disclosure.getByRole("button").first());
       await disclosure.getByRole("button").first().click();
       const archived = rowFor(page, "Side project");
       await expect(archived).toBeVisible();
@@ -237,6 +239,7 @@ function defineSuite(name, viewport) {
 
     test("searching the income tab narrows the list and keeps the amounts", async ({ page }) => {
       await page.goto("/categories?tab=income");
+      await waitForHydration(page.getByPlaceholder("Search categories"));
       await page.getByPlaceholder("Search categories").fill("fre");
       await expect(rowFor(page, "Freelance")).toBeVisible();
       await expect(rowFor(page, "Salary")).toHaveCount(0);

@@ -10,6 +10,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, request as playwrightRequest, test } from "@playwright/test";
 import { AUTH_STATE_PATH } from "./constants.mjs";
+import { waitForHydration } from "./hydration.mjs";
 
 
 const SUPABASE_URL = process.env.LOCAL_SUPABASE_URL ?? "";
@@ -333,6 +334,7 @@ test.describe("Category picker, Transactions and Dashboard in two layers", () =>
 
           // Transactions: the Category filter, the rows and one transaction's details.
           await page.goto(`/transactions?period=${thisMonth()}`);
+          await waitForHydration(page.locator("#filter-btn"));
           await page.locator("#filter-btn").click();
           await page.locator("#transaction-category-filter").selectOption(ids.food);
           await snap(page, viewport, "filter-category");
@@ -492,6 +494,7 @@ test.describe("Category picker, Transactions and Dashboard in two layers", () =>
       test("4 filter: a parent includes its subcategories", async ({ page }) => {
         const assertNoProblems = guardConsole(page);
         await page.goto(`/transactions?period=${thisMonth()}`);
+        await waitForHydration(page.locator("#filter-btn"));
         await page.locator("#filter-btn").click();
         const texts = await page.locator("#transaction-category-filter option").allTextContents();
         const start = texts.indexOf("All of Entertainment");

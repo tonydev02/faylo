@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { expect, test } from "@playwright/test";
 import { openAddPaymentMethod } from "./payment-method-drawer.mjs";
 import { chooseAccount } from "./account-chooser.mjs";
+import { waitForHydration } from "./hydration.mjs";
 
 // #128: the Categories page redesign. The drawer and the disclosure (#127) are checked here on the real page; the
 // #127 test route is retired. Fixtures are synthetic and created through the page, in the owner's own data.
@@ -229,6 +230,7 @@ function defineSuite(name, viewport) {
     test("the drawer has dialog semantics, traps Tab and Shift+Tab, locks scroll, and Escape returns focus to the row", async ({ page }) => {
       await page.goto("/categories");
       const row = rowFor(page, "Groceries");
+      await waitForHydration(row.locator(".cat-row-open"));
       await row.click();
       const dialog = drawerFor(page, "Groceries");
       await expect(dialog).toBeVisible();
@@ -273,6 +275,7 @@ function defineSuite(name, viewport) {
       await page.goto("/categories");
       await expect(page.locator("h1:visible")).toBeVisible();
       const row = rowFor(page, "Dining out");
+      await waitForHydration(row.locator(".cat-row-open"));
       await row.locator(".cat-row-open").focus();
       await page.keyboard.press("Enter");
       const dialog = drawerFor(page, "Dining out");
@@ -285,6 +288,7 @@ function defineSuite(name, viewport) {
     test("a click on the scrim or the close button closes the drawer, and focus returns to the row", async ({ page }) => {
       await page.goto("/categories");
       const row = rowFor(page, "Shopping");
+      await waitForHydration(row.locator(".cat-row-open"));
       await row.click();
       const dialog = drawerFor(page, "Shopping");
       await expect(dialog).toBeVisible();
@@ -352,6 +356,7 @@ function defineSuite(name, viewport) {
     test("a native close of the dialog closes the drawer in the page and releases the scroll lock", async ({ page }) => {
       await page.goto("/categories");
       const row = rowFor(page, "Groceries");
+      await waitForHydration(row.locator(".cat-row-open"));
       await row.click();
       const dialog = drawerFor(page, "Groceries");
       await expect(dialog).toBeVisible();
@@ -390,6 +395,7 @@ function defineSuite(name, viewport) {
 
     test("the Add category form is a form sheet, near full height on phone, and the Add category button opens it", async ({ page }) => {
       await page.goto("/categories");
+      await waitForHydration(page.locator(".page-add-button"));
       await page.locator(".page-add-button").click();
       const form = page.getByRole("dialog", { name: "Add category", exact: true });
       await expect(form).toBeVisible();
@@ -448,6 +454,7 @@ function defineSuite(name, viewport) {
       const panel = page.locator(`[id="${panelId}"]`);
       await expect(panel).toBeHidden();
 
+      await waitForHydration(toggle);
       await toggle.focus();
       await page.keyboard.press("Enter");
       await expect(toggle).toHaveAttribute("aria-expanded", "true");
@@ -505,6 +512,7 @@ function defineSuite(name, viewport) {
     test("search filters the rows, says how many match, and opens the archived match", async ({ page }) => {
       await page.goto("/categories");
       const search = page.getByRole("searchbox", { name: "Search categories", exact: true });
+      await waitForHydration(search);
       await search.fill("gym");
       await expect(page.getByText("No active matches for “gym”")).toBeVisible();
       await expect(page.getByRole("button", { name: /^Archived · 1$/ })).toHaveAttribute("aria-expanded", "true");
