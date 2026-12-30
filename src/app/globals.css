@@ -8642,3 +8642,225 @@ select.reporting-period-select,
     bottom: 0;
   }
 }
+
+/* Market strip on the Dashboard (#272). One layout per width of the strip itself, so tablets, the collapsed sidebar and
+   narrow phones each get one that fits. */
+.market-strip {
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+}
+
+.market-cells {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+}
+
+.market-cell {
+  align-items: first baseline;
+  border-top: 1px solid var(--color-border);
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  min-height: 63px;
+  min-width: 0;
+  padding: 11px 16px;
+}
+
+.market-cell:first-child {
+  border-top: 0;
+  min-height: 62px;
+}
+
+.market-cell.is-loading {
+  align-items: center;
+}
+
+.market-cell dt {
+  min-width: 0;
+}
+
+.market-cell dd {
+  flex: none;
+  margin: 0;
+  text-align: right;
+}
+
+.market-label,
+.market-meta,
+.market-value,
+.market-missing,
+.market-detail,
+.market-wait {
+  display: block;
+}
+
+.market-label {
+  color: var(--color-fog);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.market-meta {
+  color: var(--color-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.market-meta.text-amber {
+  color: var(--color-amber);
+}
+
+.market-value {
+  color: var(--color-ink);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 22px;
+  white-space: nowrap;
+}
+
+.market-change {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  margin-left: 6px;
+}
+
+.market-missing {
+  color: var(--color-muted);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 22px;
+  white-space: nowrap;
+}
+
+.market-detail {
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.market-wait {
+  background: var(--color-raised);
+  border-radius: 6px;
+  height: 16px;
+  margin: 0 0 6px auto;
+  width: 128px;
+}
+
+.market-wait.is-short {
+  height: 12px;
+  margin-bottom: 3px;
+  width: 84px;
+}
+
+.market-line,
+.market-credit {
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 20px;
+  margin: 0;
+  padding: 11px 16px;
+}
+
+.market-credit {
+  border-top: 1px solid var(--color-border);
+  font-size: 12px;
+}
+
+/* Very narrow phones: the price under its label. */
+@container (max-width: 330px) {
+  .market-cell {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .market-cell dd {
+    text-align: left;
+  }
+
+  .market-wait {
+    margin-left: 0;
+  }
+}
+
+/* Tablets and small desktops: three columns, the price under its label. */
+@container (min-width: 700px) {
+  .market-cells {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .market-cell {
+    align-items: flex-start;
+    border-left: 1px solid var(--color-border);
+    border-top: 0;
+    flex-direction: column;
+    gap: 6px;
+    justify-content: flex-start;
+    padding: 14px 20px;
+  }
+
+  .market-cell:first-child {
+    border-left: 0;
+  }
+
+  .market-cell dd {
+    text-align: left;
+  }
+
+  .market-wait {
+    margin-left: 0;
+  }
+
+  .market-line {
+    padding: 14px 24px;
+  }
+}
+
+/* Desktop: label left, price right, one slim row. */
+@container (min-width: 1080px) {
+  .market-cell,
+  .market-cell:first-child {
+    min-height: 68px;
+  }
+
+  .market-cell {
+    align-items: first baseline;
+    flex-direction: row;
+    gap: 12px;
+    justify-content: space-between;
+    padding: 14px 24px;
+  }
+
+  .market-cell dd {
+    text-align: right;
+  }
+
+  .market-wait {
+    margin-left: auto;
+  }
+
+  .market-line {
+    align-items: center;
+    display: flex;
+    min-height: 68px;
+  }
+}
+
+/* With scripts off, prices still on their way can never arrive: say so instead of "Loading" (#272). */
+.market-line.market-no-script {
+  display: none;
+}
+
+@media (scripting: none) {
+  .market-line.market-no-script {
+    align-items: center;
+    display: flex;
+  }
+
+  .market-strip[aria-busy="true"] .market-cells {
+    display: none;
+  }
+}

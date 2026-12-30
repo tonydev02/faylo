@@ -118,6 +118,7 @@ The refresh shares a 1.5-second budget and runs alongside the other Dashboard qu
 
 Browser runs and review captures set `FAYLO_FX_PROVIDER_REFRESH=disabled`, so they read cached rates only and never call Frankfurter.
 `FAYLO_FX_PROVIDER_REFRESH=disabled` is for tests only. If it is set in production, create and edit record unresolved conversions, because the live Frankfurter lookup is off.
+The same setting turns off the four public price feeds of the market strip (#272), which then reads "Market prices are unavailable". The strip stores nothing in the database.
 
 ## Account balance projection
 

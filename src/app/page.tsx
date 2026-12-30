@@ -23,6 +23,7 @@ import { buildNetWorthView } from "@/lib/tracked-assets/net-worth-view.ts";
 import { buildTrackedAssetLine, TRACKED_ASSET_LINE_WINDOWS } from "@/lib/tracked-assets/balance-line.ts";
 import { loadNetWorthDailyBalances } from "@/lib/tracked-assets/balance-history";
 import { loadTrackedAssetRates } from "@/lib/tracked-assets/rate-refresh";
+import { loadMarketStrip } from "@/lib/market/strip";
 import { listInvestmentAccountStates } from "@/lib/investments/repository";
 import { listGoldAccountSummaries } from "@/lib/gold/repository";
 import { investmentGainsFor, readAccountCosts } from "@/lib/investments/gain-read";
@@ -43,6 +44,8 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
   const cookieStore = await cookies();
   const amountsHidden = amountsHiddenFromCookie(cookieStore.get(AMOUNT_VISIBILITY_COOKIE)?.value);
   const today = dateInTimezone(new Date(), timezone);
+  // Market prices (#272) start with the first query and are never waited for.
+  const marketStripPromise = loadMarketStrip({ today, timezone });
   const setupPromise = listTransactionSetup(owner.id);
   // Investment values (#107, #108): the current value of every investment account, read with the same formula as the line.
   const investmentStatesPromise = listInvestmentAccountStates(owner.id);
@@ -139,6 +142,8 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
   const unresolvedResult = periodHasUnresolved && selectedPeriod !== null ? await listUnresolvedMonthlyCurrencies(owner.id, selectedPeriod) : null;
   const unresolvedCurrencies = unresolvedResult === null ? [] : unresolvedResult.ok ? unresolvedResult.value : null;
 
+  // Prices that arrived while the queries ran go into the page itself; otherwise the strip streams in after it.
+  const marketStrip = await Promise.race([marketStripPromise, Promise.resolve(null)]) ?? marketStripPromise;
   // Period selection scopes monthly reports; this setup lookup returns the latest account projections.
   return <DashboardView
     accounts={setupResult.ok ? setupResult.value.accounts : null}
@@ -162,6 +167,7 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
     recentTransactions={historyResult.ok ? historyResult.value.rows : null}
     recentCategories={categoriesResult.ok ? categoriesResult.value : new Map<string, ListCategory>()}
     timezone={timezone}
+    marketStrip={marketStrip}
     twoLayer={categorySetUp === true}
   />;
 }
