@@ -1,8 +1,10 @@
 import { cookies } from "next/headers";
 import { DashboardView } from "@/components/dashboard/dashboard-view";
 import { AMOUNT_VISIBILITY_COOKIE, amountsHiddenFromCookie } from "@/lib/dashboard/amount-visibility-cookie";
+import { dailyAllowanceFromReads, isAllowanceAccount, type DailyAllowance } from "@/lib/dashboard/daily-allowance";
 import { parseMonthParameter } from "@/lib/dashboard/presentation";
 import {
+  getMonthlyBudget,
   getReportingPeriod,
   getReportingPeriodSettings,
   listEarliestPeriodKey,
@@ -50,12 +52,13 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
   // Investment values (#107, #108): the current value of every investment account, read with the same formula as the line.
   const investmentStatesPromise = listInvestmentAccountStates(owner.id);
   // One rate read per render (#109 review M1). Estimated net worth (#68) converts only the included accounts' amounts, and
-  // an investment gain's JPY reference needs the rate of every investment currency, excluded rows included. Both use this
+  // an investment gain's JPY reference needs the rate of every investment currency, excluded rows included. The Daily
+  // allowance (#279) needs the currency of every bank and cash account, also one left out of net worth. All use this
   // single read, so a value, a total and a gain on one render never disagree on the rate. It waits only for the setup and
   // the investment states it depends on and runs alongside the other queries.
   const trackedRatesPromise = Promise.all([setupPromise, investmentStatesPromise]).then(([setup, investments]) => setup.ok ? loadTrackedAssetRates({
     currencyCodes: [
-      ...setup.value.accounts.filter(isNetWorthAccount).map((account) => account.currencyCode),
+      ...setup.value.accounts.filter((account) => isNetWorthAccount(account) || isAllowanceAccount(account)).map((account) => account.currencyCode),
       ...(investments.ok ? investments.value.map((state) => state.currencyCode) : []),
     ],
     today,
@@ -84,12 +87,16 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
       selectedPeriod = lookup.ok ? lookup.value : null;
     }
   }
+  // The Daily allowance card (#279) is for the current period only; it also stands, with its message, when no period could be read.
+  const showsAllowance = currentPeriod === null || selectedKey === currentPeriod.periodKey;
   const periodDataPromise = selectedPeriod === null
     ? Promise.resolve(null)
     : Promise.all([
       listMonthlyDashboardTotals(owner.id, selectedPeriod.periodKey, 6),
       listMonthlyDailyCashFlow(owner.id, selectedPeriod),
       listMonthlyCategoryRollup(owner.id, selectedPeriod.periodKey),
+      // The overall budget, for the Daily allowance card only.
+      showsAllowance ? getMonthlyBudget(owner.id, selectedPeriod.periodKey) : Promise.resolve(null),
     ]);
   // Gold summaries (#110): only the grams held and the entry count of each gold account, never its entries.
   const goldSummariesPromise = listGoldAccountSummaries(owner.id, today);
@@ -117,6 +124,7 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
   const totalsResult = periodData?.[0] ?? null;
   const dailyResult = periodData?.[1] ?? null;
   const categoryResult = periodData?.[2] ?? null;
+  const monthlyBudgetResult = periodData?.[3] ?? null;
 
   const investmentStates = investmentResult.ok ? investmentResult.value : null;
   // A failed investment read is passed on, not skipped: the total is then unavailable instead of leaving investments out.
@@ -136,6 +144,17 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
     excludedAccountIds: trackedExcludedIds,
   }));
 
+  const dailyAllowance: DailyAllowance | null = !showsAllowance ? null : selectedPeriod === null ? { kind: "unavailable" } : dailyAllowanceFromReads({
+    period: selectedPeriod,
+    today,
+    monthlyBudget: monthlyBudgetResult,
+    totals: totalsResult !== null && totalsResult.ok ? totalsResult.value : null,
+    rollup: categoryResult !== null && categoryResult.ok ? categoryResult.value : null,
+    categories: setupResult.ok ? setupResult.value.categories : null,
+    accounts: setupResult.ok ? setupResult.value.accounts : null,
+    rates: trackedRates,
+  });
+
   // Names of unresolved currencies are only needed when the period has an unresolved conversion.
   const periodHasUnresolved = selectedPeriod !== null && totalsResult !== null && totalsResult.ok
     && totalsResult.value.some((row) => row.monthStart === selectedPeriod.periodKey && row.unresolvedTransactionCount > 0);
@@ -150,6 +169,7 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
     investments={investmentStates}
     investmentGains={investmentGains}
     trackedAssets={trackedAssets}
+    dailyAllowance={dailyAllowance}
     trackedLines={trackedLines}
     categoryRows={categoryResult !== null && categoryResult.ok ? categoryResult.value : null}
     currentPeriodKey={currentPeriod?.periodKey ?? null}

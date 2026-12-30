@@ -15,7 +15,8 @@ import type { TrackedAssetsView } from "@/lib/tracked-assets/conversion.ts";
 // Every amount renders through <Amount>, including the readout and the table. Aria labels carry currency codes only.
 
 const DEFAULT_WIDTH = 560;
-const HEIGHT = 120;
+// The smallest height. From 1024px the chart grows into the height the card beside it leaves free (#279).
+const MIN_HEIGHT = 120;
 const PAD_X = 6;
 const PAD_TOP = 18;
 const PAD_BOTTOM = 6;
@@ -33,6 +34,7 @@ function shortDate(date: string): string {
 export function TrackedAssetsLine({ line, exclusions }: { line: TrackedAssetLine; exclusions: TrackedAssetsView["exclusions"] }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(DEFAULT_WIDTH);
+  const [height, setHeight] = useState(MIN_HEIGHT);
   const [cursor, setCursor] = useState<number | null>(null);
   const [hover, setHover] = useState<number | null>(null);
 
@@ -42,6 +44,7 @@ export function TrackedAssetsLine({ line, exclusions }: { line: TrackedAssetLine
     const observer = new ResizeObserver((entries) => {
       const measured = Math.round(entries[0]?.contentRect.width ?? 0);
       if (measured > 0) setWidth(measured);
+      setHeight(Math.max(MIN_HEIGHT, Math.round(entries[0]?.contentRect.height ?? 0)));
     });
     observer.observe(element);
     return () => observer.disconnect();
@@ -56,12 +59,14 @@ export function TrackedAssetsLine({ line, exclusions }: { line: TrackedAssetLine
   const values = points.map((point) => Number(point.jpyValue));
   const lowValue = Math.min(...values);
   const highValue = Math.max(...values);
-  const domainLow = lowValue;
-  const domainHigh = highValue === lowValue ? lowValue + 1 : highValue;
+  // A flat line sits in the middle of the chart.
+  const flat = highValue === lowValue;
+  const domainLow = flat ? lowValue - 1 : lowValue;
+  const domainHigh = flat ? lowValue + 1 : highValue;
   const plotLeft = PAD_X;
   const plotRight = Math.max(plotLeft + 40, width - PAD_X);
   const x = (index: number) => (lastIndex === 0 ? plotLeft : plotLeft + ((plotRight - plotLeft) * index) / lastIndex);
-  const y = (value: number) => HEIGHT - PAD_BOTTOM - ((HEIGHT - PAD_TOP - PAD_BOTTOM) * (value - domainLow)) / (domainHigh - domainLow);
+  const y = (value: number) => height - PAD_BOTTOM - ((height - PAD_TOP - PAD_BOTTOM) * (value - domainLow)) / (domainHigh - domainLow);
   const path = smoothLinePath(values.map((value, index) => ({ x: x(index), y: y(value) })));
 
   const falling = line.change !== null && line.change.jpy.startsWith("-");
@@ -107,10 +112,10 @@ export function TrackedAssetsLine({ line, exclusions }: { line: TrackedAssetLine
   const inspected = cursor === null ? null : points[cursor];
 
   return (
-    <div className="mt-4">
+    <div className="mt-4 lg:flex lg:flex-1 lg:flex-col">
       <div
         aria-label={label}
-        className="relative w-full min-w-0 touch-pan-y rounded-[8px] outline-none focus-visible:outline-2 focus-visible:outline-mint focus-visible:outline-offset-4"
+        className="relative h-[120px] w-full min-w-0 lg:h-auto lg:min-h-[120px] lg:flex-1 touch-pan-y rounded-[8px] outline-none focus-visible:outline-2 focus-visible:outline-mint focus-visible:outline-offset-4"
         onBlur={() => {
           setCursor(null);
           setHover(null);
@@ -126,10 +131,10 @@ export function TrackedAssetsLine({ line, exclusions }: { line: TrackedAssetLine
         role="group"
         tabIndex={0}
       >
-        <svg aria-hidden="true" className="block h-auto w-full max-w-full overflow-visible" focusable="false" height={HEIGHT} viewBox={`0 0 ${width} ${HEIGHT}`} width="100%">
+        <svg aria-hidden="true" className="absolute inset-0 size-full overflow-visible" focusable="false" viewBox={`0 0 ${width} ${height}`}>
           {markerIndexes.map((index) => (
             <g key={`added-${index}`}>
-              <line stroke={MARKER_COLOR} strokeDasharray="3 4" x1={x(index)} x2={x(index)} y1={PAD_TOP - 6} y2={HEIGHT - PAD_BOTTOM} />
+              <line stroke={MARKER_COLOR} strokeDasharray="3 4" x1={x(index)} x2={x(index)} y1={PAD_TOP - 6} y2={height - PAD_BOTTOM} />
               <text fill={MARKER_COLOR} fontSize="11" textAnchor={index > midIndex ? "end" : "start"} x={x(index) + (index > midIndex ? -4 : 4)} y={PAD_TOP - 8}>Account added</text>
             </g>
           ))}
@@ -137,7 +142,7 @@ export function TrackedAssetsLine({ line, exclusions }: { line: TrackedAssetLine
           <circle cx={x(lastIndex)} cy={y(values[lastIndex])} fill={lineColor} r="3.5" stroke="var(--color-surface)" strokeWidth="1.5" />
           {visualIndex !== null && (
             <g>
-              <line stroke={INSPECT_COLOR} strokeDasharray="3 4" x1={x(visualIndex)} x2={x(visualIndex)} y1={PAD_TOP} y2={HEIGHT - PAD_BOTTOM} />
+              <line stroke={INSPECT_COLOR} strokeDasharray="3 4" x1={x(visualIndex)} x2={x(visualIndex)} y1={PAD_TOP} y2={height - PAD_BOTTOM} />
               <circle cx={x(visualIndex)} cy={y(values[visualIndex])} fill="var(--color-white)" r="3.5" stroke="var(--color-surface)" strokeWidth="2" />
             </g>
           )}

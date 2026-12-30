@@ -117,7 +117,7 @@ export function TrackedAssetsCard({ view, lines }: { view: TrackedAssetsView | n
             />
           ))}
         </div>
-        <ul className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-4">
+        <ul className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-4 lg:mb-5">
           {view.allocation.map((segment, index) => (
             <li className="min-w-0" key={segment.kind === "account" ? segment.id : "other"}>
               <p className="flex min-w-0 items-center gap-2 text-[12px] text-muted">
