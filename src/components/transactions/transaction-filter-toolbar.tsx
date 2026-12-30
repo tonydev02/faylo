@@ -7,6 +7,7 @@ import {
   clearTransactionFilterChips,
   removeTransactionFilterChip,
 } from "@/lib/transactions/filter-chips";
+import { DEFAULT_STATUS_FILTER, isStatusFiltered } from "@/lib/transactions/status-filter";
 import { transactionFilterHref } from "@/lib/transactions/workspace-url";
 import { nextTrappedFocusIndex } from "@/lib/ui/focus-trap";
 import { lockDocumentScroll, unlockDocumentScroll } from "@/components/ui/drawer";
@@ -170,7 +171,7 @@ export function TransactionFilterToolbar({
     // The applied search text is kept: it is changed only from the top-bar search.
     const search = filters.search;
     const kind = clear ? "all" : String(values.get("kind") ?? "all");
-    const status = clear ? "all" : String(values.get("status") ?? "all");
+    const status = clear ? DEFAULT_STATUS_FILTER : String(values.get("status") ?? DEFAULT_STATUS_FILTER);
     const occurredFrom = clear ? "" : String(values.get("from") ?? "");
     const occurredThrough = clear ? "" : String(values.get("to") ?? "");
     // The "All categories" and "All accounts" options have an empty value.
@@ -179,7 +180,7 @@ export function TransactionFilterToolbar({
     const missingJpyConversion = !clear && values.get("missingJpy") === "1";
     if (search) next.set("q", search);
     if (kind !== "all") next.set("kind", kind);
-    if (status !== "all") next.set("status", status);
+    if (isStatusFiltered(status)) next.set("status", status);
     if (categoryId) next.set("category", categoryId);
     if (accountId) next.set("account", accountId);
     if (occurredFrom) next.set("from", occurredFrom);

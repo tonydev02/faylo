@@ -2,6 +2,7 @@
 // same figures and wording for one period. Pure: the rows come from monthly_dashboard_totals.
 import { formatMoney } from "../accounts/money.ts";
 import { RATE_MISSING, RATE_PENDING } from "../missing-rate-labels.ts";
+import { isStatusFiltered } from "../transactions/status-filter.ts";
 import { summarizeMonthlyCashFlow, type MonthlyCashFlowSummary, type MonthlyKindJpyTotals } from "./monthly-summary.ts";
 import type { MonthlyDashboardTotal } from "./repository.ts";
 
@@ -146,7 +147,7 @@ export function periodTotalsFilterNote(filters: {
   accountId?: string;
   missingJpyConversion: boolean;
 }): string | null {
-  const filtered = filters.search !== "" || filters.kind !== "all" || filters.status !== "all"
+  const filtered = filters.search !== "" || filters.kind !== "all" || isStatusFiltered(filters.status)
     || Boolean(filters.categoryId) || Boolean(filters.accountId) || filters.missingJpyConversion;
   return filtered ? PERIOD_TOTALS_FILTER_NOTE : null;
 }

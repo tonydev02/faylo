@@ -1,4 +1,5 @@
 import { formatTransactionDate } from "./presentation.ts";
+import { DEFAULT_STATUS_FILTER, isStatusFiltered } from "./status-filter.ts";
 import type { TransactionFilterValues } from "./workspace-url.ts";
 
 // One chip per applied listing filter. The search text is not a chip; it keeps its own search field.
@@ -22,7 +23,7 @@ const KIND_LABELS: Record<string, string> = {
 };
 
 const STATUS_LABELS: Record<string, string> = {
-  posted: "Posted",
+  all: "All",
   voided: "Voided",
 };
 
@@ -53,7 +54,7 @@ export function activeTransactionFilterChips(
   if (filters.kind !== "all") {
     chips.push({ key: "kind", label: `Type: ${KIND_LABELS[filters.kind] ?? filters.kind}` });
   }
-  if (filters.status !== "all") {
+  if (isStatusFiltered(filters.status)) {
     chips.push({ key: "status", label: `Status: ${STATUS_LABELS[filters.status] ?? filters.status}` });
   }
   if (filters.categoryId) {
@@ -76,7 +77,7 @@ export function removeTransactionFilterChip(filters: TransactionFilterValues, ke
     case "kind":
       return { ...filters, kind: "all" };
     case "status":
-      return { ...filters, status: "all" };
+      return { ...filters, status: DEFAULT_STATUS_FILTER };
     case "category":
       return { ...filters, categoryId: "" };
     case "account":
@@ -86,12 +87,12 @@ export function removeTransactionFilterChip(filters: TransactionFilterValues, ke
   }
 }
 
-// Clear all removes every chip filter. The search text has its own field and is kept.
+// Clear all removes every chip filter, back to posted entries only (#281). The search text has its own field and is kept.
 export function clearTransactionFilterChips(filters: TransactionFilterValues): TransactionFilterValues {
   return {
     ...filters,
     kind: "all",
-    status: "all",
+    status: DEFAULT_STATUS_FILTER,
     occurredFrom: "",
     occurredThrough: "",
     categoryId: "",

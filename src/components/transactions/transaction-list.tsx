@@ -17,6 +17,9 @@ type Props = {
   count: number | null;
   // Total for the period range alone, shown as "Showing N of M" when other filters narrow the list. Null otherwise.
   totalInRange: number | null;
+  // "2 voided entries hidden" (#281), and the same list with them shown. Null when nothing is hidden.
+  hiddenVoided: string | null;
+  showVoidedHref: string;
   // The list's URL without row, notice or editing state. A different scope (filter, search or page) drops kept rows.
   scope: string;
   // The row the owner just resolved from a Missing JPY conversion list, from the redirect. Null otherwise.
@@ -69,6 +72,8 @@ export function TransactionList({
   rows,
   count,
   totalInRange,
+  hiddenVoided,
+  showVoidedHref,
   scope,
   resolvedId,
   page,
@@ -96,6 +101,13 @@ export function TransactionList({
     card.scrollIntoView({ block: "start" });
     card.querySelector<HTMLElement>("a")?.focus({ preventScroll: true });
   }, [page, scope]);
+  // Show leaves with its own line, so focus goes to Filters, as after removing a chip.
+  const focusFiltersAfterShow = useRef(false);
+  useEffect(() => {
+    if (!focusFiltersAfterShow.current) return;
+    focusFiltersAfterShow.current = false;
+    document.getElementById("filter-btn")?.focus();
+  }, [scope]);
   let view = stored;
   if (stored.scope !== scope || stored.source !== rows) {
     view = {
@@ -124,6 +136,12 @@ export function TransactionList({
       <div className="tx-toolbar">
         {filters}
         {count !== null && count + keptItems.length > 0 && <p className="tx-count" data-count>{countText(count, keptItems.length, narrowed, totalInRange, showing)}</p>}
+        {hiddenVoided !== null && (
+          <p className="tx-hidden-voided">
+            {hiddenVoided} <span aria-hidden="true">·</span>
+            <Link data-confirm-discard="true" href={showVoidedHref} onNavigate={() => { focusFiltersAfterShow.current = true; }} scroll={false}>Show<span className="sr-only"> voided entries</span></Link>
+          </p>
+        )}
       </div>
       {alerts}
       <p aria-live="polite" className="sr-only transaction-kept-announcement">{announcement}</p>
