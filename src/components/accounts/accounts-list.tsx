@@ -33,13 +33,15 @@ export const NOTICE_TEXT = {
   "opening-corrected": "Opening balance corrected. The old value is kept under Account settings.",
 } as const;
 
-export function accountsHref(selectedId?: string | null, state?: "create" | "edit" | "invested" | "correct"): string {
+export function accountsHref(selectedId?: string | null, state?: "create" | "edit" | "invested" | "correct" | "value", valuationId?: string): string {
   const query = new URLSearchParams();
   if (selectedId) query.set("selected", selectedId);
   if (state === "create") query.set("create", "account");
   if (state === "edit") query.set("edit", "1");
   if (state === "invested") query.set("invested", "1");
   if (state === "correct") query.set("correct", "1");
+  // The link from the correction note opens that typed value's edit form (#285).
+  if (state === "value" && valuationId) query.set("value", valuationId);
   return `/accounts${query.size ? `?${query.toString()}` : ""}`;
 }
 

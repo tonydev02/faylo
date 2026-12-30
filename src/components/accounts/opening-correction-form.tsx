@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useActionState, useRef, useState } from "react";
 import { correctOpeningAction } from "@/app/accounts/actions";
+import { accountsHref } from "@/components/accounts/accounts-list";
 import { Amount } from "@/components/dashboard/amount-visibility";
 import { DrawerActionRow } from "@/components/ui/drawer-action-row";
 import { FieldError } from "@/components/ui/field-error";
@@ -10,9 +11,10 @@ import { drawerFormSubmit, useRefusalFocus } from "@/components/ui/refusal-focus
 import { amountInputRule } from "@/lib/accounts/currency-input";
 import { formatMoney } from "@/lib/accounts/money";
 import {
-  openingCorrectionIntro,
+  openingCorrectionNote,
   openingCorrectionPreview,
   type CorrectableAccount,
+  type LatestTypedValue,
   type OpeningCorrectionFormState,
   type OpeningCorrectionValues,
 } from "@/lib/accounts/opening-correction";
@@ -28,10 +30,12 @@ function withThousandsSeparators(amount: string): string {
 }
 
 // Correct opening balance (#285): amount, date and an optional reason, with one live line that says what today's balance
-// becomes. A refusal shows until one of the values changes; the result line shows only for values that could be saved.
-export function OpeningCorrectionForm({ accountId, account, today, cancelHref }: {
+// becomes. An investment's value comes from its typed values, so its note says where to change that instead (#285).
+// A refusal shows until one of the values changes; the result line shows only for values that could be saved.
+export function OpeningCorrectionForm({ accountId, account, latestValue, today, cancelHref }: {
   accountId: string;
   account: CorrectableAccount;
+  latestValue: LatestTypedValue | null;
   today: string;
   cancelHref: string;
 }) {
@@ -50,13 +54,25 @@ export function OpeningCorrectionForm({ accountId, account, today, cancelHref }:
   const errors = unchangedSinceRefusal ? state.errors : undefined;
   const preview = errors ? null : openingCorrectionPreview(account, values, today);
   const rule = amountInputRule(account.currencyCode);
+  const note = openingCorrectionNote(account, latestValue);
 
   return (
     <form className="transaction-drawer-form opening-correction-form" data-draft-guard="true" data-draft-submit="true" noValidate onSubmit={drawerFormSubmit(formAction)} ref={formRef}>
       <input name="returnScrollTop" type="hidden" value="0" />
       <input name="accountId" type="hidden" value={accountId} />
       {state.message && <p className="account-form-message" data-refusal-message role="alert" tabIndex={-1}>{state.message}</p>}
-      <p className="opening-correction-intro">{openingCorrectionIntro(account)}</p>
+      {note === null
+        ? <p className="opening-correction-intro">What the account held at the start of its opening day.</p>
+        : (
+          <div className="cat-notice is-warning opening-correction-warning">
+            <p>
+              {note.before}
+              {note.amount !== null && <Amount>{note.amount}</Amount>}
+              {note.after}
+            </p>
+            {note.link && <Link data-confirm-discard="true" href={accountsHref(accountId, "value", note.link.valuationId)} scroll={false}>{note.link.label}</Link>}
+          </div>
+        )}
 
       <div className="opening-correction-fields">
         <div>
@@ -119,7 +135,7 @@ export function OpeningCorrectionForm({ accountId, account, today, cancelHref }:
           <>
             <p className="opening-correction-result tabular-nums">
               {preview.before}
-              {preview.amount !== null && <strong><Amount>{preview.amount}</Amount></strong>}
+              <strong><Amount>{preview.amount}</Amount></strong>
               {preview.difference && <>, <Amount>{preview.difference.amount}</Amount> {preview.difference.words}</>}.
             </p>
             {preview.note && <p className="opening-correction-note">{preview.note}</p>}

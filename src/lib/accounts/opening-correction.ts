@@ -77,10 +77,15 @@ export function validateOpeningCorrection(
   };
 }
 
+// The latest typed value of an investment: the one the account's value comes from.
+export type LatestTypedValue = { id: string; valuedOn: string; valueAmount: string };
+// The note under the form for an investment (#285). Only the amount is a separate part, so it can be hidden.
+export type OpeningCorrectionNote = { before: string; amount: string | null; after: string; link: { label: string; valuationId: string } | null };
+
 // The result line in parts, so each amount can be hidden on its own, and the quiet sentence under it.
 export type OpeningCorrectionPreview = {
   before: string;
-  amount: string | null;
+  amount: string;
   // ", ¥20,000 lower than now" as its amount and its words; null when nothing moves or there is no balance yet.
   difference: { amount: string; words: string } | null;
   note: string | null;
@@ -95,14 +100,11 @@ export function openingCorrectionPreview(
 ): OpeningCorrectionPreview | null {
   const validation = validateOpeningCorrection(fields, account, today);
   if (!validation.ok) return null;
+  // An investment with a value shows its note instead, so there is no result line.
+  if (account.value !== null) return null;
   const code = account.currencyCode;
   const delta = amountToMinorUnits(validation.value.openingBalance, code) - amountToMinorUnits(account.openingBalance, code);
   const zero = BigInt(0);
-  if (account.value !== null) {
-    return validation.changed
-      ? { before: "Today’s value stays the same", amount: null, difference: null, note: null }
-      : { before: "Today’s value stays ", amount: formatMoney(account.value, code), difference: null, note: null };
-  }
 
   const what = account.accountKind === "investment" ? "Ledger balance" : "Today’s balance";
   const totals = "Income, expenses and budgets do not change.";
@@ -124,11 +126,25 @@ export function openingCorrectionPreview(
   };
 }
 
-export function openingCorrectionIntro(account: Pick<CorrectableAccount, "accountKind" | "value">): string {
-  if (account.accountKind !== "investment") return "What the account held at the start of its opening day.";
-  return account.value !== null
-    ? "This account’s value comes from the values you type. A correction here fixes the record only."
-    : "This account has no value yet. Its opening balance shows only in the ledger balance.";
+// The value comes from the typed values, so the form says where to change it instead of showing a result line.
+export function openingCorrectionNote(
+  account: Pick<CorrectableAccount, "accountKind" | "currencyCode" | "value">,
+  latest: LatestTypedValue | null,
+): OpeningCorrectionNote | null {
+  if (account.accountKind !== "investment") return null;
+  if (account.value === null) {
+    return { before: "This account has no value yet. Its value will come from the first value you type.", amount: null, after: "", link: null };
+  }
+  if (latest === null) {
+    return { before: "This does not change the account’s value. It comes from the values you type.", amount: null, after: "", link: null };
+  }
+  const date = formatOpeningDate(latest.valuedOn);
+  return {
+    before: "This does not change the account’s value. It comes from the ",
+    amount: formatMoney(latest.valueAmount, account.currencyCode),
+    after: ` you typed on ${date}, plus later transfers.`,
+    link: { label: "Was that amount wrong? Change it", valuationId: latest.id },
+  };
 }
 
 // The database's refusals in the form's words. An unknown message is never shown (#255).

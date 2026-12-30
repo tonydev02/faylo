@@ -69,6 +69,9 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
   // The gold gain's link opens one entry's edit form (#111): only a valid entry id of this page is passed on.
   const requestedEntry = scalar(query, "entry");
   const openGoldEntryId = requestedEntry && UUID_PATTERN.test(requestedEntry) ? requestedEntry : null;
+  // The correction note's link opens one typed value's edit form (#285): only a valid valuation id is passed on.
+  const requestedValue = scalar(query, "value");
+  const openValuationId = requestedValue && UUID_PATTERN.test(requestedValue) ? requestedValue : null;
 
   return <AccountsWorkspace
     accounts={accounts}
@@ -82,6 +85,7 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
     investing={scalar(query, "invested") === "1" && selectedId !== null}
     goldEntries={goldEntries?.ok ? goldEntries.value : null}
     openGoldEntryId={openGoldEntryId}
+    openValuationId={openValuationId}
     goldSummaries={goldSummaries.ok ? goldSummaries.value : null}
     amountsHidden={amountsHidden}
     listModel={listModel}

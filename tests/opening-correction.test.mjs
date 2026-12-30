@@ -4,7 +4,7 @@ import test from "node:test";
 import {
   CORRECTION_NOT_SAVED,
   canCorrectOpening,
-  openingCorrectionIntro,
+  openingCorrectionNote,
   openingCorrectionPreview,
   openingCorrectionRefusal,
   validateOpeningCorrection,
@@ -49,12 +49,25 @@ test("a foreign currency keeps its decimals exactly (#285)", () => {
 });
 
 test("an investment with a value keeps its value; without one its ledger balance moves (#285)", () => {
-  assert.deepEqual(preview(FUND, { openingBalance: "1" }), { before: "Today’s value stays the same", amount: null, difference: null, note: null });
-  assert.deepEqual(preview(FUND), { before: "Today’s value stays ", amount: "¥1,100,000", difference: null, note: null });
+  assert.equal(preview(FUND, { openingBalance: "1" }), null);
+  assert.equal(preview(FUND), null);
   assert.equal(preview({ ...FUND, value: null }, { openingBalance: "900000" }).before, "Ledger balance becomes ");
-  assert.equal(openingCorrectionIntro(BANK), "What the account held at the start of its opening day.");
-  assert.equal(openingCorrectionIntro(FUND), "This account’s value comes from the values you type. A correction here fixes the record only.");
-  assert.equal(openingCorrectionIntro({ ...FUND, value: null }), "This account has no value yet. Its opening balance shows only in the ledger balance.");
+});
+
+test("the note on an investment names the typed value, and other accounts have none (#285)", () => {
+  const LATEST = { id: "b2850000-0000-4000-8000-000000000001", valuedOn: "2026-12-25", valueAmount: "1100000" };
+  assert.equal(openingCorrectionNote(BANK, null), null);
+  assert.deepEqual(openingCorrectionNote(FUND, LATEST), {
+    before: "This does not change the account’s value. It comes from the ", amount: "¥1,100,000",
+    after: " you typed on Dec 25, 2026, plus later transfers.",
+    link: { label: "Was that amount wrong? Change it", valuationId: LATEST.id },
+  });
+  assert.deepEqual(openingCorrectionNote({ ...FUND, value: null }, null), {
+    before: "This account has no value yet. Its value will come from the first value you type.", amount: null, after: "", link: null,
+  });
+  assert.deepEqual(openingCorrectionNote(FUND, null), {
+    before: "This does not change the account’s value. It comes from the values you type.", amount: null, after: "", link: null,
+  });
 });
 
 test("an account that has not started yet has nothing to compare with (#285)", () => {

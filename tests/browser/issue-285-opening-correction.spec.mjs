@@ -276,16 +276,19 @@ test("dollars keep their two decimals in the result line", async ({ page }) => {
   }
 });
 
-test("an investment keeps its value: the record-only sentence, then the value and the history after the save", async ({ page }) => {
+test("an investment keeps its value: the note names the typed value, then the value and the history after the save", async ({ page }) => {
   const problems = consoleProblems(page);
   for (const viewport of VIEWPORTS) {
     const id = state.accounts[viewport.width].fund;
     await page.setViewportSize(viewport);
     const amount = await openCorrection(page, id);
     const form = page.locator("form.opening-correction-form");
-    await expect(form.locator(".opening-correction-intro")).toHaveText("This account’s value comes from the values you type. A correction here fixes the record only.");
+    const note = form.locator(".opening-correction-warning");
+    await expect(note.locator("p")).toHaveText(`This does not change the account’s value. It comes from the ¥1,100,000 you typed on ${longDate(tokyoDate(-10))}, plus later transfers.`);
+    await expect(note.getByRole("link", { name: "Was that amount wrong? Change it", exact: true })).toBeVisible();
+    await expect(form.locator(".opening-correction-intro")).toHaveCount(0);
     await amount.fill("900,000");
-    await expect(form.locator(".opening-correction-result")).toHaveText("Today’s value stays the same.");
+    await expect(form.locator(".opening-correction-result")).toHaveCount(0);
     await maybeShot(page, "investment", viewport);
 
     await page.getByRole("button", { name: "Save correction", exact: true }).click();
@@ -333,4 +336,78 @@ test("the database refuses a direct change of the opening, and a history row wri
     assert.equal(response.status(), 403, `${method} ${pathName} is refused`);
     assert.equal((await response.json()).code, "42501");
   }
+});
+
+test("the note's link opens the typed value's edit form, where the value is changed (#285)", async ({ page }) => {
+  const problems = consoleProblems(page);
+  for (const viewport of VIEWPORTS) {
+    const id = state.accounts[viewport.width].fund;
+    await page.setViewportSize(viewport);
+    await openCorrection(page, id);
+    const form = page.locator("form.opening-correction-form");
+    if (viewport.width === PHONE.width) {
+      // The sticky action row bleeds 16px past the form on a phone by design, so the check leaves it out.
+      const overflowing = await form.evaluate((element) => {
+        const right = element.getBoundingClientRect().right;
+        return [...element.querySelectorAll("*")].filter((node) => !node.closest(".transaction-drawer-actions") && node.getBoundingClientRect().right > right + 0.5).length;
+      });
+      expect(overflowing).toBe(0);
+      const pageOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(pageOverflow).toBeLessThanOrEqual(0);
+    }
+    await form.getByRole("link", { name: "Was that amount wrong? Change it", exact: true }).click();
+    await page.waitForURL((url) => url.searchParams.has("value") && url.searchParams.get("selected") === id);
+    const row = page.locator("li.investment-history-edit");
+    await expect(row).toHaveCount(1);
+    await expect(row).toBeInViewport();
+    await expect(row.getByLabel("Date", { exact: true })).toHaveValue(tokyoDate(-10));
+    await expect(row.getByLabel("Value in JPY", { exact: true })).toHaveValue("1100000");
+    await maybeShot(page, "investment-value", viewport);
+
+    await row.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(row).toHaveCount(0);
+    await page.waitForURL((url) => !url.searchParams.has("value"));
+
+    await openCorrection(page, id);
+    await page.locator("form.opening-correction-form").getByRole("link", { name: "Was that amount wrong? Change it", exact: true }).click();
+    await page.waitForURL((url) => url.searchParams.has("value") && url.searchParams.get("selected") === id);
+    const reopened = page.locator("li.investment-history-edit");
+    await expect(reopened).toHaveCount(1);
+    await reopened.getByLabel("Value in JPY", { exact: true }).fill("1,000,000");
+    await reopened.getByRole("button", { name: "Save value", exact: true }).click();
+    await page.waitForURL((url) => url.searchParams.get("notice") === "value-saved" && url.searchParams.get("selected") === id);
+    await expect(drawer(page).getByRole("region", { name: "Current account value", exact: true })).toContainText("¥1,000,000");
+    await expect(page.locator("li.investment-history-edit")).toHaveCount(0);
+  }
+  expect(problems).toEqual([]);
+});
+
+test("a bank account has no warning box and keeps its sentence (#285)", async ({ page }) => {
+  for (const viewport of VIEWPORTS) {
+    const id = state.accounts[viewport.width].main;
+    await page.setViewportSize(viewport);
+    await openCorrection(page, id);
+    const form = page.locator("form.opening-correction-form");
+    await expect(form.locator(".opening-correction-warning")).toHaveCount(0);
+    await expect(form.locator(".opening-correction-intro")).toHaveText("What the account held at the start of its opening day.");
+  }
+});
+
+test("an investment without a value has no link, and its ledger balance is the result line (#285)", async ({ page, request }) => {
+  const problems = consoleProblems(page);
+  const token = await authorised();
+  for (const viewport of VIEWPORTS) {
+    const id = await insertAccount(request, token, { name: `New fund ${viewport.width}`, account_kind: "investment", currency_code: "JPY", opening_balance: "300000", opening_as_of: state.opened });
+    await page.setViewportSize(viewport);
+    const amount = await openCorrection(page, id);
+    const form = page.locator("form.opening-correction-form");
+    const note = form.locator(".opening-correction-warning");
+    await expect(note.locator("p")).toHaveText("This account has no value yet. Its value will come from the first value you type.");
+    await expect(note.getByRole("link")).toHaveCount(0);
+    await expect(form.locator(".opening-correction-intro")).toHaveCount(0);
+    await expect(form.locator(".opening-correction-result")).toHaveText(/^Ledger balance /);
+    await maybeShot(page, "investment-none", viewport);
+    await expect(amount).toHaveValue("300,000");
+  }
+  expect(problems).toEqual([]);
 });

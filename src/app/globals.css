@@ -4855,6 +4855,21 @@ button:disabled {
   line-height: 1.55;
 }
 
+.opening-correction-warning {
+  line-height: 1.55;
+}
+
+.opening-correction-warning a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-bottom: -10px;
+  color: var(--color-ink);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
 .opening-correction-fields {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
