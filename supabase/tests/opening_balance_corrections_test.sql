@@ -157,6 +157,13 @@ SELECT extensions.results_eq(
   $$SELECT month_start, transaction_kind, currency_code, total_amount, resolved_total_jpy, included_transaction_count FROM public.monthly_dashboard_totals('2026-11-01', 2)$$,
   'SELECT * FROM totals_before', 'income and expense totals do not move');
 
+-- Another open account covers the card expense of 4 November; the last account that covers it cannot leave.
+SELECT extensions.lives_ok($$SELECT pg_temp.correct(2, '99.05', '2026-11-02')$$, 'the dollar account now covers 4 November too');
+SELECT extensions.lives_ok($$SELECT pg_temp.correct(1, '-1200', '2026-11-05')$$, 'the bank account may leave a card expense that another account covers');
+SELECT extensions.is(pg_temp.refusal_detail(2, '99.05', '2026-11-05'), 'entries are dated before the new opening date | 1 2026-11-04',
+  'the last account that covers it may not');
+SELECT extensions.lives_ok($$SELECT pg_temp.correct(1, '-1200', '2026-10-15')$$, 'the bank account goes back, for the checks below');
+
 -- Today is the owner's own day. Kiritimati is always at least one day ahead of Pago Pago.
 UPDATE public.user_preferences SET timezone = 'Pacific/Pago_Pago' WHERE user_id = auth.uid();
 SELECT extensions.throws_ok($$SELECT pg_temp.correct(2, '1', (now() AT TIME ZONE 'Pacific/Kiritimati')::date)$$, '22023', 'the opening date cannot be after today', 'tomorrow in the owner''s timezone is refused');

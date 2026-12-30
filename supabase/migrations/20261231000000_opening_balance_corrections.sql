@@ -118,7 +118,8 @@ BEGIN
     RAISE EXCEPTION 'database owner authorization required' USING ERRCODE = '42501';
   END IF;
 
-  -- post_transaction and the valuation functions lock the same row, so no entry can slip in under the date check.
+  -- post_transaction locks this row for every entry it writes, and record_investment_valuation locks it too, so neither can
+  -- slip in under the date check. An event without an account entry and a moved valuation date do not lock it: accepted for one owner.
   SELECT account.* INTO v_account
   FROM public.accounts AS account
   WHERE account.user_id = v_user_id AND account.id = p_account_id
