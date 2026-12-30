@@ -107,6 +107,11 @@ test("the hidden line is absent when nothing that matches is hidden", async ({ p
   await page.goto(`/transactions?period=${MIXED}&q=Coffee`);
   await expect(countLine(page)).toHaveText("Showing 1–10 of 12 transactions");
   await expect(hiddenLine(page)).toHaveCount(0);
+  await page.goto(`/transactions?period=${MIXED}&kind=income`);
+  await expect(page.getByRole("heading", { name: "No matching transactions", exact: true })).toBeVisible();
+  await expect(hiddenLine(page)).toHaveCount(0);
+  await page.goto(`/transactions?from=${MIXED}-14&to=${MIXED}-14`);
+  await expect(hiddenLine(page)).toContainText("1 voided entry hidden");
 });
 
 test("Show reveals the hidden entries, keeps the search, the type and the period, and focus goes to Filters", async ({ page }) => {
@@ -227,5 +232,40 @@ test("voiding from All statuses returns to All statuses; from there the default 
 
   await page.getByRole("button", { name: "Remove Status: All filter", exact: true }).click();
   await expect(rows(page)).toHaveCount(0);
+  await expect(hiddenLine(page)).toContainText("1 voided entry hidden");
+});
+
+test("from the default list, a void leaves the list and a correction takes the old entry's place", async ({ page }) => {
+  await page.goto(`/transactions?period=${CLEAN}`);
+  await waitForHydration(rows(page).first());
+  await rows(page).filter({ hasText: "Market" }).click();
+  let drawer = page.getByRole("dialog", { name: "Market" });
+  await drawer.locator("summary", { hasText: "Void transaction" }).click();
+  await drawer.getByLabel("Reason for voiding").fill("Synthetic mistake");
+  await drawer.getByRole("checkbox").check();
+  await drawer.getByRole("button", { name: "Void transaction" }).click();
+  await expect(drawer.getByRole("status")).toContainText("Transaction voided.");
+  await expect(drawer.getByRole("heading", { name: "Voiding audit" })).toBeVisible();
+  assert.equal("status" in params(page), false);
+  await drawer.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(drawer).toBeHidden();
+  await expect(rows(page)).toHaveCount(0);
+  await expect(hiddenLine(page)).toContainText("1 voided entry hidden");
+
+  await page.goto(`/transactions?period=${MIXED}&q=${encodeURIComponent("Coffee 12")}`);
+  await waitForHydration(rows(page).first());
+  await rows(page).filter({ hasText: "Coffee 12" }).click();
+  await page.getByRole("dialog", { name: "Coffee 12" }).getByRole("link", { name: "Correct transaction" }).click();
+  drawer = page.getByRole("dialog", { name: "Correct transaction" });
+  await drawer.getByLabel("Amount", { exact: true }).fill("999");
+  await drawer.getByLabel("Why is this being corrected?").fill("Synthetic wrong amount");
+  await drawer.getByRole("button", { name: "Save correction" }).click();
+  drawer = page.getByRole("dialog", { name: "Coffee 12" });
+  await expect(drawer.getByRole("status")).toContainText("Correction saved.");
+  await drawer.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(drawer).toBeHidden();
+  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page)).toContainText("Correction · replaces a voided entry");
+  await expect(rows(page)).toContainText("999");
   await expect(hiddenLine(page)).toContainText("1 voided entry hidden");
 });

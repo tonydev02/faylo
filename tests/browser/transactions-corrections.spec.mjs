@@ -422,6 +422,7 @@ test("fresh-owner categories, corrections, voids, filters, transfers and adjustm
   await mobile.getByRole("button", { name: "Apply filters" }).click();
   // "Apply filters" replaces the search form when the new URL arrives: wait for it, so the next tap is not lost (#215).
   await expect(mobile).toHaveURL(/[?&]kind=income/);
+  assert.equal(new URL(mobile.url()).searchParams.has("status"), false, "Posted is the default and is left out of the address");
   await expect(mobile.getByRole("link", { name: /Salary/ })).toHaveCount(1);
   const dimensions = await mobile.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, viewportWidth: window.innerWidth }));
   assert.ok(dimensions.scrollWidth <= dimensions.viewportWidth, `mobile layout overflows by ${dimensions.scrollWidth - dimensions.viewportWidth}px`);
