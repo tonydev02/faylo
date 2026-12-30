@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { AUTH_STATE_PATH } from "./constants.mjs";
+import { APP_ORIGIN, AUTH_STATE_PATH } from "./constants.mjs";
 import { waitForHydration } from "./hydration.mjs";
 
 // #285: an opening balance or opening date is corrected from Account settings, and the old values stay in its history.
@@ -284,7 +284,7 @@ test("an investment keeps its value: the note names the typed value, then the va
     const amount = await openCorrection(page, id);
     const form = page.locator("form.opening-correction-form");
     const note = form.locator(".opening-correction-warning");
-    await expect(note.locator("p")).toHaveText(`This does not change the account’s value. It comes from the ¥1,100,000 you typed on ${longDate(tokyoDate(-10))}, plus later transfers.`);
+    await expect(note.locator("p")).toHaveText(`This does not change the account’s value. It comes from the ¥1,100,000 you typed for ${longDate(tokyoDate(-10))}, plus later transfers and adjustments.`);
     await expect(note.getByRole("link", { name: "Was that amount wrong? Change it", exact: true })).toBeVisible();
     await expect(form.locator(".opening-correction-intro")).toHaveCount(0);
     await amount.fill("900,000");
@@ -298,6 +298,15 @@ test("an investment keeps its value: the note names the typed value, then the va
     await expect(corrections).toContainText("Opening balance from ¥1,000,000 to ¥900,000");
   }
   expect(problems).toEqual([]);
+});
+
+test("the note hides the typed amount while amounts are hidden (#285)", async ({ page }) => {
+  // Runs before the link test changes the fund's value, so the typed value is still the one the note would name.
+  await page.context().addCookies([{ name: "faylo_hide_amounts", value: "1", url: APP_ORIGIN }]);
+  await openCorrection(page, state.accounts[DESKTOP.width].fund);
+  const note = page.locator("form.opening-correction-form .opening-correction-warning p");
+  await expect(note).toContainText("Amount hidden");
+  await expect(note).not.toContainText("1,100,000");
 });
 
 test("gold and archived accounts have no correction link, and the correction address shows the normal drawer", async ({ page }) => {
@@ -355,6 +364,11 @@ test("the note's link opens the typed value's edit form, where the value is chan
       const pageOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(pageOverflow).toBeLessThanOrEqual(0);
     }
+    await page.locator("#correct-opening-balance").fill("900,001");
+    page.once("dialog", (dialog) => dialog.dismiss());
+    await form.getByRole("link", { name: "Was that amount wrong? Change it", exact: true }).click();
+    await expect(page.locator("#correct-opening-balance")).toHaveValue("900,001");
+    page.once("dialog", (dialog) => dialog.accept());
     await form.getByRole("link", { name: "Was that amount wrong? Change it", exact: true }).click();
     await page.waitForURL((url) => url.searchParams.has("value") && url.searchParams.get("selected") === id);
     const row = page.locator("li.investment-history-edit");

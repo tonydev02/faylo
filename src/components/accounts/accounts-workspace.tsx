@@ -139,11 +139,10 @@ function AccountMovementRow({ movement, accounts, asOf }: { movement: AccountMov
   );
 }
 
-// The typed value the account's value comes from: the one with the latest date (#285). Null when there is none or it did not load.
-function latestTypedValue(valuations: InvestmentValuation[] | null): LatestTypedValue | null {
-  if (!valuations || valuations.length === 0) return null;
-  const latest = valuations.reduce((best, valuation) => (valuation.valuedOn > best.valuedOn ? valuation : best));
-  return { id: latest.id, valuedOn: latest.valuedOn, valueAmount: latest.valueAmount };
+// The typed value the account's value comes from (#285): the one the value read itself used. Null when there is none or it did not load.
+function latestTypedValue(valuations: InvestmentValuation[] | null, valuationId: string | null): LatestTypedValue | null {
+  const latest = valuations?.find((valuation) => valuation.id === valuationId);
+  return latest ? { id: latest.id, valuedOn: latest.valuedOn, valueAmount: latest.valueAmount } : null;
 }
 
 // Value history (#136): the typed values, newest first, editable while the account is active. Transfers are in Actual movements.
@@ -545,7 +544,7 @@ function drawerFor(props: Props, account: AccountWithAppearance | null): {
             accountId={account.id}
             cancelHref={accountsHref(account.id, "edit")}
             key={account.id}
-            latestValue={account.accountKind === "investment" ? latestTypedValue(props.valuations) : null}
+            latestValue={account.accountKind === "investment" ? latestTypedValue(props.valuations, state?.valuationId ?? null) : null}
             today={props.today}
           />
         ),

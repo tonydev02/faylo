@@ -142,7 +142,7 @@ export function openingCorrectionNote(
   return {
     before: "This does not change the account’s value. It comes from the ",
     amount: formatMoney(latest.valueAmount, account.currencyCode),
-    after: ` you typed on ${date}, plus later transfers.`,
+    after: ` you typed for ${date}, plus later transfers and adjustments.`,
     link: { label: "Was that amount wrong? Change it", valuationId: latest.id },
   };
 }

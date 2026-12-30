@@ -59,7 +59,7 @@ test("the note on an investment names the typed value, and other accounts have n
   assert.equal(openingCorrectionNote(BANK, null), null);
   assert.deepEqual(openingCorrectionNote(FUND, LATEST), {
     before: "This does not change the account’s value. It comes from the ", amount: "¥1,100,000",
-    after: " you typed on Dec 25, 2026, plus later transfers.",
+    after: " you typed for Dec 25, 2026, plus later transfers and adjustments.",
     link: { label: "Was that amount wrong? Change it", valuationId: LATEST.id },
   });
   assert.deepEqual(openingCorrectionNote({ ...FUND, value: null }, null), {
