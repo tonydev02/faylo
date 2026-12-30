@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
-import { discardMessageFor, draftsMatch, type DraftValue } from "@/lib/forms/draft-rules";
+import { discardMessageFor, draftKeysEndedBy, draftsMatch, type DraftValue } from "@/lib/forms/draft-rules";
 import { isFormValueControl, snapshotFormValues, type FormValueControl } from "@/lib/forms/draft-snapshot";
 import { registerBackGuard } from "@/components/back-guard";
 
@@ -132,14 +132,15 @@ export function SettingsDraftGuard({ children, resetDraftKey }: { children: Reac
 
   useEffect(() => {
     if (!resetDraftKey) return;
-    const [formKey] = resetDraftKey.split("|");
-    const form = findForm(formKey);
-    form?.reset();
-    dirtyForms.delete(formKey);
-    dirtyValues.delete(formKey);
-    if (form) {
-      baselineForms.set(formKey, form);
-      baselineValues.set(formKey, snapshotFormValues(form));
+    for (const formKey of draftKeysEndedBy(resetDraftKey.split("|")[0])) {
+      const form = findForm(formKey);
+      form?.reset();
+      dirtyForms.delete(formKey);
+      dirtyValues.delete(formKey);
+      if (form) {
+        baselineForms.set(formKey, form);
+        baselineValues.set(formKey, snapshotFormValues(form));
+      }
     }
   }, [resetDraftKey]);
 

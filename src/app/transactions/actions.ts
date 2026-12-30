@@ -19,6 +19,7 @@ import {
   createCategory,
   createParentCategory,
   createPaymentMethod,
+  deletePaymentMethod,
   postAccountTransfer,
   postBalanceAdjustment,
   postCardSettlement,
@@ -31,6 +32,7 @@ import { confirmTransactionReportingFxSuggestion, overrideTransactionReportingFx
 import { validateReportingFxOverride, type ReportingFxFormState } from "@/lib/transactions/fx-validation";
 import {
   createPaymentMethodFailureMessage,
+  deletePaymentMethodFailureMessage,
   validateAccountTransferInput,
   validateBalanceAdjustmentInput,
   validateCardSettlementInput,
@@ -450,4 +452,18 @@ export async function archivePaymentMethodAction(_previous: PaymentMethodFormSta
   revalidatePath("/transactions/settlement");
   revalidatePath("/settings");
   redirect(`/settings?methodArchived=1&methodId=${encodeURIComponent(methodId)}&draftReset=${randomUUID()}`, "replace");
+}
+
+export async function deletePaymentMethodAction(_previous: PaymentMethodFormState, formData: FormData): Promise<PaymentMethodFormState> {
+  const owner = await requireOwner();
+  const methodId = stringField(formData, "methodId");
+  if (!validateTransactionId(methodId)) return { message: "This payment method could not be found." };
+  const result = await deletePaymentMethod(owner.id, methodId);
+  if (!result.ok) return { message: deletePaymentMethodFailureMessage(result.kind) };
+  revalidatePath("/transactions");
+  revalidatePath("/transactions/new");
+  revalidatePath("/transactions/settlement");
+  revalidatePath("/settings");
+  // The hash keeps the section, and with it the success line, in view; without it the page returns to its top (#289).
+  redirect(`/settings?methodDeleted=1&methodId=${encodeURIComponent(methodId)}&draftReset=${randomUUID()}#transactions`, "replace");
 }

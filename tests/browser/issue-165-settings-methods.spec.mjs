@@ -603,14 +603,15 @@ test.describe("Payment methods section and drawers (#165)", () => {
     await expect(archivedRow).not.toContainText("· archived");
     await shotBothSizes(page, "methods-archived");
 
-    // The archived row opens a read-only drawer: the note and the linked account, and no controls but Close (F39).
+    // The archived row opens a read-only drawer: the note and the linked account, no fields, and Delete because no
+    // transaction uses it (F39, #289).
     await archivedRow.click();
     const readOnly = page.getByRole("dialog", { name: archivedName, exact: true });
     await expect(readOnly).toBeVisible();
     await expect(readOnly.getByText("This payment method is archived. It cannot be used for new transactions. Past transactions are unchanged.")).toBeVisible();
     await expect(readOnly.getByText("Linked account: None", { exact: true })).toBeVisible();
-    await expect(readOnly.locator("form, input, select, textarea")).toHaveCount(0);
-    await expect(readOnly.getByRole("button")).toHaveCount(1);
+    await expect(readOnly.locator("input:not([type='hidden']), select, textarea")).toHaveCount(0);
+    await expect(readOnly.getByRole("button")).toHaveText(["", "Delete this payment method"]);
     await shotBothSizes(page, "methods-archived-view");
     await page.keyboard.press("Escape");
     await expect(readOnly).toBeHidden();

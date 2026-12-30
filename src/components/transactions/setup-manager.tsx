@@ -1,19 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { archivePaymentMethodAction, createPaymentMethodAction, renamePaymentMethodAction } from "@/app/transactions/actions";
+import { useActionState, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { archivePaymentMethodAction, createPaymentMethodAction, deletePaymentMethodAction, renamePaymentMethodAction } from "@/app/transactions/actions";
 import { paymentMethodKindLabel, paymentMethodMetaLine } from "@/components/settings/payment-method-presentation";
 import { discardSettingsDraft, registerSettingsDraft, settingsDraftKeys } from "@/components/settings/settings-draft-guard";
 import { discardMessageFor } from "@/lib/forms/draft-rules";
-import { Disclosure } from "@/components/ui/disclosure";
+import { Disclosure, DisclosureCloseContext } from "@/components/ui/disclosure";
 import { Drawer } from "@/components/ui/drawer";
 import type { TrackedAccount } from "@/lib/accounts/repository";
 import type { TransactionPaymentMethod } from "@/lib/transactions/repository";
 import type { PaymentMethodFormState } from "@/lib/transactions/validation";
 import { FieldError } from "@/components/ui/field-error";
 
-// The Payment methods section (#165). The list is a set of rows; add, rename and archive open in the shared drawer
+// The Payment methods section (#165). The list is a set of rows; add, rename, archive and delete open in the shared drawer
 // (a bottom sheet on phone). Each form keeps the values the user typed after a failed save (B1), shows each field's
 // error under the field (B2), and shows a failure with no field in one box above the buttons. The draft guard keeps
 // its rules: a dirty drawer asks before it closes.
@@ -241,6 +241,27 @@ function PaymentMethodArchiveForm({ method }: { method: TransactionPaymentMethod
   );
 }
 
+// Delete (#289): offered only while no transaction uses the method. The database checks again and refuses a used one.
+function PaymentMethodDeleteForm({ method }: { method: TransactionPaymentMethod }) {
+  const close = useContext(DisclosureCloseContext);
+  const [state, formAction, pending] = useActionState(deletePaymentMethodAction, INITIAL_METHOD_STATE);
+
+  return (
+    <form action={formAction} className="settings-archive-form">
+      <input name="methodId" type="hidden" value={method.id} />
+      {state.message
+        ? <p className="account-form-message" role="alert">{state.message}</p>
+        : <p className="settings-drawer-note">Delete {method.name}? It has no transactions.</p>}
+      <div className="settings-drawer-actions">
+        <button className="cat-secondary-button" disabled={pending} onClick={close} type="button">Cancel</button>
+        <button className="settings-danger-button settings-primary" disabled={pending} type="submit">
+          <SwapLabel busy="Deleting…" idle="Delete payment method" pending={pending} />
+        </button>
+      </div>
+    </form>
+  );
+}
+
 function PaymentMethodRow({ method, accountName, onOpen }: { method: TransactionPaymentMethod; accountName: string | null; onOpen: () => void }) {
   const archived = method.archivedAt !== null;
   return (
@@ -267,11 +288,14 @@ export function PaymentMethodManager({
   accounts,
   paymentMethods,
   resetDraftKey,
+  unusedMethodIds,
 }: {
   accounts: TrackedAccount[];
   paymentMethods: TransactionPaymentMethod[];
   // Changes after every successful save (the redirect carries a new draftReset token); the drawer that saved is done.
   resetDraftKey: string | null;
+  // The methods no transaction uses (#289): only these get Delete.
+  unusedMethodIds: string[];
 }) {
   const [drawer, setDrawer] = useState<DrawerState>(null);
   const accountById = new Map(accounts.map((account) => [account.id, account]));
@@ -285,6 +309,21 @@ export function PaymentMethodManager({
     setSeenResetKey(resetDraftKey);
     setDrawer(null);
   }
+
+  // A deleted method's row is gone, so focus cannot return to it: it goes to Add payment method (#289). Not on a page load.
+  const addButtonRef = useRef<HTMLButtonElement>(null);
+  const handledResetKey = useRef(resetDraftKey);
+  useEffect(() => {
+    if (handledResetKey.current === resetDraftKey) return;
+    handledResetKey.current = resetDraftKey;
+    if (resetDraftKey?.startsWith("delete:")) addButtonRef.current?.focus();
+  }, [resetDraftKey]);
+
+  const deleteSection = drawerMethod && unusedMethodIds.includes(drawerMethod.id) && (
+    <Disclosure className="settings-delete" headingLevel={3} title="Delete this payment method">
+      <PaymentMethodDeleteForm method={drawerMethod} />
+    </Disclosure>
+  );
 
   // Closing a drawer with an unsaved change asks first. The prompt names the draft, or the generic wording when another
   // draft (the reporting period) is unsaved too (F41, mockup state discard-generic). Accepting discards this drawer's draft only.
@@ -309,7 +348,7 @@ export function PaymentMethodManager({
   return (
     <div className="settings-methods">
       <div className="settings-method-toolbar">
-        <button className="page-add-button page-add-button--filled" onClick={() => setDrawer({ kind: "add" })} type="button">
+        <button className="page-add-button page-add-button--filled" onClick={() => setDrawer({ kind: "add" })} ref={addButtonRef} type="button">
           <AddIcon />
           Add payment method
         </button>
@@ -347,13 +386,17 @@ export function PaymentMethodManager({
             <Disclosure className="settings-archive" headingLevel={3} title="Archive this payment method">
               <PaymentMethodArchiveForm method={drawerMethod} />
             </Disclosure>
+            {deleteSection}
           </>
         )}
         {drawer?.kind === "archived" && drawerMethod && (
-          <div className="settings-drawer-readonly">
-            <p className="settings-drawer-note">{ARCHIVED_NOTE}</p>
-            <p className="settings-drawer-note">Linked account: {accountNameOf(drawerMethod) ?? "None"}</p>
-          </div>
+          <>
+            <div className="settings-drawer-readonly">
+              <p className="settings-drawer-note">{ARCHIVED_NOTE}</p>
+              <p className="settings-drawer-note">Linked account: {accountNameOf(drawerMethod) ?? "None"}</p>
+            </div>
+            {deleteSection}
+          </>
         )}
       </Drawer>
     </div>

@@ -1,7 +1,10 @@
 "use client";
 
-import { createElement, useId, useState, type ReactNode } from "react";
+import { createContext, createElement, useId, useRef, useState, type ReactNode } from "react";
 import { disclosureHeadingTag } from "@/lib/ui/disclosure-heading";
+
+// Folds the surrounding disclosure and returns focus to its toggle, for a Cancel inside the panel (#289).
+export const DisclosureCloseContext = createContext<() => void>(() => {});
 
 // A collapsible section (#127): a full-width button with aria-expanded and aria-controls, wrapped in a heading
 // (headingLevel 2 to 6, default 3). Collapsed by default unless defaultOpen is set. The panel stays in the DOM and
@@ -24,6 +27,13 @@ export function Disclosure({
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const panelId = useId();
+  const toggleRef = useRef<HTMLButtonElement>(null);
+
+  // For a Cancel inside the panel (#289): the panel folds and focus goes back to the toggle.
+  function close() {
+    setOpen(false);
+    toggleRef.current?.focus();
+  }
 
   return (
     <div className={className ? `app-disclosure ${className}` : "app-disclosure"}>
@@ -33,6 +43,7 @@ export function Disclosure({
           aria-expanded={open}
           className="app-disclosure-toggle"
           onClick={() => setOpen((value) => !value)}
+          ref={toggleRef}
           type="button"
         >
           <span>{title}</span>
@@ -42,7 +53,7 @@ export function Disclosure({
           </svg>
         </button>
       )}
-      <div className="app-disclosure-panel" hidden={!open} id={panelId}>{children}</div>
+      <div className="app-disclosure-panel" hidden={!open} id={panelId}><DisclosureCloseContext value={close}>{children}</DisclosureCloseContext></div>
     </div>
   );
 }

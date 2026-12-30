@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { discardMessageFor, draftsMatch, mergeDraftKeys } from "../src/lib/forms/draft-rules.ts";
+import { discardMessageFor, draftKeysEndedBy, draftsMatch, mergeDraftKeys } from "../src/lib/forms/draft-rules.ts";
 
 const saved = [{ name: "periodStartDay", index: 0, value: "25" }];
 
@@ -33,4 +33,11 @@ test("the draft keys of two checks are joined without repeats", () => {
   assert.deepEqual(mergeDraftKeys(["reporting-period"], ["create"]), ["reporting-period", "create"]);
   assert.deepEqual(mergeDraftKeys([], []), []);
   assert.equal(discardMessageFor(mergeDraftKeys(["reporting-period"], ["reporting-period"])), "Discard your unsaved reporting period change and continue?");
+});
+
+// #289: a deleted payment method takes its unsaved rename and archive drafts with it; any other save ends only its own draft.
+test("deleting a payment method ends its drafts", () => {
+  assert.deepEqual(draftKeysEndedBy("delete:abc"), ["rename:abc", "archive:abc"]);
+  assert.deepEqual(draftKeysEndedBy("rename:abc"), ["rename:abc"]);
+  assert.deepEqual(draftKeysEndedBy("reporting-period"), ["reporting-period"]);
 });

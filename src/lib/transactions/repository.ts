@@ -5,6 +5,7 @@ import { currencyFractionDigits } from "@/lib/accounts/money";
 import { createSupabaseServerClient } from "@/lib/auth/server";
 import { parseReportingFxHistory, parseReportingFxSnapshot, type ReportingFxSnapshot } from "./fx-types";
 import { resolveTransactionReportingFx } from "./fx-service";
+import { deletePaymentMethodWithClient, listUnusedPaymentMethodIdsWithClient, type PaymentMethodDeleteFailure } from "./unused-payment-methods";
 import { isCategoryIconKey, type CategoryIconKey } from "../categories/icons.ts";
 import { inheritedCategoryTint, isCategoryTint, type CategoryTint } from "../categories/tints.ts";
 import { transactionCategoryRefusal } from "./category-picker.ts";
@@ -798,6 +799,24 @@ export async function archivePaymentMethod(ownerId: string, methodId: string): P
     if (error) return { ok: false, kind: "unavailable" };
     if (!data) return { ok: false, kind: "not-found" };
     return { ok: true, value: data.id };
+  } catch {
+    return { ok: false, kind: "unavailable" };
+  }
+}
+
+export async function listUnusedPaymentMethodIds(ownerId: string): Promise<ServiceResult<string[]>> {
+  if (!UUID_PATTERN.test(ownerId)) return { ok: false, kind: "unavailable" };
+  try {
+    return await listUnusedPaymentMethodIdsWithClient(await createSupabaseServerClient(), ownerId);
+  } catch {
+    return { ok: false, kind: "unavailable" };
+  }
+}
+
+export async function deletePaymentMethod(ownerId: string, methodId: string): Promise<{ ok: true; value: string } | { ok: false; kind: PaymentMethodDeleteFailure }> {
+  if (!UUID_PATTERN.test(ownerId) || !UUID_PATTERN.test(methodId)) return { ok: false, kind: "not-found" };
+  try {
+    return await deletePaymentMethodWithClient(await createSupabaseServerClient(), ownerId, methodId);
   } catch {
     return { ok: false, kind: "unavailable" };
   }
