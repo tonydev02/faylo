@@ -243,7 +243,7 @@ Do: repository variable `RELEASE_ENABLED` = `true`. Actions, **Release**, branch
 Pass, in this order:
 1. Release note: "First release: ..." and "All nine required checks passed on this commit."
 2. Backup: green, as in checkpoint 9.
-3. Pre-checks (database and settings): "Sign-ups are off, Email and Phone are off, only the public schema is exposed, a stranger is refused." Then "Pending: 1.", the migration's name, "May change: public.accounts (values).", "Changed as declared: 1." and "Trial run passed and rolled back. The database is unchanged."
+3. Pre-checks (database and settings): "Sign-ups are off, Email and Phone are off, only the public schema is exposed, a stranger is refused." Then "Pending: 1.", the migration's name (`20261231000000_opening_balance_corrections.sql`), no line "May change", "Changed as declared: 0. New: 1." and "Trial run passed and rolled back. The database is unchanged."
 4. Pre-checks (app): "There is a live version to go back to." (the empty page) and "The settings are complete and the app builds."
 5. Migrations and post-checks: "Migrations applied: 1."
 6. Deploy and smoke test: "The new version is live and passed the smoke test."

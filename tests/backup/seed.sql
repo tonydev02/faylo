@@ -54,6 +54,14 @@ SELECT public.claim_daily_fx_rate_refresh('USD', current_date);
 SELECT public.record_investment_valuation('b2471000-0000-4000-8000-000000000003', '2026-01-05', '120000', '100000', '2026-01-05', 'Synthetic valuation');
 SELECT public.record_gold_entry('b2471000-0000-4000-8000-000000000004', 'starting', '2026-01-05', '12.345', NULL, '250000');
 SELECT public.record_gold_entry('b2471000-0000-4000-8000-000000000004', 'price', '2026-01-06', NULL, '21000', NULL);
+-- The rehearsal's backup is one migration behind, so this function may not exist there yet. The last block still finds an empty table.
+DO $$
+BEGIN
+  IF to_regprocedure('public.correct_account_opening(uuid,text,date,text)') IS NOT NULL THEN
+    PERFORM public.correct_account_opening('b2471000-0000-4000-8000-000000000003', '100000', '2020-01-01', 'Synthetic opening correction');
+  END IF;
+END;
+$$;
 COMMIT;
 
 -- The one-time category setup, in its own transaction as in the app. Both categories become subcategories and keep their
