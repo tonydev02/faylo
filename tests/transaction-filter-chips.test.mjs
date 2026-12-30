@@ -6,11 +6,11 @@ import {
   removeTransactionFilterChip,
 } from "../src/lib/transactions/filter-chips.ts";
 
-const none = { search: "", kind: "all", status: "all", occurredFrom: "", occurredThrough: "", categoryId: "", accountId: "", missingJpyConversion: false };
+const none = { search: "", kind: "all", status: "posted", occurredFrom: "", occurredThrough: "", categoryId: "", accountId: "", missingJpyConversion: false };
 const everything = {
   search: "Lunch",
   kind: "expense",
-  status: "posted",
+  status: "all",
   occurredFrom: "2026-10-01",
   occurredThrough: "2026-10-31",
   categoryId: "",
@@ -29,7 +29,7 @@ test("each applied filter gets one chip with its visible label, in a fixed order
   assert.deepEqual(chips.map((chip) => chip.label), [
     "Oct 1–31, 2026",
     "Type: Expenses",
-    "Status: Posted",
+    "Status: All",
     "Missing JPY conversion",
   ]);
 });
@@ -67,7 +67,7 @@ test("removing one chip removes only that filter and keeps the other applied val
   const expectedRemovals = {
     occurredRange: { occurredFrom: "", occurredThrough: "" },
     kind: { kind: "all" },
-    status: { status: "all" },
+    status: { status: "posted" },
     missingJpyConversion: { missingJpyConversion: false },
   };
   for (const [key, cleared] of Object.entries(expectedRemovals)) {
@@ -80,7 +80,7 @@ test("clear all removes every chip filter and keeps the search text", () => {
   assert.deepEqual(clearTransactionFilterChips(everything), {
     ...everything,
     kind: "all",
-    status: "all",
+    status: "posted",
     occurredFrom: "",
     occurredThrough: "",
     missingJpyConversion: false,

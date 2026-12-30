@@ -10,12 +10,14 @@ import {
 const complete = (resolvedJpyTotal, includedCount) => ({ resolvedJpyTotal, includedCount, unresolvedCount: 0 });
 // [posted, missing] per side.
 const sides = ({ income, expense }) => ({ income: { posted: income[0], missing: income[1] }, expense: { posted: expense[0], missing: expense[1] } });
-const none = { search: "", kind: "all", status: "all", missingJpyConversion: false };
+const none = { search: "", kind: "all", status: "posted", missingJpyConversion: false };
 
 test("the period totals note appears when the list also filters by search, kind, status or missing rates", () => {
   assert.equal(periodTotalsFilterNote({ ...none, search: "Lunch" }), PERIOD_TOTALS_FILTER_NOTE);
   assert.equal(periodTotalsFilterNote({ ...none, kind: "transfer" }), PERIOD_TOTALS_FILTER_NOTE);
   assert.equal(periodTotalsFilterNote({ ...none, status: "voided" }), PERIOD_TOTALS_FILTER_NOTE);
+  // All statuses lists voided entries too, which the totals never count (#281).
+  assert.equal(periodTotalsFilterNote({ ...none, status: "all" }), PERIOD_TOTALS_FILTER_NOTE);
   assert.equal(periodTotalsFilterNote({ ...none, missingJpyConversion: true }), PERIOD_TOTALS_FILTER_NOTE);
 });
 

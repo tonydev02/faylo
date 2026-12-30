@@ -33,11 +33,13 @@ import { tokyoDateToday } from "@/lib/transactions/fx-types";
 import { isWarningNotice, parseSuccessNotice, successMessage } from "@/lib/transactions/drawer-notice";
 import { isUpcoming, recordCategoryPath, transactionListRow, transactionTitle, fundingLabel, type ListCategory, type TransactionListRow } from "@/lib/transactions/list-rows";
 import { getUserTimezone, listCategoryDisplay, listTransactionSetup, listTransactions, type TransactionFilters, type TransactionRecord, type TransactionSetup } from "@/lib/transactions/repository";
-import { isValidTransactionDate, validateTransactionId, type TransactionEventKind, type TransactionStatus } from "@/lib/transactions/validation";
+import { countedRangeStatus, hiddenVoidedLabel, isStatusFiltered, parseStatusFilter } from "@/lib/transactions/status-filter";
+import { isValidTransactionDate, validateTransactionId, type TransactionEventKind } from "@/lib/transactions/validation";
 import { categoryFilterOptions, filterCategoryLabel, filterOptionList, unavailableFilterMessage, unknownFilterReferenceKind } from "@/lib/transactions/filter-references";
 import { isCategorySetUp } from "@/lib/categories/structure-repository";
 import { postAccountTransferAction, postBalanceAdjustmentAction, recordCardSettlementAction, createTransactionAction, correctTransactionAction } from "@/app/transactions/actions";
 
+// No filter at all, for reads that must find any entry. The list's own default is posted entries only (#281).
 const EMPTY_FILTERS: TransactionFilters = {
   search: "",
   kind: "all",
@@ -73,7 +75,7 @@ function transactionHref(
   const query = new URLSearchParams();
   if (filters.search) query.set("q", filters.search);
   if (filters.kind !== "all") query.set("kind", filters.kind);
-  if (filters.status !== "all") query.set("status", filters.status);
+  if (isStatusFiltered(filters.status)) query.set("status", filters.status);
   if (filters.occurredFrom) query.set("from", filters.occurredFrom);
   if (filters.occurredThrough) query.set("to", filters.occurredThrough);
   if (filters.categoryId) query.set("category", filters.categoryId);
@@ -89,12 +91,11 @@ function transactionHref(
 
 function parseFilters(query: SearchParams): TransactionFilters {
   const requestedKind = scalar(query, "kind");
-  const requestedStatus = scalar(query, "status");
   return {
     search: scalar(query, "q").trim(),
     kind: requestedKind === "income" || requestedKind === "expense" || requestedKind === "card_settlement"
       || requestedKind === "transfer" || requestedKind === "balance_adjustment" ? requestedKind as TransactionEventKind : "all",
-    status: requestedStatus === "posted" || requestedStatus === "voided" ? requestedStatus as TransactionStatus : "all",
+    status: parseStatusFilter(scalar(query, "status")),
     occurredFrom: scalar(query, "from"),
     occurredThrough: scalar(query, "to"),
     // Ids are compared in lowercase. A malformed one is kept as typed and is then unknown, so the page reports it invalid.
@@ -365,7 +366,7 @@ function periodPickerHiddenFields(filters: TransactionFilters): Record<string, s
   const fields: Record<string, string> = {};
   if (filters.search) fields.q = filters.search;
   if (filters.kind !== "all") fields.kind = filters.kind;
-  if (filters.status !== "all") fields.status = filters.status;
+  if (isStatusFiltered(filters.status)) fields.status = filters.status;
   if (filters.categoryId) fields.category = filters.categoryId;
   if (filters.accountId) fields.account = filters.accountId;
   if (filters.missingJpyConversion) fields.missingJpy = "1";
@@ -376,7 +377,7 @@ function periodPickerHiddenFields(filters: TransactionFilters): Record<string, s
 function searchHiddenFields(filters: TransactionFilters): Record<string, string> {
   const fields: Record<string, string> = {};
   if (filters.kind !== "all") fields.kind = filters.kind;
-  if (filters.status !== "all") fields.status = filters.status;
+  if (isStatusFiltered(filters.status)) fields.status = filters.status;
   if (filters.occurredFrom) fields.from = filters.occurredFrom;
   if (filters.occurredThrough) fields.to = filters.occurredThrough;
   if (filters.categoryId) fields.category = filters.categoryId;
@@ -468,21 +469,27 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
   const invalidFilters = invalidDateOrSearch || unavailableReference !== null;
 
   // Phase two: the history list needs the range the filters resolved to, and the totals need the selected period.
-  const narrowed = Boolean(filters.search || filters.kind !== "all" || filters.status !== "all" || filters.categoryId || filters.accountId || filters.missingJpyConversion);
+  // Neither the default (posted only) nor All statuses narrows the list; Voided does (#281).
+  const narrowed = Boolean(filters.search || filters.kind !== "all" || filters.status === "voided" || filters.categoryId || filters.accountId || filters.missingJpyConversion);
   // The earliest period the period control reaches (#196), from the owner's earliest transaction.
   const earliestPromise = currentPeriod === null ? Promise.resolve(null) : listEarliestPeriodKey(owner.id, currentPeriod);
   // The period start day for the control's note (#196), read in this batch.
   const periodSettingsPromise = getReportingPeriodSettings(owner.id);
-  const [requestedHistoryResult, periodTotalsResult, rangeResult, earliestResult, periodSettingsResult] = await Promise.all([
+  const [requestedHistoryResult, periodTotalsResult, rangeResult, earliestResult, periodSettingsResult, hiddenVoidedResult] = await Promise.all([
     invalidFilters || referenceLookupFailed ? Promise.resolve(null) : listTransactions(owner.id, filters, page, null, TRANSACTION_LIST_PAGE_SIZE),
     // The same monthly rows as the Dashboard Monthly summary, so the two agree for one period.
     selectedPeriod !== null ? listMonthlyDashboardTotals(owner.id, selectedPeriod.periodKey, 1) : Promise.resolve(null),
     // "Showing N of M" counts the period range alone, so the total is read with the other filters cleared.
     narrowed && !invalidFilters
-      ? listTransactions(owner.id, { ...EMPTY_FILTERS, occurredFrom: filters.occurredFrom, occurredThrough: filters.occurredThrough }, 1, null, TRANSACTION_LIST_PAGE_SIZE)
+      ? listTransactions(owner.id, { ...EMPTY_FILTERS, status: countedRangeStatus(filters.status), occurredFrom: filters.occurredFrom, occurredThrough: filters.occurredThrough }, 1, null, TRANSACTION_LIST_PAGE_SIZE)
       : Promise.resolve(null),
     earliestPromise,
     periodSettingsPromise,
+    // How many voided entries the default leaves out (#281): a one-row read of the same filters, for its total only. Entries
+    // without a JPY rate are posted ones, so that filter hides nothing.
+    filters.status === "posted" && !filters.missingJpyConversion && !invalidFilters && !referenceLookupFailed
+      ? listTransactions(owner.id, { ...filters, status: "voided" }, 1, null, 1)
+      : Promise.resolve(null),
   ]);
   const totalInRange = rangeResult?.ok ? rangeResult.value.totalCount : null;
   const periodCashFlowResult = selectedPeriod !== null && periodTotalsResult?.ok
@@ -509,6 +516,10 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
       ? firstPageResult
       : await listTransactions(owner.id, filters, effectivePage, null, TRANSACTION_LIST_PAGE_SIZE);
   const history = historyResult?.ok ? historyResult.value : null;
+  // Shown only beside a list that loaded; without a count the line is left out, never guessed (#281).
+  const hiddenVoided = history !== null && hiddenVoidedResult?.ok ? hiddenVoidedLabel(hiddenVoidedResult.value.totalCount) : null;
+  // Show keeps the search, every other filter and the chosen period.
+  const showVoidedHref = `${transactionHref({ ...chipFilters, status: "all" }, 1)}${pickedPeriod !== null ? `&period=${encodeURIComponent(periodParameter)}` : ""}`;
   // The page count is known whenever the history loaded, except past the last page when the total read failed.
   const pageTotal = history !== null && !(pastLastPage && lastPageCount === null) ? pageCount(history.totalCount, TRANSACTION_LIST_PAGE_SIZE) : null;
   const pagerItems = pageTotal !== null && pageTotal > 1 ? pageItems(effectivePage, pageTotal) : null;
@@ -522,7 +533,7 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
   const isCreating = createMode !== null;
   const inspectorOpen = Boolean(selectedId || isCreating);
   const addHref = transactionHref(filters, effectivePage, { create: "expense" });
-  const hasActiveFilters = Boolean(chipFilters.search || chipFilters.kind !== "all" || chipFilters.status !== "all" || chipFilters.occurredFrom || chipFilters.occurredThrough || chipFilters.categoryId || chipFilters.accountId || chipFilters.missingJpyConversion);
+  const hasActiveFilters = Boolean(chipFilters.search || chipFilters.kind !== "all" || chipFilters.status === "voided" || chipFilters.occurredFrom || chipFilters.occurredThrough || chipFilters.categoryId || chipFilters.accountId || chipFilters.missingJpyConversion);
   // Only the list's own state carries a just-resolved row: a Missing JPY conversion list redirected here after a save.
   const resolvedId = filters.missingJpyConversion && selectedId && (success === "fx-suggested" || success === "fx-updated") ? selectedId : null;
   const summary = (
@@ -573,12 +584,14 @@ export async function TransactionWorkspace({ query, owner }: { query: SearchPara
         </>
       )}
       count={history ? history.totalCount : null}
+      hiddenVoided={hiddenVoided}
+      showVoidedHref={showVoidedHref}
       emptyState={history ? (
         <div className="tx-empty">
           {/* #195 (P-039): an empty search names the search; its way out is Clear search, or Clear all when other filters are on. */}
-          <h2>{filters.search !== "" ? `No transactions match “${filters.search}”` : hasActiveFilters ? "No matching transactions" : "No transactions yet"}</h2>
+          <h2>{filters.search !== "" ? `No transactions match “${filters.search}”` : hasActiveFilters ? "No matching transactions" : hiddenVoided !== null ? "No posted transactions" : "No transactions yet"}</h2>
           {filters.search !== "" && (() => {
-            const otherFilters = chipFilters.kind !== "all" || chipFilters.status !== "all" || chipFilters.occurredFrom !== "" || chipFilters.occurredThrough !== "" || chipFilters.categoryId !== "" || chipFilters.accountId !== "" || chipFilters.missingJpyConversion;
+            const otherFilters = chipFilters.kind !== "all" || isStatusFiltered(chipFilters.status) || chipFilters.occurredFrom !== "" || chipFilters.occurredThrough !== "" || chipFilters.categoryId !== "" || chipFilters.accountId !== "" || chipFilters.missingJpyConversion;
             return (
               <>
                 {!otherFilters && <p>Clear the search to see all transactions in this period.</p>}

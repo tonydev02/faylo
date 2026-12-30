@@ -3127,6 +3127,38 @@ button:disabled {
   color: var(--color-muted);
 }
 
+/* What the default leaves out (#281): quiet text after the count, with a 44px Show link. */
+.tx-hidden-voided {
+  display: flex;
+  align-items: center;
+  gap: 0 4px;
+  margin: 0 0 0 auto;
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--color-muted);
+}
+
+.tx-count + .tx-hidden-voided {
+  margin-left: 8px;
+}
+
+.tx-hidden-voided a {
+  display: inline-flex;
+  min-width: 44px;
+  min-height: 44px;
+  align-items: center;
+  justify-content: flex-end;
+  margin-left: -8px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  color: var(--color-mint);
+}
+
+.tx-hidden-voided a:hover {
+  color: var(--color-mint-hover);
+}
+
 .tx-filter-scrim {
   position: fixed;
   inset: 0;
@@ -3739,6 +3771,17 @@ button:disabled {
     text-align: right;
   }
 
+  /* Its own line under Filters and the count; the 44px link box adds no visible height. */
+  .tx-hidden-voided {
+    flex: 1 0 100%;
+    justify-content: flex-end;
+    margin: -8px 0;
+  }
+
+  .tx-count + .tx-hidden-voided {
+    margin-left: 0;
+  }
+
   .tx-list-card {
     margin-top: 12px;
   }
@@ -3775,6 +3818,10 @@ button:disabled {
   .tx-toolbar {
     flex-direction: column;
     align-items: stretch;
+  }
+
+  .tx-hidden-voided {
+    flex: none;
   }
 
   .tx-filter-anchor {

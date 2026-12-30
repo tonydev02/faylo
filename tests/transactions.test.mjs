@@ -240,29 +240,29 @@ test("transaction action return validation rejects external, non-workspace, dupl
   );
 });
 
-test("transaction filter hrefs carry only applied values, omit all-valued filters and page, and keep create", () => {
-  const noFilters = { search: "", kind: "all", status: "all", occurredFrom: "", occurredThrough: "", missingJpyConversion: false };
+test("transaction filter hrefs carry only applied values, omit default filters and page, and keep create", () => {
+  const noFilters = { search: "", kind: "all", status: "posted", occurredFrom: "", occurredThrough: "", missingJpyConversion: false };
   assert.equal(transactionFilterHref(noFilters), "/transactions");
   assert.equal(transactionFilterHref(noFilters, { create: "expense" }), "/transactions?create=expense");
 
   const applied = {
     search: "Lunch",
     kind: "expense",
-    status: "posted",
+    status: "all",
     occurredFrom: "2026-12-01",
     occurredThrough: "2026-12-31",
     missingJpyConversion: true,
   };
   const href = transactionFilterHref(applied);
-  assert.equal(href, "/transactions?q=Lunch&kind=expense&status=posted&from=2026-12-01&to=2026-12-31&missingJpy=1");
+  assert.equal(href, "/transactions?q=Lunch&kind=expense&status=all&from=2026-12-01&to=2026-12-31&missingJpy=1");
   assert.equal(new URL(href, "https://faylo.invalid").searchParams.has("page"), false);
   assert.equal(
     transactionFilterHref(applied, { create: "expense" }),
-    "/transactions?q=Lunch&kind=expense&status=posted&from=2026-12-01&to=2026-12-31&missingJpy=1&create=expense",
+    "/transactions?q=Lunch&kind=expense&status=all&from=2026-12-01&to=2026-12-31&missingJpy=1&create=expense",
   );
 
   const withoutMissingJpy = transactionFilterHref({ ...applied, missingJpyConversion: false });
-  assert.equal(withoutMissingJpy, "/transactions?q=Lunch&kind=expense&status=posted&from=2026-12-01&to=2026-12-31");
+  assert.equal(withoutMissingJpy, "/transactions?q=Lunch&kind=expense&status=all&from=2026-12-01&to=2026-12-31");
   assert.equal(new URL(withoutMissingJpy, "https://faylo.invalid").searchParams.has("missingJpy"), false);
 });
 
@@ -303,7 +303,7 @@ test("category and account filters are written to the URL and read back unchange
   const applied = {
     search: "",
     kind: "all",
-    status: "all",
+    status: "posted",
     occurredFrom: "",
     occurredThrough: "",
     missingJpyConversion: false,

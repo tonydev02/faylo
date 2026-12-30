@@ -1,3 +1,5 @@
+import { statusFilterParameter } from "./status-filter.ts";
+
 export type TransactionWorkspaceState = {
   selected?: string;
   create?: string;
@@ -15,7 +17,7 @@ export function isTransactionReferenceId(value: string): boolean {
   return UUID_PATTERN.test(value);
 }
 const TRANSACTION_KINDS = new Set(["expense", "income", "card_settlement", "transfer", "balance_adjustment"]);
-const TRANSACTION_STATUSES = new Set(["posted", "voided"]);
+const TRANSACTION_STATUSES = new Set(["posted", "voided", "all"]);
 const TRANSACTION_NOTICES = new Set(["created", "settled", "transferred", "adjusted", "corrected", "voided"]);
 const FX_NOTICES = new Set(["updated", "retry", "suggested", "changed", "unconfirmed", "already", "not-applicable", "save-failed"]);
 
@@ -53,7 +55,7 @@ export function transactionFilterHref(filters: TransactionFilterValues, state: P
   return transactionWorkspaceHref({
     q: filters.search,
     kind: filters.kind === "all" ? undefined : filters.kind,
-    status: filters.status === "all" ? undefined : filters.status,
+    status: statusFilterParameter(filters.status),
     from: filters.occurredFrom,
     to: filters.occurredThrough,
     missingJpy: filters.missingJpyConversion ? "1" : undefined,

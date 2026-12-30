@@ -177,7 +177,7 @@ function searchParams(page) {
 }
 
 // Applied URL values that the chip tests start from: type, status, date range and Missing JPY.
-const COMBINED = `kind=expense&status=posted&from=${MONTH_B}&to=${MONTH_A_END}&missingJpy=1`;
+const COMBINED = `kind=expense&status=all&from=${MONTH_B}&to=${MONTH_A_END}&missingJpy=1`;
 // The chosen period (#196) is kept in every URL the toolbar builds.
 const PERIOD = MONTH_A.slice(0, 7);
 
@@ -239,12 +239,12 @@ test("Issue 92 each chip removes only its own filter and the list and badge foll
   await waitForHydration(expensesChip);
   await expensesChip.click();
   await expect(page).toHaveURL((url) => !url.searchParams.has("kind"));
-  assert.deepEqual(searchParams(page), { status: "posted", from: MONTH_B, to: MONTH_A_END, missingJpy: "1" });
+  assert.deepEqual(searchParams(page), { status: "all", from: MONTH_B, to: MONTH_A_END, missingJpy: "1" });
   await expect(listCount(page)).toHaveText(transactionCount(4));
   await expect(chipButtons(page)).toHaveCount(3);
   await expect(filterBadge(page)).toHaveText("3");
 
-  await chipGroup(page).getByRole("button", { name: "Remove Status: Posted filter" }).click();
+  await chipGroup(page).getByRole("button", { name: "Remove Status: All filter" }).click();
   await expect(page).toHaveURL((url) => !url.searchParams.has("status"));
   assert.deepEqual(searchParams(page), { from: MONTH_B, to: MONTH_A_END, missingJpy: "1" });
   await expect(chipButtons(page)).toHaveCount(2);
@@ -288,10 +288,11 @@ test("Issue 92 badge count equals the chip count in every combination tested", a
     ["", 0],
     [`from=${MONTH_A}&to=${MONTH_A_END}`, 1],
     ["kind=income", 1],
+    ["status=posted", 0],
     ["status=voided", 1],
     ["missingJpy=1", 1],
     ["kind=expense&missingJpy=1", 2],
-    [`from=${MONTH_B}&status=posted&missingJpy=1`, 3],
+    [`from=${MONTH_B}&status=all&missingJpy=1`, 3],
     [`q=issue&${COMBINED}`, 4],
   ];
   for (const [query, expected] of combinations) {
@@ -342,14 +343,14 @@ test("Issue 92 a chip pressed before the page is interactive keeps every other f
   release();
   await expect(page).toHaveURL((url) => !url.searchParams.has("kind"));
   // A chosen period replaces custom From/Through dates (#196, decision 14), so they were never applied here and are not kept.
-  assert.deepEqual(searchParams(page), { q: "cafe", status: "posted", missingJpy: "1", period: PERIOD });
+  assert.deepEqual(searchParams(page), { q: "cafe", status: "all", missingJpy: "1", period: PERIOD });
 });
 
 test("Issue 92 a chip pressed before the page is interactive keeps custom dates (#268)", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const release = holdAppJavaScript(page);
   await page.goto(`/transactions?q=cafe&${COMBINED}`, { waitUntil: "commit" });
-  const chip = chipGroup(page).getByRole("button", { name: "Remove Status: Posted filter" });
+  const chip = chipGroup(page).getByRole("button", { name: "Remove Status: All filter" });
   await expect(chip).toBeVisible();
   assert.equal(await isHydrated(chip), false, "the chip is pressed before React attaches to it");
   await chip.click();
