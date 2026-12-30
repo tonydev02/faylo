@@ -241,7 +241,7 @@ function totalRow(monthStart, kind, resolved, over = {}) {
 const KEY = "2026-12-01";
 // Several periods at once, as the Dashboard reads them; the Categories page reads one.
 const TOTALS = [totalRow("2026-11-01", "expense", 999999), totalRow(KEY, "income", 400000), totalRow(KEY, "expense", 64000)];
-const CATEGORIES = [category(1), category(2, 1), category(3), category(4)];
+const CATEGORIES = [category(1), category(2, 1), category(3), category(4), category(5, null, { archivedAt: "2026-12-10T00:00:00Z" })];
 // Category 1 has no budget of its own: 40,000 is its subcategory's. Category 4 has none at all, so its 9,000 is outside.
 const ROLLUP = [
   rollupRow(1, { resolvedTotalJpy: "25000", budgetInEffectJpy: "40000", budgetSource: "subcategories" }),
@@ -279,6 +279,9 @@ test("Categories and the card give the same budget left", () => {
   // Budgets only outside: nothing is budgeted, so both say so.
   const none = [rollupRow(4, { resolvedTotalJpy: "9000" })];
   assert.deepEqual([both({ rollup: none }).page, both({ rollup: none }).result.budget], ["Remaining —", null]);
+  // An archived category keeps its budget and spending for the period: 5,000 + (10,000 - 2,000).
+  const archived = [...ROLLUP, rollupRow(5, { isArchived: true, resolvedTotalJpy: "2000", ownBudgetJpy: "10000", budgetInEffectJpy: "10000", budgetSource: "own" })];
+  assert.deepEqual([both({ rollup: archived }).page, both({ rollup: archived }).card], ["Remaining ¥13,000", "¥13,000"]);
 });
 
 test("with a missing rate Categories shows a dash and the card an upper limit", () => {

@@ -212,6 +212,10 @@ test("the budget left is divided by the days left, next to net worth on desktop 
   const drawn = await chart.evaluate((element) => [element.getBoundingClientRect().height, element.querySelector("svg").viewBox.baseVal.height]);
   expect(drawn[0]).toBeGreaterThan(120);
   expect(Math.abs(drawn[0] - drawn[1])).toBeLessThanOrEqual(1);
+  // A balance that never changed is drawn in the middle, not on the bottom edge of a tall chart.
+  const flat = await chart.evaluate((element) => Number(element.querySelector("circle").getAttribute("cy")) / element.querySelector("svg").viewBox.baseVal.height);
+  expect(flat).toBeGreaterThan(0.4);
+  expect(flat).toBeLessThan(0.6);
 
   await page.setViewportSize(PHONE);
   await expect.poll(async () => (await chart.boundingBox()).height).toBe(120);

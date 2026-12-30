@@ -59,8 +59,10 @@ export function TrackedAssetsLine({ line, exclusions }: { line: TrackedAssetLine
   const values = points.map((point) => Number(point.jpyValue));
   const lowValue = Math.min(...values);
   const highValue = Math.max(...values);
-  const domainLow = lowValue;
-  const domainHigh = highValue === lowValue ? lowValue + 1 : highValue;
+  // A flat line sits in the middle of the chart.
+  const flat = highValue === lowValue;
+  const domainLow = flat ? lowValue - 1 : lowValue;
+  const domainHigh = flat ? lowValue + 1 : highValue;
   const plotLeft = PAD_X;
   const plotRight = Math.max(plotLeft + 40, width - PAD_X);
   const x = (index: number) => (lastIndex === 0 ? plotLeft : plotLeft + ((plotRight - plotLeft) * index) / lastIndex);
