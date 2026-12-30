@@ -4865,9 +4865,9 @@ button:disabled {
   grid-column: 1 / -1;
 }
 
-/* The empty live region stays for screen readers; it takes no gap of its own. */
-.opening-correction-preview:empty {
-  margin-top: -20px;
+/* The empty live region stays for screen readers; the action row takes back its gap. */
+.opening-correction-preview:empty + .transaction-drawer-actions {
+  margin-top: -16px;
 }
 
 .opening-correction-result {
