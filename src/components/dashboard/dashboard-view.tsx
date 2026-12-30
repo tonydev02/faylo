@@ -16,6 +16,7 @@ import { previousMonthStart, sumByCurrency } from "@/lib/dashboard/presentation"
 import { periodCashFlow, rowsForMonth } from "@/lib/dashboard/period-totals";
 import { periodLabel, periodRangeText } from "@/lib/dashboard/period-label";
 import { monthlyCardComparison, type ComparisonLine, type MonthlyCardComparison } from "@/lib/dashboard/period-comparison";
+import type { DailyAllowance } from "@/lib/dashboard/daily-allowance";
 import type { ReportingPeriod } from "@/lib/dashboard/reporting-period";
 import type { MonthlyCategoryRollupRow } from "@/lib/categories/rollup";
 import type { MonthlyDashboardTotal } from "@/lib/dashboard/repository";
@@ -29,6 +30,7 @@ import type { TrackedAssetLine } from "@/lib/tracked-assets/balance-line.ts";
 import { buildAccountTableGroups, formatRateDecimal, type AccountTableGroup, type AccountTableRow } from "@/lib/tracked-assets/account-table.ts";
 import type { MarketStripView } from "@/lib/market/strip-view.ts";
 import { BudgetProgressCard } from "@/components/dashboard/budget-progress-card";
+import { DailyAllowanceCard } from "@/components/dashboard/daily-allowance-card";
 import { CARD, EMPTY_BOX, LINK_ACTION, TITLE } from "@/components/dashboard/card-chrome";
 import { MarketStripSlot } from "@/components/dashboard/market-strip";
 import { RecentActivityCard } from "@/components/dashboard/recent-activity-card";
@@ -59,6 +61,8 @@ export type DashboardViewProps = {
   // Whether the category setup has run (#201): parents with links, else the flat cards.
   twoLayer: boolean;
   accounts: TrackedAccount[] | null;
+  // The Daily allowance card (#279); null when a past period is shown, which has no such card.
+  dailyAllowance: DailyAllowance | null;
   // Estimated net worth view (#68, investments #108); null when account balances are unavailable.
   trackedAssets: TrackedAssetsView | null;
   // Investment values (#107): null when the value read failed. Used for the excluded investment accounts only.
@@ -623,8 +627,9 @@ function AccountsCard({ accounts, timezone, trackedAssets, investments, investme
   );
 }
 
-function GridCell({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
-  return <div className={`h-full min-w-0 ${wide ? "lg:col-span-7" : "lg:col-span-5"}`}>{children}</div>;
+// tall: beside two cards, one above the other.
+function GridCell({ children, wide = false, tall = false }: { children: ReactNode; wide?: boolean; tall?: boolean }) {
+  return <div className={`h-full min-w-0 ${wide ? "lg:col-span-7" : "lg:col-span-5"} ${tall ? "lg:row-span-2" : ""}`}>{children}</div>;
 }
 
 export function DashboardView(props: DashboardViewProps) {
@@ -651,6 +656,7 @@ export function DashboardView(props: DashboardViewProps) {
     recentCategories,
     recentFxToday,
     twoLayer,
+    dailyAllowance,
   } = props;
   // The period the two-layer cards name in their titles (#201).
   const cardPeriod = period !== null && currentPeriodKey !== null ? periodLabel(period, currentPeriodKey) : null;
@@ -660,9 +666,11 @@ export function DashboardView(props: DashboardViewProps) {
     <AppShell>
       <div className="mx-auto max-w-[1500px] space-y-4 sm:space-y-6">
         <h1 className="sr-only">Dashboard</h1>
-        <div className="grid gap-4 lg:grid-cols-12">
-          <GridCell wide><TrackedAssetsCard lines={trackedLines} view={trackedAssets} /></GridCell>
-          {/* Below net worth on phone and tablet, above the cards from 1024px. It holds nothing focusable, so the order is visual only. */}
+        {/* With the Daily allowance card (#279) net worth spans two rows from 1024px; Monthly summary takes the spare height. */}
+        <div className={`grid gap-4 lg:grid-cols-12 ${dailyAllowance === null ? "" : "lg:grid-rows-[auto_auto_1fr]"}`}>
+          <GridCell tall={dailyAllowance !== null} wide><TrackedAssetsCard lines={trackedLines} view={trackedAssets} /></GridCell>
+          {dailyAllowance !== null && <GridCell><DailyAllowanceCard allowance={dailyAllowance} periodKey={period?.periodKey ?? null} /></GridCell>}
+          {/* Below the cards above on phone and tablet, above the cards from 1024px. It holds nothing focusable, so the order is visual only. */}
           <div className="min-w-0 lg:order-first lg:col-span-12"><MarketStripSlot strip={marketStrip} /></div>
           <GridCell>
             <MonthlySummaryCard
