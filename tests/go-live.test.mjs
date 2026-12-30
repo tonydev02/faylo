@@ -85,6 +85,12 @@ test("the go-live runbook counts the users and sign-ins after the first sign-in 
   assert.match(step, /users 2 \| stop/);
 });
 
+test("step 5 has the repair list after a wrong Client ID (#283)", () => {
+  const runbook = read("docs/go-live.md");
+  const step = runbook.slice(runbook.indexOf("\n## 5. "), runbook.indexOf("\n## 6. "));
+  assert.ok(step.includes('Repair after "401: invalid_client":'));
+});
+
 test("a wrong Client ID has its row, and the guides name the two Google fields (#283)", () => {
   const runbook = read("docs/go-live.md");
   const step = runbook.slice(runbook.indexOf("\n## 5. "), runbook.indexOf("\n## 6. "));
@@ -97,7 +103,7 @@ test("a wrong Client ID has its row, and the guides name the two Google fields (
 
 // Every place where the owner saves the key and the certificate. All values below are invented.
 const KEY_CHECK = `grep -Eqx 'AGE-SECRET-KEY-PQ-1[0-9A-Z]{58}' ~/faylo-key.txt && echo "KEY: yes" || echo "KEY: no"`;
-const KEY_SAVE = `(umask 077 && IFS= read -rs KEY && printf '%s\\n' "$KEY" > ~/faylo-key.txt)`;
+const KEY_SAVE = `(umask 077; rm -f ~/faylo-key.txt; trap 'stty echo 2>/dev/null' EXIT; stty -echo 2>/dev/null; grep -m1 -Ex 'AGE-SECRET-KEY-PQ-1[0-9A-Z]{58}' > ~/faylo-key.txt)`;
 const certificateCheck = (file) => `grep -q '^-----BEGIN CERTIFICATE-----' ~/${file} && echo "CERTIFICATE: yes" || echo "CERTIFICATE: no"`;
 const PLACES = [
   ["docs/go-live.md", "\n## 2. ", "\n## 3. ", "prod-ca-2021.crt"],
@@ -146,6 +152,19 @@ test("the two checks tell the files apart and print nothing of them (#283)", (t)
   }
 });
 
+test("a paste with lines before the key saves only the key and shows nothing (#283)", (t) => {
+  const home = mkdtempSync(path.join(tmpdir(), "faylo-guide-test-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const shell = (command, input = "") => {
+    const result = spawnSync("bash", ["-c", command], { env: { ...process.env, HOME: home }, input, encoding: "utf8" });
+    return `${result.stdout}${result.stderr}`;
+  };
+  const key = `AGE-SECRET-KEY-PQ-1${"Q".repeat(58)}`;
+  assert.equal(shell(KEY_SAVE, `# created: synthetic\n# public key: age1synthetic\n${key}\n`), "", "saving shows nothing");
+  assert.equal(readFileSync(path.join(home, "faylo-key.txt"), "utf8"), `${key}\n`);
+  assert.equal(shell(KEY_CHECK), "KEY: yes\n");
+});
+
 test("no command in a guide can show the private key (#283)", () => {
   // The only things a guide may do with a key file. A new command must be added here on purpose.
   const allowed = [
@@ -160,7 +179,7 @@ test("no command in a guide can show the private key (#283)", () => {
   for (const name of readdirSync(new URL("../docs/", import.meta.url)).filter((file) => file.endsWith(".md"))) {
     for (const line of read(`docs/${name}`).split("\n").filter((text) => text.includes("faylo-key"))) {
       const block = /^ {4,}(\S.*)$/.exec(line);
-      const codes = block && !line.includes("`") ? [block[1]] : [...line.matchAll(/`([^`]+)`/g)].map((match) => match[1]);
+      const codes = block && !/^ {4,}(\d+\.|-|[A-Z])/.test(line) ? [block[1]] : [...line.matchAll(/`([^`]+)`/g)].map((match) => match[1]);
       for (const code of codes.filter((text) => text.includes("faylo-key"))) {
         seen += 1;
         assert.ok(allowed.some((rule) => rule(code)), `docs/${name}: ${code}`);
@@ -168,4 +187,7 @@ test("no command in a guide can show the private key (#283)", () => {
     }
   }
   assert.ok(seen >= 12);
+  for (const name of readdirSync(new URL("../docs/", import.meta.url)).filter((file) => file.endsWith(".md"))) {
+    assert.doesNotMatch(read(`docs/${name}`), /~\/faylo-[a-z]*[*?]/, name);
+  }
 });

@@ -67,7 +67,7 @@ This brings all tables and rules and your sign-in. No account, no entry.
    **Good:** "Dump checked: ... still empty: 4 of 4 entry tables. Encrypted: ... KB.", then "Left out on purpose, for the first release: ..." and the file's name in `~/faylo-start`. If it says "all main tables hold rows", stop: that is the wrong file.
 4. **The key file, `~/faylo-key.txt`.** It takes your private key from the **password manager**, and nothing else. Run this first. It waits and shows nothing:
 
-       (umask 077 && IFS= read -rs KEY && printf '%s\n' "$KEY" > ~/faylo-key.txt)
+       (umask 077; rm -f ~/faylo-key.txt; trap 'stty echo 2>/dev/null' EXIT; stty -echo 2>/dev/null; grep -m1 -Ex 'AGE-SECRET-KEY-PQ-1[0-9A-Z]{58}' > ~/faylo-key.txt)
 
    Only now copy the key in the password manager, paste it here and press Enter. The screen stays empty, on purpose. Then empty the clipboard history (Windows key + V, Clear all).
 
@@ -75,7 +75,7 @@ This brings all tables and rules and your sign-in. No account, no entry.
 
        grep -Eqx 'AGE-SECRET-KEY-PQ-1[0-9A-Z]{58}' ~/faylo-key.txt && echo "KEY: yes" || echo "KEY: no"
 
-   You should see `KEY: yes`: the file holds one line that starts with `AGE-SECRET-KEY-PQ-1` and has the right length. `KEY: no`: something else was pasted, or a part is missing. Nothing is harmed, also when lines with "command not found" appeared: that was a certificate. Do this point again; it replaces the file. Go on only after `KEY: yes`.
+   You should see `KEY: yes`: the file holds one line that starts with `AGE-SECRET-KEY-PQ-1` and has the right length. The command ends by itself when it has the right line. If it still waits after you pressed Enter, something else was pasted, or a part is missing: press Ctrl-C. Nothing is harmed. Do this point again; it replaces the file. Go on only after `KEY: yes`. If you ever see the key itself on the screen, stop and tell the assistant only "the key was shown", never the key.
 5. **The certificate file, `~/prod-ca-2021.crt`.** It takes the certificate of FAYLO REAL, which is not a secret. You downloaded it in the setup guide, step 4, point 5. Look whether it is in place:
 
        grep -q '^-----BEGIN CERTIFICATE-----' ~/prod-ca-2021.crt && echo "CERTIFICATE: yes" || echo "CERTIFICATE: no"
@@ -186,7 +186,7 @@ Repair after "401: invalid_client":
 1. Google Cloud Console, Google Auth Platform, Clients: open "Faylo hosted", not the client of your PC version. Copy its Client ID. It is not a secret.
 2. Supabase, FAYLO REAL, Authentication, providers, Google: empty the field **Client IDs** and paste.
    **Check:** the field holds one value, without a space. It is the same as in Google and ends in `.apps.googleusercontent.com`.
-3. The field **Client Secret (for OAuth)**: leave it alone if you are sure that the client secret is in it. If not, do not make it visible to look. In Google, at "Faylo hosted", choose Add secret, copy the new secret and paste it straight into this field. Then empty the clipboard history (Windows key + V, Clear all).
+3. The field **Client Secret (for OAuth)**: leave it alone if you are sure that the client secret is in it. If not, do not make it visible to look. In Google, at "Faylo hosted", choose Add secret, copy the new secret and paste it straight into this field. Then empty the clipboard history (Windows key + V, Clear all). Google keeps at most two. If it offers no new one, disable and delete the one that Faylo does not use.
 4. Save, and begin again with point 1 at the top of this step. If Google now lets you through but Faylo says "Sign-in did not finish", the secret may be the wrong one: do point 3 with a new secret.
 5. Only if you made a new secret, and only after you are in: disable the old one in Google.
 
@@ -234,7 +234,7 @@ The most important test. You load the backup into a second, empty Supabase proje
 5. Write down the project reference of "restore test". It must differ from the one of FAYLO REAL.
 6. **The key file, `~/faylo-key.txt`.** It takes your private key, this time from the **paper or USB stick**, not from the password manager, and nothing else. Open a **new** terminal and run this first. It waits and shows nothing:
 
-       (umask 077 && IFS= read -rs KEY && printf '%s\n' "$KEY" > ~/faylo-key.txt)
+       (umask 077; rm -f ~/faylo-key.txt; trap 'stty echo 2>/dev/null' EXIT; stty -echo 2>/dev/null; grep -m1 -Ex 'AGE-SECRET-KEY-PQ-1[0-9A-Z]{58}' > ~/faylo-key.txt)
 
    Only now copy the key from the USB stick, paste it here and press Enter. If you have it on paper, type it, in capital letters. The screen stays empty, on purpose. Then empty the clipboard history (Windows key + V, Clear all).
 
@@ -242,7 +242,7 @@ The most important test. You load the backup into a second, empty Supabase proje
 
        grep -Eqx 'AGE-SECRET-KEY-PQ-1[0-9A-Z]{58}' ~/faylo-key.txt && echo "KEY: yes" || echo "KEY: no"
 
-   You should see `KEY: yes`: the file holds one line that starts with `AGE-SECRET-KEY-PQ-1` and has the right length. `KEY: no`: something else was pasted, or a letter is missing. Nothing is harmed, also when lines with "command not found" appeared: that was a certificate. Do this point again; it replaces the file. Go on only after `KEY: yes`.
+   You should see `KEY: yes`: the file holds one line that starts with `AGE-SECRET-KEY-PQ-1` and has the right length. The command ends by itself when it has the right line. If it still waits after you pressed Enter, something else was pasted, or a part is missing: press Ctrl-C. Nothing is harmed. Do this point again; it replaces the file. Go on only after `KEY: yes`. If you ever see the key itself on the screen, stop and tell the assistant only "the key was shown", never the key.
 7. **The certificate file, `~/restore-test-certificate.crt`.** It takes the certificate that you downloaded from "restore test", which is not a secret. Copy the file; there is nothing to paste:
 
        cp "/mnt/c/Users/<your Windows name>/Downloads/<certificate file>" ~/restore-test-certificate.crt
