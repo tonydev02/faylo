@@ -44,7 +44,8 @@ function shiftDate(value: string, days: number): string | null {
 }
 
 
-function preserveRateTokens(text: string): string {
+// Turns each "rate" number into a string before JSON.parse, so no digit is lost. Also used by the market strip (#272).
+export function preserveRateTokens(text: string): string {
   const pieces: string[] = [];
   let copiedThrough = 0;
   let position = 0;

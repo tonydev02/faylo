@@ -83,6 +83,8 @@ export default defineConfig({
         SUPABASE_OWNER_USER_ID: process.env.SUPABASE_OWNER_USER_ID ?? "",
         APP_URL: APP_ORIGIN,
         FAYLO_BROWSER_TEST: "1",
+        // Loads the market price stand-in into the server (#272), for the one spec that sets this file.
+        ...(process.env.FAYLO_BROWSER_MARKET_FILE ? { NODE_OPTIONS: "--import ./tests/browser/market-feeds.mjs" } : {}),
       },
     },
 });
