@@ -313,3 +313,17 @@ test("the period without any expense leaves the whole budget", () => {
   const result = both({ limit: "330000", totals: [TOTALS[0]] });
   assert.equal(result.card, yen(330000));
 });
+
+test("later expenses are passed on and never change the figure (#282)", () => {
+  const reads = {
+    period: { periodKey: KEY, startOn: KEY, endOn: END }, today: TODAY, monthlyBudget: { ok: true, value: { limitJpy: "100000" } },
+    totals: TOTALS, rollup: ROLLUP, categories: CATEGORIES, accounts: yenAccounts(5000000), rates: [],
+  };
+  const none = dailyAllowanceFromReads({ ...reads, laterExpenses: [] });
+  const some = dailyAllowanceFromReads({ ...reads, laterExpenses: ["¥42,000", "₫3,200,000"] });
+  // A read that failed is null: the line says so and the card keeps its figure.
+  const failed = dailyAllowanceFromReads({ ...reads, laterExpenses: null });
+  assert.deepEqual([none.laterExpenses, some.laterExpenses, failed.laterExpenses], [[], ["¥42,000", "₫3,200,000"], null]);
+  for (const result of [some, failed]) assert.deepEqual({ ...result, laterExpenses: [] }, none);
+  assert.equal(none.kind, "ready");
+});

@@ -34,6 +34,22 @@ function Warning({ warning }: { warning: AllowanceWarning }) {
   );
 }
 
+// What the figure leaves out until its date (#282). Nothing to name, no line.
+function LaterExpenses({ amounts }: { amounts: readonly string[] | null }) {
+  if (amounts !== null && amounts.length === 0) return null;
+  return (
+    <p className="mt-1.5 text-pretty text-[13px] leading-5 tabular-nums text-muted" data-testid="daily-allowance-later">
+      {amounts === null ? "Expenses later this period could not be loaded." : (
+        <>
+          Not counted: {amounts.map((amount, index) => (
+            <span key={index}>{index > 0 && (index === amounts.length - 1 ? " and " : ", ")}<Amount>{amount}</Amount></span>
+          ))} of expenses later this period
+        </>
+      )}
+    </p>
+  );
+}
+
 function Row({ label, used, daysLeft, children, note }: { label: string; used: boolean; daysLeft: number; children: ReactNode; note?: ReactNode }) {
   return (
     <div className={`flex flex-wrap items-baseline justify-between gap-x-3 text-[14px] leading-6 ${used ? "text-ink" : "text-muted"}`}>
@@ -76,6 +92,7 @@ function Figures({ allowance, periodKey }: { allowance: Ready; periodKey: string
         </p>
       )}
       {warning !== null && <Warning warning={warning} />}
+      <LaterExpenses amounts={allowance.laterExpenses} />
       <dl className="mt-3 grid gap-1 border-t border-border pt-2.5">
         {budget === null
           ? <Row daysLeft={daysLeft} label="No budget set" used={false}><Link className={`${LINK} -my-2.5`} href={setBudgetHref(periodKey)}>Set a budget</Link></Row>

@@ -8,6 +8,7 @@ import {
   getReportingPeriod,
   getReportingPeriodSettings,
   listEarliestPeriodKey,
+  listLaterExpenses,
   listMonthlyDailyCashFlow,
   listMonthlyDashboardTotals,
   listReportingPeriods,
@@ -97,6 +98,8 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
       listMonthlyCategoryRollup(owner.id, selectedPeriod.periodKey),
       // The overall budget, for the Daily allowance card only.
       showsAllowance ? getMonthlyBudget(owner.id, selectedPeriod.periodKey) : Promise.resolve(null),
+      // The expenses dated later in the period, for the same card (#282).
+      showsAllowance ? listLaterExpenses(owner.id, today, selectedPeriod.endOn) : Promise.resolve(null),
     ]);
   // Gold summaries (#110): only the grams held and the entry count of each gold account, never its entries.
   const goldSummariesPromise = listGoldAccountSummaries(owner.id, today);
@@ -125,6 +128,7 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
   const dailyResult = periodData?.[1] ?? null;
   const categoryResult = periodData?.[2] ?? null;
   const monthlyBudgetResult = periodData?.[3] ?? null;
+  const laterExpensesResult = periodData?.[4] ?? null;
 
   const investmentStates = investmentResult.ok ? investmentResult.value : null;
   // A failed investment read is passed on, not skipped: the total is then unavailable instead of leaving investments out.
@@ -153,6 +157,7 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
     categories: setupResult.ok ? setupResult.value.categories : null,
     accounts: setupResult.ok ? setupResult.value.accounts : null,
     rates: trackedRates,
+    laterExpenses: laterExpensesResult !== null && laterExpensesResult.ok ? laterExpensesResult.value : null,
   });
 
   // Names of unresolved currencies are only needed when the period has an unresolved conversion.

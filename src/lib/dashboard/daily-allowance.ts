@@ -120,6 +120,8 @@ export type DailyAllowance =
     budget: { used: boolean; bound: AllowanceBound; amount: string; uncountedExpenses: number } | null;
     // amount is null when there is nothing to state; missing then says why.
     balance: { used: boolean; bound: AllowanceBound; amount: string | null; excluded: string[]; unavailableCount: number; stale: string[] };
+    // The expenses dated later in the period, one amount per currency (#282). They are in no other field. Null: the read failed.
+    laterExpenses: readonly string[] | null;
   };
 
 function yen(amount: bigint): string {
@@ -141,7 +143,7 @@ function warningFor(tone: AllowanceTone, budget: Extract<BudgetLeft, { jpy: bigi
   return { tone, before: "Balance is below zero, based on recorded balances", amount: null, after: "" };
 }
 
-export function dailyAllowance(input: { budget: BudgetLeft; balance: AvailableBalance; today: string; endOn: string }): DailyAllowance {
+export function dailyAllowance(input: { budget: BudgetLeft; balance: AvailableBalance; today: string; endOn: string; laterExpenses: readonly string[] | null }): DailyAllowance {
   const { balance, today } = input;
   // The period's end is inclusive and today counts, so the last day has 1 day left.
   const daysLeft = daysBetween(today, input.endOn) + 1;
@@ -176,6 +178,7 @@ export function dailyAllowance(input: { budget: BudgetLeft; balance: AvailableBa
       unavailableCount: balance.unavailableCount,
       stale: balance.staleRates.map((rate) => `${rate.currencyCode} ${activityDateLabel(rate.effectiveOn, today)} (stale rate)`),
     },
+    laterExpenses: input.laterExpenses,
   };
 }
 
@@ -191,6 +194,7 @@ export function dailyAllowanceFromReads(input: {
   categories: Parameters<typeof treeCategoriesOf>[0] | null;
   accounts: readonly AllowanceAccount[] | null;
   rates: readonly TrackedAssetRateInput[];
+  laterExpenses: readonly string[] | null;
 }): DailyAllowance {
   const { accounts, categories, monthlyBudget, period, rollup, today } = input;
   if (accounts === null || categories === null || rollup === null || monthlyBudget === null || !monthlyBudget.ok) return { kind: "unavailable" };
@@ -204,6 +208,7 @@ export function dailyAllowanceFromReads(input: {
       balance: availableBalance(accounts, input.rates, today),
       today,
       endOn: period.endOn,
+      laterExpenses: input.laterExpenses,
     });
   } catch {
     return { kind: "unavailable" };
