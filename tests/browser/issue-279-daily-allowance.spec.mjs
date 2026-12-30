@@ -205,6 +205,9 @@ test("the budget left is divided by the days left, next to net worth on desktop 
     return element.getBoundingClientRect().bottom - parseFloat(getComputedStyle(element).paddingBottom) - 1 - list.getBoundingClientRect().bottom;
   });
   expect(Math.abs(gap)).toBeLessThanOrEqual(1);
+  // The footer keeps its distance from the allocation row, although the chart takes the spare height.
+  const footerGap = await section(page, "tracked-assets-title").evaluate((element) => element.lastElementChild.getBoundingClientRect().top - element.querySelector(":scope > ul").getBoundingClientRect().bottom);
+  expect(Math.round(footerGap)).toBeGreaterThanOrEqual(20);
   const chart = page.getByRole("group", { name: /Estimated net worth balance by day/ });
   const drawn = await chart.evaluate((element) => [element.getBoundingClientRect().height, element.querySelector("svg").viewBox.baseVal.height]);
   expect(drawn[0]).toBeGreaterThan(120);
