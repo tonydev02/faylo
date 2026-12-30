@@ -103,7 +103,7 @@ test("a wrong Client ID has its row, and the guides name the two Google fields (
 
 // Every place where the owner saves the key and the certificate. All values below are invented.
 const KEY_CHECK = `grep -Eqx 'AGE-SECRET-KEY-PQ-1[0-9A-Z]{58}' ~/faylo-key.txt && echo "KEY: yes" || echo "KEY: no"`;
-const KEY_SAVE = `(umask 077; rm -f ~/faylo-key.txt; trap 'stty echo 2>/dev/null' EXIT; stty -echo 2>/dev/null; grep -m1 -Ex 'AGE-SECRET-KEY-PQ-1[0-9A-Z]{58}' > ~/faylo-key.txt)`;
+const KEY_SAVE = `(umask 077; rm -f ~/faylo-key.txt; trap 'stty echo 2>/dev/null' EXIT; stty -echo 2>/dev/null; grep -Ex 'AGE-SECRET-KEY-PQ-1[0-9A-Z]{58}' > ~/faylo-key.txt)`;
 const certificateCheck = (file) => `grep -q '^-----BEGIN CERTIFICATE-----' ~/${file} && echo "CERTIFICATE: yes" || echo "CERTIFICATE: no"`;
 const PLACES = [
   ["docs/go-live.md", "\n## 2. ", "\n## 3. ", "prod-ca-2021.crt"],
@@ -162,6 +162,10 @@ test("a paste with lines before the key saves only the key and shows nothing (#2
   const key = `AGE-SECRET-KEY-PQ-1${"Q".repeat(58)}`;
   assert.equal(shell(KEY_SAVE, `# created: synthetic\n# public key: age1synthetic\n${key}\n`), "", "saving shows nothing");
   assert.equal(readFileSync(path.join(home, "faylo-key.txt"), "utf8"), `${key}\n`);
+  assert.equal(shell(KEY_CHECK), "KEY: yes\n");
+  // Everything pasted is read, also after the key. With `grep -m1` the shell would get the rest and show it.
+  assert.equal(shell(KEY_SAVE, `${key}\n${key}\nstray\n`), "", "saving shows nothing");
+  assert.equal(readFileSync(path.join(home, "faylo-key.txt"), "utf8"), `${key}\n${key}\n`);
   assert.equal(shell(KEY_CHECK), "KEY: yes\n");
 });
 

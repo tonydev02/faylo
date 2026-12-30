@@ -63,15 +63,15 @@ You need this repository, Docker running, Node.js, a backup file, and the privat
 2. Install age: `scripts/backup/install-age.sh ~/faylo-tools`.
 3. **The key file, `~/faylo-key.txt`.** It takes your private key from the password manager, and nothing else. It lies outside the code folder, and only you can read it. Run this first. It waits and shows nothing:
 
-       (umask 077; rm -f ~/faylo-key.txt; trap 'stty echo 2>/dev/null' EXIT; stty -echo 2>/dev/null; grep -m1 -Ex 'AGE-SECRET-KEY-PQ-1[0-9A-Z]{58}' > ~/faylo-key.txt)
+       (umask 077; rm -f ~/faylo-key.txt; trap 'stty echo 2>/dev/null' EXIT; stty -echo 2>/dev/null; grep -Ex 'AGE-SECRET-KEY-PQ-1[0-9A-Z]{58}' > ~/faylo-key.txt)
 
-   Only now copy the key, paste it here and press Enter. The screen stays empty, on purpose. Then empty the clipboard history (Windows key + V, Clear all).
+   Only now copy the key, paste it here and press Enter. The screen stays empty, on purpose. Then press Ctrl-D. If the command line does not come back, press Ctrl-D once more. Paste nothing after it is back. Then empty the clipboard history (Windows key + V, Clear all).
 
    **Check:** this answers yes or no and never shows the key:
 
        grep -Eqx 'AGE-SECRET-KEY-PQ-1[0-9A-Z]{58}' ~/faylo-key.txt && echo "KEY: yes" || echo "KEY: no"
 
-   You should see `KEY: yes`: the file holds one line that starts with `AGE-SECRET-KEY-PQ-1` and has the right length. The command ends by itself when it has the right line. If it still waits after you pressed Enter, something else was pasted, or a part is missing: press Ctrl-C. Nothing is harmed. Do this point again; it replaces the file. Go on only after `KEY: yes`. If you ever see the key itself on the screen, stop and tell the assistant only "the key was shown", never the key.
+   You should see `KEY: yes`: the file holds one line that starts with `AGE-SECRET-KEY-PQ-1` and has the right length. `KEY: no`: something else was pasted, or a part is missing. Nothing is harmed. Do this point again; it replaces the file. Go on only after `KEY: yes`. If you ever see the key itself on the screen, stop and tell the assistant only "the key was shown", never the key.
 4. **The certificate file, `~/restore-certificate.crt`.** It takes the certificate of the new project, which is not a secret. Download it from Database Settings, SSL Configuration, and copy the file; there is nothing to paste:
 
        cp "/mnt/c/Users/<your Windows name>/Downloads/<certificate file>" ~/restore-certificate.crt
