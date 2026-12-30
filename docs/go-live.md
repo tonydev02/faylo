@@ -69,7 +69,7 @@ This brings all tables and rules and your sign-in. No account, no entry.
 
        (umask 077; rm -f ~/faylo-key.txt; trap 'stty echo 2>/dev/null' EXIT; stty -echo 2>/dev/null; grep -Ex 'AGE-SECRET-KEY-PQ-1[0-9A-Z]{58}' > ~/faylo-key.txt)
 
-   Only now copy the key in the password manager, paste it here and press Enter. The screen stays empty, on purpose. Then press Ctrl-D. If the command line does not come back, press Ctrl-D once more. Paste nothing after it is back. Then empty the clipboard history (Windows key + V, Clear all).
+   Only now copy the key in the password manager, paste it here and press Enter. The screen stays empty, on purpose. Then press Ctrl-D. If the command line does not come back, press Ctrl-D once more. Once the command line is back, do not paste again. Then empty the clipboard history (Windows key + V, Clear all).
 
    **Check:** this answers yes or no and never shows the key:
 
@@ -236,7 +236,7 @@ The most important test. You load the backup into a second, empty Supabase proje
 
        (umask 077; rm -f ~/faylo-key.txt; trap 'stty echo 2>/dev/null' EXIT; stty -echo 2>/dev/null; grep -Ex 'AGE-SECRET-KEY-PQ-1[0-9A-Z]{58}' > ~/faylo-key.txt)
 
-   Only now copy the key from the USB stick, paste it here and press Enter. If you have it on paper, type it, in capital letters. The screen stays empty, on purpose. Then press Ctrl-D. If the command line does not come back, press Ctrl-D once more. Paste nothing after it is back. Then empty the clipboard history (Windows key + V, Clear all).
+   Only now copy the key from the USB stick, paste it here and press Enter. If you have it on paper, type it, in capital letters. The screen stays empty, on purpose. Then press Ctrl-D. If the command line does not come back, press Ctrl-D once more. Once the command line is back, do not paste again. Then empty the clipboard history (Windows key + V, Clear all).
 
    **Check:** this answers yes or no and never shows the key:
 

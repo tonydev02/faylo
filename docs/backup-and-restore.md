@@ -65,7 +65,7 @@ You need this repository, Docker running, Node.js, a backup file, and the privat
 
        (umask 077; rm -f ~/faylo-key.txt; trap 'stty echo 2>/dev/null' EXIT; stty -echo 2>/dev/null; grep -Ex 'AGE-SECRET-KEY-PQ-1[0-9A-Z]{58}' > ~/faylo-key.txt)
 
-   Only now copy the key, paste it here and press Enter. The screen stays empty, on purpose. Then press Ctrl-D. If the command line does not come back, press Ctrl-D once more. Paste nothing after it is back. Then empty the clipboard history (Windows key + V, Clear all).
+   Only now copy the key, paste it here and press Enter. The screen stays empty, on purpose. Then press Ctrl-D. If the command line does not come back, press Ctrl-D once more. Once the command line is back, do not paste again. Then empty the clipboard history (Windows key + V, Clear all).
 
    **Check:** this answers yes or no and never shows the key:
 
