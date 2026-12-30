@@ -44,3 +44,10 @@ export function discardMessageFor(draftKeys: readonly string[], action: DiscardA
 export function mergeDraftKeys(...lists: readonly (readonly string[])[]): string[] {
   return Array.from(new Set(lists.flat()));
 }
+
+// The drafts a finished save ends: its own, or both of a payment method's when the method was deleted (#289).
+export function draftKeysEndedBy(savedKey: string): string[] {
+  if (!savedKey.startsWith("delete:")) return [savedKey];
+  const methodId = savedKey.slice("delete:".length);
+  return [`rename:${methodId}`, `archive:${methodId}`];
+}

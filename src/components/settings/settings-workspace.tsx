@@ -18,11 +18,20 @@ export type ReportingPeriodInputs = {
   missingHolidayYears: number[];
 };
 
+const METHOD_NOTICES = {
+  methodCreated: "Payment method added.",
+  methodSaved: "Payment method name updated.",
+  methodArchived: "Payment method archived. Existing transaction history is unchanged.",
+  methodDeleted: "Payment method deleted.",
+} as const;
+
 type SettingsContentProps = {
   accounts: TrackedAccount[] | null;
   email: string | null;
   paymentMethods: TransactionPaymentMethod[] | null;
-  notice: "methodCreated" | "methodSaved" | "methodArchived" | null;
+  // The methods no transaction uses: only these get Delete (#289).
+  unusedPaymentMethodIds: string[];
+  notice: keyof typeof METHOD_NOTICES | null;
   periodSaved: boolean;
   reportingPeriod: ReportingPeriodInputs | null;
   timezone: string;
@@ -31,7 +40,7 @@ type SettingsContentProps = {
 };
 
 // The one Settings frame, rendered by the page and by the dialog (#166): the dialog's layout is set by CSS under .settings-dialog.
-export function SettingsContent({ accounts, email, paymentMethods, notice, periodSaved, reportingPeriod, timezone, resetDraftKey = null }: SettingsContentProps) {
+export function SettingsContent({ accounts, email, paymentMethods, unusedPaymentMethodIds, notice, periodSaved, reportingPeriod, timezone, resetDraftKey = null }: SettingsContentProps) {
   return (
     <div className="settings-page settings-page-frame">
       <header className="settings-page-header">
@@ -63,10 +72,10 @@ export function SettingsContent({ accounts, email, paymentMethods, notice, perio
               <Link className="settings-shortcut" data-confirm-discard="true" href="/categories">Manage categories <span aria-hidden="true">→</span></Link>
             </div>
           </div>
-          {notice && <p className="cat-notice settings-notice" role="status">{notice === "methodCreated" ? "Payment method added." : notice === "methodSaved" ? "Payment method name updated." : "Payment method archived. Existing transaction history is unchanged."}</p>}
+          {notice && <p className="cat-notice settings-notice" role="status">{METHOD_NOTICES[notice]}</p>}
           {accounts === null || paymentMethods === null
             ? <p className="tx-notice settings-error" role="alert">Payment methods could not be loaded. Try reloading the page.</p>
-            : <PaymentMethodManager accounts={accounts} paymentMethods={paymentMethods} resetDraftKey={resetDraftKey} />}
+            : <PaymentMethodManager accounts={accounts} paymentMethods={paymentMethods} resetDraftKey={resetDraftKey} unusedMethodIds={unusedPaymentMethodIds} />}
         </section>
 
         <section aria-labelledby="settings-account-title" className="settings-section" id="account">
@@ -88,11 +97,11 @@ export function SettingsContent({ accounts, email, paymentMethods, notice, perio
   );
 }
 
-export function SettingsWorkspace({ accounts, email, paymentMethods, notice, periodSaved, reportingPeriod, timezone, resetDraftKey }: SettingsContentProps & { resetDraftKey: string | null }) {
+export function SettingsWorkspace({ accounts, email, paymentMethods, unusedPaymentMethodIds, notice, periodSaved, reportingPeriod, timezone, resetDraftKey }: SettingsContentProps & { resetDraftKey: string | null }) {
   return (
     <AppShell activeSection="settings">
       <SettingsDraftGuard resetDraftKey={resetDraftKey}>
-        <SettingsContent accounts={accounts} email={email} notice={notice} paymentMethods={paymentMethods} periodSaved={periodSaved} reportingPeriod={reportingPeriod} resetDraftKey={resetDraftKey} timezone={timezone} />
+        <SettingsContent accounts={accounts} email={email} notice={notice} paymentMethods={paymentMethods} periodSaved={periodSaved} reportingPeriod={reportingPeriod} resetDraftKey={resetDraftKey} timezone={timezone} unusedPaymentMethodIds={unusedPaymentMethodIds} />
       </SettingsDraftGuard>
     </AppShell>
   );

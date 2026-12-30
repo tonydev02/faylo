@@ -1,5 +1,5 @@
 import { requireOwner } from "@/lib/auth/server";
-import { getUserTimezone, listTransactionSetup } from "@/lib/transactions/repository";
+import { getUserTimezone, listTransactionSetup, listUnusedPaymentMethodIds } from "@/lib/transactions/repository";
 import { getHolidayDataMissingYears, getReportingPeriodSettings, listReportingPeriodCandidates } from "@/lib/dashboard/repository";
 import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { SettingsContent, SettingsWorkspace } from "@/components/settings/settings-workspace";
@@ -18,10 +18,11 @@ function resetDraftKey(query: SearchParams): string | null {
   return methodDraftKey(query, token);
 }
 
-function methodNotice(query: SearchParams): "methodCreated" | "methodSaved" | "methodArchived" | null {
+function methodNotice(query: SearchParams): "methodCreated" | "methodSaved" | "methodArchived" | "methodDeleted" | null {
   if (scalar(query, "methodCreated") === "1") return "methodCreated";
   if (scalar(query, "methodSaved") === "1") return "methodSaved";
   if (scalar(query, "methodArchived") === "1") return "methodArchived";
+  if (scalar(query, "methodDeleted") === "1") return "methodDeleted";
   return null;
 }
 
@@ -31,13 +32,15 @@ function methodDraftKey(query: SearchParams, token: string): string | null {
   if (!/^[0-9a-f-]{36}$/i.test(methodId)) return null;
   if (scalar(query, "methodSaved") === "1") return `rename:${methodId}|${token}`;
   if (scalar(query, "methodArchived") === "1") return `archive:${methodId}|${token}`;
+  if (scalar(query, "methodDeleted") === "1") return `delete:${methodId}|${token}`;
   return null;
 }
 
 export async function SettingsPage({ presentation, searchParams }: { presentation: Presentation; searchParams?: Promise<SearchParams> }) {
   const owner = await requireOwner();
-  const [setup, timezone, settings, candidates, missingYears, query] = await Promise.all([
+  const [setup, unused, timezone, settings, candidates, missingYears, query] = await Promise.all([
     listTransactionSetup(owner.id),
+    listUnusedPaymentMethodIds(owner.id),
     getUserTimezone(owner.id),
     getReportingPeriodSettings(owner.id),
     listReportingPeriodCandidates(owner.id),
@@ -54,6 +57,8 @@ export async function SettingsPage({ presentation, searchParams }: { presentatio
     email: owner.email,
     notice: methodNotice(query),
     paymentMethods,
+    // Delete is offered only for these (#289); when the read fails, for none.
+    unusedPaymentMethodIds: unused.ok ? unused.value : [],
     periodSaved: scalar(query, "periodSaved") === "1",
     reportingPeriod,
     timezone,

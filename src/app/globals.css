@@ -6139,6 +6139,7 @@ button:disabled {
   color: var(--color-ink);
   font-size: 14px;
   line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .settings-drawer-actions {
@@ -6203,25 +6204,29 @@ button:disabled {
   line-height: 1.5;
 }
 
-/* The archive disclosure inside the drawer (the mockup's d-link). */
-.settings-archive {
+/* The archive and delete disclosures inside the drawer (the mockup's d-link; delete is #289). */
+.settings-archive,
+.settings-delete {
   margin-top: 20px;
   border-top: 1px solid var(--color-border);
   padding-top: 12px;
 }
 
-.settings-archive .app-disclosure-heading {
+.settings-archive .app-disclosure-heading,
+.settings-delete .app-disclosure-heading {
   font-size: inherit;
 }
 
-.settings-archive .app-disclosure-toggle {
+.settings-archive .app-disclosure-toggle,
+.settings-delete .app-disclosure-toggle {
   min-height: 44px;
   color: var(--color-ink);
   font-size: 15px;
   font-weight: 500;
 }
 
-.settings-archive .app-disclosure-panel {
+.settings-archive .app-disclosure-panel,
+.settings-delete .app-disclosure-panel {
   padding-top: 8px;
 }
 
