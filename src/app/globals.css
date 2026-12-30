@@ -4845,19 +4845,83 @@ button:disabled {
 }
 
 /* Correct opening balance (#285): two fields side by side, their errors under both, then the result line. */
-.transaction-drawer-form.opening-correction-form { gap: 20px; }
-.opening-correction-intro { color: var(--color-muted); font-size: 14px; line-height: 1.55; }
-.opening-correction-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 12px; }
-.opening-correction-fields > .account-field-error { grid-column: 1 / -1; }
-.opening-correction-result { color: var(--color-ink); font-size: 15px; line-height: 1.5; }
-.opening-correction-result strong { font-weight: 600; }
-.opening-correction-note { margin-top: 4px; color: var(--color-muted); font-size: 13px; line-height: 1.5; }
-.opening-corrections { border-top: 1px solid var(--color-border); padding: 12px 0 8px; color: var(--color-muted); font-size: 13px; line-height: 1.5; }
-.opening-corrections h4 { margin-bottom: 6px; color: var(--color-ink); font-weight: 600; }
-.opening-corrections li + li { margin-top: 10px; }
-.opening-corrections strong, .opening-corrections li > span { display: block; overflow-wrap: anywhere; }
-.opening-corrections strong { color: var(--color-ink); font-weight: 500; }
-@media (max-width: 359px) { .opening-correction-fields { grid-template-columns: minmax(0, 1fr); gap: 16px; } }
+.transaction-drawer-form.opening-correction-form {
+  gap: 20px;
+}
+
+.opening-correction-intro {
+  color: var(--color-muted);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.opening-correction-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0 12px;
+}
+
+.opening-correction-fields > .account-field-error {
+  grid-column: 1 / -1;
+}
+
+/* The empty live region stays for screen readers; it takes no gap of its own. */
+.opening-correction-preview:empty {
+  margin-top: -20px;
+}
+
+.opening-correction-result {
+  color: var(--color-ink);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.opening-correction-result strong {
+  font-weight: 600;
+}
+
+.opening-correction-note {
+  margin-top: 4px;
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.opening-corrections {
+  border-top: 1px solid var(--color-border);
+  padding: 12px 0 8px;
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.opening-corrections h4 {
+  margin-bottom: 6px;
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+.opening-corrections li + li {
+  margin-top: 10px;
+}
+
+.opening-corrections strong,
+.opening-corrections li > span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.opening-corrections strong {
+  color: var(--color-ink);
+  font-weight: 500;
+}
+
+@media (max-width: 359px) {
+  .opening-correction-fields {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+}
 
 .account-drawer-empty {
   display: grid;

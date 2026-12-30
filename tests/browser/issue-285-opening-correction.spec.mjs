@@ -92,19 +92,23 @@ function consoleProblems(page) {
 async function maybeShot(page, name, viewport) {
   if (!process.env.FAYLO_285_SHOTS) return;
   await mkdir(process.env.FAYLO_285_SHOTS, { recursive: true });
+  await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => undefined))));
   await page.screenshot({ path: path.join(process.env.FAYLO_285_SHOTS, `${name}-${viewport.width}.png`) });
 }
 
 // Opens the account's drawer and its Account settings, then the correction form from the link under the facts.
-async function openCorrection(page, accountId) {
+async function openCorrection(page, accountId, { shotEntry = false } = {}) {
   await page.goto(`/accounts?selected=${accountId}`);
   await page.waitForLoadState("networkidle");
   const toggle = drawer(page).getByRole("button", { name: "Account settings", exact: true });
   await waitForHydration(toggle);
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
-  await maybeShot(page, "entry", viewportOf(page));
   const link = drawer(page).getByRole("link", { name: "Correct opening balance", exact: true });
+  if (shotEntry) {
+    await link.scrollIntoViewIfNeeded();
+    await maybeShot(page, "entry", viewportOf(page));
+  }
   await link.click();
   const amount = page.locator("#correct-opening-balance");
   await expect(amount).toBeVisible();
@@ -115,6 +119,25 @@ async function openCorrection(page, accountId) {
 function viewportOf(page) {
   const size = page.viewportSize();
   return size?.width === PHONE.width ? PHONE : DESKTOP;
+}
+
+// Days left in the calendar month in Tokyo, today included: the default reporting period.
+function daysLeftInMonth() {
+  const [year, month, day] = tokyoDate(0).split("-").map(Number);
+  return new Date(Date.UTC(year, month, 0)).getUTCDate() - day + 1;
+}
+
+// The whole Dashboard for the two JPY bank balances: the net worth adds the two funds, and the daily allowance (no budget)
+// divides the bank balances by the days left. The dollar accounts have no rate, so the allowance is a lower limit.
+// Returns the text of the Monthly summary, for a comparison.
+async function expectDashboard(page, bankTotal) {
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  const days = daysLeftInMonth();
+  const yen = (value) => `¥${value.toLocaleString("en-US")}`;
+  await expect(page.getByRole("region", { name: "Estimated net worth" }).getByTestId("tracked-assets-total")).toHaveText(yen(bankTotal + 2 * 1100000));
+  await expect(page.getByTestId("daily-allowance-figure")).toHaveText(`At least ${yen(Math.floor(bankTotal / days))} ${days === 1 ? "for today" : "a day"}`);
+  return page.locator('section[aria-labelledby="monthly-summary-title"]').innerText();
 }
 
 test("seed: per width a bank with a posted adjustment, a dollar cash account and an investment with a value; a gold and an archived account", async ({ request }) => {
@@ -144,10 +167,12 @@ test("seed: per width a bank with a posted adjustment, a dollar cash account and
 
 test("a correction from Account settings is saved with its history and moves today's balance and the Dashboard", async ({ page, request }) => {
   const problems = consoleProblems(page);
+  let bankTotal = 2 * (500000 - 87700);
   for (const viewport of VIEWPORTS) {
     const id = state.accounts[viewport.width].main;
     await page.setViewportSize(viewport);
-    const amount = await openCorrection(page, id);
+    const summaryBefore = await expectDashboard(page, bankTotal);
+    const amount = await openCorrection(page, id, { shotEntry: true });
     const form = page.locator("form.opening-correction-form");
     await expect(amount).toHaveValue("500,000");
     await expect(page.locator("#correct-opening-date")).toHaveValue(state.opened);
@@ -173,10 +198,11 @@ test("a correction from Account settings is saved with its history and moves tod
     await expect(corrections).toContainText("Opening balance from ¥500,000 to ¥480,000");
     await expect(corrections).toContainText(`${longDate(tokyoDate(0))} · by owner`);
     await expect(corrections).toContainText("Counted the late money twice");
+    await corrections.scrollIntoViewIfNeeded();
     await maybeShot(page, "saved", viewport);
 
-    await page.goto("/");
-    await page.waitForLoadState("networkidle");
+    bankTotal -= 500000 - 480000;
+    assert.equal(await expectDashboard(page, bankTotal), summaryBefore, "income and expenses do not change");
     const dashboardRow = page.locator("li").filter({ has: page.locator(`a[href="/accounts/${id}"]`) });
     await expect(dashboardRow).toHaveCount(1);
     await expect(dashboardRow).toContainText("¥392,300");
