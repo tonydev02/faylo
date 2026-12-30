@@ -38,7 +38,7 @@ function Warning({ warning }: { warning: AllowanceWarning }) {
 function LaterExpenses({ amounts }: { amounts: readonly string[] | null }) {
   if (amounts !== null && amounts.length === 0) return null;
   return (
-    <p className="mt-1.5 text-pretty text-[13px] leading-5 tabular-nums text-muted" data-testid="daily-allowance-later">
+    <p className="mt-1.5 text-pretty text-[13px] leading-5 tracking-[-0.02em] tabular-nums text-muted" data-testid="daily-allowance-later">
       {amounts === null ? "Expenses later this period could not be loaded." : (
         <>
           Not counted: {amounts.map((amount, index) => (

@@ -211,6 +211,10 @@ test("an expense paid by credit card counts too, and the figure does not change"
   await open(page);
   await expect(figure(page)).toHaveText("¥16,666 a day");
   await expectLine(page, LINE("¥42,000"));
+  // One line on a phone, as in the approved mockup.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => document.fonts.ready);
+  expect((await line(page).boundingBox()).height).toBe(20);
   await shots(page, "one");
 });
 
