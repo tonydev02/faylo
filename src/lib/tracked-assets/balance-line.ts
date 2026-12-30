@@ -16,7 +16,7 @@ export type DailyBalanceRow = {
   // The day the account joins the line: its opening date, or for an investment its first valuation's date (#108).
   openingAsOf: string;
   // Exact decimal string: the value the account brings in on that day, in its native currency. For bank and cash, the
-  // immutable opening snapshot; for an investment, its first valuation (contributions never count).
+  // opening snapshot; for an investment, its first valuation (contributions never count).
   openingBalance: string;
   balanceDate: string;
   // Exact decimal string in the account's native currency.

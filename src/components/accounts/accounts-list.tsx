@@ -14,7 +14,7 @@ import { goldGramsLabel } from "@/lib/gold/summary";
 // the amount toggle and the ⚠ notes box, both shared with the Dashboard. Every amount renders through <Amount>, so the eye
 // toggle hides it, and the two stay in one setting.
 
-export type AccountNotice = "created" | "saved" | "archived" | "deleted" | "value-saved" | "value-deleted" | "invested-saved" | "gold-saved" | "gold-deleted" | "included" | "include-failed" | "excluded" | "exclude-failed" | null;
+export type AccountNotice = "created" | "saved" | "archived" | "deleted" | "value-saved" | "value-deleted" | "invested-saved" | "gold-saved" | "gold-deleted" | "included" | "include-failed" | "excluded" | "exclude-failed" | "opening-corrected" | null;
 
 export const NOTICE_TEXT = {
   created: "Account created. The opening balance is a starting snapshot, not income or an expense.",
@@ -30,14 +30,16 @@ export const NOTICE_TEXT = {
   "include-failed": "The account could not be included in net worth. Try again.",
   excluded: "Account excluded from net worth. Estimated net worth no longer counts it.",
   "exclude-failed": "The account could not be excluded from net worth. Try again.",
+  "opening-corrected": "Opening balance corrected. The old value is kept under Account settings.",
 } as const;
 
-export function accountsHref(selectedId?: string | null, state?: "create" | "edit" | "invested"): string {
+export function accountsHref(selectedId?: string | null, state?: "create" | "edit" | "invested" | "correct"): string {
   const query = new URLSearchParams();
   if (selectedId) query.set("selected", selectedId);
   if (state === "create") query.set("create", "account");
   if (state === "edit") query.set("edit", "1");
   if (state === "invested") query.set("invested", "1");
+  if (state === "correct") query.set("correct", "1");
   return `/accounts${query.size ? `?${query.toString()}` : ""}`;
 }
 

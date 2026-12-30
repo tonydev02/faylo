@@ -1,20 +1,27 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
+import { accountsHref } from "@/components/accounts/accounts-list";
 import { AccountSettingsForm, ArchiveAccountForm, DeleteAccountForm } from "@/components/accounts/account-settings-form";
+import { OpeningCorrectionsHistory } from "@/components/accounts/opening-corrections-history";
 import { Amount } from "@/components/dashboard/amount-visibility";
 import { Disclosure } from "@/components/ui/disclosure";
 import { formatMoney } from "@/lib/accounts/money";
 import { ACCOUNT_KIND_LABELS } from "@/lib/accounts/drawer-view";
+import { canCorrectOpening, type OpeningCorrection } from "@/lib/accounts/opening-correction";
 import { formatOpeningDate } from "@/lib/accounts/presentation";
 import type { AccountWithAppearance } from "@/lib/accounts/repository";
 
 // Account settings (#136): collapsed by default (?edit=1 opens it). It holds the account's facts, the rename form, Archive
 // (active accounts only) and Delete. Delete asks for the typed account name and stays available for archived accounts.
-export function AccountSettingsSection({ account, defaultOpen, extraRows, extraAction }: {
+export function AccountSettingsSection({ account, defaultOpen, extraRows, extraAction, corrections, timezone }: {
   account: AccountWithAppearance;
   defaultOpen: boolean;
   // Rows after the account's own facts (for an investment, its invested so far), and a link after them.
   extraRows?: ReactNode;
   extraAction?: ReactNode;
+  // The opening corrections (#285) and the owner's timezone; omitted for accounts without a correction history (gold).
+  corrections?: OpeningCorrection[] | null;
+  timezone?: string;
 }) {
   const archived = account.status === "archived";
   return (
@@ -26,6 +33,8 @@ export function AccountSettingsSection({ account, defaultOpen, extraRows, extraA
           <div><dt>Account type</dt><dd>{ACCOUNT_KIND_LABELS[account.accountKind]}</dd></div>
           {extraRows}
         </dl>
+        {corrections !== undefined && timezone !== undefined && <OpeningCorrectionsHistory corrections={corrections} currencyCode={account.currencyCode} timezone={timezone} />}
+        {canCorrectOpening(account) && <Link className="account-drawer-see-all" data-confirm-discard="true" href={accountsHref(account.id, "correct")} scroll={false}>Correct opening balance</Link>}
         {extraAction}
         {archived ? (
           <p className="account-field-help" role="note">Archived accounts are read-only. Their name cannot be changed here.</p>

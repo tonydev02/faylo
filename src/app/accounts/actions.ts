@@ -5,6 +5,15 @@ import { redirect } from "next/navigation";
 import { requireOwner } from "@/lib/auth/server";
 import { archiveActiveAccount, createAccount, deleteUnusedAccount, getAccount, updateActiveAccount } from "@/lib/accounts/repository";
 import { parseAccountAppearance } from "@/lib/accounts/tile";
+import {
+  canCorrectOpening,
+  CORRECTION_NOT_SAVED,
+  NOTHING_CHANGED,
+  validateOpeningCorrection,
+  type OpeningCorrectionFormState,
+  type OpeningCorrectionValues,
+} from "@/lib/accounts/opening-correction";
+import { correctAccountOpening } from "@/lib/accounts/opening-corrections-repository";
 import { dateInTimezone } from "@/lib/transactions/presentation";
 import { getUserTimezone } from "@/lib/transactions/repository";
 import {
@@ -112,6 +121,33 @@ export async function updateAccountAction(_previousState: AccountFormState, form
   revalidatePath("/transactions/settlement");
   revalidatePath(`/accounts/${accountId}`);
   redirect(`/accounts?selected=${accountId}&notice=saved${listScrollQuery(formData)}`);
+}
+
+// Correct an opening balance or opening date (#285). The database repeats every rule and keeps the old values.
+export async function correctOpeningAction(_previousState: OpeningCorrectionFormState, formData: FormData): Promise<OpeningCorrectionFormState> {
+  const owner = await requireOwner();
+  const accountId = stringField(formData, "accountId") ?? "";
+  const refused: OpeningCorrectionValues = {
+    openingBalance: stringField(formData, "openingBalance") ?? "",
+    openingAsOf: stringField(formData, "openingAsOf") ?? "",
+    reason: stringField(formData, "reason") ?? "",
+  };
+  const [account, timezone] = await Promise.all([getAccount(owner.id, accountId), getUserTimezone(owner.id)]);
+  if (!account.ok) return { message: CORRECTION_NOT_SAVED, refused };
+  if (!account.value || !canCorrectOpening(account.value)) return { message: "This account is unavailable, or its opening balance cannot be corrected.", refused };
+
+  const validation = validateOpeningCorrection(refused, account.value, dateInTimezone(new Date(), timezone));
+  if (!validation.ok) return { errors: validation.errors, refused };
+  if (!validation.changed) return { errors: { openingBalance: NOTHING_CHANGED }, refused };
+
+  const result = await correctAccountOpening(accountId, validation.value);
+  if (!result.ok) return { message: result.message, errors: result.errors, refused };
+
+  revalidatePath("/");
+  revalidatePath("/accounts");
+  revalidatePath("/transactions/settlement");
+  revalidatePath(`/accounts/${accountId}`);
+  redirect(`/accounts?selected=${accountId}&edit=1&notice=opening-corrected${listScrollQuery(formData)}`);
 }
 
 // Where a net worth change goes back to. The drawer's switch (#136) keeps the drawer open on its account; the list's
