@@ -1,0 +1,110 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { Amount } from "@/components/dashboard/amount-visibility";
+import { CARD, TITLE } from "@/components/dashboard/card-chrome";
+import { MONTHLY_SELECTION } from "@/lib/categories/figures";
+import type { AllowanceBound, AllowanceWarning, DailyAllowance } from "@/lib/dashboard/daily-allowance";
+
+// The Daily allowance card (#279). Every figure and every word that depends on one comes from daily-allowance.ts.
+const LINK = "inline-flex min-h-11 items-center text-[13px] font-medium text-mint underline underline-offset-4";
+const BOUND_TEXT: Record<AllowanceBound, string> = { exact: "", at_least: "At least", at_most: "At most" };
+const TONE_TEXT = { default: "text-ink", apricot: "text-apricot", rose: "text-rose" } as const;
+
+type Ready = Extract<DailyAllowance, { kind: "ready" }>;
+
+function plural(count: number, word: string): string {
+  return `${count} ${word}${count === 1 ? "" : "s"}`;
+}
+
+// Opens the overall monthly budget for this period, the first budget the card reads.
+function setBudgetHref(periodKey: string | null): string {
+  return `/categories?${periodKey === null ? "" : `month=${periodKey.slice(0, 7)}&`}selected=${MONTHLY_SELECTION}`;
+}
+
+function Warning({ warning }: { warning: AllowanceWarning }) {
+  return (
+    <p className={`mt-1.5 flex gap-2 text-[14px] font-medium leading-5 ${TONE_TEXT[warning.tone]}`} data-testid="daily-allowance-warning">
+      <svg aria-hidden="true" className="mt-0.5 size-4 shrink-0" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} viewBox="0 0 24 24">
+        {warning.tone === "apricot"
+          ? <path d="M10.3 4.2L2.6 17.5a1.6 1.6 0 0 0 1.4 2.4h16a1.6 1.6 0 0 0 1.4-2.4L13.7 4.2a2 2 0 0 0-3.4 0zM12 9.5v4.5M12 16.8v.2" />
+          : <path d="M21 12a9 9 0 1 1-18 0a9 9 0 0 1 18 0zM12 7.5v5.5M12 16.3v.2" />}
+      </svg>
+      <span className="text-balance tracking-[-0.02em]">{warning.before}{warning.amount !== null && <Amount>{warning.amount}</Amount>}{warning.after}</span>
+    </p>
+  );
+}
+
+function Row({ label, used, daysLeft, children, note }: { label: string; used: boolean; daysLeft: number; children: ReactNode; note?: ReactNode }) {
+  return (
+    <div className={`flex flex-wrap items-baseline justify-between gap-x-3 text-[14px] leading-6 ${used ? "text-ink" : "text-muted"}`}>
+      <dt>
+        {label}
+        {used && daysLeft > 1 && <><span aria-hidden="true"> ÷ {daysLeft} days</span><span className="sr-only">, divided by {daysLeft} days</span></>}
+      </dt>
+      <dd className={`ml-auto whitespace-nowrap tabular-nums ${used ? "font-semibold" : ""}`}>{children}</dd>
+      {note && <dd className="basis-full text-[12px] leading-[18px] text-amber">{note}</dd>}
+    </div>
+  );
+}
+
+function BoundAmount({ bound, amount }: { bound: AllowanceBound; amount: string }) {
+  return <>{bound !== "exact" && `${BOUND_TEXT[bound]} `}<Amount>{amount}</Amount></>;
+}
+
+function BalanceNote({ balance }: { balance: Ready["balance"] }) {
+  const parts: ReactNode[] = [];
+  if (balance.excluded.length > 0) {
+    parts.push(<span key="excluded">Excludes {balance.excluded.map((amount, index) => <span key={amount}>{index > 0 && ", "}<Amount>{amount}</Amount></span>)} · rate missing</span>);
+  }
+  if (balance.unavailableCount > 0) parts.push(<span key="unavailable">{plural(balance.unavailableCount, "balance")} unavailable</span>);
+  for (const text of balance.stale) parts.push(<span key={text}>{text}</span>);
+  return parts.map((part, index) => <span key={index}>{index > 0 && " · "}{part}</span>);
+}
+
+function Figures({ allowance, periodKey }: { allowance: Ready; periodKey: string | null }) {
+  const { balance, budget, daysLeft, figure, warning } = allowance;
+  const hasBalanceNote = balance.excluded.length > 0 || balance.unavailableCount > 0 || balance.stale.length > 0;
+  return (
+    <>
+      {figure === null ? (
+        <p className="mt-3 text-[24px] font-semibold leading-8 tracking-[-0.02em] text-amber" data-testid="daily-allowance-figure">{allowance.missing}</p>
+      ) : (
+        <p className="mt-3 flex flex-wrap items-baseline gap-x-2 text-[clamp(32px,12cqw,44px)] font-semibold leading-[1.15] tracking-[-0.03em] tabular-nums" data-testid="daily-allowance-figure">
+          {figure.bound !== "exact" && <><span className="text-[17px] font-medium leading-[22px] tracking-normal text-fog">{BOUND_TEXT[figure.bound]}</span>{" "}</>}
+          <Amount className={TONE_TEXT[figure.tone]}>{figure.amount}</Amount>{" "}
+          <span className="text-[15px] font-medium leading-[22px] tracking-normal text-muted">{daysLeft === 1 ? "for today" : "a day"}</span>
+        </p>
+      )}
+      {warning !== null && <Warning warning={warning} />}
+      <dl className="mt-3 grid gap-1 border-t border-border pt-2.5">
+        {budget === null
+          ? <Row daysLeft={daysLeft} label="No budget set" used={false}><Link className={`${LINK} -my-2.5`} href={setBudgetHref(periodKey)}>Set a budget</Link></Row>
+          : (
+            <Row daysLeft={daysLeft} label="Budget left" note={budget.uncountedExpenses > 0 && `${plural(budget.uncountedExpenses, "expense")} not counted · rate missing`} used={budget.used}>
+              <BoundAmount amount={budget.amount} bound={budget.bound} />
+            </Row>
+          )}
+        <Row daysLeft={daysLeft} label="Available balance" note={hasBalanceNote && <BalanceNote balance={balance} />} used={balance.used}>
+          {balance.amount === null ? (balance.excluded.length > 0 ? "Rate missing" : "Unavailable") : <BoundAmount amount={balance.amount} bound={balance.bound} />}
+        </Row>
+      </dl>
+    </>
+  );
+}
+
+// The section is a size container, so the figure is sized by the card's own width, which is narrow at 1024px.
+export function DailyAllowanceCard({ allowance, periodKey }: { allowance: DailyAllowance; periodKey: string | null }) {
+  return (
+    <section aria-labelledby="daily-allowance-title" className={`${CARD} @container`}>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <h2 className={TITLE} id="daily-allowance-title">Daily allowance</h2>
+        {allowance.kind !== "unavailable" && <span className="text-[13px] leading-5 tabular-nums text-muted">{plural(allowance.daysLeft, "day")} left</span>}
+      </div>
+      {allowance.kind === "unavailable" && <p className="mt-3 text-[14px] leading-5 text-clay" role="alert">Daily allowance is unavailable. Try reloading the Dashboard.</p>}
+      {allowance.kind === "no_account" && (
+        <p className="mt-3 text-[14px] leading-5 text-muted">No bank or cash account yet. <Link className={LINK} href="/accounts/new">Add an account</Link></p>
+      )}
+      {allowance.kind === "ready" && <Figures allowance={allowance} periodKey={periodKey} />}
+    </section>
+  );
+}

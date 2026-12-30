@@ -370,16 +370,20 @@ test("Dashboard hierarchy and financial states render with local synthetic fixtu
   await expect(todayRow).toContainText("¥425,000");
   await expect(todayRow).toContainText("¥563,460");
   // Measured in one pass: separate boundingBox calls can straddle a smooth scroll started by an earlier focus step.
-  const [summaryBox, spendingBox, chartBox, assetsBox] = await page.evaluate(() => ["monthly-summary-title", "category-spending-title", "cash-flow-title", "tracked-assets-title"].map((id) => {
+  const [summaryBox, spendingBox, chartBox, assetsBox, allowanceBox] = await page.evaluate(() => ["monthly-summary-title", "category-spending-title", "cash-flow-title", "tracked-assets-title", "daily-allowance-title"].map((id) => {
     const rect = document.querySelector(`[aria-labelledby="${id}"]`).getBoundingClientRect();
     return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
   }));
   assert.ok(assetsBox.x < summaryBox.x, "tracked assets sit in the left desktop column beside the monthly summary");
-  assert.ok(Math.abs(assetsBox.y - summaryBox.y) <= 1, "tracked assets and monthly summary share the first row");
+  // The Daily allowance card (#279) sits on top of the monthly summary; together they are as tall as tracked assets.
+  assert.ok(Math.abs(assetsBox.y - allowanceBox.y) <= 1 && Math.abs(allowanceBox.x - summaryBox.x) <= 1, "tracked assets and the daily allowance start the first row");
+  assert.ok(Math.abs(summaryBox.y - (allowanceBox.y + allowanceBox.height + 16)) <= 1, "monthly summary is right under the daily allowance");
+  assert.ok(Math.abs(assetsBox.y + assetsBox.height - (summaryBox.y + summaryBox.height)) <= 1, "both columns of the first row end together");
   assert.ok(chartBox.y >= Math.max(assetsBox.y + assetsBox.height, summaryBox.y + summaryBox.height) - 1, "the cash flow card starts below the first row");
   assert.ok(spendingBox.x > chartBox.x, "spending by category sits beside the cash flow card");
   const readingOrder = await page.evaluate(() => [
     '[aria-labelledby="tracked-assets-title"]',
+    '[aria-labelledby="daily-allowance-title"]',
     '[aria-labelledby="monthly-summary-title"]',
     '[aria-labelledby="cash-flow-title"]',
     '[aria-labelledby="category-spending-title"]',

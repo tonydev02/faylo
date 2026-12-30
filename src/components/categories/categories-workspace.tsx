@@ -37,13 +37,12 @@ import {
   type ExpenseFigures,
   type IncomeInput,
   type IncomeSummaryCard,
-  type PeriodSpend,
   type SpendInput,
   type SummaryCard as SummaryCardModel,
-  type SummaryEntry,
   type Tone,
   withPendingRates,
 } from "@/lib/categories/figures";
+import { periodExpenseSpend, summaryEntries, treeCategoriesOf } from "@/lib/categories/period-spend";
 import {
   buildExpenseTree,
   buildIncomeTree,
@@ -53,7 +52,6 @@ import {
   subcategorySummary,
   type ExpenseTreeRow,
   type IncomeTreeRow,
-  type TreeCategory,
 } from "@/lib/categories/tree";
 import type { TransactionCategory } from "@/lib/transactions/repository";
 
@@ -138,30 +136,6 @@ function expenseCoverage(totals: MonthlyDashboardTotal[] | null): CoverageStatus
   if (totals === null) return null;
   const first = totals.find((row) => row.kind === "expense");
   return first?.coverageStatus ?? "insufficient_history";
-}
-
-// Every expense of the period, as the Dashboard's expense total reads it (#145): the first expense row carries the
-// period's resolved total and counts, and the native totals are summed by currency. Null when the totals are unavailable.
-function periodExpenseSpend(totals: MonthlyDashboardTotal[] | null): PeriodSpend | null {
-  if (totals === null) return null;
-  const rows = totals.filter((row) => row.kind === "expense");
-  const first = rows[0];
-  return {
-    resolvedJpyTotal: first?.resolvedJpyTotal ?? null,
-    resolvedTransactionCount: first?.resolvedTransactionCount ?? 0,
-    unresolvedTransactionCount: first?.unresolvedTransactionCount ?? 0,
-    includedTransactionCount: first?.includedTransactionCount ?? 0,
-    natives: sumByCurrency(rows.flatMap((row) => row.currencyCode !== null && row.totalAmount !== null
-      ? [{ currencyCode: row.currencyCode, amount: row.totalAmount }]
-      : [])),
-  };
-}
-
-// The summary cards read the top-level expense categories, archived ones included (#200): a parent's spend already includes
-// its subcategories and its budget is the one in effect, so nothing is counted twice. Without subcategories this is the
-// same list of categories, spend and budgets as before.
-function summaryEntries(active: ExpenseTreeRow[], archived: ExpenseTreeRow[]): SummaryEntry[] {
-  return [...active.map((row) => ({ archived: false, ...row.spend })), ...archived.map((row) => ({ archived: true, ...row.spend }))];
 }
 
 // The Remaining card's legend (#155): three counts, each with a coloured dot and its text, so colour is never the only
@@ -739,13 +713,7 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
   const drawerOpen = Boolean(selectedId || creating);
   const monthlySelected = selectedId === MONTHLY_SELECTION;
   const selected = selectedId && categories ? categories.find((category) => category.id === selectedId) ?? null : null;
-  const treeCategories: TreeCategory[] = (categories ?? []).map((category) => ({
-    id: category.id,
-    name: category.name,
-    kind: category.kind,
-    parentId: category.parentId,
-    archived: category.archivedAt !== null,
-  }));
+  const treeCategories = treeCategoriesOf(categories ?? []);
   const expenseTree = buildExpenseTree(treeCategories, categoryRows);
   const expenseActive = orderParents(expenseTree.filter((row) => !row.archived));
   const expenseArchived = expenseTree.filter((row) => row.archived);
@@ -762,7 +730,7 @@ export function CategoriesWorkspace(props: CategoriesWorkspaceProps) {
   const entries = summaryEntries(expenseActive, expenseArchived);
   const totals = budgetTotals(entries);
   const monthlyLimit = props.monthlyBudget?.limitJpy ?? null;
-  const expenseSpend = periodExpenseSpend(props.monthlyTotals);
+  const expenseSpend = periodExpenseSpend(props.monthlyTotals, monthStart);
   const coverage = expenseCoverage(props.monthlyTotals);
   // With a monthly budget (#145) the card and Remaining come from it; without one the card is the sum of category budgets.
   const summary: BudgetSummaryModel | null = worded(categoryRows === null || props.monthlyBudgetUnavailable ? null

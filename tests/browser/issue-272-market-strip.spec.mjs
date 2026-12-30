@@ -42,6 +42,7 @@ function prices(over = {}) {
 const strip = (page) => page.getByRole("region", { name: "Market prices" });
 const cell = (page, key) => strip(page).locator(`[data-market="${key}"]`);
 const netWorth = (page) => page.locator('section[aria-labelledby="tracked-assets-title"]');
+const allowance = (page) => page.locator('section[aria-labelledby="daily-allowance-title"]');
 const summary = (page) => page.locator('section[aria-labelledby="monthly-summary-title"]');
 
 // Crossing 1024px moves the page's side offset over 150ms (shell-frame.tsx). Wait for running transitions to end, then measure.
@@ -108,20 +109,22 @@ test("on a normal day the four prices show with their source, date and change", 
   await shots(page, "fresh");
 });
 
-test("the strip is above the cards on desktop and just below net worth on phone, and moves nothing else", async ({ page }) => {
+test("the strip is above the cards on desktop and below net worth and the daily allowance on phone, and moves nothing else", async ({ page }) => {
   prices();
   await open(page);
   const box = async (locator) => locator.boundingBox();
-  let [market, worth, month] = [await box(strip(page)), await box(netWorth(page)), await box(summary(page))];
+  let [market, worth, daily, month] = [await box(strip(page)), await box(netWorth(page)), await box(allowance(page)), await box(summary(page))];
   expect(Math.round(market.height)).toBe(70);
   expect(Math.round(worth.y - (market.y + market.height))).toBe(16);
-  expect(Math.round(worth.y)).toBe(Math.round(month.y));
+  expect(Math.round(worth.y)).toBe(Math.round(daily.y));
+  expect(Math.round(month.y - (daily.y + daily.height))).toBe(16);
   expect(Math.round(market.x)).toBe(Math.round(worth.x));
   expect(Math.round(market.x + market.width)).toBe(Math.round(month.x + month.width));
   await resize(page, PHONE);
-  [market, worth, month] = [await box(strip(page)), await box(netWorth(page)), await box(summary(page))];
+  [market, worth, daily, month] = [await box(strip(page)), await box(netWorth(page)), await box(allowance(page)), await box(summary(page))];
   expect(Math.round(market.height)).toBe(190);
-  expect(Math.round(market.y - (worth.y + worth.height))).toBe(16);
+  expect(Math.round(daily.y - (worth.y + worth.height))).toBe(16);
+  expect(Math.round(market.y - (daily.y + daily.height))).toBe(16);
   expect(Math.round(month.y - (market.y + market.height))).toBe(16);
 });
 
