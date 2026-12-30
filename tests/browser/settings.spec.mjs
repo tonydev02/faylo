@@ -128,6 +128,7 @@ test("Settings supports direct access, context dialog, protected drafts, and pay
   await expect(page).toHaveURL(/transactions$/);
 
   await page.goto("/categories?month=2026-10");
+  await waitForReact(page.getByRole("link", { name: "Payment methods", exact: true }));
   await page.getByRole("link", { name: "Payment methods", exact: true }).click();
   // #166: the Categories link lands on Payment methods, so the address keeps the #transactions hash.
   await expect(page).toHaveURL(/\/settings#transactions$/);
@@ -157,6 +158,7 @@ test("Settings supports direct access, context dialog, protected drafts, and pay
   await expect(page).toHaveURL(/\/categories$/);
   await expect(page.locator("dialog[open]")).toHaveCount(0);
   await page.goto("/categories?month=2026-10");
+  await waitForReact(page.getByRole("button", { name: "Account menu", disabled: false }));
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   await expect(page.locator("dialog[open]")).toBeVisible();
@@ -209,6 +211,7 @@ test("Settings supports direct access, context dialog, protected drafts, and pay
   for (const width of [768, 1023, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/categories?month=2026-10");
+    await waitForReact(page.getByRole("link", { name: "Payment methods", exact: true }));
     await page.getByRole("link", { name: "Payment methods", exact: true }).click();
     const responsiveBox = await page.locator("dialog[open]").boundingBox();
     assert.ok(responsiveBox, `Settings dialog should render at ${width}px`);
@@ -233,6 +236,7 @@ test("Settings supports direct access, context dialog, protected drafts, and pay
   const mobile = await mobileContext.newPage();
   await mobile.goto("/transactions");
   await captureHeader(mobile, "application-header-mobile.png");
+  await waitForReact(mobile.getByRole("button", { name: "Account menu", disabled: false }));
   await mobile.getByRole("button", { name: "Account menu" }).click();
   await mobile.getByRole("link", { name: "Settings", exact: true }).click();
   await expect(mobile).toHaveURL(/settings$/);
@@ -326,6 +330,7 @@ test("Settings supports direct access, context dialog, protected drafts, and pay
   // plain Accounts list. The selected-account context of the Settings dialog is therefore no longer reachable from here.
   const openSelectedSettings = async () => {
     await page.goto("/accounts");
+    await waitForReact(page.getByRole("button", { name: "Account menu", disabled: false }));
     await page.getByRole("button", { name: "Account menu" }).click();
     await page.getByRole("link", { name: "Settings", exact: true }).click();
     await expect(page.locator("dialog[open]")).toBeVisible();
@@ -456,6 +461,7 @@ test("Reporting period keeps the saved start day and shift after save, without a
   await page.goto("/settings");
   await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
   try {
+    await waitForReact(editPeriod);
     await editPeriod.click();
     await startDay.selectOption("25");
     await businessDayShift.check();
@@ -486,6 +492,7 @@ test("Reporting period keeps the saved start day and shift after save, without a
   } finally {
     // Restore the default period settings so later browser tests see calendar months.
     await page.goto("/settings");
+    await waitForReact(editPeriod);
     await editPeriod.click();
     await startDay.selectOption("1");
     await keepStartDay.check();

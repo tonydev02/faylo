@@ -6,6 +6,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, request as playwrightRequest, test } from "@playwright/test";
 import { AUTH_STATE_PATH } from "./constants.mjs";
+import { waitForHydration } from "./hydration.mjs";
 
 // Issue #202: the one-time categories setup screen (/categories/setup) and its offer on the Categories page. The fixture is
 // synthetic yen, seeded through the local database container (psql) and the owner's own transaction RPC, so every figure
@@ -292,6 +293,7 @@ test.describe("Categories setup, seeded owner", () => {
       const before = categorySnapshot(ownerId);
       const setUpBefore = setupCount(ownerId);
       await page.goto("/categories/setup");
+      await waitForHydration(page.getByRole("combobox", { name: "Where Dining out goes" }));
       await page.getByRole("combobox", { name: "Where Dining out goes" }).selectOption("keep|Food & Drinks");
       await page.getByRole("link", { name: "Not now", exact: true }).click();
       await expect(page).toHaveURL(/\/categories$/);
@@ -311,6 +313,7 @@ test.describe("Categories setup, seeded owner", () => {
       await page.goto("/categories/setup");
       await expect(page.getByText("Combined with Supermarket. Budgets for the same month are added together.")).toBeVisible();
       await expect(page.getByText("No close match. Check this one.")).toBeVisible();
+      await waitForHydration(page.getByRole("combobox", { name: "Where Supermarket goes" }));
       await page.getByRole("combobox", { name: "Where Supermarket goes" }).selectOption("merge|Shopping|Other Shopping");
       await expect(page.getByText("Combined with Groceries. Budgets for the same month are added together.")).toHaveCount(0);
       await expect(page.getByText("Combined with Supermarket. Budgets for the same month are added together.")).toBeVisible();
@@ -329,6 +332,7 @@ test.describe("Categories setup, seeded owner", () => {
         await page.goto("/categories/setup");
         await expect(page.getByRole("combobox", { name: `Where ${name} goes` })).toHaveValue("merge|Shopping|Gifts");
         await expect(page.getByText("Could be Travel or Shopping. Check this one.")).toBeVisible();
+        await waitForHydration(page.getByRole("combobox", { name: `Where ${name} goes` }));
         await page.getByRole("combobox", { name: `Where ${name} goes` }).selectOption("merge|Travel|Other Travel");
         await expect(page.getByText("Could be Travel or Shopping. Check this one.")).toHaveCount(0);
       } finally {
@@ -352,6 +356,7 @@ test.describe("Categories setup, seeded owner", () => {
       assert.equal(posts.length, 0);
       assert.equal(setupCount(ownerId), setUpBefore);
       // The server checks the tick too: without the browser's own check, the post is refused.
+      await waitForHydration(confirm);
       await confirm.evaluate((node) => node.removeAttribute("required"));
       await page.getByRole("button", { name: "Set up categories", exact: true }).click();
       await expect(page.locator("[data-refusal-message]")).toContainText("Tick the box to confirm, then set up. Nothing was changed.");
@@ -367,6 +372,7 @@ test.describe("Categories setup, seeded owner", () => {
       const assertNoProblems = guardConsole(page);
       const extra = "Shot extra";
       await page.goto("/categories/setup");
+      await waitForHydration(page.getByRole("combobox", { name: "Where Dining out goes" }));
       await page.getByRole("combobox", { name: "Where Dining out goes" }).selectOption("merge|Food & Drinks|Lunch");
       psql(`INSERT INTO public.categories (user_id, kind, name) VALUES ('${ownerId}', 'expense', '${extra}')`);
       try {
@@ -391,6 +397,7 @@ test.describe("Categories setup, seeded owner", () => {
       ];
       for (const [change, undo] of changes) {
         await page.goto("/categories/setup");
+        await waitForHydration(page.getByRole("checkbox", { name: CONFIRM }));
         await page.getByRole("checkbox", { name: CONFIRM }).check();
         psqlAsOwner(ownerId, `UPDATE public.categories SET ${change} WHERE id = '${ids.Pets}'`);
         try {
@@ -411,6 +418,7 @@ test.describe("Categories setup, seeded owner", () => {
       await page.goto("/categories/setup");
       try {
         setSetUp(ownerId, true);
+        await waitForHydration(page.getByRole("checkbox", { name: CONFIRM }));
         await page.getByRole("checkbox", { name: CONFIRM }).check();
         await page.getByRole("button", { name: "Set up categories", exact: true }).click();
         await expect(page.locator("[data-refusal-message]")).toContainText("Your categories are already set up. Nothing was changed.");
@@ -445,6 +453,7 @@ test.describe("Categories setup, seeded owner", () => {
       await expect(monthlyBudgetValue).toHaveText("¥20,000");
 
       await page.goto("/categories/setup");
+      await waitForHydration(page.getByRole("combobox", { name: "Where Dining out goes" }));
       await page.getByRole("combobox", { name: "Where Dining out goes" }).selectOption("merge|Food & Drinks|Lunch");
       await page.getByRole("checkbox", { name: CONFIRM }).check();
       let heldRoute = null;
@@ -573,6 +582,7 @@ test.describe("Categories setup review shots", () => {
         await expect(page.getByText("Combined with Supermarket. Budgets for the same month are added together.")).toBeVisible();
         await snap(page, viewport, "combined");
 
+        await waitForHydration(select("Dining out"));
         await select("Dining out").selectOption("keep|Food & Drinks");
         await expect(page.getByText("Keeps its own name.")).toBeVisible();
         await select("Dining out").scrollIntoViewIfNeeded();
@@ -590,6 +600,7 @@ test.describe("Categories setup review shots", () => {
           psql(`DELETE FROM public.categories WHERE user_id = '${ownerId}' AND name = 'Travel & gifts'`);
         }
         await page.goto("/categories/setup");
+        await waitForHydration(confirm());
         await confirm().check();
         await snap(page, viewport, "confirm");
         await snapFull(page, viewport, "confirm");
@@ -616,6 +627,7 @@ test.describe("Categories setup review shots", () => {
         // Refused as stale: a category added after the page opened. Nothing is set up; the extra category is removed.
         psql(`INSERT INTO public.categories (user_id, kind, name) VALUES ('${ownerId}', 'expense', 'Shot extra')`);
         try {
+          await waitForHydration(confirm());
           await confirm().check();
           await setupButton().click();
           await expect(page.locator("[data-refusal-message]")).toContainText("Your categories changed after this page opened.");
@@ -630,6 +642,7 @@ test.describe("Categories setup review shots", () => {
 
         // Success last: the setup is applied with the proposal, and the Categories page says so.
         await page.goto("/categories/setup");
+        await waitForHydration(confirm());
         await confirm().check();
         await setupButton().click();
         await page.waitForURL("**/categories?categoriesSetUp=1");

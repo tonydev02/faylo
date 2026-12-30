@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE_PATH } from "./constants.mjs";
+import { waitForHydration } from "./hydration.mjs";
 
 // #135: the Accounts list redesign (mockup artifacts/accounts/Accounts.html) at 1440×900 and 390×844, plus 768 and 320 for the
 // default state. One serial flow over one synthetic fixture (local Supabase only). Each spec file runs with its own owner
@@ -390,6 +391,7 @@ test("the eye toggle hides every amount on the page, including the inspector, an
   // Shared with the Dashboard: hidden here, hidden there; shown there, shown here.
   await page.goto("/");
   await expect(page.getByRole("region", { name: "Estimated net worth" }).getByRole("button", { name: "Show amounts" })).toBeVisible();
+  await waitForHydration(page.getByRole("region", { name: "Estimated net worth" }).getByRole("button", { name: "Show amounts" }));
   await page.getByRole("region", { name: "Estimated net worth" }).getByRole("button", { name: "Show amounts" }).click();
   await openList(page);
   await expect(netWorthRegion(page).getByTestId("accounts-net-worth-total")).toHaveText(yen(state.total));

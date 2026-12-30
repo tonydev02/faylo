@@ -60,6 +60,7 @@ async function shot(page, name) {
 // Opens Settings through the avatar menu, from a page the dialog opens over.
 async function openFromAccountMenu(page, from = "/categories?month=2026-10") {
   await page.goto(from);
+  await waitForReact(page.getByRole("button", { name: "Account menu", exact: true, disabled: false }));
   await page.getByRole("button", { name: "Account menu", exact: true, disabled: false }).click();
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   await expect(page).toHaveURL(/\/settings$/);
@@ -138,6 +139,7 @@ test.describe("Settings dialog at desktop width (#166)", () => {
 
   test("F5: the Categories Payment methods link opens the dialog on Payment methods (#transactions kept)", async ({ page }) => {
     await page.goto("/categories?month=2026-10");
+    await waitForReact(page.locator("#main-content").getByRole("link", { name: "Payment methods", exact: true }));
     await page.locator("#main-content").getByRole("link", { name: "Payment methods", exact: true }).click();
     await expect(page).toHaveURL(/\/settings#transactions$/);
     const dialog = dialogOf(page);
@@ -392,6 +394,7 @@ test.describe("Settings dialog at phone width (#166)", () => {
 
   test("F5 and F6 at phone width: Payment methods is in view when the dialog opens from Categories", async ({ page }) => {
     await page.goto("/categories?month=2026-10");
+    await waitForReact(page.locator("#main-content").getByRole("link", { name: "Payment methods", exact: true }));
     await page.locator("#main-content").getByRole("link", { name: "Payment methods", exact: true }).click();
     await expect(page).toHaveURL(/\/settings#transactions$/);
     const dialog = dialogOf(page);

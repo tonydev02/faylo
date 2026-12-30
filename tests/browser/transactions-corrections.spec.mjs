@@ -5,6 +5,7 @@ import { APP_ORIGIN, AUTH_STATE_PATH } from "./constants.mjs";
 import { openAddPaymentMethod } from "./payment-method-drawer.mjs";
 import { capture, captureIssue36, expectWorkspaceAction, seedBudget, seedExpense, seedFlowOwner, tokyoDate } from "./transactions-flow.mjs";
 import { chooseAccount } from "./account-chooser.mjs";
+import { waitForHydration } from "./hydration.mjs";
 
 // Fresh owner, part 3 of 4 (#187): category add, rename, archive and the mobile category layout, then corrections, voids,
 // the filters, the card and transfer and adjustment forms. The owner is seeded through the API: accounts, Food, Transit,
@@ -205,6 +206,8 @@ test("fresh-owner categories, corrections, voids, filters, transfers and adjustm
   // #131: search is the top-bar field, applied on Enter; Filters keeps it.
   await page.locator("#header-search-input").fill("Lunch");
   await page.locator("#header-search-input").press("Enter");
+  await expect(page).toHaveURL((url) => url.searchParams.get("q") === "Lunch");
+  await waitForHydration(page.getByRole("button", { name: "Filters" }));
   await page.getByRole("button", { name: "Filters" }).click();
   await page.getByLabel("Type").selectOption("expense");
   await page.getByLabel("Status").selectOption("voided");
@@ -276,6 +279,8 @@ test("fresh-owner categories, corrections, voids, filters, transfers and adjustm
   await page.goto("/transactions");
   await page.locator("#header-search-input").fill("Travel card");
   await page.locator("#header-search-input").press("Enter");
+  await expect(page).toHaveURL((url) => url.searchParams.get("q") === "Travel card");
+  await waitForHydration(page.getByRole("button", { name: "Filters" }));
   await page.getByRole("button", { name: "Filters" }).click();
   await page.getByLabel("Type").selectOption("card_settlement");
   await page.getByLabel("Status").selectOption("posted");
@@ -346,6 +351,8 @@ test("fresh-owner categories, corrections, voids, filters, transfers and adjustm
   await page.goto("/transactions");
   await page.locator("#header-search-input").fill("Browser cash account");
   await page.locator("#header-search-input").press("Enter");
+  await expect(page).toHaveURL((url) => url.searchParams.get("q") === "Browser cash account");
+  await waitForHydration(page.getByRole("button", { name: "Filters" }));
   await page.getByRole("button", { name: "Filters" }).click();
   await page.getByLabel("Type").selectOption("transfer");
   await page.getByLabel("Status").selectOption("posted");
@@ -355,6 +362,8 @@ test("fresh-owner categories, corrections, voids, filters, transfers and adjustm
   await page.goto("/transactions");
   await page.locator("#header-search-input").fill("Synthetic VND reconciliation");
   await page.locator("#header-search-input").press("Enter");
+  await expect(page).toHaveURL((url) => url.searchParams.get("q") === "Synthetic VND reconciliation");
+  await waitForHydration(page.getByRole("button", { name: "Filters" }));
   await page.getByRole("button", { name: "Filters" }).click();
   await page.getByLabel("Type").selectOption("balance_adjustment");
   await page.getByLabel("Status").selectOption("posted");
@@ -403,6 +412,8 @@ test("fresh-owner categories, corrections, voids, filters, transfers and adjustm
   await mobile.getByRole("button", { name: "Search transactions" }).click();
   await mobile.locator("#header-search-input").fill("Salary");
   await mobile.locator("#header-search-input").press("Enter");
+  await expect(mobile).toHaveURL((url) => url.searchParams.get("q") === "Salary");
+  await waitForHydration(mobile.getByRole("button", { name: "Filters" }));
   await mobile.getByRole("button", { name: "Filters" }).click();
   await mobile.getByLabel("Type").selectOption("income");
   await mobile.getByLabel("Status").selectOption("posted");
@@ -424,6 +435,8 @@ test("fresh-owner categories, corrections, voids, filters, transfers and adjustm
   await mobile.locator("#header-search-input").fill("no matching synthetic transaction");
 
   await mobile.locator("#header-search-input").press("Enter");
+  await expect(mobile).toHaveURL((url) => url.searchParams.get("q") === "no matching synthetic transaction");
+  await waitForHydration(mobile.getByRole("button", { name: "Filters" }));
   await mobile.getByRole("button", { name: "Filters" }).click();
   await mobile.getByRole("button", { name: "Apply filters" }).click();
   // #195 (P-039): a search names itself in the empty state, with Clear search.

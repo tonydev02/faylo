@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { APP_ORIGIN } from "./constants.mjs";
+import { waitForHydration } from "./hydration.mjs";
 
 // #162: the sidebar matches the approved mockup (artifacts/sidebar). Expanded 204px, collapsed 72px. The choice is
 // remembered in a cookie that the server renders on first paint. A custom tooltip replaces native title tooltips.
@@ -47,6 +48,7 @@ async function expectRailWidth(page, width) {
 // The Next.js dev indicator sits over the bottom-left corner in development and intercepts pointer clicks there,
 // so the toggle is activated from the keyboard (as shell.spec.mjs does).
 async function pressToggle(page) {
+  await waitForHydration(toggle(page));
   await toggle(page).focus();
   await page.keyboard.press("Enter");
 }
@@ -272,6 +274,7 @@ test.describe("desktop sidebar", () => {
     await chooseCollapsed(page);
     await gotoShell(page, "/transactions");
     await expectRailWidth(page, 72);
+    await waitForHydration(toggle(page));
 
     await item(page, "Transactions").hover();
     const hoverTip = tooltipOf(page, "Transactions");

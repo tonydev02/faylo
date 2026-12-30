@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE_PATH } from "./constants.mjs";
+import { waitForHydration } from "./hydration.mjs";
 
 // #131: the Transactions list matches the approved mockup. The owner's synthetic fixture (created through the API in
 // this run's own owner's data, local Supabase only) has several days, foreign-currency rows, missing rates and a corrected
@@ -303,6 +304,7 @@ test.describe("Transactions list at 1440x900", () => {
     // Chips alone do not make the button green: only an open popover does (the mockup's aria-expanded state).
     await expect(page.locator("#filter-btn")).not.toHaveClass(/is-open/);
     await expect(page.locator("#filter-btn")).toHaveAttribute("aria-expanded", "false");
+    await waitForHydration(page.locator("#filter-btn"));
     await page.locator("#filter-btn").click();
     await expect(page.locator("#filter-btn")).toHaveClass(/is-open/);
     await expect(page.getByRole("dialog", { name: "Filter transactions" })).toBeVisible();
@@ -349,6 +351,7 @@ test.describe("Transactions list at 390x844", () => {
   test("the summary is one card, Filters opens a bottom sheet, and there is no hide-amounts toggle", async ({ page }) => {
     await page.goto(`/transactions?period=${state.monthKey}`);
     await expect(page.locator(".tx-summary")).toBeVisible();
+    await waitForHydration(page.locator("#filter-btn"));
     await page.locator("#filter-btn").click();
     await expect(page.getByRole("dialog", { name: "Filter transactions" })).toBeVisible();
     await expect(page.getByRole("button", { name: /^(Hide|Show) amounts$/ })).toHaveCount(0);
@@ -378,7 +381,10 @@ test("the mockup states are captured at 1440x900, 1920x1000 and 390x844", async 
       await page.goto(url);
       await expect(page.locator(".tx-page h1")).toBeVisible();
       await page.addStyleTag({ content: "nextjs-portal, [data-nextjs-dev-tools-button] { display: none !important; }" });
-      if (open) await page.locator(open).click();
+      if (open) {
+        await waitForHydration(page.locator(open));
+        await page.locator(open).click();
+      }
       await page.waitForTimeout(300);
       await page.screenshot({ path: path.join(SHOTS, `${name}-${label}.png`) });
     }

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { expect, test } from "@playwright/test";
+import { waitForHydration } from "./hydration.mjs";
 
 test.describe("desktop shell", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
@@ -31,6 +32,7 @@ test.describe("desktop shell", () => {
     const expandedLabel = await sidebar.locator(".sidebar-label", { hasText: "Transactions" }).boundingBox();
     assert.ok(expandedLabel && expandedLabel.width > 40, "labels are shown while the sidebar is expanded");
     // Keyboard activation: the Next.js dev indicator sits over the bottom-left corner in development.
+    await waitForHydration(toggle);
     await toggle.focus();
     await page.keyboard.press("Enter");
     await expect(sidebar.getByRole("button", { name: "Expand sidebar" })).toHaveAttribute("aria-expanded", "false");
@@ -62,6 +64,7 @@ test.describe("desktop shell", () => {
 
   test("avatar menu ignores a focus-out with no target and closes when focus moves outside", async ({ page }) => {
     await page.goto("/transactions");
+    await waitForHydration(page.getByRole("button", { name: "Account menu" }));
     await page.getByRole("button", { name: "Account menu" }).click();
     const menu = page.locator("#account-menu");
     await expect(menu).toBeVisible();

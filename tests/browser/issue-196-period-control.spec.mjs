@@ -186,6 +186,7 @@ function nameButton(scope) {
 }
 
 async function openPanel(page, scope = page) {
+  await waitForHydration(nameButton(scope));
   await nameButton(scope).click();
   await expect(periodPanel(page)).toBeVisible();
 }
@@ -555,6 +556,7 @@ test.describe("Dashboard period control and Monthly summary (#196)", () => {
     const setStartDay = async (day) => {
       await page.goto("/settings");
       await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
+      await waitForHydration(page.getByRole("button", { name: "Edit reporting period", exact: true }));
       await page.getByRole("button", { name: "Edit reporting period", exact: true }).click();
       await page.locator("#period-start-day").selectOption(day);
       await page.getByRole("button", { name: "Save reporting period" }).click();

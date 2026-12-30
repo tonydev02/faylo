@@ -469,6 +469,7 @@ test("Issue 88 links the selected month to owner-scoped missing-conversion histo
 
 test("Issue 88 missing-JPY control is a 44px switch row in the Filters popover", async ({ page }) => {
   await page.goto("/transactions");
+  await waitForHydration(page.getByRole("button", { name: /Filters/ }));
   await page.getByRole("button", { name: /Filters/ }).click();
   const filterDialog = page.getByRole("dialog", { name: "Filter transactions" });
   // Issue 92 replaces the checkbox with a full-width switch row (label left, switch right).
@@ -573,6 +574,7 @@ test("Issue 88 removing the Missing JPY chip applies only that removal and ignor
   await expect(page.getByRole("navigation", { name: "Transaction history pages" }).getByRole("link", { name: "Previous" })).toBeVisible();
 
   // Unapplied edits in the popover (From, Type, Status) and the search field, closed without Apply.
+  await waitForHydration(page.getByRole("button", { name: /Filters/ }));
   await page.getByRole("button", { name: /Filters/ }).click();
   const filterDialog = page.getByRole("dialog", { name: "Filter transactions" });
   await filterDialog.getByLabel("From").fill(`${chipMonthPrefix}-06`);
