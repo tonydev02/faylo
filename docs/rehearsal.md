@@ -179,7 +179,7 @@ Proves: a backup can be loaded into a **new hosted** project with all its protec
        node tests/backup/rehearsal.mjs --invented
 
    It starts a small database of its own, which nothing else can reach, and removes it at the end. The first time it downloads the database program, which can take a few minutes. Your real Faylo is not touched. It prints "Dump checked", the name of one migration that was left out on purpose, and the file in `~/faylo-rehearsal`. It is locked with your public key.
-4. Load it into A: [backup and restore](backup-and-restore.md), "Restore", steps 3 to 5, with `--backup ~/faylo-rehearsal/<file>.tar.age` and the reference of A. Take the private key from the **password manager**.
+4. Load it into A: [backup and restore](backup-and-restore.md), "Restore", steps 3 to 6, with `--backup ~/faylo-rehearsal/<file>.tar.age` and the reference of A. Take the private key from the **password manager**.
 5. Delete the key file (`shred -u ~/faylo-key.txt`) and close the terminal.
 
 Pass: "All row counts and fingerprints are equal." In Supabase, Authentication, Users, there is one user: you.
@@ -404,7 +404,7 @@ Fail: if something is visible: as in checkpoint 10.
 
 Proves: a backup that GitHub made from a hosted project comes back complete in another one, and the **offline copy** of your key opens it.
 
-Do: delete the variables `BACKUP_ENABLED` and `RELEASE_ENABLED`. Guide, step 4: project **B**, with its own password. Then [backup and restore](backup-and-restore.md), "Restore", steps 3 to 5:
+Do: delete the variables `BACKUP_ENABLED` and `RELEASE_ENABLED`. Guide, step 4: project **B**, with its own password. Then [backup and restore](backup-and-restore.md), "Restore", steps 3 to 6:
 - `--backup ~/faylo-rehearsal-backups/<file>.tar.age`: the oldest file there. It has the time in the branch name you wrote down in checkpoint 9;
 - the private key from the **paper or USB stick**, not from the password manager;
 - the reference of B.

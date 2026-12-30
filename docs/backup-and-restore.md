@@ -61,14 +61,35 @@ You need this repository, Docker running, Node.js, a backup file, and the privat
 
 1. Create a new Supabase project in the same region. Do not apply migrations: the backup holds them. Leave automatic RLS off. The backup brings its own rules.
 2. Install age: `scripts/backup/install-age.sh ~/faylo-tools`.
-3. Save the private key from the password manager to a file that only you can read, outside the code folder, for example `~/faylo-key.txt` (`chmod 600 ~/faylo-key.txt`).
-4. Enter the new project's connection. Use the **session pooler** address (port 5432) from the Connect panel, the user `postgres.<project reference>`, and the certificate from Database Settings, SSL Configuration. The password is typed once here and never saved:
+3. **The key file, `~/faylo-key.txt`.** It takes your private key from the password manager, and nothing else. It lies outside the code folder, and only you can read it. Run this first. It waits and shows nothing:
+
+       (umask 077 && IFS= read -rs KEY && printf '%s\n' "$KEY" > ~/faylo-key.txt)
+
+   Only now copy the key, paste it here and press Enter. The screen stays empty, on purpose. Then empty the clipboard history (Windows key + V, Clear all).
+
+   **Check:** this answers yes or no and never shows the key:
+
+       grep -Eqx 'AGE-SECRET-KEY-PQ-1[0-9A-Z]{58}' ~/faylo-key.txt && echo "KEY: yes" || echo "KEY: no"
+
+   You should see `KEY: yes`: the file holds one line that starts with `AGE-SECRET-KEY-PQ-1` and has the right length. `KEY: no`: something else was pasted, or a part is missing. Nothing is harmed. Do this point again; it replaces the file.
+4. **The certificate file, `~/restore-certificate.crt`.** It takes the certificate of the new project, which is not a secret. Download it from Database Settings, SSL Configuration, and copy the file; there is nothing to paste:
+
+       cp "/mnt/c/Users/<your Windows name>/Downloads/<certificate file>" ~/restore-certificate.crt
+
+   Only if your browser runs on another computer: open the downloaded file there in a text editor and copy all of it. Run `cat > ~/restore-certificate.crt` here, paste, press Enter, then Ctrl-D.
+
+   **Check:**
+
+       grep -q '^-----BEGIN CERTIFICATE-----' ~/restore-certificate.crt && echo "CERTIFICATE: yes" || echo "CERTIFICATE: no"
+
+   You should see `CERTIFICATE: yes`: the first line of the file is `-----BEGIN CERTIFICATE-----`. `CERTIFICATE: no`: the file holds something else. If that can be your key, first run `shred -u ~/restore-certificate.crt` and `clear`. Then do this point again. Nothing in Supabase was touched.
+5. Enter the new project's connection. Use the **session pooler** address (port 5432) from the Connect panel and the user `postgres.<project reference>`. The password is typed once here and never saved:
 
        export AGE_BIN=~/faylo-tools/age RESTORE_DB_HOST=<host> RESTORE_DB_USER=<user>
-       export RESTORE_DB_CA_CERT="$(cat <certificate file>)"
+       export RESTORE_DB_CA_CERT="$(cat ~/restore-certificate.crt)"
        read -rs RESTORE_DB_PASSWORD && export RESTORE_DB_PASSWORD
 
-5. Restore, naming the same project reference in `--target`:
+6. Restore, naming the same project reference in `--target`:
 
        node scripts/backup/restore.mjs --backup ~/faylo-online-backups/<file>.tar.age --identity ~/faylo-key.txt --target <project reference>
 
@@ -77,12 +98,14 @@ You need this repository, Docker running, Node.js, a backup file, and the privat
    - "All row counts and fingerprints are equal."
    - Only if the new project runs a newer Postgres version: the script first refuses and names `--allow-newer-postgres`. Run it again with that option added. "Rows and rights are equal", followed by a list to check by hand, is then a good ending. Keep the list and have it checked before you rely on the project.
 
-   Any other ending: do not use the new project. After "differs", or when a new try says "not empty", delete the new project you made in step 1, never the one that holds your Faylo, and start again with step 1. During [go live](go-live.md), step 2, delete nothing and report. If it stops with an unknown reason, run it again with `FAYLO_SHOW_DETAILS=1` in front. That output can show your data: do not paste it anywhere.
-6. Set up the new project with the list "The same steps for another Supabase project" in the [setup guide](hosted-setup.md). Read its paragraph "After an emergency restore" first: the project exists and holds your data, so make no other project and load nothing again. Come back here after the last point of that list. The helper commands `database` and `release` named there make the backup user and replace all GitHub settings; do not do that by hand as well. Change the two `NEXT_PUBLIC_SUPABASE_` settings in Vercel yourself. The owner id stays the same. Then set the repository variable `RELEASE_ENABLED` to `true` and start a release with **Only after restoring a backup** ticked: only a release gives the app the new address. Then set `BACKUP_ENABLED` to `true` and run the backup workflow by hand.
-7. Sign in to Faylo and compare the balances with what you know.
-8. Delete the key file (`shred -u ~/faylo-key.txt`) and close the terminal.
+   "The backup could not be decrypted": nothing was changed. If the check in step 3 did not say `KEY: yes`, the key file held something else: do step 3 again, then this step. If it said yes, it is the wrong key or a damaged file: try the offline copy of the key, then another backup file.
 
-Check the key every three months and after every change of the key. Save the key as in step 3, run `~/faylo-tools/age -d -i ~/faylo-key.txt ~/faylo-online-backups/<newest file> | tar -t`, which must list four files, and delete the key file as in step 8. Do a full restore into a throwaway project before going live and once a year. GitHub cannot notice a wrong key; only this check can.
+   Any other ending: do not use the new project. After "differs", or when a new try says "not empty", delete the new project you made in step 1, never the one that holds your Faylo, and start again with step 1. During [go live](go-live.md), step 2, delete nothing and report. If it stops with an unknown reason, run it again with `FAYLO_SHOW_DETAILS=1` in front. That output can show your data: do not paste it anywhere.
+7. Set up the new project with the list "The same steps for another Supabase project" in the [setup guide](hosted-setup.md). Read its paragraph "After an emergency restore" first: the project exists and holds your data, so make no other project and load nothing again. Come back here after the last point of that list. The helper commands `database` and `release` named there make the backup user and replace all GitHub settings; do not do that by hand as well. Change the two `NEXT_PUBLIC_SUPABASE_` settings in Vercel yourself. The owner id stays the same. Then set the repository variable `RELEASE_ENABLED` to `true` and start a release with **Only after restoring a backup** ticked: only a release gives the app the new address. Then set `BACKUP_ENABLED` to `true` and run the backup workflow by hand.
+8. Sign in to Faylo and compare the balances with what you know.
+9. Delete the key file (`shred -u ~/faylo-key.txt`) and close the terminal.
+
+Check the key every three months and after every change of the key. Save the key as in step 3, run `~/faylo-tools/age -d -i ~/faylo-key.txt ~/faylo-online-backups/<newest file> | tar -t`, which must list four files, and delete the key file as in step 9. Do a full restore into a throwaway project before going live and once a year. GitHub cannot notice a wrong key; only this check can.
 
 ## The private key
 
