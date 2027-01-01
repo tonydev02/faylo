@@ -19,7 +19,7 @@ Faylo uses Supabase Auth with Google OAuth. Sign-in creates a Supabase Auth user
 5. Add the Supabase Auth callback shown on Supabase's **Authentication → Sign-in providers → Google** page under **Authorized redirect URIs**. It normally has this form:
    - `https://<project-ref>.supabase.co/auth/v1/callback`
    - Use the exact callback shown for your project, especially if you use a custom Supabase Auth domain.
-6. Copy the Google OAuth client ID and client secret into the Supabase Google provider settings. Keep the client secret in Supabase only; it is not an application environment variable.
+6. On Supabase's Google provider page, put Google's client ID (it ends in `.apps.googleusercontent.com`) into the field **Client IDs**, and Google's client secret into the field **Client Secret (for OAuth)**. With a wrong client ID, Google answers "401: invalid_client". Keep the client secret in Supabase only; it is not an application environment variable.
 7. Enable Google sign-in and save the provider configuration.
 
 Google redirects to Supabase's `/auth/v1/callback`; Supabase then redirects to Faylo's `/auth/callback`. These are different URLs and both parts of the flow must be configured.

@@ -172,7 +172,11 @@ You need: the project reference of Supabase (the 20 letters in its address) and 
 4. Clients, Create client, type **Web application**, name "Faylo hosted". Leave the client of your PC version as it is.
    - Authorized JavaScript origins: `https://<name>.vercel.app`
    - Authorized redirect URIs: only `https://<project reference>.supabase.co/auth/v1/callback`
-5. Google shows the **client secret only once**. Keep the window open and go straight to step 7, point 1.
+5. Google now shows two values. Do not mix them up:
+   - the **Client ID** ends in `.apps.googleusercontent.com`. It is not a secret, and you can read it here again at any time;
+   - the **client secret** is shown **only once**.
+
+   Keep the window open and go straight to the Google rows of step 7.
 6. **Check:** the client has one redirect address, and it ends in `/auth/v1/callback`.
 
 A change here can take from five minutes to a few hours to work. "redirect_uri_mismatch" later means that this address differs from Supabase's.
@@ -183,7 +187,9 @@ Pages: [Supabase: Google](https://supabase.com/docs/guides/auth/social-login/aut
 
 | Where | Setting | Value |
 |---|---|---|
-| Authentication, providers, Google | Enabled, client ID, client secret | on; both from step 6. The secret goes nowhere else |
+| Authentication, providers, Google | Enable Sign in with Google | on |
+| | **Client IDs** | Google's Client ID from step 6. It ends in `.apps.googleusercontent.com` |
+| | **Client Secret (for OAuth)** | Google's client secret from step 6. It goes nowhere else |
 | Authentication, providers | Email, Phone and every other provider | off |
 | Authentication, general | Allow new users to sign up | **off** |
 | | Allow anonymous sign-ins | off |
@@ -200,7 +206,7 @@ Pages: [Supabase: Google](https://supabase.com/docs/guides/auth/social-login/aut
 
 "Confirm email" does not matter: the email provider is off. Do not copy a secret key (`sb_secret_...`) anywhere; Faylo has no use for one. Leave the rate limits as they are.
 
-**Check:** reload each page and read it once more. Step 11 asks the project itself about sign-ups, Google, Email, Phone and the schemas. A few providers (X, Web3 wallets) do not appear in its answer: check by eye that they are off. The Site URL and the redirect address can only be checked by eye: read them twice.
+**Check:** reload each page and read it once more. The field **Client IDs** must end in `.apps.googleusercontent.com`: with another value Google later answers "401: invalid_client". Step 11 asks the project itself about sign-ups, Google, Email, Phone and the schemas. A few providers (X, Web3 wallets) do not appear in its answer: check by eye that they are off. The Site URL and the redirect address can only be checked by eye: read them twice.
 
 Pages: [general](https://supabase.com/docs/guides/auth/general-configuration), [addresses](https://supabase.com/docs/guides/auth/redirect-urls), [sessions](https://supabase.com/docs/guides/auth/sessions), [schemas](https://supabase.com/docs/guides/api/using-custom-schemas), [keys](https://supabase.com/docs/guides/getting-started/api-keys).
 
@@ -304,7 +310,7 @@ These stay as they are: the storage repository, both GitHub environments, the ba
 1. Delete the repository variables `BACKUP_ENABLED` and `RELEASE_ENABLED`, so that nothing runs with half of the new settings.
 2. Never delete a branch that starts with `backup/`: these are your backups.
 3. Step 4: the new project, with a new database password. The free plan allows two active projects: pause another one first if needed. Do not delete the old Faylo project before the new one works.
-4. Step 6: in the same Google client, replace the redirect address by the one with the new project reference. If the client secret is not at hand: Google, Add secret; delete the old one after the first sign-in.
+4. Step 6: in the same Google client, replace the redirect address by the one with the new project reference. If the client secret is not at hand: Google, Add secret; delete the old one after the first sign-in. Which value goes into which field: step 7.
 5. Step 7, all of it. A new project starts with Supabase's own settings.
 6. Step 8: the two values that start with `NEXT_PUBLIC_SUPABASE_`. The next release builds them in.
 7. In `~/faylo-setup` run `git pull` (or make the copy again, step 0). Then steps 10, 11 and 12. They overwrite every old value. Step 11 needs a new Vercel token; delete the old one.
@@ -312,7 +318,7 @@ These stay as they are: the storage repository, both GitHub environments, the ba
 
 What comes next:
 
-- **After an emergency restore:** the data is in. Go back to "Restore" in [backup and restore](backup-and-restore.md), step 6: first the release, then the backup.
+- **After an emergency restore:** the data is in. Go back to "Restore" in [backup and restore](backup-and-restore.md), step 7: first the release, then the backup.
 
 About 50 minutes.
 

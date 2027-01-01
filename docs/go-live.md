@@ -65,33 +65,48 @@ This brings all tables and rules and your sign-in. No account, no entry.
        node tests/backup/rehearsal.mjs --empty-start
 
    **Good:** "Dump checked: ... still empty: 4 of 4 entry tables. Encrypted: ... KB.", then "Left out on purpose, for the first release: ..." and the file's name in `~/faylo-start`. If it says "all main tables hold rows", stop: that is the wrong file.
-4. Save the private key from the **password manager** to a file that only you can read:
+4. **The key file, `~/faylo-key.txt`.** It takes your private key from the **password manager**, and nothing else. Run this first. It waits and shows nothing:
 
-       (umask 077 && cat > ~/faylo-key.txt)
+       (umask 077; rm -f ~/faylo-key.txt; trap 'stty echo 2>/dev/null' EXIT; stty -echo 2>/dev/null; grep -Ex 'AGE-SECRET-KEY-PQ-1[0-9A-Z]{58}' > ~/faylo-key.txt)
 
-   Paste the line, press Enter, then Ctrl-D. The key is visible now: nobody else may see the screen, and nothing may record it. Then type `clear`, and empty the clipboard history (Windows key + V, Clear all).
-5. Enter the connection. Host and user are in Supabase, FAYLO REAL, Connect, Session pooler. The third line waits for the database password, which is not shown:
+   Only now copy the key in the password manager, paste it here and press Enter. The screen stays empty, on purpose. Then press Ctrl-D. If the command line does not come back, press Ctrl-D once more. Once the command line is back, do not paste again. Then empty the clipboard history (Windows key + V, Clear all).
+
+   **Check:** this answers yes or no and never shows the key:
+
+       grep -Eqx 'AGE-SECRET-KEY-PQ-1[0-9A-Z]{58}' ~/faylo-key.txt && echo "KEY: yes" || echo "KEY: no"
+
+   You should see `KEY: yes`: the file holds one line that starts with `AGE-SECRET-KEY-PQ-1` and has the right length. `KEY: no`: something else was pasted, or a part is missing. Nothing is harmed. Do this point again; it replaces the file. Go on only after `KEY: yes`. If you ever see the key itself on the screen, stop and tell the assistant only "the key was shown", never the key.
+5. **The certificate file, `~/prod-ca-2021.crt`.** It takes the certificate of FAYLO REAL, which is not a secret. You downloaded it in the setup guide, step 4, point 5. Look whether it is in place:
+
+       grep -q '^-----BEGIN CERTIFICATE-----' ~/prod-ca-2021.crt && echo "CERTIFICATE: yes" || echo "CERTIFICATE: no"
+
+   You should see `CERTIFICATE: yes`: the first line of the file is `-----BEGIN CERTIFICATE-----`. `CERTIFICATE: no`: copy the downloaded file and look again:
+
+       cp "/mnt/c/Users/<your Windows name>/Downloads/<certificate file>" ~/prod-ca-2021.crt
+
+6. Enter the connection. Host and user are in Supabase, FAYLO REAL, Connect, Session pooler. The third line waits for the database password, which is not shown:
 
        export AGE_BIN=~/faylo-tools/age RESTORE_DB_HOST=<host> RESTORE_DB_USER=postgres.<project reference>
        export RESTORE_DB_CA_CERT="$(cat ~/prod-ca-2021.crt)"
        read -rs RESTORE_DB_PASSWORD && export RESTORE_DB_PASSWORD
 
-6. Load:
+7. Load:
 
+       cd ~/faylo-setup
        node scripts/backup/restore.mjs --backup ~/faylo-start/<file>.tar.age --identity ~/faylo-key.txt --target <project reference>
 
-7. `shred -u ~/faylo-key.txt`, then close the terminal.
+8. `shred -u ~/faylo-key.txt`, then close the terminal.
 
 **Good:** "All row counts and fingerprints are equal." Supabase, Authentication, Users shows one user: you.
 
-If anything else happens: if you have already saved the key, first do point 7, so that the key does not stay on the PC. Then look at Supabase, Authentication, Users, and at this table.
+If anything else happens: if you have already saved the key, first do point 8, so that the key does not stay on the PC. Then look at Supabase, Authentication, Users, and at this table.
 
 | Not good | Do |
 |---|---|
 | holds no public key yet | `git pull` is missing |
 | The folder faylo-start in your home folder is not empty | a file from an earlier try is there. If it was made today and you typed the right values, use it. Otherwise report |
 | The generator could not start its own database, or the Postgres tools container could not run | start Docker and repeat the command |
-| could not be decrypted | the password manager holds the wrong key. Stop: no backup would ever open |
+| could not be decrypted | nothing was changed. If the check in point 4 did not say `KEY: yes`, the key file held something else: repeat from point 4. If it said yes, the password manager holds the wrong key. Stop: no backup would ever open |
 | The database password was refused | repeat from point 4, once. After two wrong passwords wait 30 minutes |
 | certificate could not be checked | download the certificate again from FAYLO REAL (setup guide, step 4, point 5), copy it with `cp "/mnt/c/Users/<your Windows name>/Downloads/<certificate file>" ~/prod-ca-2021.crt`, and repeat from point 4 |
 | already has functions, older Postgres version, newer Postgres version | nothing was changed. Stop and report the line. Add no option by yourself |
@@ -158,12 +173,22 @@ To try again always use **Run workflow**, never "Re-run": GitHub would start the
 
 | Not good | Do |
 |---|---|
+| Google shows "401: invalid_client" | Google does not know the Client ID that Supabase sent. Usually a value went into the wrong field; nothing is harmed. In Supabase, FAYLO REAL, Authentication, providers, Google, the field **Client IDs** takes Google's Client ID, which ends in `.apps.googleusercontent.com`. The field **Client Secret (for OAuth)** takes Google's client secret. Repair it with the points under this table |
 | redirect_uri_mismatch | setup guide, step 6. Google can need some hours |
 | "Sign-in did not finish" | Supabase, Logs, Auth: read the line of that minute. Report its text without addresses. "converting NULL to string" means that a field of the loaded user must be corrected; "Signups not allowed" means that Google's number and address did not match. Do not open sign-ups and do not add a user by hand |
 | "This account is not approved" | you chose another Google account, or the id in Vercel differs from step 2. Correct it in Vercel, then start a new release (step 4, point 3) |
 | users 1, identities 2 | Google gave another number, and Supabase joined it to you by your address. You are in and nothing must be repaired. Write it down and go on |
 | users 2 | stop. Enter nothing, delete no user, report |
 | any other count | stop and report |
+
+Repair after "401: invalid_client":
+
+1. Google Cloud Console, Google Auth Platform, Clients: open "Faylo hosted", not the client of your PC version. Copy its Client ID. It is not a secret.
+2. Supabase, FAYLO REAL, Authentication, providers, Google: empty the field **Client IDs** and paste.
+   **Check:** the field holds one value, without a space. It is the same as in Google and ends in `.apps.googleusercontent.com`.
+3. The field **Client Secret (for OAuth)**: leave it alone if you are sure that the client secret is in it. If not, do not make it visible to look. In Google, at "Faylo hosted", choose Add secret, copy the new secret and paste it straight into this field. Then empty the clipboard history (Windows key + V, Clear all). Google keeps at most two. If it offers no new one, disable and delete the one that Faylo does not use.
+4. Save, and begin again with point 1 at the top of this step. If Google now lets you through but Faylo says "Sign-in did not finish", the secret may be the wrong one: do point 3 with a new secret.
+5. Only if you made a new secret, and only after you are in: disable the old one in Google.
 
 ## 6. Somebody else does not. 10 min
 
@@ -207,39 +232,57 @@ The most important test. You load the backup into a second, empty Supabase proje
 3. Supabase, New project, name `restore test`, that new password, and the other settings of the setup guide, step 4, points 2, 3 and 5. Do **not** run the setup helper for it: it would connect GitHub to the wrong project.
 4. In "restore test": Authentication, general: **Allow new users to sign up** off. Your real entries will lie there for a moment.
 5. Write down the project reference of "restore test". It must differ from the one of FAYLO REAL.
-6. Open a **new** terminal. Save the private key, this time from the **paper or USB stick**, not from the password manager. Type or paste the line, press Enter, then Ctrl-D. Nobody else may see the screen:
+6. **The key file, `~/faylo-key.txt`.** It takes your private key, this time from the **paper or USB stick**, not from the password manager, and nothing else. Open a **new** terminal and run this first. It waits and shows nothing:
 
-       cd ~/faylo-setup
-       (umask 077 && cat > ~/faylo-key.txt)
+       (umask 077; rm -f ~/faylo-key.txt; trap 'stty echo 2>/dev/null' EXIT; stty -echo 2>/dev/null; grep -Ex 'AGE-SECRET-KEY-PQ-1[0-9A-Z]{58}' > ~/faylo-key.txt)
 
-7. Copy the certificate that you downloaded from "restore test", then enter the connection. Host and user are in "restore test", Connect, Session pooler. The last line waits for the password "restore test database":
+   Only now copy the key from the USB stick, paste it here and press Enter. If you have it on paper, type it, in capital letters. The screen stays empty, on purpose. Then press Ctrl-D. If the command line does not come back, press Ctrl-D once more. Once the command line is back, do not paste again. Then empty the clipboard history (Windows key + V, Clear all).
 
-       cp "/mnt/c/Users/<your Windows name>/Downloads/<certificate file>" ~/restore-test.crt
+   **Check:** this answers yes or no and never shows the key:
+
+       grep -Eqx 'AGE-SECRET-KEY-PQ-1[0-9A-Z]{58}' ~/faylo-key.txt && echo "KEY: yes" || echo "KEY: no"
+
+   You should see `KEY: yes`: the file holds one line that starts with `AGE-SECRET-KEY-PQ-1` and has the right length. `KEY: no`: something else was pasted, or a part is missing. Nothing is harmed. Do this point again; it replaces the file. Go on only after `KEY: yes`. If you ever see the key itself on the screen, stop and tell the assistant only "the key was shown", never the key.
+7. **The certificate file, `~/restore-test-certificate.crt`.** It takes the certificate that you downloaded from "restore test", which is not a secret. Copy the file; there is nothing to paste:
+
+       cp "/mnt/c/Users/<your Windows name>/Downloads/<certificate file>" ~/restore-test-certificate.crt
+
+   Only if your browser runs on another computer: open the downloaded file there in a text editor and copy all of it. Run `cat > ~/restore-test-certificate.crt` here, paste, press Enter, then Ctrl-D.
+
+   **Check:**
+
+       grep -q '^-----BEGIN CERTIFICATE-----' ~/restore-test-certificate.crt && echo "CERTIFICATE: yes" || echo "CERTIFICATE: no"
+
+   You should see `CERTIFICATE: yes`: the first line of the file is `-----BEGIN CERTIFICATE-----`. `CERTIFICATE: no`: the file holds something else. If that can be your key, first run `shred -u ~/restore-test-certificate.crt` and `clear`. Then do this point again. Nothing in Supabase was touched.
+8. Enter the connection. Host and user are in "restore test", Connect, Session pooler. The last line waits for the password "restore test database":
+
        export AGE_BIN=~/faylo-tools/age RESTORE_DB_HOST=<host> RESTORE_DB_USER=postgres.<reference of restore test>
-       export RESTORE_DB_CA_CERT="$(cat ~/restore-test.crt)"
+       export RESTORE_DB_CA_CERT="$(cat ~/restore-test-certificate.crt)"
        read -rs RESTORE_DB_PASSWORD && export RESTORE_DB_PASSWORD
 
-8. Find the newest backup, which is the last line, and load it:
+9. Find the newest backup, which is the last line, and load it:
 
+       cd ~/faylo-setup
        ls ~/faylo-online-backups
        node scripts/backup/restore.mjs --backup ~/faylo-online-backups/<newest file> --identity ~/faylo-key.txt --target <reference of restore test>
 
-9. `shred -u ~/faylo-key.txt`, then close the terminal. Do this also when the load failed.
+10. `shred -u ~/faylo-key.txt`, then close the terminal. Do this also when the load failed.
 
 **Good:** "All row counts and fingerprints are equal."
 
-10. **Delete "restore test", and nothing else.** Go slowly:
+11. **Delete "restore test", and nothing else.** Go slowly:
     - open the project "restore test". The reference in the address of the page is the one from point 5, **not** the one of FAYLO REAL;
     - Settings, General, Delete project. Go on only if the window names "restore test".
 
     Tired, or not sure? Choose **Pause Project** instead and delete it tomorrow. A pause can be taken back, a deletion cannot.
-11. Supabase still lists FAYLO REAL, and Faylo still opens and shows your entries. In the password manager delete only the entry "restore test database". If you want your old project back: Resume project.
+12. Supabase still lists FAYLO REAL, and Faylo still opens and shows your entries. In the password manager delete only the entry "restore test database". If you want your old project back: Resume project.
 
 | Not good | Do |
 |---|---|
-| could not be decrypted | the offline copy is wrong. Make it new from the password manager and repeat from point 6 |
+| could not be decrypted | nothing was changed. If the check in point 6 did not say `KEY: yes`, the key file held something else: repeat from point 6. If it said yes and you typed the key by hand, type it once more, from point 6. Otherwise the offline copy is wrong: make it new from the password manager and repeat from point 6 |
+| certificate could not be checked | download the certificate again from "restore test" and repeat from point 6 |
 | --target is not the project | the reference in the user name and after `--target` differ. Nothing was changed |
-| not empty | you pointed at FAYLO REAL, or this is a second try. Nothing was changed. Compare the reference with point 5. If it is really "restore test": delete it as in point 10 and begin again with point 3 |
+| not empty | you pointed at FAYLO REAL, or this is a second try. Nothing was changed. Compare the reference with point 5. If it is really "restore test": delete it as in point 11 and begin again with point 3 |
 | differs from the backup | keep "restore test", paused. Report the names in that line. They are safe to paste |
 | any other line | stop and report it. FAYLO REAL is not touched by this step |
 
