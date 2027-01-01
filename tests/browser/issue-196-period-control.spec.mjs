@@ -61,7 +61,8 @@ function buildFixture(today) {
     { at: monthKey(earliest, 6), income: [[4, 241000]], expense: [[8, 187650]] },
     { at: monthKey(currentMonth, -2), income: [[3, 260000]], expense: [[11, 230000]] },
     { at: monthKey(currentMonth, -1), income: [[5, 284000]], expense: [[7, 40740], [18, 12000]] },
-    { at: currentMonth, income: [[3, 312000]], expense: [[9, 44860]] },
+    // Day 1 is never after today, so the current month has recorded rows on every day of the month.
+    { at: currentMonth, income: [[1, 312000]], expense: [[1, 44860]] },
   ];
   const rows = [];
   for (const entry of plan) {
@@ -528,6 +529,8 @@ test.describe("Dashboard period control and Monthly summary (#196)", () => {
       await page.goto(`/?month=${fixture.currentMonth.slice(0, 7)}`);
       await openPanel(page, page.getByRole("region", { name: "Monthly summary" }));
       const dimmedKey = monthKey(fixture.currentMonth, -3);
+      // The panel opens on the current year; from January to March this month is in the previous one.
+      if (dimmedKey.slice(0, 4) !== fixture.currentMonth.slice(0, 4)) await periodPanel(page).getByRole("button", { name: "Previous year" }).click();
       const tile = periodPanel(page).locator(`button[data-key="${dimmedKey}"]`);
       await expect(tile).toBeVisible();
       await expect(tile.getByText("No activity", { exact: true })).toBeVisible();
@@ -639,7 +642,8 @@ test.describe("Categories and Transactions use the same period control (#196)", 
 
       await openPanel(page, header);
       const earliestYear = Number(fixture.earliest.slice(0, 4));
-      for (let year = Number(currentKey.slice(0, 4)); year > earliestYear; year -= 1) {
+      // The panel opens on the previous period's year, which in January is the year before the current one.
+      for (let year = Number(monthKey(currentKey, -1).slice(0, 4)); year > earliestYear; year -= 1) {
         await periodPanel(page).getByRole("button", { name: "Previous year" }).click();
       }
       await periodPanel(page).getByRole("button", { name: tileLabel(fixture.earliest) }).click();
