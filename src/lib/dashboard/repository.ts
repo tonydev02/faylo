@@ -2,6 +2,7 @@ import "server-only";
 
 import { createSupabaseServerClient } from "@/lib/auth/server";
 import type { DailyCashFlowRow } from "@/lib/dashboard/cash-flow";
+import { readLaterExpenses } from "@/lib/dashboard/later-expenses";
 import { unresolvedCurrencyCodes, type UnresolvedRow } from "@/lib/dashboard/monthly-summary";
 import { nextPeriodKey, previousPeriodKey } from "@/lib/dashboard/period-navigation";
 import {
@@ -311,6 +312,29 @@ export async function listMonthlyDailyCashFlow(
     const rows = data.map((item) => parseDailyCashFlow(item, period));
     if (rows.some((row) => row === null)) return { ok: false, kind: "unavailable" };
     return { ok: true, value: rows as DailyCashFlowRow[] };
+  } catch {
+    return { ok: false, kind: "unavailable" };
+  }
+}
+
+// The posted expenses dated after today through the period's last day (#282), one formatted sum per currency. today is the
+// owner's own date. Two columns of the transactions table, on its owner, status and date index.
+export async function listLaterExpenses(ownerId: string, today: string, endOn: string): Promise<DashboardServiceResult<string[]>> {
+  if (!UUID_PATTERN.test(ownerId) || !CALENDAR_DATE_PATTERN.test(today) || !CALENDAR_DATE_PATTERN.test(endOn)) return { ok: false, kind: "rejected" };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const value = await readLaterExpenses({
+      today,
+      endOn,
+      readPage: async ({ after, through, from, to }) => {
+        const { data, count, error } = await supabase.from("transactions").select("amount::text, currency_code", { count: "exact" })
+          .eq("user_id", ownerId).eq("status", "posted").eq("transaction_kind", "expense")
+          .gt("occurred_on", after).lte("occurred_on", through)
+          .order("id", { ascending: true }).range(from, to);
+        return error || !Array.isArray(data) || count === null ? null : { rows: data, total: count };
+      },
+    });
+    return value === null ? { ok: false, kind: "unavailable" } : { ok: true, value };
   } catch {
     return { ok: false, kind: "unavailable" };
   }
