@@ -1,6 +1,8 @@
 import { cookies } from "next/headers";
 import { DashboardView } from "@/components/dashboard/dashboard-view";
+import { listAllowanceChoices } from "@/lib/accounts/repository";
 import { AMOUNT_VISIBILITY_COOKIE, amountsHiddenFromCookie } from "@/lib/dashboard/amount-visibility-cookie";
+import { allowanceAccountRows } from "@/lib/dashboard/allowance-accounts";
 import { dailyAllowanceFromReads, isAllowanceAccount, type DailyAllowance } from "@/lib/dashboard/daily-allowance";
 import { parseMonthParameter } from "@/lib/dashboard/presentation";
 import {
@@ -37,6 +39,15 @@ const RECENT_ACTIVITY_FILTERS: TransactionFilters = { search: "", kind: "all", s
 
 type DashboardSearchParams = Promise<Record<string, string | string[] | undefined>>;
 
+// The accounts the tracked-asset rate read covers: the ones net worth or the Daily allowance counts, and every investment (#109, #279).
+type RateAccount = { currencyCode: string; accountKind: "bank" | "cash" | "investment" | "gold"; status: "active" | "archived"; includeInAssets: boolean };
+function trackedCurrencyCodes(accounts: readonly RateAccount[], investmentCurrencyCodes: readonly string[]): string[] {
+  return [
+    ...accounts.filter((account) => isNetWorthAccount(account) || isAllowanceAccount(account)).map((account) => account.currencyCode),
+    ...investmentCurrencyCodes,
+  ];
+}
+
 export default async function HomePage({ searchParams }: { searchParams: DashboardSearchParams }) {
   const owner = await requireOwner();
   const timezone = await getUserTimezone(owner.id);
@@ -58,10 +69,7 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
   // single read, so a value, a total and a gain on one render never disagree on the rate. It waits only for the setup and
   // the investment states it depends on and runs alongside the other queries.
   const trackedRatesPromise = Promise.all([setupPromise, investmentStatesPromise]).then(([setup, investments]) => setup.ok ? loadTrackedAssetRates({
-    currencyCodes: [
-      ...setup.value.accounts.filter((account) => isNetWorthAccount(account) || isAllowanceAccount(account)).map((account) => account.currencyCode),
-      ...(investments.ok ? investments.value.map((state) => state.currencyCode) : []),
-    ],
+    currencyCodes: trackedCurrencyCodes(setup.value.accounts, investments.ok ? investments.value.map((state) => state.currencyCode) : []),
     today,
     timezone,
   }) : []);
@@ -98,16 +106,27 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
       listMonthlyCategoryRollup(owner.id, selectedPeriod.periodKey),
       // The overall budget, for the Daily allowance card only.
       showsAllowance ? getMonthlyBudget(owner.id, selectedPeriod.periodKey) : Promise.resolve(null),
-      // The expenses dated later in the period, for the same card (#282).
+      // The expenses dated later in the period, for the same card (#282, #296).
       showsAllowance ? listLaterExpenses(owner.id, today, selectedPeriod.endOn) : Promise.resolve(null),
+      // The accounts ticked for Available balance, for the same card (#296).
+      showsAllowance ? listAllowanceChoices(owner.id) : Promise.resolve(null),
     ]);
+  // The rates of the later expenses (#296): only the currencies the tracked read does not cover already, so usually none and no
+  // call at all. Only the setup, the investment states and the period reads are waited for; no other figure waits for it.
+  const laterRatesPromise = Promise.all([setupPromise, investmentStatesPromise, periodDataPromise]).then(([setup, investments, data]) => {
+    const laterResult = data?.[4] ?? null;
+    if (laterResult === null || !laterResult.ok) return [];
+    const tracked = new Set(setup.ok ? trackedCurrencyCodes(setup.value.accounts, investments.ok ? investments.value.map((state) => state.currencyCode) : []) : []);
+    const missing = [...new Set(laterResult.value.map((expense) => expense.currencyCode))].filter((code) => code !== "JPY" && !tracked.has(code));
+    return missing.length === 0 ? [] : loadTrackedAssetRates({ currencyCodes: missing, today, timezone });
+  });
   // Gold summaries (#110): only the grams held and the entry count of each gold account, never its entries.
   const goldSummariesPromise = listGoldAccountSummaries(owner.id, today);
   // The earliest period the control can reach (#196): the period of the owner's earliest transaction.
   const earliestPromise = currentPeriod === null ? Promise.resolve(null) : listEarliestPeriodKey(owner.id, currentPeriod);
   // The owner's period start day, for the period control's note (#196). One small read, in the same parallel batch.
   const settingsPromise = getReportingPeriodSettings(owner.id);
-  const [periodData, setupResult, historyResult, trackedRates, trackedHistory, investmentResult, investmentGains, goldSummariesResult, earliestResult, periodSettingsResult, categoriesResult, categorySetUp] = await Promise.all([
+  const [periodData, setupResult, historyResult, trackedRates, trackedHistory, investmentResult, investmentGains, goldSummariesResult, earliestResult, periodSettingsResult, categoriesResult, categorySetUp, laterRates] = await Promise.all([
     periodDataPromise,
     setupPromise,
     // Recent activity stops at today (#231): a future-dated transaction joins it on its date.
@@ -123,12 +142,14 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
     listCategoryDisplay(owner.id),
     // Whether the two-layer category setup has run (#201): the Dashboard shows parents with links, else the flat cards.
     isCategorySetUp(owner.id),
+    laterRatesPromise,
   ]);
   const totalsResult = periodData?.[0] ?? null;
   const dailyResult = periodData?.[1] ?? null;
   const categoryResult = periodData?.[2] ?? null;
   const monthlyBudgetResult = periodData?.[3] ?? null;
   const laterExpensesResult = periodData?.[4] ?? null;
+  const allowanceChoicesResult = periodData?.[5] ?? null;
 
   const investmentStates = investmentResult.ok ? investmentResult.value : null;
   // A failed investment read is passed on, not skipped: the total is then unavailable instead of leaving investments out.
@@ -156,9 +177,14 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
     rollup: categoryResult !== null && categoryResult.ok ? categoryResult.value : null,
     categories: setupResult.ok ? setupResult.value.categories : null,
     accounts: setupResult.ok ? setupResult.value.accounts : null,
-    rates: trackedRates,
+    rates: [...trackedRates, ...laterRates],
+    ticked: allowanceChoicesResult !== null && allowanceChoicesResult.ok ? allowanceChoicesResult.value.ticked : null,
     laterExpenses: laterExpensesResult !== null && laterExpensesResult.ok ? laterExpensesResult.value : null,
   });
+  // The accounts the card's Edit panel lists (#296): only when the card is ready and its two reads worked.
+  const allowanceAccounts = dailyAllowance?.kind === "ready" && setupResult.ok && allowanceChoicesResult !== null && allowanceChoicesResult.ok
+    ? allowanceAccountRows(setupResult.value.accounts, allowanceChoicesResult.value.ticked, allowanceChoicesResult.value.appearances)
+    : null;
 
   // Names of unresolved currencies are only needed when the period has an unresolved conversion.
   const periodHasUnresolved = selectedPeriod !== null && totalsResult !== null && totalsResult.ok
@@ -175,6 +201,7 @@ export default async function HomePage({ searchParams }: { searchParams: Dashboa
     investmentGains={investmentGains}
     trackedAssets={trackedAssets}
     dailyAllowance={dailyAllowance}
+    allowanceAccounts={allowanceAccounts}
     trackedLines={trackedLines}
     categoryRows={categoryResult !== null && categoryResult.ok ? categoryResult.value : null}
     currentPeriodKey={currentPeriod?.periodKey ?? null}

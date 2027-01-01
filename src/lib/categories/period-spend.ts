@@ -47,3 +47,17 @@ export function periodSummaryEntries(categories: TreeCategory[], rollup: Monthly
   const tree = buildExpenseTree(categories, rollup);
   return summaryEntries(tree.filter((row) => !row.archived), tree.filter((row) => row.archived));
 }
+
+// Whether an expense in a category lowers the budget left (#296), by the rule of periodBudgetLeft: an overall budget covers
+// every expense, without one only the categories with a budget in effect, a parent's covering its subcategories.
+export function budgetCoverage(input: { monthlyLimitJpy: string | null; categories: TreeCategory[]; rollup: MonthlyCategoryRollupRow[] }): (categoryId: string | null) => boolean {
+  if (input.monthlyLimitJpy !== null) return () => true;
+  const byId = new Map(input.categories.map((category) => [category.id, category]));
+  const budgeted = new Map(input.rollup.map((row) => [row.categoryId, row.budgetInEffectJpy !== null]));
+  return (categoryId) => {
+    const category = categoryId === null ? undefined : byId.get(categoryId);
+    if (category === undefined || category.kind !== "expense") return false;
+    const top = category.parentId ?? category.id;
+    return byId.get(top)?.kind === "expense" && budgeted.get(top) === true;
+  };
+}

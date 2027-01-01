@@ -113,6 +113,50 @@ export async function listAccountAppearances(ownerId: string): Promise<ReadonlyM
   }
 }
 
+// The accounts the owner ticked for Available balance (#296), archived ones included, with every account's appearance. A failed
+// read or a malformed row is unavailable, so no choice is shown or used as if the owner had made it.
+export async function listAllowanceChoices(ownerId: string): Promise<ServiceResult<{ ticked: ReadonlySet<string>; appearances: ReadonlyMap<string, AccountAppearance> }>> {
+  if (!UUID_PATTERN.test(ownerId)) return { ok: false, kind: "unavailable" };
+
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.from("accounts").select("id,icon,tint,counts_in_allowance").eq("user_id", ownerId);
+    if (error || !Array.isArray(data) || data.some((row) => typeof row.counts_in_allowance !== "boolean")) return { ok: false, kind: "unavailable" };
+    return {
+      ok: true,
+      value: {
+        ticked: new Set(data.filter((row) => row.counts_in_allowance === true).map((row) => String(row.id))),
+        appearances: new Map(data.map((row) => [String(row.id), {
+          icon: isCategoryIconKey(row.icon) ? row.icon : null,
+          tint: isCategoryTint(row.tint) ? row.tint : null,
+        }])),
+      },
+    };
+  } catch {
+    return { ok: false, kind: "unavailable" };
+  }
+}
+
+// Saves the owner's whole choice of accounts for Available balance in one database call (#296). Null means every active bank and
+// cash account counts. A list must not be empty and must hold account ids; the database refuses ids that are not the owner's
+// active bank or cash accounts, and those refusals are "rejected".
+export async function setAllowanceAccounts(
+  ownerId: string,
+  accountIds: readonly string[] | null,
+): Promise<{ ok: true } | { ok: false; kind: "rejected" | "unavailable" }> {
+  if (!UUID_PATTERN.test(ownerId)) return { ok: false, kind: "rejected" };
+  if (accountIds !== null && (accountIds.length === 0 || !accountIds.every((id) => UUID_PATTERN.test(id)))) return { ok: false, kind: "rejected" };
+
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { error } = await supabase.rpc("set_allowance_accounts", { p_account_ids: accountIds === null ? null : [...accountIds] });
+    if (error) return error.code === "P0002" || error.code === "22023" ? { ok: false, kind: "rejected" } : { ok: false, kind: "unavailable" };
+    return { ok: true };
+  } catch {
+    return { ok: false, kind: "unavailable" };
+  }
+}
+
 export async function createAccount(
   ownerId: string,
   input: NewAccountInput,
