@@ -187,8 +187,11 @@ test("the budget left is divided by the days left, next to net worth on desktop 
   await open(page);
   await expect(card(page)).toContainText("3 days left");
   // Savings is left out of net worth and still counts here.
-  await expectCard(page, { figure: "¥16,666 a day", budget: `Budget left${USED}¥50,000`, balance: "Available balance¥1,240,000" });
-  await expect(card(page).locator("a, button, input, [tabindex]")).toHaveCount(0);
+  await expectCard(page, { figure: "¥16,666 a day", budget: `Budget left${USED}¥50,000`, balance: "Available balanceEdit¥1,240,000" });
+  // The only control is Edit (#296): one button, no link, no input.
+  await expect(card(page).locator("button")).toHaveCount(1);
+  await expect(card(page).locator("button")).toHaveText("Edit");
+  await expect(card(page).locator("a, input, [tabindex]")).toHaveCount(0);
 
   const box = (id) => section(page, id).boundingBox();
   const boxes = async () => Promise.all([box("tracked-assets-title"), box("daily-allowance-title"), box("monthly-summary-title"), page.getByRole("region", { name: "Market prices" }).boundingBox()]);
@@ -245,7 +248,7 @@ test("a stale rate is marked beside the balance", async ({ page }) => {
   await setLimit(330000);
   await world({ rates: rateOf(11) });
   await open(page);
-  const text = new RegExp(`^Available balance¥1,240,000VND [A-Z][a-z]{2} \\d{1,2}(, \\d{4})? \\(stale rate\\)$`);
+  const text = new RegExp(`^Available balanceEdit¥1,240,000VND [A-Z][a-z]{2} \\d{1,2}(, \\d{4})? \\(stale rate\\)$`);
   await expectCard(page, { figure: "¥16,666 a day", budget: `Budget left${USED}¥50,000`, balance: text });
   await expect(row(page, "Available balance").locator("dd").last()).toHaveCSS("color", AMBER);
   await shots(page, "stale");
@@ -255,12 +258,12 @@ test("over budget is rose and says by how much; a ¥0 budget is a budget", async
   await setLimit(265000);
   await world();
   await open(page);
-  await expectCard(page, { figure: "−¥5,000 a day", color: ROSE, warning: "Over budget by ¥15,000", budget: `Budget left${USED}−¥15,000`, balance: "Available balance¥1,240,000" });
+  await expectCard(page, { figure: "−¥5,000 a day", color: ROSE, warning: "Over budget by ¥15,000", budget: `Budget left${USED}−¥15,000`, balance: "Available balanceEdit¥1,240,000" });
   await expect(warning(page).locator('svg[aria-hidden="true"]')).toBeVisible();
   await shots(page, "over");
   await setLimit(0);
   await open(page);
-  await expectCard(page, { figure: "−¥93,334 a day", color: ROSE, warning: "Over budget by ¥280,000", budget: `Budget left${USED}−¥280,000`, balance: "Available balance¥1,240,000" });
+  await expectCard(page, { figure: "−¥93,334 a day", color: ROSE, warning: "Over budget by ¥280,000", budget: `Budget left${USED}−¥280,000`, balance: "Available balanceEdit¥1,240,000" });
   await shots(page, "zerobudget");
 });
 
@@ -268,7 +271,7 @@ test("without a budget the balance is divided and a link sets a budget", async (
   await setLimit(null);
   await world();
   await open(page);
-  await expectCard(page, { figure: "¥413,333 a day", budget: "No budget setSet a budget", balance: `Available balance${USED}¥1,240,000` });
+  await expectCard(page, { figure: "¥413,333 a day", budget: "No budget setSet a budget", balance: `Available balance${USED}Edit¥1,240,000` });
   const link = card(page).getByRole("link", { name: "Set a budget" });
   await expect(link).toHaveAttribute("href", `/categories?month=${period.period_key.slice(0, 7)}&selected=monthly`);
   expect((await link.boundingBox()).height).toBeGreaterThanOrEqual(44);
@@ -282,7 +285,7 @@ test("an account without a rate: a plain figure when the rest covers the budget 
   await setLimit(330000);
   await world({ rates: [] });
   await open(page);
-  await expectCard(page, { figure: "¥16,666 a day", budget: `Budget left${USED}¥50,000`, balance: "Available balanceAt least ¥1,040,000Excludes ₫31,990,000 · rate missing" });
+  await expectCard(page, { figure: "¥16,666 a day", budget: `Budget left${USED}¥50,000`, balance: "Available balanceEditAt least ¥1,040,000Excludes ₫31,990,000 · rate missing" });
   await shots(page, "account-exact");
 });
 
@@ -290,7 +293,7 @@ test("an account without a rate: at least, when the rest does not cover it", asy
   await setAccounts([...LOW, DONG]);
   await world({ rates: [] });
   await open(page);
-  await expectCard(page, { figure: "At least ¥8,000 a day", budget: "Budget left¥50,000", balance: `Available balance${USED}At least ¥24,000Excludes ₫31,990,000 · rate missing` });
+  await expectCard(page, { figure: "At least ¥8,000 a day", budget: "Budget left¥50,000", balance: `Available balance${USED}EditAt least ¥24,000Excludes ₫31,990,000 · rate missing` });
   await shots(page, "account-atleast");
 });
 
@@ -299,7 +302,7 @@ test("nothing can be claimed without a budget or a rate", async ({ page }) => {
   await setLimit(null);
   await world({ rates: [] });
   await open(page);
-  await expectCard(page, { figure: "Rate missing", color: null, budget: "No budget setSet a budget", balance: "Available balanceRate missingExcludes ₫31,990,000 · rate missing" });
+  await expectCard(page, { figure: "Rate missing", color: null, budget: "No budget setSet a budget", balance: "Available balanceEditRate missingExcludes ₫31,990,000 · rate missing" });
   await shots(page, "unknown");
 });
 
@@ -309,7 +312,7 @@ test("a balance below the budget left is divided instead, in apricot; hidden amo
   await world();
   await open(page);
   const text = "Balance is less than budget left, based on recorded balances";
-  await expectCard(page, { figure: "¥8,000 a day", color: APRICOT, warning: text, budget: "Budget left¥50,000", balance: `Available balance${USED}¥24,000` });
+  await expectCard(page, { figure: "¥8,000 a day", color: APRICOT, warning: text, budget: "Budget left¥50,000", balance: `Available balance${USED}Edit¥24,000` });
   await expect(warning(page)).toHaveCSS("color", APRICOT);
   await shots(page, "balance");
 
@@ -328,11 +331,11 @@ test("a balance below zero is rose, also together with an overspent budget", asy
   await setAccounts(BELOW);
   await world();
   await open(page);
-  await expectCard(page, { figure: "−¥4,000 a day", color: ROSE, warning: "Balance is below zero, based on recorded balances", budget: "Budget left¥50,000", balance: `Available balance${USED}−¥12,000` });
+  await expectCard(page, { figure: "−¥4,000 a day", color: ROSE, warning: "Balance is below zero, based on recorded balances", budget: "Budget left¥50,000", balance: `Available balance${USED}Edit−¥12,000` });
   await shots(page, "belowzero");
   await setLimit(265000);
   await open(page);
-  await expectCard(page, { figure: "−¥5,000 a day", color: ROSE, warning: "Over budget by ¥15,000, and balance is below zero", budget: `Budget left${USED}−¥15,000`, balance: "Available balance−¥12,000" });
+  await expectCard(page, { figure: "−¥5,000 a day", color: ROSE, warning: "Over budget by ¥15,000, and balance is below zero", budget: `Budget left${USED}−¥15,000`, balance: "Available balanceEdit−¥12,000" });
   await shots(page, "both");
 });
 
@@ -342,7 +345,7 @@ test("on the last day the figure is everything left, for today", async ({ page }
   await world({ daysLeft: 1 });
   await open(page);
   await expect(card(page)).toContainText("1 day left");
-  await expectCard(page, { figure: "¥50,000 for today", budget: "Budget left¥50,000", balance: "Available balance¥1,240,000" });
+  await expectCard(page, { figure: "¥50,000 for today", budget: "Budget left¥50,000", balance: "Available balanceEdit¥1,240,000" });
   await shots(page, "lastday");
 });
 
@@ -394,10 +397,10 @@ test("an expense without a rate makes the figure an upper limit", async ({ page 
   await world();
   await open(page);
   const budget = (amount) => `Budget left${USED}At most ${amount}1 expense not counted · rate missing`;
-  await expectCard(page, { figure: "At most ¥16,666 a day", budget: budget("¥50,000"), balance: "Available balance¥1,240,000" });
+  await expectCard(page, { figure: "At most ¥16,666 a day", budget: budget("¥50,000"), balance: "Available balanceEdit¥1,240,000" });
   await shots(page, "spend-atmost");
   await setLimit(128765000);
   await open(page);
-  await expectCard(page, { figure: "At most −¥5,000 a day", color: ROSE, warning: "Over budget by at least ¥15,000", budget: budget("−¥15,000"), balance: "Available balance¥1,240,000" });
+  await expectCard(page, { figure: "At most −¥5,000 a day", color: ROSE, warning: "Over budget by at least ¥15,000", budget: budget("−¥15,000"), balance: "Available balanceEdit¥1,240,000" });
   await shots(page, "spend-over");
 });

@@ -132,6 +132,7 @@ for (const testArguments of testRuns) {
     || argument.endsWith("issue-228-polish.spec.mjs")
     || argument.endsWith("issue-279-daily-allowance.spec.mjs")
     || argument.endsWith("issue-282-later-expenses.spec.mjs")
+    || argument.endsWith("issue-296-allowance-accounts.spec.mjs")
     || argument.endsWith("issue-206-settings-gaps.spec.mjs"));
   if (needsTransactionFailureProxy) env.FAYLO_BROWSER_PROXY_URL = "http://127.0.0.1:55321";
   else delete env.FAYLO_BROWSER_PROXY_URL;
