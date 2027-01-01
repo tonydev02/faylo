@@ -121,11 +121,20 @@ SELECT extensions.throws_ok(
   $$UPDATE public.accounts SET name = 'Old bank renamed' WHERE name = 'Old bank'$$, '23514', 'archived accounts are immutable',
   'an archived account cannot be renamed by the owner');
 
+RESET ROLE;
+UPDATE public.accounts SET counts_in_allowance = true WHERE id = 'f2961000-0000-4000-8000-000000000009';
+SET LOCAL ROLE authenticated;
+
 SELECT extensions.lives_ok(
   $$SELECT public.set_allowance_accounts(NULL)$$, 'NULL means all accounts and is saved');
 RESET ROLE;
 SELECT extensions.is(
-  (SELECT count(*)::integer FROM public.accounts WHERE counts_in_allowance), 0, 'NULL clears every tick, also on archived accounts');
+  (SELECT count(*)::integer FROM public.accounts WHERE counts_in_allowance AND user_id = 'f2960000-0000-4000-8000-000000000001'),
+  0, 'NULL clears every tick of the owner, also on archived accounts');
+SELECT extensions.ok(
+  (SELECT counts_in_allowance FROM public.accounts WHERE id = 'f2961000-0000-4000-8000-000000000009'),
+  'a save leaves the ticks of another user as they were');
+UPDATE public.accounts SET counts_in_allowance = false WHERE id = 'f2961000-0000-4000-8000-000000000009';
 
 -- An archived ticked account that is renamed and unticked in one change is still refused.
 INSERT INTO public.accounts (id, user_id, name, account_kind, currency_code, opening_balance, opening_as_of)

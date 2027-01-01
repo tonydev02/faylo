@@ -293,7 +293,7 @@ test("another currency is counted at today's rate, and named as such", async ({ 
   await shots(page, "no-rate");
 });
 
-test("a read that fails says so and leaves the figure", async ({ page }) => {
+test("a read that fails says so, and the figure is an upper limit", async ({ page }) => {
   await world({ fail: ["/rest/v1/transactions"] });
   await open(page);
   // Nothing is set aside, so both figures are upper limits.
