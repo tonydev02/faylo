@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
+import { showArchivedMethods } from "./payment-method-drawer.mjs";
 
 // Issue #165: the Payment methods section of the Settings page. Add, rename and archive open in the shared drawer
 // (bottom sheet on phone). The function IDs F25 to F41 are proved here; the proof table is in the PR and in
@@ -596,8 +597,9 @@ test.describe("Payment methods section and drawers (#165)", () => {
     await page.unroute((url) => url.pathname === "/settings");
 
     await expect(page).toHaveURL(/methodArchived=1/);
-    await expect(page.getByRole("status").filter({ hasText: "Payment method archived. Existing transaction history is unchanged." })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "Payment method archived. It is now with the archived ones, below the list. Existing transaction history is unchanged." })).toBeVisible();
     await expect(drawer).toBeHidden();
+    await showArchivedMethods(page);
     const archivedRow = methodRow(page, archivedName);
     await expect(archivedRow).toContainText("Archived");
     await expect(archivedRow).not.toContainText("· archived");
@@ -786,6 +788,7 @@ test("every drawer state fits the viewport once settled, with a 44px Close butto
     await page.keyboard.press("Escape");
     await expect(page.locator("dialog[open]")).toHaveCount(0);
 
+    await showArchivedMethods(page);
     const archivedRow = page.locator("#transactions .settings-method-row.is-archived").first();
     await expect(archivedRow).toBeVisible();
     await archivedRow.click();

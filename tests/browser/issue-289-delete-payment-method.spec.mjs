@@ -5,6 +5,7 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE_PATH } from "./constants.mjs";
 import { waitForHydration } from "./hydration.mjs";
+import { showArchivedMethods } from "./payment-method-drawer.mjs";
 
 // #289: a payment method that no transaction uses can be deleted, active or archived. Synthetic rows in this run's own
 // owner's data (local Supabase only).
@@ -127,6 +128,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await menu.click();
       await page.getByRole("link", { name: "Settings", exact: true }).click();
       await expect(page.locator(".settings-dialog[open]")).toBeVisible();
+      await showArchivedMethods(page);
       const drawer = await openMethod(page, name);
       await expect(drawer.getByText("This payment method is archived.", { exact: false })).toBeVisible();
       await shot(page, "4-unused-archived");
@@ -160,6 +162,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
         await page.keyboard.press("Escape");
         await expect(drawer).toBeHidden();
       }
+      await showArchivedMethods(page);
       const drawer = await openMethod(page, old.name);
       await expect(drawer.getByRole("button")).toHaveCount(1);
       await shot(page, "9-used-archived");

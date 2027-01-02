@@ -1,4 +1,13 @@
 import { expect } from "@playwright/test";
+import { waitForHydration } from "./hydration.mjs";
+
+// Archived methods are hidden behind a line under the list (#290): opens the group. The page must already show Settings.
+export async function showArchivedMethods(page) {
+  const show = page.locator("#transactions").getByRole("button", { name: /^Show archived payment methods?$/ });
+  await waitForHydration(show);
+  await show.click();
+  await expect(page.locator("#transactions").getByRole("list", { name: "Archived payment methods", exact: true })).toBeVisible();
+}
 
 // Opens the Payment methods add drawer from the section toolbar (#165) and returns it. The page must already be on /settings.
 // Waits for hydration first: a click before it does nothing (#154).

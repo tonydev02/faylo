@@ -3,6 +3,7 @@ import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE_PATH } from "./constants.mjs";
+import { showArchivedMethods } from "./payment-method-drawer.mjs";
 
 const screenshots = path.resolve(process.cwd(), "artifacts/issue-39");
 
@@ -434,7 +435,8 @@ test("Settings supports direct access, context dialog, protected drafts, and pay
   await archiveCard.getByRole("checkbox", { name: "Stop offering this method for new transactions", exact: true }).check();
   await archiveCard.getByRole("button", { name: "Archive payment method", exact: true }).click();
   await expect(page).toHaveURL(/\/settings\?methodArchived=1(?:&|$)/);
-  await expect(page.getByText("Payment method archived. Existing transaction history is unchanged.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Payment method archived. It is now with the archived ones, below the list. Existing transaction history is unchanged.", { exact: true })).toBeVisible();
+  await showArchivedMethods(page);
   await expect(methodRow(page, "Synthetic credit card")).toContainText("Archived");
 
   await mobileCreateContext.close();

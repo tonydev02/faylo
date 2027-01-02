@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  archivedMethodsLine,
   paymentMethodKindLabel,
   paymentMethodMetaLine,
 } from "../src/components/settings/payment-method-presentation.ts";
@@ -21,6 +22,16 @@ test("the meta line names the linked account or says why there is none", () => {
   assert.equal(paymentMethodMetaLine({ methodKind: "cash", accountName: "Synthetic checking" }), "Cash · Synthetic checking");
   assert.equal(paymentMethodMetaLine({ methodKind: "credit_card", accountName: null }), "Credit card · no tracked liability");
   assert.equal(paymentMethodMetaLine({ methodKind: "other", accountName: null }), "Other · no linked account");
+});
+
+// Issue #290: the archived line under the active list says how many are hidden, or that they are shown.
+test("the archived line counts hidden methods and drops out when none are archived", () => {
+  assert.equal(archivedMethodsLine(0, false), null);
+  assert.equal(archivedMethodsLine(0, true), null);
+  assert.equal(archivedMethodsLine(1, false), "1 archived payment method hidden");
+  assert.equal(archivedMethodsLine(2, false), "2 archived payment methods hidden");
+  assert.equal(archivedMethodsLine(1, true), "1 archived payment method");
+  assert.equal(archivedMethodsLine(2, true), "2 archived payment methods");
 });
 
 // Issue #165 (C1): a database failure on create is not reported as a wrong account choice.

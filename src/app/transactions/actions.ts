@@ -451,7 +451,8 @@ export async function archivePaymentMethodAction(_previous: PaymentMethodFormSta
   revalidatePath("/transactions/new");
   revalidatePath("/transactions/settlement");
   revalidatePath("/settings");
-  redirect(`/settings?methodArchived=1&methodId=${encodeURIComponent(methodId)}&draftReset=${randomUUID()}`, "replace");
+  // The hash keeps the section, and with it the notice, in view, as Delete does (#290).
+  redirect(`/settings?methodArchived=1&methodId=${encodeURIComponent(methodId)}&draftReset=${randomUUID()}#transactions`, "replace");
 }
 
 export async function deletePaymentMethodAction(_previous: PaymentMethodFormState, formData: FormData): Promise<PaymentMethodFormState> {
