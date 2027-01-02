@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useActionState, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { archivePaymentMethodAction, createPaymentMethodAction, deletePaymentMethodAction, renamePaymentMethodAction } from "@/app/transactions/actions";
-import { paymentMethodKindLabel, paymentMethodMetaLine } from "@/components/settings/payment-method-presentation";
+import { archivedMethodsLine, paymentMethodKindLabel, paymentMethodMetaLine } from "@/components/settings/payment-method-presentation";
 import { discardSettingsDraft, registerSettingsDraft, settingsDraftKeys } from "@/components/settings/settings-draft-guard";
 import { discardMessageFor } from "@/lib/forms/draft-rules";
 import { Disclosure, DisclosureCloseContext } from "@/components/ui/disclosure";
@@ -298,8 +298,22 @@ export function PaymentMethodManager({
   unusedMethodIds: string[];
 }) {
   const [drawer, setDrawer] = useState<DrawerState>(null);
+  // Closed at each visit; kept across a save, because the redirect keeps this component mounted (#290).
+  const [archivedShown, setArchivedShown] = useState(false);
+  const archivedLineId = useId();
+  const activeMethods = paymentMethods.filter((method) => method.archivedAt === null);
+  const archivedMethods = paymentMethods.filter((method) => method.archivedAt !== null);
+  const archivedLine = archivedMethodsLine(archivedMethods.length, archivedShown);
   const accountById = new Map(accounts.map((account) => [account.id, account]));
   const accountNameOf = (method: TransactionPaymentMethod) => (method.linkedAccountId ? accountById.get(method.linkedAccountId)?.name ?? null : null);
+  const renderRow = (method: TransactionPaymentMethod) => (
+    <PaymentMethodRow
+      accountName={accountNameOf(method)}
+      key={method.id}
+      method={method}
+      onOpen={() => setDrawer(method.archivedAt ? { kind: "archived", methodId: method.id } : { kind: "rename", methodId: method.id })}
+    />
+  );
   const drawerMethod = drawer && drawer.kind !== "add" ? paymentMethods.find((method) => method.id === drawer.methodId) ?? null : null;
   const drawerKeys = drawer?.kind === "add" ? ["create"] : drawerMethod ? [`rename:${drawerMethod.id}`, `archive:${drawerMethod.id}`] : [];
 
@@ -310,13 +324,14 @@ export function PaymentMethodManager({
     setDrawer(null);
   }
 
-  // A deleted method's row is gone, so focus cannot return to it: it goes to Add payment method (#289). Not on a page load.
+  // A deleted or archived method leaves the active list, so its row cannot take focus: it goes to Add payment method
+  // (#289, #290). Not on a page load.
   const addButtonRef = useRef<HTMLButtonElement>(null);
   const handledResetKey = useRef(resetDraftKey);
   useEffect(() => {
     if (handledResetKey.current === resetDraftKey) return;
     handledResetKey.current = resetDraftKey;
-    if (resetDraftKey?.startsWith("delete:")) addButtonRef.current?.focus();
+    if (resetDraftKey?.startsWith("delete:") || resetDraftKey?.startsWith("archive:")) addButtonRef.current?.focus();
   }, [resetDraftKey]);
 
   const deleteSection = drawerMethod && unusedMethodIds.includes(drawerMethod.id) && (
@@ -354,10 +369,10 @@ export function PaymentMethodManager({
         </button>
       </div>
 
-      {paymentMethods.length === 0
+      {activeMethods.length === 0
         ? (
           <div className="settings-card settings-empty">
-            <h3>No payment methods yet</h3>
+            <h3>{paymentMethods.length === 0 ? "No payment methods yet" : "No active payment methods"}</h3>
             <p>Create a cash or debit method for tracked balance movements, or a credit card for expense-only purchases.</p>
             <button className="page-add-button page-add-button--filled" onClick={() => setDrawer({ kind: "add" })} type="button">
               <AddIcon />
@@ -367,16 +382,27 @@ export function PaymentMethodManager({
         )
         : (
           <ul className="settings-card settings-method-list">
-            {paymentMethods.map((method) => (
-              <PaymentMethodRow
-                accountName={accountNameOf(method)}
-                key={method.id}
-                method={method}
-                onOpen={() => setDrawer(method.archivedAt ? { kind: "archived", methodId: method.id } : { kind: "rename", methodId: method.id })}
-              />
-            ))}
+            {activeMethods.map(renderRow)}
           </ul>
         )}
+
+      {archivedLine !== null && (
+        <div className="settings-archived">
+          <p className="settings-archived-line">
+            <span id={archivedLineId}>{archivedLine}</span>
+            <span aria-hidden="true">·</span>
+            <button aria-describedby={archivedLineId} onClick={() => setArchivedShown(!archivedShown)} type="button">
+              {archivedShown ? "Hide" : "Show"}
+              <span className="sr-only"> archived payment method{archivedMethods.length === 1 ? "" : "s"}</span>
+            </button>
+          </p>
+          {archivedShown && (
+            <ul aria-label="Archived payment methods" className="settings-card settings-method-list">
+              {archivedMethods.map(renderRow)}
+            </ul>
+          )}
+        </div>
+      )}
 
       <Drawer onClose={requestClose} open={drawer !== null} size={drawer?.kind === "archived" ? "default" : "form"} subtitle={subtitle} title={title}>
         {drawer?.kind === "add" && <PaymentMethodCreateForm accounts={accounts} onCancel={() => requestClose()} />}

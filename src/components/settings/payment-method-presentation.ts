@@ -19,3 +19,10 @@ export function paymentMethodMetaLine({ methodKind, accountName }: { methodKind:
   const note = accountName ?? (methodKind === "credit_card" ? "no tracked liability" : "no linked account");
   return `${paymentMethodKindLabel(methodKind)} · ${note}`;
 }
+
+// The line under the active list when methods are archived (#290): hidden by default, and the same count once shown.
+export function archivedMethodsLine(count: number, shown: boolean): string | null {
+  if (count === 0) return null;
+  const noun = count === 1 ? "payment method" : "payment methods";
+  return shown ? `${count} archived ${noun}` : `${count} archived ${noun} hidden`;
+}

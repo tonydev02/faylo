@@ -21,7 +21,7 @@ export type ReportingPeriodInputs = {
 const METHOD_NOTICES = {
   methodCreated: "Payment method added.",
   methodSaved: "Payment method name updated.",
-  methodArchived: "Payment method archived. Existing transaction history is unchanged.",
+  methodArchived: "Payment method archived. It is now with the archived ones, below the list. Existing transaction history is unchanged.",
   methodDeleted: "Payment method deleted.",
 } as const;
 
