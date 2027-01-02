@@ -2,7 +2,7 @@ import "server-only";
 
 import { createSupabaseServerClient } from "@/lib/auth/server";
 import type { DailyCashFlowRow } from "@/lib/dashboard/cash-flow";
-import { readLaterExpenses } from "@/lib/dashboard/later-expenses";
+import { readLaterExpenses, type LaterExpense } from "@/lib/dashboard/later-expenses";
 import { unresolvedCurrencyCodes, type UnresolvedRow } from "@/lib/dashboard/monthly-summary";
 import { nextPeriodKey, previousPeriodKey } from "@/lib/dashboard/period-navigation";
 import {
@@ -317,9 +317,10 @@ export async function listMonthlyDailyCashFlow(
   }
 }
 
-// The posted expenses dated after today through the period's last day (#282), one formatted sum per currency. today is the
-// owner's own date. Two columns of the transactions table, on its owner, status and date index.
-export async function listLaterExpenses(ownerId: string, today: string, endOn: string): Promise<DashboardServiceResult<string[]>> {
+// The posted expenses dated after today through the period's last day (#282, #296): their amount, currency, category and the
+// account that pays, set aside from the Daily allowance card at once. today is the owner's own date. The transactions table
+// is read on its owner, status and date index; the account comes from its one entry (an embedded read).
+export async function listLaterExpenses(ownerId: string, today: string, endOn: string): Promise<DashboardServiceResult<LaterExpense[]>> {
   if (!UUID_PATTERN.test(ownerId) || !CALENDAR_DATE_PATTERN.test(today) || !CALENDAR_DATE_PATTERN.test(endOn)) return { ok: false, kind: "rejected" };
   try {
     const supabase = await createSupabaseServerClient();
@@ -327,7 +328,7 @@ export async function listLaterExpenses(ownerId: string, today: string, endOn: s
       today,
       endOn,
       readPage: async ({ after, through, from, to }) => {
-        const { data, count, error } = await supabase.from("transactions").select("amount::text, currency_code", { count: "exact" })
+        const { data, count, error } = await supabase.from("transactions").select("amount::text, currency_code, category_id, account_entries(account_id)", { count: "exact" })
           .eq("user_id", ownerId).eq("status", "posted").eq("transaction_kind", "expense")
           .gt("occurred_on", after).lte("occurred_on", through)
           .order("id", { ascending: true }).range(from, to);

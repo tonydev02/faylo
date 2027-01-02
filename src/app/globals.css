@@ -8358,6 +8358,126 @@ select.reporting-period-select,
   }
 }
 
+/* The Available balance panel (#296, the mockup's .pk rules): the choice of accounts and the list of them. The drawer, the
+   action row and the message come from the shared classes (.app-drawer, .transaction-drawer-actions, .account-form-message). */
+.allowance-accounts {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+}
+
+.allowance-accounts-mode {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+.allowance-accounts-mode label {
+  display: flex;
+  min-height: 44px;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 4px 0;
+  color: var(--color-ink);
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.allowance-accounts-mode small {
+  display: block;
+  color: var(--color-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.allowance-accounts input[type="radio"] {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  accent-color: var(--color-mint);
+}
+
+.allowance-accounts-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.allowance-accounts-list li + li {
+  border-top: 1px solid var(--color-border);
+}
+
+.allowance-accounts-list label {
+  display: flex;
+  min-height: 56px;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 12px;
+  color: var(--color-ink);
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.allowance-accounts-list label:hover {
+  background: var(--color-raised);
+}
+
+/* The keyboard focus ring is drawn on the row, as in the mockup, so the checkbox has none of its own. */
+.allowance-accounts-list label:has(:focus-visible) {
+  outline: 2px solid var(--color-mint);
+  outline-offset: -2px;
+}
+
+.allowance-accounts-list input:focus-visible {
+  outline: none;
+}
+
+.allowance-accounts-list .account-tile {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+}
+
+.allowance-accounts-list .account-tile svg {
+  width: 16px;
+  height: 16px;
+}
+
+.allowance-accounts-text {
+  min-width: 0;
+  flex: 1;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.allowance-accounts-text small {
+  display: block;
+  color: var(--color-muted);
+  font-size: 13px;
+  overflow-wrap: normal;
+}
+
+.allowance-accounts-amount {
+  flex: none;
+  color: var(--color-muted);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.allowance-accounts-none {
+  margin: -8px 0 0;
+  color: var(--color-danger-ink);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 /* Default budgets (#193, the approved defaults-* states). Full width; the edit drawer overlays the page. */
 .cat-default-back {
   display: inline-block;

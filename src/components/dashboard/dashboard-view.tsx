@@ -17,6 +17,7 @@ import { periodCashFlow, rowsForMonth } from "@/lib/dashboard/period-totals";
 import { periodLabel, periodRangeText } from "@/lib/dashboard/period-label";
 import { monthlyCardComparison, type ComparisonLine, type MonthlyCardComparison } from "@/lib/dashboard/period-comparison";
 import type { DailyAllowance } from "@/lib/dashboard/daily-allowance";
+import type { AllowanceAccountsView } from "@/lib/dashboard/allowance-accounts";
 import type { ReportingPeriod } from "@/lib/dashboard/reporting-period";
 import type { MonthlyCategoryRollupRow } from "@/lib/categories/rollup";
 import type { MonthlyDashboardTotal } from "@/lib/dashboard/repository";
@@ -63,6 +64,8 @@ export type DashboardViewProps = {
   accounts: TrackedAccount[] | null;
   // The Daily allowance card (#279); null when a past period is shown, which has no such card.
   dailyAllowance: DailyAllowance | null;
+  // The accounts the card's Edit panel lists (#296); null unless the card is ready and both reads worked.
+  allowanceAccounts: AllowanceAccountsView | null;
   // Estimated net worth view (#68, investments #108); null when account balances are unavailable.
   trackedAssets: TrackedAssetsView | null;
   // Investment values (#107): null when the value read failed. Used for the excluded investment accounts only.
@@ -657,6 +660,7 @@ export function DashboardView(props: DashboardViewProps) {
     recentFxToday,
     twoLayer,
     dailyAllowance,
+    allowanceAccounts,
   } = props;
   // The period the two-layer cards name in their titles (#201).
   const cardPeriod = period !== null && currentPeriodKey !== null ? periodLabel(period, currentPeriodKey) : null;
@@ -669,7 +673,7 @@ export function DashboardView(props: DashboardViewProps) {
         {/* With the Daily allowance card (#279) net worth spans two rows from 1024px; Monthly summary takes the spare height. */}
         <div className={`grid gap-4 lg:grid-cols-12 ${dailyAllowance === null ? "" : "lg:grid-rows-[auto_auto_1fr]"}`}>
           <GridCell tall={dailyAllowance !== null} wide><TrackedAssetsCard lines={trackedLines} view={trackedAssets} /></GridCell>
-          {dailyAllowance !== null && <GridCell><DailyAllowanceCard allowance={dailyAllowance} periodKey={period?.periodKey ?? null} /></GridCell>}
+          {dailyAllowance !== null && <GridCell><DailyAllowanceCard accounts={allowanceAccounts} allowance={dailyAllowance} periodKey={period?.periodKey ?? null} /></GridCell>}
           {/* Below the cards above on phone and tablet, above the cards from 1024px. It holds nothing focusable, so the order is visual only. */}
           <div className="min-w-0 lg:order-first lg:col-span-12"><MarketStripSlot strip={marketStrip} /></div>
           <GridCell>

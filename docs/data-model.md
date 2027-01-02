@@ -34,6 +34,7 @@
 - `opening_as_of` date (the baseline from which transactions are tracked; no time-of-day)
 - `include_in_assets` boolean default true (the **Include in net worth** setting)
 - `icon` and `tint` nullable (#233): the owner's tile, from the same key lists as categories (`accounts_icon_known`, `accounts_tint_known`). NULL means automatic, from the type, the currency and the archived state (`src/lib/accounts/tile.ts`); each falls back on its own. A save that did not touch them does not write them.
+- `counts_in_allowance` boolean, NOT NULL, default false (#296): the owner's tick for Available balance on the Daily allowance card. With no account ticked, every active bank and cash account counts, so no row changes for existing owners. Only bank and cash accounts can be ticked (`accounts_allowance_kind`). Clients cannot write the column; the whole choice is saved by `set_allowance_accounts` (NULL means all accounts). An archived account allows one change only: losing its tick (`private.guard_account_baseline`).
 - Investment accounts only (built, #107): nullable `invested_so_far` (exact decimal) and `invested_so_far_on`; optional, set with the first valuation, or later with **Add invested so far** (the gain link under a value) or **Change invested so far** (account settings), both opening the invested-so-far form in the account drawer (#109). Blank means no gain is shown.
 - `status`: `active` | `archived`
 - `created_at`, `updated_at`
