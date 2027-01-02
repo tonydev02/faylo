@@ -234,9 +234,9 @@ for (const viewport of VIEWPORTS) {
       await expect(archivedRows(page)).toHaveCount(2);
       await expect(archivedRows(page).locator(".settings-chip")).toHaveText(["Archived", "Archived"]);
       await expect(activeRows(page)).toHaveCount(3);
-      const lineBox = await line(page).boundingBox();
-      const listBox = await archivedList(page).boundingBox();
-      assert.ok(lineBox && listBox && listBox.y >= lineBox.y + lineBox.height - 1, "the archived group lies below the line");
+      // One evaluate reads both rects in one frame: focus starts a smooth scroll (html scroll-behavior), so two calls can measure at different positions.
+      const gap = await section(page).locator(".settings-archived").evaluate((group) => group.querySelector("ul").getBoundingClientRect().top - group.querySelector(".settings-archived-line").getBoundingClientRect().bottom);
+      expect(gap).toBeGreaterThanOrEqual(0);
       await expectFits(page);
       await shots(page, "shown");
 
