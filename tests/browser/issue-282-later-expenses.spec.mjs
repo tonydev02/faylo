@@ -139,12 +139,17 @@ async function expectFits(page) {
   expect(problems).toEqual([]);
 }
 
+// After a resize: the real font is in, and the shell's 150ms padding transition (1440 to phone) has ended.
+async function settled(page) {
+  await page.evaluate(() => Promise.all([document.fonts.ready, ...document.getAnimations().map((animation) => animation.finished.catch(() => {}))]));
+}
+
 // The card fits at every width, and pictures for the review against the mockup go to the ignored test-results folder.
 async function shots(page, name) {
   mkdirSync(SHOTS, { recursive: true });
   for (const width of [1440, 1024, 390, 320]) {
     await page.setViewportSize({ width, height: width > 1000 ? 900 : 844 });
-    await page.evaluate(() => Promise.all([document.fonts.ready, ...document.getAnimations().map((animation) => animation.finished.catch(() => {}))]));
+    await settled(page);
     await expectFits(page);
     if (width === 1024) continue;
     // Clear of the phone's bottom bar.
@@ -213,7 +218,7 @@ test("an expense paid by credit card counts too, and the figure does not change"
   await expectLine(page, LINE("¥42,000"));
   // One line on a phone, as in the approved mockup.
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.evaluate(() => document.fonts.ready);
+  await settled(page);
   expect((await line(page).boundingBox()).height).toBe(20);
   await shots(page, "one");
 });
@@ -226,8 +231,8 @@ test("only posted expenses up to the last day count", async ({ page }) => {
   await post("card_settlement", 1, { p_amount: "4000", p_currency_code: "JPY", p_payment_method_id: creditCardId, p_entries: [entry(savings, "-4000")] });
   await post("balance_adjustment", 1, { p_amount: "-8000", p_currency_code: "JPY", p_adjustment_reason: "Synthetic correction", p_entries: [entry(savings, "-8000")] });
   await voidOne(await expense(1, "16000"));
-  // The day after the period's last day.
-  await expense(3, "32000");
+  // The day after the period's last day. Voided with the others: for an owner one day ahead (the last test) it is inside the period.
+  await expenseLater(3, "32000");
   await world();
   await open(page);
   await expect(figure(page)).toHaveText("¥16,666 a day");
