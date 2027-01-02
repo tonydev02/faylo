@@ -238,8 +238,8 @@ test("only posted expenses up to the last day count", async ({ page }) => {
   await post("card_settlement", 1, { p_amount: "4000", p_currency_code: "JPY", p_payment_method_id: creditCardId, p_entries: [entry(savings, "-4000")] });
   await post("balance_adjustment", 1, { p_amount: "-8000", p_currency_code: "JPY", p_adjustment_reason: "Synthetic correction", p_entries: [entry(savings, "-8000")] });
   await voidOne(await expense(1, "16000"));
-  // The day after the period's last day.
-  await expense(3, "32000");
+  // The day after the period's last day. Voided with the others: for an owner one day ahead (the last test) it is inside the period.
+  await expenseLater(3, "32000");
   await world();
   await open(page);
   await expect(figure(page)).toHaveText("¥2,666 a day");
